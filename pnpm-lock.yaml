@@ -123,6 +123,9 @@ importers:
       '@mark1russell7/sqlite':
         specifier: ^0.7.1
         version: 0.7.2
+      '@mark1russell7/text':
+        specifier: ^0.0.21
+        version: 0.0.21
       '@opentelemetry/api':
         specifier: ^1.10.0
         version: 1.10.0
@@ -421,7 +424,7 @@ packages:
     engines: {node: '>=22'}
 
   '@mark1russell7/grafana-infra@https://codeload.github.com/mark1russell7/grafana-infra/tar.gz/618d1ab7042455f81a81e219af6d33022551305e':
-    resolution: {gitHosted: true, tarball: https://codeload.github.com/mark1russell7/grafana-infra/tar.gz/618d1ab7042455f81a81e219af6d33022551305e}
+    resolution: {gitHosted: true, integrity: sha512-IkIz1abGj1xKC9KYtSPhvgKrnPd6xlJr9txGX01bFlOTD2jRAllhVatAGpnYPo8i/ysTTQivoPC1VXAx9nKOrw==, tarball: https://codeload.github.com/mark1russell7/grafana-infra/tar.gz/618d1ab7042455f81a81e219af6d33022551305e}
     version: 0.0.0
 
   '@mark1russell7/lag@0.5.4':

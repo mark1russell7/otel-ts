@@ -31,7 +31,7 @@ OTEL_EXPORTER_OTLP_PROTOCOL=http/json
 The command `otel-sink service` makes the sink a user service: a task of Task Scheduler on Windows, or a unit of systemd on Linux. The service starts at logon. The system starts it again 1 minute after it stops.
 
 ```sh
-otel-sink service install --env-file /home/me/.otel-sink/sink.env
+otel-sink service install --env-file ~/.otel-sink/sink.env
 otel-sink service status
 otel-sink service stop       # it stays stopped until the next start
 otel-sink service start
