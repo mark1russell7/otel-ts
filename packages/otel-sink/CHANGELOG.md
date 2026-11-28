@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.3
+
+### Added
+
+- The command `otel-sink service install | uninstall | start | stop | status`. It makes the sink a user service that starts at logon, through `@mark1russell7/service/host`. On Windows it is a task of Task Scheduler, and on Linux a unit of systemd. `--env-file` gives the settings of the sink to the service.
+- A command that is not known exits with the code 2 and the usage. Before, the sink started and did not read the words.
+
 ## 0.1.2
 
 ### Changed
