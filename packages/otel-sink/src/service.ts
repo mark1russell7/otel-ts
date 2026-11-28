@@ -1,0 +1,139 @@
+/**
+ * This file is the command `otel-sink service`. It makes the sink a user service of the system: a task of Task Scheduler
+ * on Windows, or a unit of systemd on Linux. The service starts at logon, and the system starts it again 1 minute after it stops.
+ *
+ * The task has no environment of its own. Thus the settings of the sink (`PORT`, `PROBE_PORT`, `SINK_DB`) go in an env
+ * file, and Node reads it with `--env-file` before the sink starts.
+ */
+import type { HostPorts, ServiceOutcome, ServiceSpec } from "@mark1russell7/service/host";
+import { installService, joinPath, serviceStatus, startService, stopService, uninstallService } from "@mark1russell7/service/host";
+import type { Printer } from "@mark1russell7/text/print";
+
+/** This name is the name of the task and of the unit. */
+export const SERVICE_NAME = "otel-sink";
+
+/** This text tells the forms of the command. */
+export const SERVICE_USAGE = "otel-sink service install [--env-file <absolute path>] | uninstall | start | stop | status";
+
+/** These are the parts of the command line of the service. */
+export interface SinkProgram {
+  /** This path is the path of Node, for example `process.execPath`. */
+  readonly program: string;
+  /** This path is the path of the entry of the sink: `main.js` of the package. */
+  readonly entry: string;
+}
+
+/** These options go with the spec of the service. */
+export interface SinkServiceOptions extends SinkProgram {
+  /** This path is the env file that Node reads before the sink starts. Without it, the sink has its default settings. */
+  readonly envFile?: string | undefined;
+}
+
+/** This function tells if a path is absolute on the platform. */
+const absolute = (platform: string, path: string): boolean =>
+  platform === "win32" ? /^[A-Za-z]:[\\/]/.test(path) || path.startsWith("\\\\") : path.startsWith("/");
+
+/**
+ * This function gives the spec of the service of the sink. The files of the host go in the folder `.otel-sink` of the home folder.
+ * @param options - The program, the entry and the env file.
+ * @param ports - The host. Its platform and its home folder give the folder of the files.
+ * @returns The spec of the service.
+ */
+export const sinkServiceSpec = (options: SinkServiceOptions, ports: HostPorts): ServiceSpec => ({
+  name: SERVICE_NAME,
+  description: "otel-sink: an OTLP/HTTP JSON receiver with a SQLite store and queries over HTTP",
+  program: options.program,
+  args: options.envFile === undefined ? [options.entry] : [`--env-file=${options.envFile}`, options.entry],
+  start: "logon",
+  restart: { after: { value: 1, unit: "min" } },
+  stateDir: joinPath(ports.platform, ports.homeDir, ".otel-sink"),
+});
+
+/** A parse is the action of the command and its env file, or the problem of the command line. */
+type Parse = { readonly action: string; readonly envFile: string | undefined } | { readonly problem: string };
+
+const ACTIONS = new Set(["install", "uninstall", "start", "stop", "status"]);
+
+/** This function reads the words after `service`. */
+const parse = (args: readonly string[]): Parse => {
+  const [action, ...rest] = args;
+  if (action === undefined || !ACTIONS.has(action)) return { problem: `The action "${action ?? ""}" is not known.` };
+  let envFile: string | undefined;
+  for (let index = 0; index < rest.length; index += 1) {
+    const word = rest[index] ?? "";
+    if (action === "install" && word === "--env-file" && rest[index + 1] !== undefined) {
+      envFile = rest[index + 1];
+      index += 1;
+    } else if (action === "install" && word.startsWith("--env-file=")) envFile = word.slice("--env-file=".length);
+    else return { problem: `The word "${word}" is not an option of the action ${action}.` };
+  }
+  return { action, envFile };
+};
+
+/** This function writes an outcome, and gives the exit code: 0 for done, else 1. */
+const report = (action: string, outcome: ServiceOutcome, printer: Printer): number => {
+  switch (outcome.kind) {
+    case "done":
+      printer.status("ok", `${SERVICE_NAME} ${action}: done`);
+      for (const file of outcome.files) printer.line(`  file: ${file}`);
+      return 0;
+    case "failed":
+      printer.status("fail", `${SERVICE_NAME} ${action}: ${outcome.problem}`);
+      return 1;
+    case "refused":
+      for (const problem of outcome.problems) printer.status("fail", `${SERVICE_NAME} ${action}: ${problem}`);
+      return 1;
+    case "unsupported":
+      printer.status("fail", `${SERVICE_NAME} ${action}: the platform ${outcome.platform} has no user services. Use Windows or Linux.`);
+      return 1;
+  }
+};
+
+/**
+ * This function does the command `otel-sink service`. It does not throw.
+ * @param args - The words after `service`, for example `["install", "--env-file", "C:\\sink.env"]`.
+ * @param ports - The host: `nodeHostPorts()` in the program, `fakeHost().ports` in a test.
+ * @param program - The path of Node and the path of the entry of the sink.
+ * @param printer - The printer of the output.
+ * @returns The exit code: 0 when the action is done, 1 when it failed, 2 when the command line is bad.
+ */
+export const serviceCommand = async (args: readonly string[], ports: HostPorts, program: SinkProgram, printer: Printer): Promise<number> => {
+  const parsed = parse(args);
+  if ("problem" in parsed) {
+    printer.status("fail", parsed.problem);
+    printer.line(`Usage: ${SERVICE_USAGE}`);
+    return 2;
+  }
+  const { action, envFile } = parsed;
+  if (envFile !== undefined) {
+    if (!absolute(ports.platform, envFile)) {
+      printer.status("fail", `The env file "${envFile}" is not an absolute path. The task starts in another folder, so give the full path.`);
+      return 2;
+    }
+    if ((await ports.files.read(envFile)) === null) {
+      printer.status("fail", `The env file "${envFile}" does not exist. Write it first, for example with the line PORT=4318.`);
+      return 2;
+    }
+  }
+  const spec = sinkServiceSpec({ ...program, envFile }, ports);
+  if (action === "status") {
+    const status = await serviceStatus(spec, ports);
+    printer.table(
+      [
+        ["installed", status.installed ? "yes" : "no"],
+        ["state", status.state],
+      ],
+      { head: [SERVICE_NAME, ""] },
+    );
+    return 0;
+  }
+  const outcome =
+    action === "install"
+      ? await installService(spec, ports)
+      : action === "uninstall"
+        ? await uninstallService(spec, ports)
+        : action === "start"
+          ? await startService(spec, ports)
+          : await stopService(spec, ports);
+  return report(action, outcome, printer);
+};

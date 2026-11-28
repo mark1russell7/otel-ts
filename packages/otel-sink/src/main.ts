@@ -9,10 +9,17 @@
  *
  * The run starts the context of otel-ts, so each log and each span of a request has its context. With a value in
  * `OTEL_EXPORTER_OTLP_ENDPOINT`, the run also exports the spans.
+ *
+ * The command `otel-sink service <action>` does not start the sink. It installs, starts, stops or removes the user
+ * service of the sink (`./service.ts`), and the process exits with its code.
  */
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { nodeHostPorts } from "@mark1russell7/service/host";
+import { createPrinter } from "@mark1russell7/text/print";
 import { PROFILES, declare, isOwnEndpoint } from "./index.ts";
+import { SERVICE_USAGE, serviceCommand } from "./service.ts";
 
 /** This function gives a port from the environment, or the fallback when the variable is not set. */
 const port = (name: string, fallback: number): number => {
@@ -22,14 +29,29 @@ const port = (name: string, fallback: number): number => {
   return value;
 };
 
-const name = process.env["SERVICE_PROFILE"] ?? "local";
-const profile = PROFILES[name];
-if (profile === undefined) throw new Error(`SERVICE_PROFILE is "${name}". The profiles are: ${Object.keys(PROFILES).join(", ")}.`);
+const [command, ...rest] = process.argv.slice(2);
+const printer = createPrinter({ out: process.stdout, err: process.stderr });
+if (command === "service") {
+  process.exitCode = await serviceCommand(rest, nodeHostPorts(), { program: process.execPath, entry: fileURLToPath(import.meta.url) }, printer);
+} else if (command !== undefined) {
+  printer.status("fail", `The command "${command}" is not known. Without a command, otel-sink starts the sink.`);
+  printer.line(`Usage: ${SERVICE_USAGE}`);
+  process.exitCode = 2;
+} else {
+  await start();
+}
 
-const path = process.env["SINK_DB"] ?? join(homedir(), "otel-sink.db");
+/** This function starts the sink with the settings of the environment. */
+async function start(): Promise<void> {
+  const name = process.env["SERVICE_PROFILE"] ?? "local";
+  const profile = PROFILES[name];
+  if (profile === undefined) throw new Error(`SERVICE_PROFILE is "${name}". The profiles are: ${Object.keys(PROFILES).join(", ")}.`);
 
-const api = port("PORT", 4318);
-for (const name of ["OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"])
-  if (isOwnEndpoint(process.env[name], api)) throw new Error(`${name} is the receiver of this sink. The sink must not export its own telemetry to itself.`);
+  const path = process.env["SINK_DB"] ?? join(homedir(), "otel-sink.db");
 
-await declare({ port: api, probePort: port("PROBE_PORT", 9090), profile, path }).run();
+  const api = port("PORT", 4318);
+  for (const name of ["OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"])
+    if (isOwnEndpoint(process.env[name], api)) throw new Error(`${name} is the receiver of this sink. The sink must not export its own telemetry to itself.`);
+
+  await declare({ port: api, probePort: port("PROBE_PORT", 9090), profile, path }).run();
+}

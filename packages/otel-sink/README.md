@@ -26,6 +26,23 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
 OTEL_EXPORTER_OTLP_PROTOCOL=http/json
 ```
 
+### Start it at logon
+
+The command `otel-sink service` makes the sink a user service: a task of Task Scheduler on Windows, or a unit of systemd on Linux. The service starts at logon. The system starts it again 1 minute after it stops.
+
+```sh
+otel-sink service install --env-file ~/.otel-sink/sink.env
+otel-sink service status
+otel-sink service stop       # it stays stopped until the next start
+otel-sink service start
+otel-sink service uninstall
+```
+
+- The task has no environment of its own. Thus the settings go in an env file, one `NAME=value` on each line, for example `PORT=4318`. Node reads the file before the sink starts.
+- Give the full path of the env file. The command refuses a file that does not exist.
+- The task file and the unit go in the folder `.otel-sink` of the home folder.
+- An install starts the service at once. After an update of the package, do `stop` and `start` to load the new version.
+
 ## The receiver
 
 - `POST /v1/traces`, `POST /v1/logs` and `POST /v1/metrics` take a body of OTLP JSON, with gzip or without it.
