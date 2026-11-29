@@ -206,6 +206,7 @@
     }
   },
   "devDependencies": {
+    "@changesets/cli": "^3.1.0",
     "@grafana/faro-web-sdk": "^2.13.0",
     "@mark1russell7/api-report": "^0.5.22",
     "@mark1russell7/conventions": "^0.57.0",
