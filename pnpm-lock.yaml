@@ -23,7 +23,7 @@ importers:
         version: 0.5.26
       '@mark1russell7/conventions':
         specifier: ^0.57.0
-        version: 0.57.0
+        version: 0.57.2
       '@mark1russell7/grafana-infra':
         specifier: github:mark1russell7/grafana-infra#618d1ab7042455f81a81e219af6d33022551305e
         version: https://codeload.github.com/mark1russell7/grafana-infra/tar.gz/618d1ab7042455f81a81e219af6d33022551305e
@@ -122,7 +122,7 @@ importers:
         version: 0.13.1(@grpc/grpc-js@1.14.7)(@mark1russell7/otel-ts@0.11.2(5a98240c6d8dc543da5404e7c83ede84))(@opentelemetry/api@1.10.0)(ws@8.23.0)
       '@mark1russell7/sqlite':
         specifier: ^0.7.1
-        version: 0.7.2
+        version: 0.7.4
       '@mark1russell7/text':
         specifier: ^0.0.21
         version: 0.0.21
@@ -409,8 +409,8 @@ packages:
     resolution: {integrity: sha512-7vYnlTkNTuPia5GXimxVildlFreRrbpZBqNEq92sNzd9e4pNRQ1r+BbAAH8x/uLzBLA3nr5oNJNp64tDs5zA8A==}
     engines: {node: '>=22.12'}
 
-  '@mark1russell7/conventions@0.57.0':
-    resolution: {integrity: sha512-fhromWe1teUEXQLmWQzHFh4vDc5GgbrkkOW2J5z9OjmhoP7cZOYWawWnAValNLSHNVcqtO2rZ1WLbZiDQ8uiTg==}
+  '@mark1russell7/conventions@0.57.2':
+    resolution: {integrity: sha512-5s4DL2Qd5Ebt/u+9+IMubSs/zo6zDR4vFiXsfzCSH7AonoKDaXLAcRzUA9jGxSU8XTg+US8D8hEymjgIs9c/8w==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -635,8 +635,8 @@ packages:
     engines: {node: '>=22'}
     hasBin: true
 
-  '@mark1russell7/sqlite@0.7.2':
-    resolution: {integrity: sha512-tUDmEanhoJeL/mVnGvutgKkasTBk5Q4ypchxL81fKToQlE4Pgvfi1DbCTJMHCUmfjt9O63nqJI7g79SbG0QB9Q==}
+  '@mark1russell7/sqlite@0.7.4':
+    resolution: {integrity: sha512-IxkRm99TwIL7ZXuFHZZ9wTuO7sjmmjPorPNPiu2n0jL1W5OtU6nvev1iQ5bW6NRuch8pmBEVduGiMeiEsEzX2w==}
     engines: {node: '>=22.13'}
 
   '@mark1russell7/text@0.0.20':
@@ -1836,7 +1836,7 @@ snapshots:
 
   '@mark1russell7/api-report@0.5.26':
     dependencies:
-      '@mark1russell7/conventions': 0.57.0
+      '@mark1russell7/conventions': 0.57.2
 
   '@mark1russell7/code-shape@0.0.2': {}
 
@@ -1848,7 +1848,7 @@ snapshots:
     transitivePeerDependencies:
       - zod
 
-  '@mark1russell7/conventions@0.57.0':
+  '@mark1russell7/conventions@0.57.2':
     dependencies:
       '@mark1russell7/code-shape': 0.0.2
       '@mark1russell7/text': 0.0.21
@@ -1949,7 +1949,7 @@ snapshots:
     dependencies:
       '@mark1russell7/rigor-statistics': 0.2.32
 
-  '@mark1russell7/sqlite@0.7.2': {}
+  '@mark1russell7/sqlite@0.7.4': {}
 
   '@mark1russell7/text@0.0.20': {}
 
