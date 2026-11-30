@@ -512,7 +512,7 @@ describe("init service.instance.id", () => {
   it("works where crypto.randomUUID() is missing (insecure contexts)", () => {
     const webCrypto = globalThis.crypto;
     vi.stubGlobal("crypto", {
-      getRandomValues: (bytes: Uint8Array) => webCrypto.getRandomValues(bytes),
+      getRandomValues: (bytes: Uint8Array<ArrayBuffer>) => webCrypto.getRandomValues(bytes),
     });
 
     const otel = start({ sessionTracking: false });

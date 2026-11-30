@@ -36,7 +36,7 @@ describe("createInstanceId", () => {
   it("falls back to crypto.getRandomValues() in insecure contexts", () => {
     // Plain http:// pages (other than localhost) have no crypto.randomUUID()
     vi.stubGlobal("crypto", {
-      getRandomValues: (bytes: Uint8Array) => {
+      getRandomValues: (bytes: Uint8Array<ArrayBuffer>) => {
         bytes.set(Array.from({ length: 16 }, (_, i) => i));
         return bytes;
       },
@@ -50,7 +50,7 @@ describe("createInstanceId", () => {
 
   it("returns random UUIDs v4 from crypto.getRandomValues()", () => {
     vi.stubGlobal("crypto", {
-      getRandomValues: (bytes: Uint8Array) => webCrypto.getRandomValues(bytes),
+      getRandomValues: (bytes: Uint8Array<ArrayBuffer>) => webCrypto.getRandomValues(bytes),
     });
 
     const ids = many(100);

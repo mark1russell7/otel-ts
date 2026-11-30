@@ -1,9 +1,25 @@
 import { readFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
-import ts from "typescript";
+import { init, parse } from "es-module-lexer";
 import { describe, expect, it } from "vitest";
 
 const root = resolve(import.meta.dirname, "..", "..");
+
+// The lexer reads the type-only imports and exports of TypeScript. The compiler API of the package typescript is
+// not in TypeScript 7, so the test does not use it.
+await init();
+
+/**
+ * The specifiers of the static imports and re-exports of the source file `file`. A dynamic import loads later, so it
+ * is not in the list. With `withTypes` false, the list leaves out `import type` and `export type`: the compiler
+ * removes them.
+ */
+function staticImports(file: string, withTypes: boolean): string[] {
+  const [imports] = parse(readFileSync(file, "utf8"), file);
+  return imports.flatMap((record) =>
+    (record.type === "static" || record.type === "reexport-star") && (withTypes || !record.typeOnly) ? [record.specifier] : [],
+  );
+}
 
 /**
  * The packages that the module graph of the source file `entry` imports at run
@@ -27,18 +43,11 @@ function runtimeGraph(entry: string): { packages: string[]; files: string[] } {
   for (let file = files.pop(); file !== undefined; file = files.pop()) {
     if (seen.has(file)) continue;
     seen.add(file);
-    const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest);
-    for (const statement of source.statements) {
-      const specifier =
-        (ts.isImportDeclaration(statement) && !statement.importClause?.isTypeOnly) ||
-        (ts.isExportDeclaration(statement) && !statement.isTypeOnly)
-          ? statement.moduleSpecifier
-          : undefined;
-      if (!specifier || !ts.isStringLiteral(specifier)) continue;
-      if (specifier.text.startsWith(".")) {
-        files.push(resolve(dirname(file), specifier.text.replace(/\.js$/, ".ts")));
+    for (const specifier of staticImports(file, false)) {
+      if (specifier.startsWith(".")) {
+        files.push(resolve(dirname(file), specifier.replace(/\.js$/, ".ts")));
       } else {
-        packages.add(specifier.text);
+        packages.add(specifier);
       }
     }
   }
@@ -183,12 +192,10 @@ function allPackages(entry: string): string[] {
   for (let file = files.pop(); file !== undefined; file = files.pop()) {
     if (seen.has(file)) continue;
     seen.add(file);
-    const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest);
-    for (const statement of source.statements) {
-      const specifier = ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement) ? statement.moduleSpecifier : undefined;
-      if (!specifier || !ts.isStringLiteral(specifier) || specifier.text.startsWith("node:")) continue;
-      if (specifier.text.startsWith(".")) files.push(resolve(dirname(file), specifier.text.replace(/\.js$/, ".ts")));
-      else packages.add(packageOf(specifier.text));
+    for (const specifier of staticImports(file, true)) {
+      if (specifier.startsWith("node:")) continue;
+      if (specifier.startsWith(".")) files.push(resolve(dirname(file), specifier.replace(/\.js$/, ".ts")));
+      else packages.add(packageOf(specifier));
     }
   }
   return [...packages].sort();
