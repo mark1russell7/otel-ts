@@ -238,7 +238,7 @@
     "es-module-lexer": "^3.0.5",
     "happy-dom": "^21.0.4",
     "page-lifecycle-tracker": "^0.1.0",
-    "typescript": "^5.9.0",
+    "typescript": "^7.0.0",
     "vitest": "^5.0.0"
   },
   "conventions": {
