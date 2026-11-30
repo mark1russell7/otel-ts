@@ -60,7 +60,7 @@ describe("getOrCreateSessionId", () => {
     // Insecure contexts (plain http:// other than localhost) lack randomUUID
     const webCrypto = globalThis.crypto;
     vi.stubGlobal("crypto", {
-      getRandomValues: (bytes: Uint8Array) => webCrypto.getRandomValues(bytes),
+      getRandomValues: (bytes: Uint8Array<ArrayBuffer>) => webCrypto.getRandomValues(bytes),
     });
 
     const sessionId = getOrCreateSessionId(TTL_MS);
