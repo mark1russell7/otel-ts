@@ -105,6 +105,9 @@ describe("the module graph of each entry", () => {
       "@opentelemetry/resources",
       "@opentelemetry/sdk-trace",
       "@opentelemetry/semantic-conventions",
+      // loadOtelEnv reads the settings file. spanProcessorsFromEnv loads /node/export with import() only when an endpoint is set.
+      "node:fs",
+      "node:util",
     ]);
   });
 
