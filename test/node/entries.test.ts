@@ -87,7 +87,7 @@ describe("the module graph of each entry", () => {
   });
 
   it("the Node entries import no browser library", () => {
-    for (const entry of ["src/node.ts", "src/node-context.ts", "src/node-export.ts", "src/node-testing.ts"]) {
+    for (const entry of ["src/node.ts", "src/node-context.ts", "src/node-env.ts", "src/node-export.ts", "src/node-testing.ts"]) {
       const packages = runtimePackages(entry);
       const browser = packages.filter(
         (name) => isAsyncBrowserContext(name) || isZone(name) || name.startsWith("@grafana/") || name.endsWith("-web"),
@@ -106,6 +106,13 @@ describe("the module graph of each entry", () => {
       "@opentelemetry/sdk-trace",
       "@opentelemetry/semantic-conventions",
     ]);
+  });
+
+  it("@mark1russell7/otel-ts/node/env imports node:fs and node:util only, and loads /node/export only with import()", () => {
+    // A service reads its settings file with this entry before it starts /node/context. The exporters load later, and only
+    // with an endpoint, so the entry must not import /node/export statically.
+    expect(runtimePackages("src/node-env.ts")).toEqual(["node:fs", "node:util"]);
+    expect(runtimeFiles("src/node-env.ts")).not.toContain("node-export.ts");
   });
 
   it("@mark1russell7/otel-ts/node/export imports the exporters, and no SDK of sdk-node and no instrumentation", () => {
@@ -136,7 +143,7 @@ describe("the module graph of each entry", () => {
   it("@mark1russell7/otel-ts/lag imports lag and the API only, and no other entry imports lag", () => {
     // lag is an optional peer: only an app that imports this entry installs it (decision D7)
     expect(runtimePackages("src/lag.ts")).toEqual(["@mark1russell7/lag", "@opentelemetry/api"]);
-    for (const entry of ["src/index.ts", "src/zone.ts", "src/core.ts", "src/context.ts", "src/node.ts", "src/node-context.ts", "src/node-export.ts", "src/node-testing.ts"]) {
+    for (const entry of ["src/index.ts", "src/zone.ts", "src/core.ts", "src/context.ts", "src/node.ts", "src/node-context.ts", "src/node-env.ts", "src/node-export.ts", "src/node-testing.ts"]) {
       expect(runtimePackages(entry), entry).not.toContain("@mark1russell7/lag");
     }
   });
@@ -170,6 +177,7 @@ describe("the module graph of each entry", () => {
       "./incoming-span": { types: "./dist/incoming-span.d.ts", import: "./dist/incoming-span.js", default: "./dist/incoming-span.js" },
       "./node": { types: "./dist/node.d.ts", import: "./dist/node.js", default: "./dist/node.js" },
       "./node/context": { types: "./dist/node-context.d.ts", import: "./dist/node-context.js", default: "./dist/node-context.js" },
+      "./node/env": { types: "./dist/node-env.d.ts", import: "./dist/node-env.js", default: "./dist/node-env.js" },
       "./node/export": { types: "./dist/node-export.d.ts", import: "./dist/node-export.js", default: "./dist/node-export.js" },
       "./node/testing": { types: "./dist/node-testing.d.ts", import: "./dist/node-testing.js", default: "./dist/node-testing.js" },
       "./lag": { types: "./dist/lag.d.ts", import: "./dist/lag.js", default: "./dist/lag.js" },

@@ -120,6 +120,12 @@ type NodeMeterProvider: dist/node-meter.d.ts#NodeMeterProvider
 type NodeMeterProviderFactory: dist/node-meter.d.ts#NodeMeterProviderFactory
 startNodeContext: dist/node-context.d.ts#startNodeContext
 
+## ./node/env (dist/node-env.d.ts): names
+
+OtelEnvLoad: dist/node-env.d.ts#OtelEnvLoad
+loadOtelEnv: dist/node-env.d.ts#loadOtelEnv
+spanProcessorsFromEnv: dist/node-env.d.ts#spanProcessorsFromEnv
+
 ## ./node/export (dist/node-export.d.ts): names
 
 ExportMetricOptions: dist/node-export.d.ts#ExportMetricOptions
@@ -509,6 +515,19 @@ export interface NodeContextOptions {
 
 ### dist/node-context.d.ts#startNodeContext
 export declare function startNodeContext(options?: NodeContextOptions): NodeContext;
+
+### dist/node-env.d.ts#OtelEnvLoad
+export interface OtelEnvLoad {
+    readonly set: readonly string[];
+    readonly kept: readonly string[];
+    readonly ignored: readonly string[];
+}
+
+### dist/node-env.d.ts#loadOtelEnv
+export declare function loadOtelEnv(file: string, env?: NodeJS.ProcessEnv): OtelEnvLoad;
+
+### dist/node-env.d.ts#spanProcessorsFromEnv
+export declare function spanProcessorsFromEnv(env?: NodeJS.ProcessEnv): Promise<SpanProcessor[]>;
 
 ### dist/node-export.d.ts#ExportMetricOptions
 export interface ExportMetricOptions {

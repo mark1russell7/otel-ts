@@ -56,6 +56,11 @@
       "import": "./dist/node-context.js",
       "default": "./dist/node-context.js"
     },
+    "./node/env": {
+      "types": "./dist/node-env.d.ts",
+      "import": "./dist/node-env.js",
+      "default": "./dist/node-env.js"
+    },
     "./node/export": {
       "types": "./dist/node-export.d.ts",
       "import": "./dist/node-export.js",
