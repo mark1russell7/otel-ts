@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { loadOtelEnv, spanProcessorsFromEnv } from "../../src/node-context.js";
+import { loadOtelEnv, spanProcessorsFromEnv } from "../../src/node-env.js";
 
 // The settings file of the export of a service (loadOtelEnv), and the processors that load the exporters only with an
 // endpoint (spanProcessorsFromEnv). No test sends a span: the processors are made, then stopped.
