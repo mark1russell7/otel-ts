@@ -15,3 +15,8 @@ trustPolicyIgnoreAfter: 10080
 trustPolicyExclude:
   - "@mark1russell7/*"
   - "@procedures/*"
+
+# pnpm 12 stops an install with a build script that this list does not name.
+allowBuilds:
+  # Its install script only prints a note about the versions of its command-line tools.
+  protobufjs: false
