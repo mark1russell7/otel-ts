@@ -601,6 +601,7 @@ To export the spans, the metrics and the logs with no SDK of `sdk-node`, give th
 import { startNodeContext } from "@mark1russell7/otel-ts/node/context";
 
 const exporting = process.env["OTEL_EXPORTER_OTLP_ENDPOINT"] ? await import("@mark1russell7/otel-ts/node/export") : undefined;
+await exporting?.preloadOtlpExporters(process.env);
 const meterProvider = exporting?.exportMeterProvider();
 const loggerProvider = exporting?.exportLoggerProvider();
 export const telemetry = startNodeContext({
@@ -611,6 +612,7 @@ export const telemetry = startNodeContext({
 });
 ```
 
+- `preloadOtlpExporters()` loads the OTLP exporters that the variables name with `import()`. Without it, the synchronous functions load each exporter with `require()`. In an ES module program, that load adds a CommonJS copy of the exporter and of its OpenTelemetry dependencies.
 - The processors are those of `/node`: the context processor, then one processor for each exporter of `OTEL_TRACES_EXPORTER` (`otlp`, `console` or `none`), with the protocol of `OTEL_EXPORTER_OTLP_PROTOCOL`.
 - With no value in `OTEL_EXPORTER_OTLP_ENDPOINT`, `exportSpanProcessors()` gives no processor. The option `exporter` exports to an exporter of the program.
 - The meter provider has the resource of the spans and the views of `/node`: a metric gets no attribute of a context key with `cardinality: "high"`. It has one periodic reader for each exporter of `OTEL_METRICS_EXPORTER`, each `OTEL_METRIC_EXPORT_INTERVAL` ms (default 60000).
