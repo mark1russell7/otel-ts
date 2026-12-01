@@ -47,8 +47,18 @@ export const traces = (spans: readonly SpanSpec[]): TracesExport => {
   };
 };
 
+/** The options of one log record of `logs` */
+export interface LogSpec {
+  readonly timeMs: number;
+  readonly severity: number;
+  readonly body: string;
+  readonly trace?: number;
+  readonly eventName?: string;
+  readonly attributes?: { readonly [key: string]: string };
+}
+
 /** This function gives an export of logs of the service `api`. */
-export const logs = (records: readonly { readonly timeMs: number; readonly severity: number; readonly body: string; readonly trace?: number }[]): LogsExport => ({
+export const logs = (records: readonly LogSpec[]): LogsExport => ({
   resourceLogs: [
     {
       resource: { attributes: [{ key: "service.name", value: { stringValue: "api" } }] },
@@ -59,6 +69,10 @@ export const logs = (records: readonly { readonly timeMs: number; readonly sever
             severityNumber: record.severity,
             body: { stringValue: record.body },
             ...(record.trace === undefined ? {} : { traceId: traceId(record.trace), spanId: spanId(1) }),
+            ...(record.eventName === undefined ? {} : { eventName: record.eventName }),
+            ...(record.attributes === undefined
+              ? {}
+              : { attributes: Object.entries(record.attributes).map(([key, value]) => ({ key, value: { stringValue: value } })) }),
           })),
         },
       ],

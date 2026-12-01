@@ -1,6 +1,6 @@
 # @mark1russell7/otel-sink
 
-A small OTLP/HTTP receiver for one computer. It keeps spans, logs and metric points in one SQLite file, with retention rules. It answers questions about them over HTTP: the slowest spans, the errors, one trace with its logs, and the counts of each service.
+A small OTLP/HTTP receiver for one computer. It keeps spans, logs and metric points in one SQLite file, with retention rules. It answers questions about them over HTTP: the slowest spans, the errors, one trace with its logs, the counts of each service, and the events.
 
 The sink is for a development computer or a small host with no collector. It is not a replacement for a collector and a store, for example Tempo, Loki or Prometheus.
 
@@ -17,6 +17,7 @@ The environment gives these values. The value in parentheses is the value withou
 - `PROBE_PORT` (9090): the port of `/startup`, `/readiness`, `/liveness` and `/report`.
 - `SERVICE_PROFILE` (`local`): the profile of the shutdown, `local` or `pod`.
 - `SINK_DB` (`otel-sink.db` in the home folder): the SQLite file. The sink makes its folder when the folder is not there.
+- `SINK_RETENTION` (the default rules): the path of a JSON file with the retention rules. Refer to [Retention](#retention).
 - `OTEL_EXPORTER_OTLP_ENDPOINT`: the endpoint of the telemetry of the sink itself. The sink refuses to start when it is its own receiver, because each export then makes a new export.
 
 Point a sender at the sink:
@@ -60,7 +61,16 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/errors` | The spans with the status error and the logs from the severity ERROR (17), the newest first |
 | `GET /api/trace?id=<trace id>` | The spans and the logs of one trace, in the order of their times |
 | `GET /api/services` | For each service: the count of spans, the count of failed spans, the error rate and the slowest span |
+| `GET /api/events?name=<name>` | The log records with that event name, the newest first. Refer to [Events](#events). |
 | `GET /api/stats` | The rows and the bytes of each signal, the size of the file, and the retention rules |
+
+## Events
+
+An event is a log record with an event name (the field `eventName` of OTLP), for example `alerts.uptime.flip`.
+
+- **The name.** The parameter `name` is one event name, or a prefix with a last `*`, for example `alerts.uptime.*`. A query without `name` gets 400.
+- **The last value of each key.** With `distinct=<attribute key>`, the result has only the newest event of each event name and each value of that attribute. For example, `GET /api/events?name=alerts.uptime.flip&distinct=alerts.check` gives the last state of each check.
+- **In the other queries.** The errors and the logs of a trace include the events. Each log record of a result has its `eventName`, or `null`.
 
 ## Retention
 
@@ -72,10 +82,18 @@ The retention rules are data (`RetentionRules`). Each signal has a maximum age a
 - **The cap at each write.** After each export, the store deletes the oldest rows of a signal that is past its size. Thus a signal goes past its size by one export at most.
 - **The prune.** A worker deletes the rows past their age each minute, and the oldest rows past each size. Each delete is one transaction of at most 5000 rows. Each part of a prune does at most 20 deletes, then the intake continues.
 - **The file.** The file uses `auto_vacuum = INCREMENTAL`, and each prune gives the free pages back to the disk.
+- **The event rules.** The field `events` is a list of rules, each with a `pattern`, a maximum age and a maximum size. The sink keeps the events of a rule apart from the logs, with the age and the size of the rule. Thus a rare event, for example a change of state, can stay 30 days while the logs stay 3 days. An exact name has priority over a prefix, and a longer prefix has priority over a shorter one. The sizes of the event rules count toward the hard limit.
+- **A change of the rules.** At each start, the sink moves each event to the rule that it matches, or to the logs when no rule matches it. A prune starts at the rule where the last prune stopped, so each rule gets its turn.
+
+The file of `SINK_RETENTION` gives the rules as JSON. Each signal that the file does not give keeps its default rule:
+
+```json
+{ "events": [{ "pattern": "alerts.uptime.*", "maxAgeMs": 2592000000, "maxBytes": 16777216 }] }
+```
 
 ## As a library
 
-`openStore`, the decoders (`spanRows`, `logRows`, `pointRows`) and the queries (`slowest`, `errors`, `trace`, `services`) are plain functions. `declare(options)` gives the service with its receiver, its queries and its retention worker, and it starts nothing.
+`openStore`, the decoders (`spanRows`, `logRows`, `pointRows`) and the queries (`slowest`, `errors`, `trace`, `services`, `events`) are plain functions. `retentionOf(json)` reads the rules of a JSON text. `declare(options)` gives the service with its receiver, its queries and its retention worker, and it starts nothing.
 
 ```ts
 import { declare, PROFILES } from "@mark1russell7/otel-sink";
