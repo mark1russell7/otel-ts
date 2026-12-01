@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.4
+
+### Patch Changes
+
+- 056145b: otel-sink takes `@mark1russell7/otel-ts` from the workspace (`workspace:^`). The published manifest keeps a caret range on the version of otel-ts of the same release.
+- b2ef0d1: The sink keeps the event name of each log record. `GET /api/events?name=<name>` gives the events of one name or of a prefix, and `distinct=<attribute key>` gives the newest event of each value of that key.
+  
+  The retention rules take event rules (`events`): each rule keeps the events of its pattern with its own age and size. The file of `SINK_RETENTION` gives the rules as JSON, and `retentionOf()` reads them. A prune starts at the rule where the last prune stopped.
+- 43695bc: The build uses TypeScript 7. The source maps of the shipped files change. The JavaScript and the type files do not change.
+- Updated dependencies [8d307ad]
+- Updated dependencies [9e2a59c]
+- Updated dependencies [6ec1868]
+- Updated dependencies [0e9ab10]
+- Updated dependencies [43695bc]
+  - @mark1russell7/otel-ts@0.12.1
+
 ## 0.1.3
 
 ### Added
