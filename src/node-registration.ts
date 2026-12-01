@@ -6,7 +6,7 @@
  * This module imports no exporter, no instrumentation and no SDK of `@opentelemetry/sdk-node`.
  * The entries test holds this rule.
  */
-import { context, metrics, propagation, trace, type Attributes } from "@opentelemetry/api";
+import { context, logs, metrics, propagation, trace, type Attributes } from "@opentelemetry/api";
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import {
   defaultResource,
@@ -22,6 +22,7 @@ import {
 import { TracerProvider, type SpanProcessor } from "@opentelemetry/sdk-trace";
 import { ATTR_SERVICE_NAME } from "@opentelemetry/semantic-conventions";
 import { ContextPropagator, claimContextRegistration } from "./context-propagator.js";
+import type { NodeLoggerProvider, NodeLoggerProviderFactory } from "./node-logger.js";
 import type { NodeMeterProvider, NodeMeterProviderFactory } from "./node-meter.js";
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -63,14 +64,15 @@ export interface NodeContextRegistrationOptions {
   readonly resourceAttributes?: Attributes | undefined;
   readonly spanProcessors?: readonly SpanProcessor[] | undefined;
   readonly meterProvider?: NodeMeterProviderFactory | undefined;
+  readonly loggerProvider?: NodeLoggerProviderFactory | undefined;
   readonly env?: Env | undefined;
 }
 
 /** A registration of the context */
 export interface NodeContextRegistration {
   /**
-   * Flush and stop the tracer provider and the meter provider, and remove the registration. A second call gives
-   * the same promise.
+   * Flush and stop the tracer provider, the meter provider and the logger provider, and remove the registration. A
+   * second call gives the same promise.
    */
   stop(): Promise<void>;
 }
@@ -79,7 +81,7 @@ export interface NodeContextRegistration {
  * Register the context for `caller`: the claim, AsyncLocalStorage as the context manager, the propagator of
  * otel-ts, and a tracer provider with the resource of the service. A tracer provider of the SDK gives each span
  * a trace id, also with no span processor. With `meterProvider`, the meter provider that it makes is the global
- * meter provider.
+ * meter provider. With `loggerProvider`, the logger provider that it makes is the global logger provider.
  *
  * `prepare` runs after the claim and before the context. When it throws, the claim goes back.
  */
@@ -87,6 +89,7 @@ export function registerNodeContext(caller: string, options: NodeContextRegistra
   const release = claimContextRegistration(caller);
   let tracerProvider: TracerProvider;
   let meterProvider: NodeMeterProvider | undefined;
+  let loggerProvider: NodeLoggerProvider | undefined;
   try {
     prepare?.();
     const env = options.env ?? process.env;
@@ -96,6 +99,7 @@ export function registerNodeContext(caller: string, options: NodeContextRegistra
       .merge(resourceFromAttributes({ [ATTR_SERVICE_NAME]: nodeServiceName(options.serviceName, env) }));
     tracerProvider = new TracerProvider({ resource, spanProcessors: [...(options.spanProcessors ?? [])] });
     meterProvider = options.meterProvider?.(resource);
+    loggerProvider = options.loggerProvider?.(resource);
   } catch (error) {
     release();
     throw error;
@@ -106,15 +110,17 @@ export function registerNodeContext(caller: string, options: NodeContextRegistra
   trace.setGlobalTracerProvider(tracerProvider);
   // A part of the program that set the global meter provider first keeps it. The stop then removes only the globals of this call.
   const meterSet = meterProvider !== undefined && metrics.setGlobalMeterProvider(meterProvider);
+  const loggerSet = loggerProvider !== undefined && logs.setGlobalLoggerProvider(loggerProvider);
 
   let stopping: Promise<void> | undefined;
   return {
     stop: () =>
-      (stopping ??= Promise.all([stopProvider(tracerProvider), stopProvider(meterProvider)])
+      (stopping ??= Promise.all([stopProvider(tracerProvider), stopProvider(meterProvider), stopProvider(loggerProvider)])
         .then(() => undefined)
         .finally(() => {
           for (const api of [trace, propagation, context]) api.disable();
           if (meterSet) metrics.disable();
+          if (loggerSet) logs.disable();
           release();
         })),
   };

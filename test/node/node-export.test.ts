@@ -1,12 +1,13 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { metrics, trace } from "@opentelemetry/api";
+import { context, logs, metrics, trace } from "@opentelemetry/api";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
+import { InMemoryLogRecordExporter, LoggerProvider } from "@opentelemetry/sdk-logs";
 import { AggregationTemporality, InMemoryMetricExporter, MeterProvider } from "@opentelemetry/sdk-metrics";
 import { defineContextKeys } from "../../src/context.js";
 import { startNodeContext, type NodeContext } from "../../src/node-context.js";
-import { exportMeterProvider, exportSpanProcessors } from "../../src/node-export.js";
+import { exportLoggerProvider, exportMeterProvider, exportSpanProcessors } from "../../src/node-export.js";
 import { metricReaderSettings } from "../../src/node-metric-exporters.js";
 import { startStubCollector, type StubCollector } from "../../src/node-testing.js";
 
@@ -163,5 +164,99 @@ describe("exportMeterProvider", () => {
     expect(metrics.getMeterProvider()).not.toBeInstanceOf(MeterProvider);
     await started.shutdown();
     started = undefined;
+  });
+});
+
+/**
+ * The stop of the context stops the logger provider, and the shutdown() of InMemoryLogRecordExporter clears its records.
+ * This exporter keeps them, so a test reads them after the stop.
+ */
+class KeptLogRecordExporter extends InMemoryLogRecordExporter {
+  override shutdown(): Promise<void> {
+    return Promise.resolve();
+  }
+}
+
+describe("exportLoggerProvider", () => {
+  const ENDPOINT = { OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:4318" };
+
+  afterEach(() => {
+    logs.disable();
+  });
+
+  it("gives no logger provider with no endpoint and no exporter, or when OTEL_LOGS_EXPORTER is none", () => {
+    expect(exportLoggerProvider({ env: {} })).toBeUndefined();
+    expect(exportLoggerProvider({ env: { OTEL_EXPORTER_OTLP_ENDPOINT: "" } })).toBeUndefined();
+    expect(exportLoggerProvider({ env: { ...ENDPOINT, OTEL_LOGS_EXPORTER: "none" } })).toBeUndefined();
+  });
+
+  it("refuses a bad variable at the call, before an exporter exists", () => {
+    expect(() => exportLoggerProvider({ env: { ...ENDPOINT, OTEL_LOGS_EXPORTER: "syslog" } })).toThrow(RangeError);
+    expect(() => exportLoggerProvider({ env: { ...ENDPOINT, OTEL_EXPORTER_OTLP_LOGS_PROTOCOL: "grpc" } })).toThrow(RangeError);
+  });
+
+  it("exports the log records of the API to its exporter, with the resource and the trace of the call, at the stop", async () => {
+    const exporter = new KeptLogRecordExporter();
+    const loggerProvider = exportLoggerProvider({ env: {}, exporter });
+    expect(loggerProvider).toBeDefined();
+    started = startNodeContext({ serviceName: "otel-ts-logs-test", env: {}, ...(loggerProvider ? { loggerProvider } : {}) });
+
+    const span = trace.getTracer("otel-ts-logs-scope").startSpan("work");
+    context.with(trace.setSpan(context.active(), span), () => {
+      logs.getLogger("otel-ts-logs-scope").emit({ eventName: "work.done", body: "done", attributes: { "work.id": "w-1" } });
+    });
+    span.end();
+    await started.shutdown();
+    started = undefined;
+
+    const [record] = exporter.getFinishedLogRecords();
+    expect(record?.resource.attributes["service.name"]).toBe("otel-ts-logs-test");
+    expect(record?.eventName).toBe("work.done");
+    expect(record?.attributes["work.id"]).toBe("w-1");
+    // the record has the trace context of its call, so a query joins it to the span
+    expect(record?.spanContext?.traceId).toBe(span.spanContext().traceId);
+    // the stop removes the global logger provider of this call
+    expect(logs.getLoggerProvider()).not.toBeInstanceOf(LoggerProvider);
+  });
+
+  it("exports to the OTLP endpoint of the variables with OTLP/HTTP JSON", async () => {
+    const bodies: string[] = [];
+    const server = createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => (body += chunk));
+      req.on("end", () => {
+        if (req.url === "/v1/logs") bodies.push(body);
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end("{}");
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      // The OTLP exporter reads its endpoint from process.env
+      vi.stubEnv("OTEL_EXPORTER_OTLP_ENDPOINT", endpoint);
+      const env = { OTEL_EXPORTER_OTLP_ENDPOINT: endpoint, OTEL_EXPORTER_OTLP_PROTOCOL: "http/json" };
+      const loggerProvider = exportLoggerProvider({ env });
+      started = startNodeContext({ serviceName: "otel-ts-logs-otlp", env: {}, ...(loggerProvider ? { loggerProvider } : {}) });
+      logs.getLogger("otel-ts-logs-otlp-scope").emit({ eventName: "uptime.flip", body: "down" });
+      await started.shutdown();
+      started = undefined;
+
+      expect(bodies.join("\n")).toContain("uptime.flip");
+      expect(bodies.join("\n")).toContain("otel-ts-logs-otlp");
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it("keeps a global logger provider that a part of the program set first", async () => {
+    const own = new LoggerProvider();
+    expect(logs.setGlobalLoggerProvider(own)).toBe(true);
+    const loggerProvider = exportLoggerProvider({ env: {}, exporter: new InMemoryLogRecordExporter() });
+    started = startNodeContext({ env: {}, ...(loggerProvider ? { loggerProvider } : {}) });
+    await started.shutdown();
+    started = undefined;
+    expect(logs.getLoggerProvider()).toBe(own);
+    await own.shutdown();
   });
 });
