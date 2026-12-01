@@ -5,11 +5,9 @@
  * public way to add a processor to them. So otel-ts makes them: the context
  * processor of C3 first, then one processor for each exporter that the
  * variables name. The sampler and the metric readers stay those of the SDK.
+ *
+ * An OTLP exporter loads only when the variables name its signal and its protocol (`loadPeer`).
  */
-import { OTLPLogExporter as JsonLogExporter } from "@opentelemetry/exporter-logs-otlp-http";
-import { OTLPLogExporter as ProtobufLogExporter } from "@opentelemetry/exporter-logs-otlp-proto";
-import { OTLPTraceExporter as JsonTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
-import { OTLPTraceExporter as ProtobufTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
 import {
   BatchLogRecordProcessor,
   ConsoleLogRecordExporter,
@@ -20,6 +18,7 @@ import {
 import { AggregationType, InstrumentType, type AggregationSelector } from "@opentelemetry/sdk-metrics";
 import { BatchSpanProcessor, ConsoleSpanExporter, SimpleSpanProcessor, type SpanExporter, type SpanProcessor } from "@opentelemetry/sdk-trace";
 import { createContextLogRecordProcessor, createContextSpanProcessor, defaultAggregation } from "./context-processors.js";
+import { loadPeer } from "./node-peer.js";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -74,6 +73,44 @@ export function histogramAggregation(env: Env): AggregationSelector {
 }
 
 /**
+ * The package of the OTLP exporter of each signal and protocol. The entries `/node` and `/node/export` load each one
+ * only when the variables name it. The test of the entries reads this table for the README.
+ */
+export const OTLP_EXPORTER_PACKAGES: Readonly<Record<OtlpSignal, Readonly<Record<OtlpProtocol, string>>>> = {
+  traces: { "http/json": "@opentelemetry/exporter-trace-otlp-http", "http/protobuf": "@opentelemetry/exporter-trace-otlp-proto" },
+  logs: { "http/json": "@opentelemetry/exporter-logs-otlp-http", "http/protobuf": "@opentelemetry/exporter-logs-otlp-proto" },
+  metrics: { "http/json": "@opentelemetry/exporter-metrics-otlp-http", "http/protobuf": "@opentelemetry/exporter-metrics-otlp-proto" },
+};
+
+/** The package of the OTLP exporter of `signal` with `protocol`. */
+export function otlpExporterPackage(signal: OtlpSignal, protocol: OtlpProtocol): string {
+  return OTLP_EXPORTER_PACKAGES[signal][protocol];
+}
+
+/** The setting that names the OTLP exporter of `signal`, for the error of a missing package. */
+export function otlpSetting(signal: OtlpSignal, protocol: OtlpProtocol): string {
+  return `OTEL_${signal.toUpperCase()}_EXPORTER=otlp with the protocol ${protocol}`;
+}
+
+/** A new OTLP trace exporter with `protocol`. It loads its package at the first call. */
+function otlpTraceExporter(protocol: OtlpProtocol): SpanExporter {
+  const { OTLPTraceExporter } = loadPeer<typeof import("@opentelemetry/exporter-trace-otlp-http")>(
+    otlpExporterPackage("traces", protocol),
+    otlpSetting("traces", protocol),
+  );
+  return new OTLPTraceExporter();
+}
+
+/** A new OTLP log record exporter with `protocol`. It loads its package at the first call. */
+function otlpLogExporter(protocol: OtlpProtocol): LogRecordExporter {
+  const { OTLPLogExporter } = loadPeer<typeof import("@opentelemetry/exporter-logs-otlp-http")>(
+    otlpExporterPackage("logs", protocol),
+    otlpSetting("logs", protocol),
+  );
+  return new OTLPLogExporter();
+}
+
+/**
  * The span processors: the context processor, then a processor for `exporter`,
  * or for each exporter of the variables. No exporter gives no processor.
  * An OTLP exporter reads its endpoint, headers and timeout from `process.env`.
@@ -84,7 +121,7 @@ export function nodeSpanProcessors(env: Env, exporter?: SpanExporter): SpanProce
     : exporterNames("traces", env).map((name) =>
         name === "console"
           ? new SimpleSpanProcessor({ exporter: new ConsoleSpanExporter() })
-          : new BatchSpanProcessor({ exporter: otlpProtocol("traces", env) === "http/json" ? new JsonTraceExporter() : new ProtobufTraceExporter() }),
+          : new BatchSpanProcessor({ exporter: otlpTraceExporter(otlpProtocol("traces", env)) }),
       );
   return exporting.length > 0 ? [createContextSpanProcessor(), ...exporting] : [];
 }
@@ -100,7 +137,7 @@ export function nodeLogRecordProcessors(env: Env, exporter?: LogRecordExporter):
     : exporterNames("logs", env).map((name) =>
         name === "console"
           ? new SimpleLogRecordProcessor({ exporter: new ConsoleLogRecordExporter() })
-          : new BatchLogRecordProcessor({ exporter: otlpProtocol("logs", env) === "http/json" ? new JsonLogExporter() : new ProtobufLogExporter() }),
+          : new BatchLogRecordProcessor({ exporter: otlpLogExporter(otlpProtocol("logs", env)) }),
       );
   return exporting.length > 0 ? [createContextLogRecordProcessor(), ...exporting] : [];
 }

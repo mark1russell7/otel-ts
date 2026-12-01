@@ -5,8 +5,9 @@
  *
  * The processors are those of the entry `/node`: the context processor, then one processor for each exporter of
  * `OTEL_TRACES_EXPORTER`, with the protocol of `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` or `OTEL_EXPORTER_OTLP_PROTOCOL`.
- * This entry loads the exporters. Thus a program that exports only with an endpoint imports it with `import()`
- * when `OTEL_EXPORTER_OTLP_ENDPOINT` has a value:
+ * Each OTLP exporter loads only when the variables name its signal and its protocol, so a program installs only the
+ * exporters that it uses. A program that exports only with an endpoint imports this entry with `import()` when
+ * `OTEL_EXPORTER_OTLP_ENDPOINT` has a value:
  *
  * ```ts no-run
  * import { startNodeContext } from "@mark1russell7/otel-ts/node/context";
