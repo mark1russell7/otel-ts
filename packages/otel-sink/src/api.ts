@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 import type { ServiceBuilder } from "@mark1russell7/service";
 import { handle, httpTransport, pathOf, type RequestHandler } from "@mark1russell7/service/http";
 import { logRows, OtlpShapeError, pointRows, spanRows, type LogsExport, type MetricsExport, type TracesExport } from "./otlp.ts";
+import { sinkMetrics } from "./metrics.ts";
 import { errors, eventWindowProblems, events, services, slowest, trace, TRACE_ID, windowProblems, type EventWindow, type Window } from "./query.ts";
 import type { Rows, Store } from "./store.ts";
 
@@ -35,7 +36,15 @@ export const DEFAULT_WINDOW_MS: number = 60 * 60 * 1000;
 export const DEFAULT_LIMIT = 50;
 
 /** The routes of the queries. Each one is idempotent. */
-export const QUERY_ROUTES = ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/stats"] as const;
+export const QUERY_ROUTES = [
+  "GET /api/slowest",
+  "GET /api/errors",
+  "GET /api/services",
+  "GET /api/trace",
+  "GET /api/events",
+  "GET /api/stats",
+  "GET /api/metrics",
+] as const;
 
 const s = (value: number) => ({ value, unit: "s" });
 
@@ -183,18 +192,18 @@ const traceIdOf = (url: string | undefined): string => new URL(url ?? "/", "http
 
 /**
  * This function gives the handler of one query route. It answers 400 with the problems of bad parameters, and else
- * 200 with the answer as JSON. Each query goes through the service. Thus the drain waits for it, and the shutdown can
+ * 200 with the answer as JSON. The answer can be a promise. Each query goes through the service. Thus the drain waits for it, and the shutdown can
  * cut it.
  */
 const query = (route: (typeof QUERY_ROUTES)[number], answer: (window: Window, req: IncomingMessage) => unknown, now: () => number): RequestHandler =>
   handle<JsonReply>(
     "api",
     route,
-    (req) => {
+    async (req) => {
       const nowMs = now();
       const window = windowOf(req.url, nowMs);
       const problems = problemsOf(route, req.url, window, nowMs);
-      return problems.length === 0 ? { status: 200, body: answer(window, req) } : { status: 400, body: { problems } };
+      return problems.length === 0 ? { status: 200, body: await answer(window, req) } : { status: 400, body: { problems } };
     },
     asJson,
   );
@@ -229,6 +238,9 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
       now,
     ),
   );
+  // The metrics of the sink: a pull reader collects them at each request, with no timer and no export.
+  const metrics = sinkMetrics(store);
+  http.mount(query("GET /api/metrics", () => metrics.readings(now()), now));
   const received = svc.controller("receiver").requires("store");
   for (const route of RECEIVER_ROUTES) received.route(route, { idempotent: false });
   const api = svc.controller("api").requires("store");

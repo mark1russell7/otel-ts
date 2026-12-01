@@ -1,0 +1,86 @@
+import { describe, expect, it } from "vitest";
+import { logs, metrics, traces } from "./fixtures.test-util.ts";
+import { SINK_METRICS, sinkMetrics } from "./metrics.ts";
+import { logRows, pointRows, spanRows } from "./otlp.ts";
+import { DEFAULT_RETENTION, type RetentionRules } from "./retention.ts";
+import { openStore, type Store } from "./store.ts";
+
+const T0 = Date.UTC(2026, 11, 1, 12);
+const DAY = 24 * 60 * 60 * 1000;
+const RULES: RetentionRules = { ...DEFAULT_RETENTION, events: [{ pattern: "alerts.*", maxAgeMs: 30 * DAY, maxBytes: 1024 * 1024 }] };
+
+/** This function gives the value of each series of one reading of the metrics of a store. */
+const valuesOf = async (store: () => Store, at = T0): Promise<{ values: Map<string, number>; errors: number }> => {
+  const { readings, errors } = await sinkMetrics(store).readings(at);
+  return { values: new Map(readings.map((reading) => [reading.series, reading.value])), errors };
+};
+
+describe("the deleted rows of the store", () => {
+  it("counts the rows past the age at each prune and the rows past the size at each insert, by signal and by event rule", () => {
+    const store = openStore(":memory:", { rules: { ...RULES, spans: { maxAgeMs: DAY, maxBytes: 1 } } });
+    try {
+      store.insert({ spans: spanRows(traces([{ trace: 1, span: 1, startMs: T0, durationMs: 1 }, { trace: 2, span: 2, startMs: T0, durationMs: 1 }])) });
+      store.insert({
+        logs: logRows(
+          logs([
+            { timeMs: T0 - DEFAULT_RETENTION.logs.maxAgeMs - DAY, severity: 9, body: "old" },
+            { timeMs: T0 - 31 * DAY, severity: 9, body: "down", eventName: "alerts.uptime.flip" },
+            { timeMs: T0, severity: 9, body: "up", eventName: "alerts.uptime.flip" },
+          ]),
+        ),
+      });
+      store.prune(T0);
+      expect(store.deleted()).toEqual({
+        spans: { aged: 0, capped: 2 },
+        logs: { aged: 1, capped: 0 },
+        points: { aged: 0, capped: 0 },
+        events: { "alerts.*": { aged: 1, capped: 0 } },
+      });
+      // a second prune deletes nothing, and the totals stay
+      store.prune(T0);
+      expect(store.deleted().logs).toEqual({ aged: 1, capped: 0 });
+    } finally {
+      store.close();
+    }
+  });
+});
+
+describe("the metrics of the sink", () => {
+  it("reads the rows, the bytes, the file size and the deleted rows of the store at each collection", async () => {
+    const store = openStore(":memory:", { rules: RULES });
+    try {
+      store.insert({
+        spans: spanRows(traces([{ trace: 1, span: 1, startMs: T0, durationMs: 1 }])),
+        logs: logRows(logs([{ timeMs: T0, severity: 9, body: "a" }, { timeMs: T0, severity: 9, body: "up", eventName: "alerts.uptime.flip" }])),
+        points: pointRows(metrics(T0)),
+      });
+      const first = await valuesOf(() => store);
+      expect(first.errors).toBe(0);
+      expect(first.values.get(`${SINK_METRICS.rows}{signal="spans"}`)).toBe(1);
+      expect(first.values.get(`${SINK_METRICS.rows}{signal="logs"}`)).toBe(1);
+      expect(first.values.get(`${SINK_METRICS.rows}{signal="points"}`)).toBe(2);
+      expect(first.values.get(`${SINK_METRICS.rows}{rule="alerts.*",signal="events"}`)).toBe(1);
+      expect(first.values.get(`${SINK_METRICS.bytes}{signal="spans"}`)).toBe(store.sizes().spans.bytes);
+      expect(first.values.get(SINK_METRICS.fileSize)).toBe(store.fileBytes());
+      expect(store.fileBytes()).toBeGreaterThan(0);
+      expect(first.values.get(`${SINK_METRICS.deleted}{reason="age",signal="logs"}`)).toBe(0);
+      expect(first.values.get(`${SINK_METRICS.deleted}{reason="size",rule="alerts.*",signal="events"}`)).toBe(0);
+
+      // the next collection reads the store again: one more span, and the old log deleted by its age
+      store.insert({ spans: spanRows(traces([{ trace: 2, span: 2, startMs: T0, durationMs: 1 }])) });
+      store.prune(T0 + DEFAULT_RETENTION.logs.maxAgeMs + DAY);
+      const next = await valuesOf(() => store, T0 + 1);
+      expect(next.values.get(`${SINK_METRICS.rows}{signal="logs"}`)).toBe(0);
+      expect(next.values.get(`${SINK_METRICS.deleted}{reason="age",signal="logs"}`)).toBe(1);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("gives one error and no values when the store is not open", async () => {
+    const reading = await valuesOf(() => {
+      throw new Error("the store is not open");
+    });
+    expect([reading.errors, [...reading.values.keys()]]).toEqual([1, []]);
+  });
+});
