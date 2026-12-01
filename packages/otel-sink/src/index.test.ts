@@ -5,7 +5,7 @@ import { embeddedProcess, lint, localDev } from "@mark1russell7/service";
 import type { Rule, Scenario } from "@mark1russell7/service";
 import { describe, expect, it } from "vitest";
 import { logs, metrics, traceId, traces } from "./fixtures.test-util.ts";
-import { MAX_BODY_BYTES, PROFILES, declare } from "./index.ts";
+import { DEFAULT_RETENTION, MAX_BODY_BYTES, PROFILES, declare } from "./index.ts";
 
 const s = (value: number) => ({ value, unit: "s" });
 
@@ -91,7 +91,8 @@ describe("the lifecycle of the service", () => {
     const probePort = await freePort();
     const now = Date.UTC(2026, 10, 26, 12);
     // embeddedProcess() adds no signal handler and does not end the process of the test
-    const life = await declare({ port, probePort, profile: localDev, path: ":memory:", now: () => now }).run({ process: embeddedProcess() });
+    const rules = { ...DEFAULT_RETENTION, events: [{ pattern: "alerts.uptime.*", maxAgeMs: 30 * 24 * 3_600_000, maxBytes: 1_000_000 }] };
+    const life = await declare({ port, probePort, profile: localDev, path: ":memory:", rules, now: () => now }).run({ process: embeddedProcess() });
     const url = (path: string) => `http://127.0.0.1:${port}${path}`;
     const post = (path: string, body: string | Uint8Array, headers: Record<string, string> = { "content-type": "application/json" }) =>
       fetch(url(path), { method: "POST", headers, body });
@@ -109,6 +110,15 @@ describe("the lifecycle of the service", () => {
       });
       expect(zipped.status).toBe(200);
       expect((await post("/v1/metrics", JSON.stringify(metrics(now)))).status).toBe(200);
+      const flips = logs([
+        { timeMs: now - 900, severity: 9, body: "a down", eventName: "alerts.uptime.flip", attributes: { "alerts.check": "a", "alerts.uptime.state": "down" } },
+        { timeMs: now - 800, severity: 9, body: "a up", eventName: "alerts.uptime.flip", attributes: { "alerts.check": "a", "alerts.uptime.state": "up" } },
+      ]);
+      expect((await post("/v1/logs", JSON.stringify(flips))).status).toBe(200);
+      const last = (await (await fetch(url("/api/events?name=alerts.uptime.*&distinct=alerts.check"))).json()) as { body: string; eventName: string }[];
+      expect(last.map((event) => [event.body, event.eventName])).toEqual([["a up", "alerts.uptime.flip"]]);
+      expect((await fetch(url("/api/events"))).status).toBe(400);
+      expect((await fetch(url("/api/events?name=a*b"))).status).toBe(400);
 
       const slow = (await (await fetch(url("/api/slowest?limit=1"))).json()) as { name: string; durationMs: number }[];
       expect(slow.map((span) => [span.name, span.durationMs])).toEqual([["GET /slow", 250]]);
@@ -116,8 +126,10 @@ describe("the lifecycle of the service", () => {
       expect([failed.spans.map((span) => span.name), failed.logs.map((log) => log.body)]).toEqual([["SELECT"], ["the query failed"]]);
       const one = (await (await fetch(url(`/api/trace?id=${traceId(1)}`))).json()) as { spans: unknown[]; logs: unknown[] };
       expect([one.spans.length, one.logs.length]).toEqual([2, 1]);
-      const stats = (await (await fetch(url("/api/stats"))).json()) as { sizes: Record<string, { rows: number }> };
-      expect(Object.fromEntries(Object.entries(stats.sizes).map(([signal, size]) => [signal, size.rows]))).toEqual({ spans: 2, logs: 1, points: 2 });
+      const stats = (await (await fetch(url("/api/stats"))).json()) as { sizes: { events: Record<string, { rows: number }> } & Record<string, { rows: number }> };
+      const { events, ...signals } = stats.sizes;
+      expect(Object.fromEntries(Object.entries(signals).map(([signal, size]) => [signal, size.rows]))).toEqual({ spans: 2, logs: 1, points: 2 });
+      expect(events["alerts.uptime.*"]?.rows).toBe(2);
       expect((await (await fetch(url("/api/services"))).json()) as unknown[]).toHaveLength(1);
 
       // the refusals: a type that is not JSON, a body past the limit, a body that is not OTLP, and bad parameters

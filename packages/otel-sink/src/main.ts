@@ -5,7 +5,9 @@
  * exits with 0 or 1.
  *
  * The environment gives `PORT` (4318), `PROBE_PORT` (9090), `SERVICE_PROFILE` (`local`) and `SINK_DB`
- * (`otel-sink.db` in the home folder). The value in parentheses is the value without the variable.
+ * (`otel-sink.db` in the home folder). The value in parentheses is the value without the variable. `SINK_RETENTION`
+ * is the path of a JSON file with the retention rules, for example the event rules. Without it, the rules are the
+ * default rules.
  *
  * The run starts the context of otel-ts, so each log and each span of a request has its context. With a value in
  * `OTEL_EXPORTER_OTLP_ENDPOINT`, the run also exports the spans.
@@ -13,12 +15,13 @@
  * The command `otel-sink service <action>` does not start the sink. It installs, starts, stops or removes the user
  * service of the sink (`./service.ts`), and the process exits with its code.
  */
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nodeHostPorts } from "@mark1russell7/service/host";
 import { createPrinter } from "@mark1russell7/text/print";
-import { PROFILES, declare, isOwnEndpoint } from "./index.ts";
+import { PROFILES, declare, isOwnEndpoint, retentionOf } from "./index.ts";
 import { SERVICE_USAGE, serviceCommand } from "./service.ts";
 
 /** This function gives a port from the environment, or the fallback when the variable is not set. */
@@ -53,5 +56,8 @@ async function start(): Promise<void> {
   for (const name of ["OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"])
     if (isOwnEndpoint(process.env[name], api)) throw new Error(`${name} is the receiver of this sink. The sink must not export its own telemetry to itself.`);
 
-  await declare({ port: api, probePort: port("PROBE_PORT", 9090), profile, path }).run();
+  const retention = process.env["SINK_RETENTION"];
+  const rules = retention === undefined || retention === "" ? undefined : retentionOf(readFileSync(retention, "utf8"));
+
+  await declare({ port: api, probePort: port("PROBE_PORT", 9090), profile, path, rules }).run();
 }

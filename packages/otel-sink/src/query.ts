@@ -1,5 +1,6 @@
 /**
- * The queries of the store: the slowest spans, the errors, one trace with its logs, and the counts of each service.
+ * The queries of the store: the slowest spans, the errors, one trace with its logs, the counts of each service, and the
+ * events.
  * Each time in a result is in milliseconds since the epoch, and each duration is in milliseconds.
  */
 import type { DatabaseSync } from "node:sqlite";
@@ -29,6 +30,8 @@ export interface LogView {
   readonly traceId: string | null;
   readonly spanId: string | null;
   readonly attributes: { readonly [key: string]: Value };
+  /** The event name, or null for a plain log record */
+  readonly eventName: string | null;
 }
 
 /** The counts of the spans of one service */
@@ -59,7 +62,9 @@ export const ERROR_SEVERITY = 17;
 
 const SPAN_COLUMNS = `trace_id AS traceId, span_id AS spanId, parent_id AS parentId, service, name, kind,
   start_ns / 1000000 AS startMs, (end_ns - start_ns) / 1e6 AS durationMs, status, attributes`;
-const LOG_COLUMNS = "time_ns / 1000000 AS timeMs, service, severity, body, trace_id AS traceId, span_id AS spanId, attributes";
+const LOG_COLUMNS = "time_ns / 1000000 AS timeMs, service, severity, body, trace_id AS traceId, span_id AS spanId, attributes, event_name AS eventName";
+/** The log records of the two tables: the logs, and the events that an event rule keeps */
+const ALL_LOGS = "(SELECT time_ns, service, severity, body, trace_id, span_id, attributes, event_name FROM logs UNION ALL SELECT time_ns, service, severity, body, trace_id, span_id, attributes, event_name FROM events)";
 
 type Row = Record<string, unknown>;
 
@@ -84,6 +89,7 @@ const logOf = (row: Row): LogView => ({
   traceId: row["traceId"] === null ? null : String(row["traceId"]),
   spanId: row["spanId"] === null ? null : String(row["spanId"]),
   attributes: JSON.parse(String(row["attributes"])) as LogView["attributes"],
+  eventName: row["eventName"] === null ? null : String(row["eventName"]),
 });
 
 /** This function gives the problems of a window. The receiver answers a window with problems with 400. */
@@ -113,7 +119,7 @@ export const errors = (db: DatabaseSync, window: Window): { readonly spans: Span
       .all(sinceNs(window), ...serviceParam(window), window.limit)
       .map(spanOf),
     logs: db
-      .prepare(`SELECT ${LOG_COLUMNS} FROM logs WHERE severity >= ${ERROR_SEVERITY} AND time_ns >= ?${serviceFilter(window)} ORDER BY time_ns DESC LIMIT ?`)
+      .prepare(`SELECT ${LOG_COLUMNS} FROM ${ALL_LOGS} WHERE severity >= ${ERROR_SEVERITY} AND time_ns >= ?${serviceFilter(window)} ORDER BY time_ns DESC LIMIT ?`)
       .all(sinceNs(window), ...serviceParam(window), window.limit)
       .map(logOf),
   }));
@@ -126,7 +132,7 @@ export const trace = (db: DatabaseSync, traceId: string): { readonly spans: Span
   const id = traceId.toLowerCase();
   return readTransaction(db, () => ({
     spans: db.prepare(`SELECT ${SPAN_COLUMNS} FROM spans WHERE trace_id = ? ORDER BY start_ns LIMIT ${MAX_LIMIT}`).all(id).map(spanOf),
-    logs: db.prepare(`SELECT ${LOG_COLUMNS} FROM logs WHERE trace_id = ? ORDER BY time_ns LIMIT ${MAX_LIMIT}`).all(id).map(logOf),
+    logs: db.prepare(`SELECT ${LOG_COLUMNS} FROM ${ALL_LOGS} WHERE trace_id = ? ORDER BY time_ns LIMIT ${MAX_LIMIT}`).all(id).map(logOf),
   }));
 };
 
@@ -143,3 +149,50 @@ export const services = (db: DatabaseSync, window: Window): ServiceView[] =>
       const failed = Number(row["failed"]);
       return { service: String(row["service"]), spans, failed, errorRate: spans === 0 ? 0 : failed / spans, slowestMs: Number(row["slowestMs"]) };
     });
+
+/** The window, the names and the grouping of a query of events */
+export interface EventWindow extends Window {
+  /** The event names: one name, or a prefix with a last `*`, for example `deploy.*` */
+  readonly name: string;
+  /**
+   * An attribute key. With it, the result has only the newest event of each event name and each value of that
+   * attribute. For example, it gives the last state of each check.
+   */
+  readonly distinct?: string | undefined;
+}
+
+/** This function gives the problems of a window of events. The receiver answers a window with problems with 400. */
+export const eventWindowProblems = (window: EventWindow): string[] => {
+  const problems = windowProblems(window);
+  if (window.name === "" || window.name.slice(0, -1).includes("*")) problems.push("name must be an event name, or a prefix with a last *");
+  if (window.distinct !== undefined && (window.distinct === "" || window.distinct.includes('"'))) problems.push("distinct must be an attribute key with no double quote");
+  return problems;
+};
+
+/** The GLOB pattern of an event name pattern: each character of GLOB in the name is a literal, and a last `*` matches the rest */
+const globOf = (name: string): string => {
+  const prefix = name.endsWith("*");
+  const literal = (prefix ? name.slice(0, -1) : name).replace(/[*?[]/g, (c) => `[${c}]`);
+  return prefix ? `${literal}*` : literal;
+};
+
+/**
+ * This function gives the events of the window, the newest first. They are the log records whose event name matches
+ * the name, from the logs and from the events of the event rules. With `distinct`, it gives only the newest event of
+ * each event name and each value of that attribute.
+ */
+export const events = (db: DatabaseSync, window: EventWindow): LogView[] => {
+  const where = `event_name GLOB ? AND time_ns >= ?${serviceFilter(window)}`;
+  const params = [globOf(window.name), sinceNs(window), ...serviceParam(window)];
+  if (window.distinct === undefined)
+    return db.prepare(`SELECT ${LOG_COLUMNS} FROM ${ALL_LOGS} WHERE ${where} ORDER BY time_ns DESC LIMIT ?`).all(...params, window.limit).map(logOf);
+  // With one MAX() in the select, SQLite takes the other columns from the row of the maximum: the newest event of each group.
+  // The maximum is in milliseconds, because a time in nanoseconds is past the safe integers of JavaScript.
+  return db
+    .prepare(
+      `SELECT ${LOG_COLUMNS}, MAX(time_ns) / 1000000 AS newest FROM ${ALL_LOGS} WHERE ${where}
+       GROUP BY event_name, json_extract(attributes, ?) ORDER BY newest DESC LIMIT ?`,
+    )
+    .all(...params, `$."${window.distinct}"`, window.limit)
+    .map(logOf);
+};

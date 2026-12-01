@@ -10,6 +10,8 @@ AnyValue: dist/otlp.d.ts#AnyValue
 type ApiOptions: dist/api.d.ts#ApiOptions
 DEFAULT_RETENTION: dist/retention.d.ts#DEFAULT_RETENTION
 ERROR_SEVERITY: dist/query.d.ts#ERROR_SEVERITY
+EventRule: dist/retention.d.ts#EventRule
+EventWindow: dist/query.d.ts#EventWindow
 HARD_LIMIT_BYTES: dist/retention.d.ts#HARD_LIMIT_BYTES
 KeyValue: dist/otlp.d.ts#KeyValue
 LogRow: dist/otlp.d.ts#LogRow
@@ -57,11 +59,17 @@ attachApi: dist/api.d.ts#attachApi
 attributesOf: dist/otlp.d.ts#attributesOf
 declare: dist/index.d.ts#declare
 errors: dist/query.d.ts#errors
+eventRuleOf: dist/retention.d.ts#eventRuleOf
+eventSizeKey: dist/store.d.ts#eventSizeKey
+eventWindowOf: dist/api.d.ts#eventWindowOf
+eventWindowProblems: dist/query.d.ts#eventWindowProblems
+events: dist/query.d.ts#events
 isOwnEndpoint: dist/index.d.ts#isOwnEndpoint
 logRows: dist/otlp.d.ts#logRows
 openStore: dist/store.d.ts#openStore
 pointRows: dist/otlp.d.ts#pointRows
 receiver: dist/api.d.ts#receiver
+retentionOf: dist/retention.d.ts#retentionOf
 retentionProblems: dist/retention.d.ts#retentionProblems
 services: dist/query.d.ts#services
 slowest: dist/query.d.ts#slowest
@@ -88,13 +96,16 @@ export interface ApiOptions {
 export declare const MAX_BODY_BYTES: number;
 
 ### dist/api.d.ts#QUERY_ROUTES
-export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/stats"];
+export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/stats"];
 
 ### dist/api.d.ts#RECEIVER_ROUTES
 export declare const RECEIVER_ROUTES: readonly ["POST /v1/traces", "POST /v1/logs", "POST /v1/metrics"];
 
 ### dist/api.d.ts#attachApi
 export declare const attachApi: (svc: ServiceBuilder, options: ApiOptions) => ServiceBuilder;
+
+### dist/api.d.ts#eventWindowOf
+export declare const eventWindowOf: (url: string | undefined, nowMs: number) => EventWindow;
 
 ### dist/api.d.ts#receiver
 export declare const receiver: (store: () => Store) => RequestHandler;
@@ -156,6 +167,7 @@ export interface LogRow {
     readonly traceId: string | null;
     readonly spanId: string | null;
     readonly attributes: string;
+    readonly eventName: string | null;
 }
 
 ### dist/otlp.d.ts#LogsExport
@@ -200,6 +212,7 @@ export interface OtlpLogRecord {
     readonly traceId?: string;
     readonly spanId?: string;
     readonly attributes?: readonly KeyValue[];
+    readonly eventName?: string;
 }
 
 ### dist/otlp.d.ts#OtlpMetric
@@ -312,6 +325,12 @@ export declare const valueOf: (value: AnyValue | undefined) => Value;
 ### dist/query.d.ts#ERROR_SEVERITY
 export declare const ERROR_SEVERITY = 17;
 
+### dist/query.d.ts#EventWindow
+export interface EventWindow extends Window {
+    readonly name: string;
+    readonly distinct?: string | undefined;
+}
+
 ### dist/query.d.ts#LogView
 export interface LogView {
     readonly timeMs: number;
@@ -323,6 +342,7 @@ export interface LogView {
     readonly attributes: {
         readonly [key: string]: Value;
     };
+    readonly eventName: string | null;
 }
 
 ### dist/query.d.ts#MAX_LIMIT
@@ -369,6 +389,12 @@ export declare const errors: (db: DatabaseSync, window: Window) => {
     readonly logs: LogView[];
 };
 
+### dist/query.d.ts#eventWindowProblems
+export declare const eventWindowProblems: (window: EventWindow) => string[];
+
+### dist/query.d.ts#events
+export declare const events: (db: DatabaseSync, window: EventWindow) => LogView[];
+
 ### dist/query.d.ts#services
 export declare const services: (db: DatabaseSync, window: Window) => ServiceView[];
 
@@ -387,12 +413,19 @@ export declare const windowProblems: (window: Window) => string[];
 ### dist/retention.d.ts#DEFAULT_RETENTION
 export declare const DEFAULT_RETENTION: RetentionRules;
 
+### dist/retention.d.ts#EventRule
+export interface EventRule extends SignalRule {
+    readonly pattern: string;
+}
+
 ### dist/retention.d.ts#HARD_LIMIT_BYTES
 export declare const HARD_LIMIT_BYTES: number;
 
 ### dist/retention.d.ts#RetentionRules
 export type RetentionRules = {
     readonly [signal in Signal]: SignalRule;
+} & {
+    readonly events?: readonly EventRule[] | undefined;
 };
 
 ### dist/retention.d.ts#SIGNALS
@@ -407,6 +440,12 @@ export interface SignalRule {
     readonly maxBytes: number;
 }
 
+### dist/retention.d.ts#eventRuleOf
+export declare const eventRuleOf: (rules: readonly EventRule[], name: string) => EventRule | undefined;
+
+### dist/retention.d.ts#retentionOf
+export declare const retentionOf: (json: string) => RetentionRules;
+
 ### dist/retention.d.ts#retentionProblems
 export declare const retentionProblems: (rules: RetentionRules) => string[];
 
@@ -417,6 +456,9 @@ export declare const MIGRATIONS: readonly Migration[];
 export type Pruned = {
     readonly [signal in Signal]: SignalPrune;
 } & {
+    readonly events: {
+        readonly [pattern: string]: SignalPrune;
+    };
     readonly done: boolean;
 };
 
@@ -450,6 +492,10 @@ export interface Store {
     prune(nowMs: number, batches?: number): Pruned;
     sizes(): {
         readonly [signal in Signal]: SignalSize;
+    } & {
+        readonly events: {
+            readonly [pattern: string]: SignalSize;
+        };
     };
     fileBytes(): number;
     close(): void;
@@ -465,6 +511,9 @@ export interface StoreOptions {
 export declare const TIME_COLUMN: {
     readonly [signal in Signal]: string;
 };
+
+### dist/store.d.ts#eventSizeKey
+export declare const eventSizeKey: (pattern: string) => string;
 
 ### dist/store.d.ts#openStore
 export declare const openStore: (path: string, options?: StoreOptions) => Store;
