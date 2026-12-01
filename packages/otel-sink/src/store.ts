@@ -1,11 +1,14 @@
 /**
  * The store of the sink: one SQLite file with a table for each signal. Each row has its size in bytes, and triggers
  * keep the sum of each table in the table `sizes`. Thus the prune reads one row to know the size of a signal.
+ *
+ * A log record whose event name matches an event rule goes to the table `events`, with the pattern of its rule. The
+ * table `sizes` has a row for each rule, and the prune of a rule reads that row.
  */
 import { migrate, openDatabase, transaction, type Migration } from "@mark1russell7/sqlite";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import type { LogRow, PointRow, SpanRow } from "./otlp.ts";
-import { DEFAULT_RETENTION, retentionProblems, SIGNALS, type RetentionRules, type Signal } from "./retention.ts";
+import { DEFAULT_RETENTION, eventRuleOf, retentionProblems, SIGNALS, type RetentionRules, type Signal } from "./retention.ts";
 
 /** The column of the time of each signal, in nanoseconds since the epoch */
 export const TIME_COLUMN: { readonly [signal in Signal]: string } = { spans: "start_ns", logs: "time_ns", points: "time_ns" };
@@ -35,7 +38,29 @@ export const MIGRATIONS: readonly Migration[] = [
    CREATE TABLE sizes (signal TEXT PRIMARY KEY, rows INTEGER NOT NULL, bytes INTEGER NOT NULL);
    INSERT INTO sizes (signal, rows, bytes) VALUES ('spans', 0, 0), ('logs', 0, 0), ('points', 0, 0);
    ${SIGNALS.map(sizeTriggers).join("\n")}`,
+  `ALTER TABLE logs ADD COLUMN event_name TEXT;
+   CREATE INDEX logs_event_time ON logs (event_name, time_ns) WHERE event_name IS NOT NULL;
+   CREATE TABLE events (time_ns INTEGER NOT NULL, service TEXT NOT NULL, severity INTEGER, body TEXT, trace_id TEXT, span_id TEXT,
+     attributes TEXT NOT NULL, event_name TEXT NOT NULL, rule TEXT NOT NULL, bytes INTEGER NOT NULL);
+   CREATE INDEX events_rule_time ON events (rule, time_ns);
+   CREATE INDEX events_name_time ON events (event_name, time_ns);
+   CREATE INDEX events_trace ON events (trace_id);
+   CREATE TRIGGER events_insert AFTER INSERT ON events BEGIN
+     INSERT INTO sizes (signal, rows, bytes) VALUES ('event:' || NEW.rule, 1, NEW.bytes)
+       ON CONFLICT (signal) DO UPDATE SET rows = rows + 1, bytes = bytes + excluded.bytes; END;
+   CREATE TRIGGER events_delete AFTER DELETE ON events BEGIN
+     UPDATE sizes SET rows = rows - 1, bytes = bytes - OLD.bytes WHERE signal = 'event:' || OLD.rule; END;
+   CREATE TRIGGER events_rule AFTER UPDATE OF rule ON events BEGIN
+     UPDATE sizes SET rows = rows - 1, bytes = bytes - OLD.bytes WHERE signal = 'event:' || OLD.rule;
+     INSERT INTO sizes (signal, rows, bytes) VALUES ('event:' || NEW.rule, 1, NEW.bytes)
+       ON CONFLICT (signal) DO UPDATE SET rows = rows + 1, bytes = bytes + excluded.bytes; END;`,
 ];
+
+/** The key of the size of the events of a rule in the table `sizes`: `event:` and the pattern of the rule */
+export const eventSizeKey = (pattern: string): string => `event:${pattern}`;
+
+/** The columns of a log record that the tables `logs` and `events` share */
+const LOG_FIELDS = "time_ns, service, severity, body, trace_id, span_id, attributes, event_name";
 
 /** The size of a signal in the store */
 export interface SignalSize {
@@ -49,8 +74,8 @@ export interface SignalPrune {
   readonly capped: number;
 }
 
-/** The result of a prune: the rows that it deleted for each signal, and if it is done */
-export type Pruned = { readonly [signal in Signal]: SignalPrune } & { readonly done: boolean };
+/** The result of a prune: the rows that it deleted for each signal and for the events of each rule, and if it is done */
+export type Pruned = { readonly [signal in Signal]: SignalPrune } & { readonly events: { readonly [pattern: string]: SignalPrune }; readonly done: boolean };
 
 /** The rows of one export */
 export interface Rows {
@@ -69,11 +94,13 @@ export interface Store {
   /**
    * This method deletes the rows past the age of each signal at `nowMs`, then the oldest rows past each size. Each
    * delete is one transaction of at most `batch` rows. The prune stops after `batches` deletes (no bound by default),
-   * and then `done` is false. Thus a caller can let other work go between two parts of a long prune.
+   * and then `done` is false. Thus a caller can let other work go between two parts of a long prune. The next prune
+   * starts at the signal or the event rule where the last one stopped. Thus each rule gets its turn, also when one
+   * budget does not reach all the rules.
    */
   prune(nowMs: number, batches?: number): Pruned;
-  /** This method gives the count and the size of the rows of each signal. */
-  sizes(): { readonly [signal in Signal]: SignalSize };
+  /** This method gives the count and the size of the rows of each signal, and of the events of each rule by its pattern. */
+  sizes(): { readonly [signal in Signal]: SignalSize } & { readonly events: { readonly [pattern: string]: SignalSize } };
   /** This method gives the size of the file in bytes, without its write-ahead log. */
   fileBytes(): number;
   close(): void;
@@ -93,7 +120,7 @@ export const ROW_OVERHEAD = 32;
 const spanBytes = (row: SpanRow): number =>
   ROW_OVERHEAD + 8 * 4 + textBytes(row.traceId) + textBytes(row.spanId) + textBytes(row.parentId) + textBytes(row.service) + textBytes(row.name) + textBytes(row.attributes);
 const logBytes = (row: LogRow): number =>
-  ROW_OVERHEAD + 8 * 2 + textBytes(row.service) + textBytes(row.body) + textBytes(row.traceId) + textBytes(row.spanId) + textBytes(row.attributes);
+  ROW_OVERHEAD + 8 * 2 + textBytes(row.service) + textBytes(row.body) + textBytes(row.traceId) + textBytes(row.spanId) + textBytes(row.attributes) + textBytes(row.eventName);
 const pointBytes = (row: PointRow): number =>
   ROW_OVERHEAD + 8 * 2 + textBytes(row.service) + textBytes(row.metric) + textBytes(row.attributes) + textBytes(row.histogram);
 
@@ -113,6 +140,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     // Only a file with no tables takes this pragma. Thus it must come before the first step of the schema.
     db.exec("PRAGMA auto_vacuum = INCREMENTAL");
     migrate(db, MIGRATIONS, { name: "otel-sink" });
+    reassign(db, rules);
   } catch (error) {
     db.close();
     throw error;
@@ -121,21 +149,52 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
   const insertSpan = db.prepare(
     "INSERT INTO spans (trace_id, span_id, parent_id, service, name, kind, start_ns, end_ns, status, attributes, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   );
-  const insertLog = db.prepare("INSERT INTO logs (time_ns, service, severity, body, trace_id, span_id, attributes, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+  const insertLog = db.prepare(`INSERT INTO logs (${LOG_FIELDS}, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const insertEvent = db.prepare(`INSERT INTO events (${LOG_FIELDS}, rule, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const insertPoint = db.prepare("INSERT INTO points (time_ns, service, metric, attributes, value, histogram, bytes) VALUES (?, ?, ?, ?, ?, ?, ?)");
   const readSize = db.prepare("SELECT rows, bytes FROM sizes WHERE signal = ?");
-  const deleteAged = Object.fromEntries(
-    SIGNALS.map((signal) => [
-      signal,
-      db.prepare(`DELETE FROM ${signal} WHERE rowid IN (SELECT rowid FROM ${signal} WHERE ${TIME_COLUMN[signal]} < ? ORDER BY ${TIME_COLUMN[signal]} LIMIT ?)`),
-    ]),
-  ) as Record<Signal, StatementSync>;
-  const deleteOldest = Object.fromEntries(
-    SIGNALS.map((signal) => [signal, db.prepare(`DELETE FROM ${signal} WHERE rowid IN (SELECT rowid FROM ${signal} ORDER BY ${TIME_COLUMN[signal]} LIMIT ?)`)]),
-  ) as Record<Signal, StatementSync>;
 
-  const size = (signal: Signal): SignalSize => {
-    const row = readSize.get(signal);
+  /** A part of the store with its own rule: a signal, or the events of one rule */
+  interface Part {
+    readonly deleteAged: StatementSync;
+    readonly deleteOldest: StatementSync;
+    /** The first parameters of the two deletes */
+    readonly params: readonly string[];
+    /** The key of its row in the table `sizes` */
+    readonly sizeKey: string;
+    readonly maxAgeMs: number;
+    readonly maxBytes: number;
+  }
+  const signalParts = Object.fromEntries(
+    SIGNALS.map((signal): [Signal, Part] => [
+      signal,
+      {
+        deleteAged: db.prepare(`DELETE FROM ${signal} WHERE rowid IN (SELECT rowid FROM ${signal} WHERE ${TIME_COLUMN[signal]} < ? ORDER BY ${TIME_COLUMN[signal]} LIMIT ?)`),
+        deleteOldest: db.prepare(`DELETE FROM ${signal} WHERE rowid IN (SELECT rowid FROM ${signal} ORDER BY ${TIME_COLUMN[signal]} LIMIT ?)`),
+        params: [],
+        sizeKey: signal,
+        maxAgeMs: rules[signal].maxAgeMs,
+        maxBytes: rules[signal].maxBytes,
+      },
+    ]),
+  ) as Record<Signal, Part>;
+  const deleteAgedEvents = db.prepare("DELETE FROM events WHERE rowid IN (SELECT rowid FROM events WHERE rule = ? AND time_ns < ? ORDER BY time_ns LIMIT ?)");
+  const deleteOldestEvents = db.prepare("DELETE FROM events WHERE rowid IN (SELECT rowid FROM events WHERE rule = ? ORDER BY time_ns LIMIT ?)");
+  const eventParts = (rules.events ?? []).map((rule): readonly [string, Part] => [
+    rule.pattern,
+    {
+      deleteAged: deleteAgedEvents,
+      deleteOldest: deleteOldestEvents,
+      params: [rule.pattern],
+      sizeKey: eventSizeKey(rule.pattern),
+      maxAgeMs: rule.maxAgeMs,
+      maxBytes: rule.maxBytes,
+    },
+  ]);
+  const eventPartOf = new Map(eventParts);
+
+  const size = (key: string): SignalSize => {
+    const row = readSize.get(key);
     return { rows: Number(row?.["rows"] ?? 0), bytes: Number(row?.["bytes"] ?? 0) };
   };
 
@@ -146,7 +205,8 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
   }
   const unbounded = (): Budget => ({ left: Number.POSITIVE_INFINITY, complete: true });
 
-  const age = (signal: Signal, cutoff: bigint, budget: Budget): number => {
+  const age = (part: Part, nowMs: number, budget: Budget): number => {
+    const cutoff = BigInt(Math.floor(nowMs - part.maxAgeMs)) * 1_000_000n;
     let deleted = 0;
     for (;;) {
       if (budget.left <= 0) {
@@ -154,17 +214,17 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         return deleted;
       }
       budget.left--;
-      const changes = Number(transaction(db, () => deleteAged[signal].run(cutoff, batch)).changes);
+      const changes = Number(transaction(db, () => part.deleteAged.run(...part.params, cutoff, batch)).changes);
       deleted += changes;
       if (changes < batch) return deleted;
     }
   };
 
-  const cap = (signal: Signal, budget: Budget): number => {
+  const cap = (part: Part, budget: Budget): number => {
     let deleted = 0;
     for (;;) {
-      const { rows, bytes } = size(signal);
-      const excess = bytes - rules[signal].maxBytes;
+      const { rows, bytes } = size(part.sizeKey);
+      const excess = bytes - part.maxBytes;
       if (excess <= 0 || rows === 0) return deleted;
       if (budget.left <= 0) {
         budget.complete = false;
@@ -172,37 +232,69 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
       }
       budget.left--;
       const count = Math.min(batch, rows, Math.max(1, Math.ceil(excess / (bytes / rows))));
-      deleted += Number(transaction(db, () => deleteOldest[signal].run(count)).changes);
+      deleted += Number(transaction(db, () => part.deleteOldest.run(...part.params, count)).changes);
     }
   };
+
+  /** Each part in the order of a prune: the signals, then the event rules */
+  const parts: readonly (readonly [string, Part])[] = [...SIGNALS.map((signal) => [signal, signalParts[signal]] as const), ...eventParts];
+  /** The index of the part where the next prune starts: the part where the budget of the last prune ended */
+  let cursor = 0;
 
   let closed = false;
   return {
     db,
     rules,
     insert(rows) {
+      const touched = new Set<string>();
       transaction(db, () => {
         for (const r of rows.spans ?? [])
           insertSpan.run(r.traceId, r.spanId, r.parentId, r.service, r.name, r.kind, r.startNs, r.endNs, r.status, r.attributes, spanBytes(r));
-        for (const r of rows.logs ?? []) insertLog.run(r.timeNs, r.service, r.severity, r.body, r.traceId, r.spanId, r.attributes, logBytes(r));
+        for (const r of rows.logs ?? []) {
+          const rule = r.eventName === null ? undefined : eventRuleOf(rules.events ?? [], r.eventName);
+          if (rule === undefined) insertLog.run(r.timeNs, r.service, r.severity, r.body, r.traceId, r.spanId, r.attributes, r.eventName, logBytes(r));
+          else {
+            insertEvent.run(r.timeNs, r.service, r.severity, r.body, r.traceId, r.spanId, r.attributes, r.eventName, rule.pattern, logBytes(r));
+            touched.add(rule.pattern);
+          }
+        }
         for (const r of rows.points ?? []) insertPoint.run(r.timeNs, r.service, r.metric, r.attributes, r.value, r.histogram, pointBytes(r));
       });
-      for (const signal of SIGNALS) if ((rows[signal]?.length ?? 0) > 0) cap(signal, unbounded());
+      for (const signal of SIGNALS) if ((rows[signal]?.length ?? 0) > 0) cap(signalParts[signal], unbounded());
+      for (const pattern of touched) {
+        const part = eventPartOf.get(pattern);
+        if (part !== undefined) cap(part, unbounded());
+      }
     },
     prune(nowMs, batches = Number.POSITIVE_INFINITY) {
       if (!(batches >= 1)) throw new RangeError(`batches must be 1 or more: ${batches}`);
       const budget: Budget = { left: batches, complete: true };
-      const result = {} as Record<Signal, SignalPrune>;
-      for (const signal of SIGNALS) {
-        const cutoff = BigInt(Math.floor(nowMs - rules[signal].maxAgeMs)) * 1_000_000n;
-        const aged = age(signal, cutoff, budget);
-        result[signal] = { aged, capped: cap(signal, budget) };
+      const none = (): SignalPrune => ({ aged: 0, capped: 0 });
+      const result = { spans: none(), logs: none(), points: none() } as Record<Signal, SignalPrune>;
+      const events: Record<string, SignalPrune> = Object.fromEntries(eventParts.map(([pattern]) => [pattern, none()]));
+      for (let step = 0; step < parts.length; step++) {
+        const index = (cursor + step) % parts.length;
+        const [key, part] = parts[index] as readonly [string, Part];
+        const aged = age(part, nowMs, budget);
+        const pruned = { aged, capped: cap(part, budget) };
+        if (index < SIGNALS.length) result[key as Signal] = pruned;
+        else events[key] = pruned;
+        if (!budget.complete) {
+          cursor = index;
+          break;
+        }
       }
+      if (budget.complete) cursor = 0;
       db.exec("PRAGMA incremental_vacuum");
-      return { ...result, done: budget.complete };
+      return { ...result, events, done: budget.complete };
     },
     sizes() {
-      return { spans: size("spans"), logs: size("logs"), points: size("points") };
+      return {
+        spans: size("spans"),
+        logs: size("logs"),
+        points: size("points"),
+        events: Object.fromEntries(eventParts.map(([pattern, part]) => [pattern, size(part.sizeKey)])),
+      };
     },
     fileBytes() {
       const pages = Number(db.prepare("PRAGMA page_count").get()?.["page_count"] ?? 0);
@@ -215,4 +307,35 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
       db.close();
     },
   };
+};
+
+/**
+ * This function moves the log records to the table of their rule, after a change of the rules. An event of a rule that
+ * is gone goes to its new rule or to the logs. An event in the logs whose name has a rule goes to the events of that
+ * rule. Then it deletes the size rows of the rules with no events. It reads only the distinct event names.
+ */
+const reassign = (db: DatabaseSync, rules: RetentionRules): void => {
+  const eventRules = rules.events ?? [];
+  transaction(db, () => {
+    for (const row of db.prepare("SELECT DISTINCT event_name AS name, rule FROM events").all()) {
+      const name = String(row["name"]);
+      const rule = String(row["rule"]);
+      const wanted = eventRuleOf(eventRules, name)?.pattern;
+      if (wanted === rule) continue;
+      if (wanted !== undefined) {
+        db.prepare("UPDATE events SET rule = ? WHERE event_name = ? AND rule = ?").run(wanted, name, rule);
+        continue;
+      }
+      db.prepare(`INSERT INTO logs (${LOG_FIELDS}, bytes) SELECT ${LOG_FIELDS}, bytes FROM events WHERE event_name = ? AND rule = ?`).run(name, rule);
+      db.prepare("DELETE FROM events WHERE event_name = ? AND rule = ?").run(name, rule);
+    }
+    for (const row of db.prepare("SELECT DISTINCT event_name AS name FROM logs WHERE event_name IS NOT NULL").all()) {
+      const name = String(row["name"]);
+      const rule = eventRuleOf(eventRules, name);
+      if (rule === undefined) continue;
+      db.prepare(`INSERT INTO events (${LOG_FIELDS}, rule, bytes) SELECT ${LOG_FIELDS}, ?, bytes FROM logs WHERE event_name = ?`).run(rule.pattern, name);
+      db.prepare("DELETE FROM logs WHERE event_name = ?").run(name);
+    }
+    db.prepare("DELETE FROM sizes WHERE signal LIKE 'event:%' AND rows = 0").run();
+  });
 };

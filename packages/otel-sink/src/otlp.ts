@@ -53,6 +53,8 @@ export interface OtlpLogRecord {
   readonly traceId?: string;
   readonly spanId?: string;
   readonly attributes?: readonly KeyValue[];
+  /** The name of the event of the record, for example `deploy.done`. A record with no event name is a plain log record. */
+  readonly eventName?: string;
 }
 
 /** A point of a sum or a gauge, in the JSON of OTLP */
@@ -125,6 +127,8 @@ export interface LogRow {
   readonly traceId: string | null;
   readonly spanId: string | null;
   readonly attributes: string;
+  /** The event name, or null for a plain log record */
+  readonly eventName: string | null;
 }
 
 /** A metric point as a row of the store */
@@ -218,6 +222,13 @@ export const spanRows = (body: TracesExport): SpanRow[] => {
   return rows;
 };
 
+/** The event name of a record: a string that is not empty, else null. Another type is an error of the shape. */
+const eventNameOf = (value: unknown): string | null => {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value !== "string") throw new OtlpShapeError("eventName must be a string");
+  return value;
+};
+
 /** This function gives a row for each log record of an export of logs. A record without a time gets its observed time. */
 export const logRows = (body: LogsExport): LogRow[] => {
   const rows: LogRow[] = [];
@@ -235,6 +246,7 @@ export const logRows = (body: LogsExport): LogRow[] => {
           traceId: id(log.traceId, "traceId"),
           spanId: id(log.spanId, "spanId"),
           attributes: JSON.stringify(attributesOf(log.attributes)),
+          eventName: eventNameOf(log.eventName),
         });
       }
   }

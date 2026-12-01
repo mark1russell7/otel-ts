@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 import type { ServiceBuilder } from "@mark1russell7/service";
 import { handle, httpTransport, pathOf, type RequestHandler } from "@mark1russell7/service/http";
 import { logRows, OtlpShapeError, pointRows, spanRows, type LogsExport, type MetricsExport, type TracesExport } from "./otlp.ts";
-import { errors, services, slowest, trace, TRACE_ID, windowProblems, type Window } from "./query.ts";
+import { errors, eventWindowProblems, events, services, slowest, trace, TRACE_ID, windowProblems, type EventWindow, type Window } from "./query.ts";
 import type { Rows, Store } from "./store.ts";
 
 const unzip = promisify(gunzip);
@@ -35,7 +35,7 @@ export const DEFAULT_WINDOW_MS: number = 60 * 60 * 1000;
 export const DEFAULT_LIMIT = 50;
 
 /** The routes of the queries. Each one is idempotent. */
-export const QUERY_ROUTES = ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/stats"] as const;
+export const QUERY_ROUTES = ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/stats"] as const;
 
 const s = (value: number) => ({ value, unit: "s" });
 
@@ -112,7 +112,7 @@ const receiverRouteOf = (req: IncomingMessage): string | null => {
 
 /**
  * This function reads one export and stores its rows. A refusal is a reply with its status, not a failure of the
- * work: a 4xx is an error of the client, thus the request tracking records it as done.
+ * work. A 4xx is an error of the client, thus the request tracking records it as done.
  */
 const receive = async (req: IncomingMessage, store: () => Store): Promise<JsonReply> => {
   const toRows = RECEIVERS[pathOf(req.url)];
@@ -165,6 +165,20 @@ export const windowOf = (url: string | undefined, nowMs: number): Window => {
   };
 };
 
+/** This function gives the window of a query of events: the window, `name` and `distinct` of the query string. */
+export const eventWindowOf = (url: string | undefined, nowMs: number): EventWindow => {
+  const query = new URL(url ?? "/", "http://sink").searchParams;
+  const distinct = query.get("distinct");
+  return { ...windowOf(url, nowMs), name: query.get("name") ?? "", ...(distinct === null ? {} : { distinct }) };
+};
+
+/** This function gives the problems of the parameters of a query route. */
+const problemsOf = (route: (typeof QUERY_ROUTES)[number], url: string | undefined, window: Window, nowMs: number): string[] => {
+  if (route === "GET /api/trace") return TRACE_ID.test(traceIdOf(url)) ? [] : ["id must be a trace id of 32 hex digits"];
+  if (route === "GET /api/events") return eventWindowProblems(eventWindowOf(url, nowMs));
+  return windowProblems(window);
+};
+
 const traceIdOf = (url: string | undefined): string => new URL(url ?? "/", "http://sink").searchParams.get("id")?.toLowerCase() ?? "";
 
 /**
@@ -177,8 +191,9 @@ const query = (route: (typeof QUERY_ROUTES)[number], answer: (window: Window, re
     "api",
     route,
     (req) => {
-      const window = windowOf(req.url, now());
-      const problems = route === "GET /api/trace" ? (TRACE_ID.test(traceIdOf(req.url)) ? [] : ["id must be a trace id of 32 hex digits"]) : windowProblems(window);
+      const nowMs = now();
+      const window = windowOf(req.url, nowMs);
+      const problems = problemsOf(route, req.url, window, nowMs);
       return problems.length === 0 ? { status: 200, body: answer(window, req) } : { status: 400, body: { problems } };
     },
     asJson,
@@ -203,6 +218,7 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   http.mount(query("GET /api/errors", (window) => errors(store().db, window), now));
   http.mount(query("GET /api/services", (window) => services(store().db, window), now));
   http.mount(query("GET /api/trace", (_window, req) => trace(store().db, traceIdOf(req.url)), now));
+  http.mount(query("GET /api/events", (window, req) => events(store().db, { ...eventWindowOf(req.url, 0), ...window }), now));
   http.mount(
     query(
       "GET /api/stats",
