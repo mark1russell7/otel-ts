@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { context, isSpanContextValid, propagation, trace } from "@opentelemetry/api";
 import { ExportResultCode } from "@opentelemetry/core";
+import { MeterProvider } from "@opentelemetry/sdk-metrics";
 import { SimpleSpanProcessor, type ReadableSpan, type SpanExporter } from "@opentelemetry/sdk-trace";
 import { contextValue, defineContextKeys, withContext, withInternalCall } from "../../src/context.js";
 import { contextRegistrationOwner } from "../../src/context-propagator.js";
@@ -97,5 +98,17 @@ describe("startNodeContext", () => {
 
     started = startNodeContext({ env: {} });
     expect(contextRegistrationOwner()).toBe("startNodeContext()");
+  });
+
+  it("stops the provider of an earlier factory when a later factory throws, and gives the registration back", async () => {
+    // Each provider factory after the first can throw. Then the providers that the call made before it must stop.
+    const meterProvider = new MeterProvider();
+    const shutdown = vi.spyOn(meterProvider, "shutdown");
+    const loggerProvider = (): never => {
+      throw new Error("no logger provider");
+    };
+    expect(() => startNodeContext({ env: {}, meterProvider: () => meterProvider, loggerProvider })).toThrow("no logger provider");
+    await vi.waitFor(() => expect(shutdown).toHaveBeenCalledOnce());
+    expect(contextRegistrationOwner()).toBeUndefined();
   });
 });

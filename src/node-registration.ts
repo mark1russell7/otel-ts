@@ -101,6 +101,8 @@ export function registerNodeContext(caller: string, options: NodeContextRegistra
     meterProvider = options.meterProvider?.(resource);
     loggerProvider = options.loggerProvider?.(resource);
   } catch (error) {
+    // A later factory threw. Stop the meter provider of an earlier factory, else its reader goes on to export on its timer.
+    void stopProvider(meterProvider);
     release();
     throw error;
   }
