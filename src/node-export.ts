@@ -1,7 +1,7 @@
 /**
- * The entry `@mark1russell7/otel-ts/node/export`: the span processors and the meter provider that export the spans
- * and the metrics of a program that starts the context with `startNodeContext()` of the entry `/node/context`, with
- * no SDK of `@opentelemetry/sdk-node`.
+ * The entry `@mark1russell7/otel-ts/node/export`: the span processors, the meter provider and the logger provider
+ * that export the spans, the metrics and the log records of a program that starts the context with
+ * `startNodeContext()` of the entry `/node/context`, with no SDK of `@opentelemetry/sdk-node`.
  *
  * The processors are those of the entry `/node`: the context processor, then one processor for each exporter of
  * `OTEL_TRACES_EXPORTER`, with the protocol of `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` or `OTEL_EXPORTER_OTLP_PROTOCOL`.
@@ -13,10 +13,12 @@
  *
  * const exporting = process.env["OTEL_EXPORTER_OTLP_ENDPOINT"] ? await import("@mark1russell7/otel-ts/node/export") : undefined;
  * const meterProvider = exporting?.exportMeterProvider();
+ * const loggerProvider = exporting?.exportLoggerProvider();
  * const telemetry = startNodeContext({
  *   serviceName: "my-tool",
  *   spanProcessors: exporting?.exportSpanProcessors() ?? [],
  *   ...(meterProvider ? { meterProvider } : {}),
+ *   ...(loggerProvider ? { loggerProvider } : {}),
  * });
  * // The work of the program, then:
  * await telemetry.shutdown();
@@ -24,10 +26,12 @@
  *
  * @packageDocumentation
  */
+import { LoggerProvider, type LogRecordExporter } from "@opentelemetry/sdk-logs";
 import { MeterProvider, type PushMetricExporter } from "@opentelemetry/sdk-metrics";
 import type { SpanExporter, SpanProcessor } from "@opentelemetry/sdk-trace";
 import { contextMetricViews } from "./context-processors.js";
-import { histogramAggregation, nodeSpanProcessors } from "./node-exporters.js";
+import { histogramAggregation, nodeLogRecordProcessors, nodeSpanProcessors } from "./node-exporters.js";
+import type { NodeLoggerProviderFactory } from "./node-logger.js";
 import { metricReaderSettings, nodeMetricReaders } from "./node-metric-exporters.js";
 import type { NodeMeterProviderFactory } from "./node-meter.js";
 
@@ -82,4 +86,33 @@ export function exportMeterProvider(options: ExportMetricOptions = {}): NodeMete
   if (options.exporter === undefined && settings.names.length === 0) return undefined;
   const aggregation = histogramAggregation(env);
   return (resource) => new MeterProvider({ resource, readers: nodeMetricReaders(settings, options.exporter), views: contextMetricViews(aggregation) });
+}
+
+/** The options of `exportLoggerProvider()` */
+export interface ExportLogOptions {
+  /**
+   * The environment of `OTEL_EXPORTER_OTLP_ENDPOINT`, of the exporter names and of the protocols. Default:
+   * `process.env`. An OTLP exporter reads its endpoint, headers and timeout from `process.env`, not from this object.
+   */
+  env?: NodeJS.ProcessEnv;
+  /** The log record exporter. With it, the logger provider exports to it, also with no endpoint. Default: the exporters of the variables. */
+  exporter?: LogRecordExporter;
+}
+
+/**
+ * The logger provider that exports the log records, for the option `loggerProvider` of `startNodeContext()`. It has
+ * the resource of the spans and the processors of the entry `/node`: the context processor, then one processor for
+ * each exporter of `OTEL_LOGS_EXPORTER`, with the protocol of `OTEL_EXPORTER_OTLP_LOGS_PROTOCOL` or
+ * `OTEL_EXPORTER_OTLP_PROTOCOL`. A log record of the API gets the trace context and the context values of its call.
+ *
+ * With no value in `OTEL_EXPORTER_OTLP_ENDPOINT` and no `exporter`, it gives `undefined`, and the loggers of the API
+ * record nothing. `OTEL_LOGS_EXPORTER=none` also gives `undefined`. A bad variable is an error here. The `shutdown()`
+ * of the context exports the last records.
+ */
+export function exportLoggerProvider(options: ExportLogOptions = {}): NodeLoggerProviderFactory | undefined {
+  const env = options.env ?? process.env;
+  if (options.exporter === undefined && !env["OTEL_EXPORTER_OTLP_ENDPOINT"]) return undefined;
+  const processors = nodeLogRecordProcessors(env, options.exporter);
+  if (processors.length === 0) return undefined;
+  return (resource) => new LoggerProvider({ resource, processors });
 }

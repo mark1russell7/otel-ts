@@ -120,6 +120,8 @@ describe("the module graph of each entry", () => {
     const packages = runtimePackages("src/node-export.ts");
     expect(packages).toContain("@opentelemetry/exporter-trace-otlp-proto");
     expect(packages).toContain("@opentelemetry/exporter-metrics-otlp-proto");
+    expect(packages).toContain("@opentelemetry/exporter-logs-otlp-proto");
+    expect(packages).toContain("@opentelemetry/sdk-logs");
     expect(packages.filter((name) => name === "@opentelemetry/sdk-node" || name.startsWith("@opentelemetry/instrumentation"))).toEqual([]);
     // /node/context does not load the exporters
     expect(runtimeFiles("src/node-context.ts")).not.toContain("node-exporters.ts");

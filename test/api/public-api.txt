@@ -116,6 +116,8 @@ startNodeTelemetry: dist/node.d.ts#startNodeTelemetry
 
 NodeContext: dist/node-context.d.ts#NodeContext
 NodeContextOptions: dist/node-context.d.ts#NodeContextOptions
+type NodeLoggerProvider: dist/node-logger.d.ts#NodeLoggerProvider
+type NodeLoggerProviderFactory: dist/node-logger.d.ts#NodeLoggerProviderFactory
 type NodeMeterProvider: dist/node-meter.d.ts#NodeMeterProvider
 type NodeMeterProviderFactory: dist/node-meter.d.ts#NodeMeterProviderFactory
 startNodeContext: dist/node-context.d.ts#startNodeContext
@@ -128,8 +130,10 @@ spanProcessorsFromEnv: dist/node-env.d.ts#spanProcessorsFromEnv
 
 ## ./node/export (dist/node-export.d.ts): names
 
+ExportLogOptions: dist/node-export.d.ts#ExportLogOptions
 ExportMetricOptions: dist/node-export.d.ts#ExportMetricOptions
 ExportSpanOptions: dist/node-export.d.ts#ExportSpanOptions
+exportLoggerProvider: dist/node-export.d.ts#exportLoggerProvider
 exportMeterProvider: dist/node-export.d.ts#exportMeterProvider
 exportSpanProcessors: dist/node-export.d.ts#exportSpanProcessors
 
@@ -510,6 +514,7 @@ export interface NodeContextOptions {
     resourceAttributes?: Attributes;
     spanProcessors?: readonly SpanProcessor[];
     meterProvider?: NodeMeterProviderFactory;
+    loggerProvider?: NodeLoggerProviderFactory;
     env?: NodeJS.ProcessEnv;
 }
 
@@ -529,6 +534,12 @@ export declare function loadOtelEnv(file: string, env?: NodeJS.ProcessEnv): Otel
 ### dist/node-env.d.ts#spanProcessorsFromEnv
 export declare function spanProcessorsFromEnv(env?: NodeJS.ProcessEnv): Promise<SpanProcessor[]>;
 
+### dist/node-export.d.ts#ExportLogOptions
+export interface ExportLogOptions {
+    env?: NodeJS.ProcessEnv;
+    exporter?: LogRecordExporter;
+}
+
 ### dist/node-export.d.ts#ExportMetricOptions
 export interface ExportMetricOptions {
     env?: NodeJS.ProcessEnv;
@@ -540,6 +551,9 @@ export interface ExportSpanOptions {
     env?: NodeJS.ProcessEnv;
     exporter?: SpanExporter;
 }
+
+### dist/node-export.d.ts#exportLoggerProvider
+export declare function exportLoggerProvider(options?: ExportLogOptions): NodeLoggerProviderFactory | undefined;
 
 ### dist/node-export.d.ts#exportMeterProvider
 export declare function exportMeterProvider(options?: ExportMetricOptions): NodeMeterProviderFactory | undefined;
@@ -564,6 +578,15 @@ export declare function histogramAggregation(env: Env): AggregationSelector;
 
 ### dist/node-exporters.d.ts#otlpProtocol
 export declare function otlpProtocol(signal: OtlpSignal, env: Env): OtlpProtocol;
+
+### dist/node-logger.d.ts#NodeLoggerProvider
+export interface NodeLoggerProvider extends LoggerProvider {
+    forceFlush(): Promise<void>;
+    shutdown(): Promise<void>;
+}
+
+### dist/node-logger.d.ts#NodeLoggerProviderFactory
+export type NodeLoggerProviderFactory = (resource: Resource) => NodeLoggerProvider;
 
 ### dist/node-meter.d.ts#NodeMeterProvider
 export interface NodeMeterProvider extends MeterProvider {

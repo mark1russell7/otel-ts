@@ -593,17 +593,19 @@ export const telemetry = startNodeContext({
 
 `startNodeContext()` and `startNodeTelemetry()` refuse each other: only one part of a program registers the context.
 
-To export the spans and the metrics with no SDK of `sdk-node`, give the processors and the meter provider of the entry `@mark1russell7/otel-ts/node/export`. The entry loads the exporters, so import it only when the program exports:
+To export the spans, the metrics and the logs with no SDK of `sdk-node`, give the processors and the providers of the entry `@mark1russell7/otel-ts/node/export`. The entry loads the exporters, so import it only when the program exports:
 
 ```ts
 import { startNodeContext } from "@mark1russell7/otel-ts/node/context";
 
 const exporting = process.env["OTEL_EXPORTER_OTLP_ENDPOINT"] ? await import("@mark1russell7/otel-ts/node/export") : undefined;
 const meterProvider = exporting?.exportMeterProvider();
+const loggerProvider = exporting?.exportLoggerProvider();
 export const telemetry = startNodeContext({
   serviceName: "my-tool",
   spanProcessors: exporting?.exportSpanProcessors() ?? [],
   ...(meterProvider ? { meterProvider } : {}),
+  ...(loggerProvider ? { loggerProvider } : {}),
 });
 ```
 
@@ -612,8 +614,10 @@ export const telemetry = startNodeContext({
 - The meter provider has the resource of the spans and the views of `/node`: a metric gets no attribute of a context key with `cardinality: "high"`. It has one periodic reader for each exporter of `OTEL_METRICS_EXPORTER`, each `OTEL_METRIC_EXPORT_INTERVAL` ms (default 60000).
 - With no value in `OTEL_EXPORTER_OTLP_ENDPOINT`, `exportMeterProvider()` gives `undefined`, and the meters of the API record nothing. The option `exporter` exports to a metric exporter of the program.
 - The meter provider takes the metrics of an instrumentation, for example the event loop and garbage collector metrics of `@opentelemetry/instrumentation-runtime-node`.
-- `telemetry.shutdown()` flushes the spans and the metrics. A command line calls it before it ends.
-- For the logs, and for the instrumentations of calls, import `startNodeTelemetry()` from `/node` in place of `startNodeContext()`.
+- The logger provider has the resource of the spans and the log processors of `/node`: the context processor, then one processor for each exporter of `OTEL_LOGS_EXPORTER`. A log record of the API gets the trace context and the context values of its call.
+- With no value in `OTEL_EXPORTER_OTLP_ENDPOINT`, `exportLoggerProvider()` gives `undefined`, and the loggers of the API record nothing. The option `exporter` exports to a log record exporter of the program.
+- `telemetry.shutdown()` flushes the spans, the metrics and the log records. A command line calls it before it ends.
+- For the instrumentations of calls, import `startNodeTelemetry()` from `/node` in place of `startNodeContext()`.
 
 A service can keep its export settings in a file in its own folder, in the format of `node --env-file`. The entry `@mark1russell7/otel-ts/node/env` reads that file and loads the exporters only when the file names an endpoint:
 
