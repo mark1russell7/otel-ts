@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { init, parse } from "es-module-lexer";
 import { describe, expect, it } from "vitest";
+import { OTLP_EXPORTER_PACKAGES, type OtlpSignal } from "../../src/node-exporters.js";
 
 const root = resolve(import.meta.dirname, "..", "..");
 
@@ -115,12 +116,14 @@ describe("the module graph of each entry", () => {
     expect(runtimeFiles("src/node-env.ts")).not.toContain("node-export.ts");
   });
 
-  it("@mark1russell7/otel-ts/node/export imports the exporters, and no SDK of sdk-node and no instrumentation", () => {
-    // A program that starts /node/context exports with this entry, so it must not bring the SDK that /node/context leaves out
+  it("@mark1russell7/otel-ts/node/export loads the exporters on demand, and imports no SDK of sdk-node and no instrumentation", () => {
+    // A program that starts /node/context exports with this entry, so it must not bring the SDK that /node/context leaves out.
+    // Each OTLP exporter loads only when the variables name it, so a program installs only the exporters that it uses.
     const packages = runtimePackages("src/node-export.ts");
-    expect(packages).toContain("@opentelemetry/exporter-trace-otlp-proto");
-    expect(packages).toContain("@opentelemetry/exporter-metrics-otlp-proto");
-    expect(packages).toContain("@opentelemetry/exporter-logs-otlp-proto");
+    const isExporter = (name: string): boolean => name.startsWith("@opentelemetry/exporter-");
+    expect(packages.filter(isExporter)).toEqual([]);
+    expect(runtimePackages("src/node.ts").filter(isExporter)).toEqual([]);
+    expect(onDemandPackages("src/node-export.ts")).toHaveLength(6);
     expect(packages).toContain("@opentelemetry/sdk-logs");
     expect(packages.filter((name) => name === "@opentelemetry/sdk-node" || name.startsWith("@opentelemetry/instrumentation"))).toEqual([]);
     // /node/context does not load the exporters
@@ -211,16 +214,33 @@ function allPackages(entry: string): string[] {
   return [...packages].sort();
 }
 
+/**
+ * The OTLP exporters that the module graph of the source file `entry` loads on demand. `node-exporters.ts` loads
+ * those of the traces and the logs, and `node-metric-exporters.ts` loads those of the metrics.
+ */
+function onDemandPackages(entry: string): string[] {
+  const files = runtimeFiles(entry);
+  const signals: OtlpSignal[] = [];
+  if (files.includes("node-exporters.ts")) signals.push("traces", "logs");
+  if (files.includes("node-metric-exporters.ts")) signals.push("metrics");
+  return signals.flatMap((signal) => Object.values(OTLP_EXPORTER_PACKAGES[signal])).sort();
+}
+
 /** The table of the README between the marks `entry-peers`: the packages that a program installs with each entry. */
 function readmeTable(): Map<string, string[]> {
+  return new Map([...readmeCells()].map(([entry, cell]) => [entry, cell === "none" ? [] : [...cell.matchAll(/`([^`]+)`/g)].map((match) => match[1]!)]));
+}
+
+/** The text of the second cell of each row of the table of the README, by entry. */
+function readmeCells(): Map<string, string> {
   const readme = readFileSync(resolve(root, "README.md"), "utf8").replace(/\r\n/g, "\n");
   const block = /<!-- entry-peers:start -->\n([\s\S]*?)<!-- entry-peers:end -->/.exec(readme)?.[1];
   if (block === undefined) throw new Error("README.md has no table between the marks entry-peers");
-  const table = new Map<string, string[]>();
+  const table = new Map<string, string>();
   for (const line of block.split("\n").slice(2)) {
     const cells = /^\| `([^`]+)` \| (.*) \|$/.exec(line);
     if (cells === null) continue;
-    table.set(cells[1]!, cells[2] === "none" ? [] : [...cells[2]!.matchAll(/`([^`]+)`/g)].map((match) => match[1]!));
+    table.set(cells[1]!, cells[2]!);
   }
   return table;
 }
@@ -247,7 +267,16 @@ describe("the packages of each entry", () => {
     const dependencies = new Set(Object.keys(packageJson.dependencies));
     expect([...table.keys()]).toEqual(Object.keys(packageJson.exports).filter((entry) => entry !== "./package.json"));
     for (const entry of table.keys()) {
-      expect(table.get(entry), entry).toEqual(allPackages(sourceOf(entry)).filter((name) => !dependencies.has(name)));
+      const needed = new Set([...allPackages(sourceOf(entry)), ...onDemandPackages(sourceOf(entry))]);
+      expect(table.get(entry), entry).toEqual([...needed].filter((name) => !dependencies.has(name)).sort());
+    }
+  });
+
+  it("marks in the README each package that an entry loads only on demand", () => {
+    for (const [entry, cell] of readmeCells()) {
+      const loaded = new Set(allPackages(sourceOf(entry)));
+      const marked = [...cell.matchAll(/`([^`]+)` \(on demand\)/g)].map((match) => match[1]!);
+      expect(marked, entry).toEqual(onDemandPackages(sourceOf(entry)).filter((name) => !loaded.has(name)));
     }
   });
 

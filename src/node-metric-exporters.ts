@@ -1,12 +1,12 @@
 /**
  * The metric readers of a service that starts the context with `startNodeContext()` (docs/CONTEXT-DESIGN.md,
  * section 4). Only the entry `/node/export` loads this module. The NodeSDK of the entry `/node` takes the readers
- * of the program, so the entry `/node` does not load the metric exporters.
+ * of the program, so the entry `/node` does not load the metric exporters. An OTLP metric exporter loads only when
+ * the variables name it, with its protocol (`loadPeer`).
  */
-import { OTLPMetricExporter as JsonMetricExporter } from "@opentelemetry/exporter-metrics-otlp-http";
-import { OTLPMetricExporter as ProtobufMetricExporter } from "@opentelemetry/exporter-metrics-otlp-proto";
 import { ConsoleMetricExporter, PeriodicExportingMetricReader, type MetricReader, type PushMetricExporter } from "@opentelemetry/sdk-metrics";
-import { exporterNames, otlpProtocol, type ExporterName, type OtlpProtocol } from "./node-exporters.js";
+import { exporterNames, otlpExporterPackage, otlpProtocol, otlpSetting, type ExporterName, type OtlpProtocol } from "./node-exporters.js";
+import { loadPeer } from "./node-peer.js";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -43,6 +43,15 @@ export function metricReaderSettings(env: Env): MetricReaderSettings {
   };
 }
 
+/** A new OTLP metric exporter with `protocol`. It loads its package at the first call. */
+function otlpMetricExporter(protocol: OtlpProtocol): PushMetricExporter {
+  const { OTLPMetricExporter } = loadPeer<typeof import("@opentelemetry/exporter-metrics-otlp-http")>(
+    otlpExporterPackage("metrics", protocol),
+    otlpSetting("metrics", protocol),
+  );
+  return new OTLPMetricExporter();
+}
+
 /**
  * The metric readers: one periodic reader for `exporter`, or for each exporter of the settings. An OTLP exporter
  * reads its endpoint, headers, timeout and temporality from `process.env`. Each call makes new readers, because a
@@ -52,7 +61,7 @@ export function nodeMetricReaders(settings: MetricReaderSettings, exporter?: Pus
   const exporters: PushMetricExporter[] = exporter
     ? [exporter]
     : settings.names.map((name) =>
-        name === "console" ? new ConsoleMetricExporter() : settings.protocol === "http/json" ? new JsonMetricExporter() : new ProtobufMetricExporter(),
+        name === "console" ? new ConsoleMetricExporter() : otlpMetricExporter(settings.protocol),
       );
   return exporters.map(
     (each) => new PeriodicExportingMetricReader({ exporter: each, exportIntervalMillis: settings.intervalMs, exportTimeoutMillis: settings.timeoutMs }),

@@ -26,10 +26,10 @@ The package depends only on `@opentelemetry/api` and `@mark1russell7/text`. Each
 | `./core` | `@grafana/faro-web-sdk`, `@opentelemetry/auto-instrumentations-web`, `@opentelemetry/core`, `@opentelemetry/exporter-logs-otlp-http`, `@opentelemetry/exporter-metrics-otlp-http`, `@opentelemetry/exporter-trace-otlp-http`, `@opentelemetry/instrumentation`, `@opentelemetry/instrumentation-long-task`, `@opentelemetry/resources`, `@opentelemetry/sdk-logs`, `@opentelemetry/sdk-metrics`, `@opentelemetry/sdk-trace`, `@opentelemetry/semantic-conventions`, `page-lifecycle-tracker` |
 | `./context` | none |
 | `./incoming-span` | none |
-| `./node` | `@opentelemetry/context-async-hooks`, `@opentelemetry/core`, `@opentelemetry/exporter-logs-otlp-http`, `@opentelemetry/exporter-logs-otlp-proto`, `@opentelemetry/exporter-trace-otlp-http`, `@opentelemetry/exporter-trace-otlp-proto`, `@opentelemetry/instrumentation`, `@opentelemetry/resources`, `@opentelemetry/sdk-logs`, `@opentelemetry/sdk-metrics`, `@opentelemetry/sdk-node`, `@opentelemetry/sdk-trace`, `@opentelemetry/semantic-conventions` |
+| `./node` | `@opentelemetry/context-async-hooks`, `@opentelemetry/core`, `@opentelemetry/exporter-logs-otlp-http` (on demand), `@opentelemetry/exporter-logs-otlp-proto` (on demand), `@opentelemetry/exporter-trace-otlp-http` (on demand), `@opentelemetry/exporter-trace-otlp-proto` (on demand), `@opentelemetry/instrumentation`, `@opentelemetry/resources`, `@opentelemetry/sdk-logs`, `@opentelemetry/sdk-metrics`, `@opentelemetry/sdk-node`, `@opentelemetry/sdk-trace`, `@opentelemetry/semantic-conventions` |
 | `./node/context` | `@opentelemetry/context-async-hooks`, `@opentelemetry/core`, `@opentelemetry/resources`, `@opentelemetry/sdk-trace`, `@opentelemetry/semantic-conventions` |
 | `./node/env` | `@opentelemetry/sdk-trace` |
-| `./node/export` | `@opentelemetry/exporter-logs-otlp-http`, `@opentelemetry/exporter-logs-otlp-proto`, `@opentelemetry/exporter-metrics-otlp-http`, `@opentelemetry/exporter-metrics-otlp-proto`, `@opentelemetry/exporter-trace-otlp-http`, `@opentelemetry/exporter-trace-otlp-proto`, `@opentelemetry/resources`, `@opentelemetry/sdk-logs`, `@opentelemetry/sdk-metrics`, `@opentelemetry/sdk-trace` |
+| `./node/export` | `@opentelemetry/exporter-logs-otlp-http` (on demand), `@opentelemetry/exporter-logs-otlp-proto` (on demand), `@opentelemetry/exporter-metrics-otlp-http` (on demand), `@opentelemetry/exporter-metrics-otlp-proto` (on demand), `@opentelemetry/exporter-trace-otlp-http` (on demand), `@opentelemetry/exporter-trace-otlp-proto` (on demand), `@opentelemetry/resources`, `@opentelemetry/sdk-logs`, `@opentelemetry/sdk-metrics`, `@opentelemetry/sdk-trace` |
 | `./node/testing` | none |
 | `./lag` | `@mark1russell7/lag`, `page-lifecycle-tracker` |
 | `./pull` | `@opentelemetry/sdk-metrics` |
@@ -37,6 +37,8 @@ The package depends only on `@opentelemetry/api` and `@mark1russell7/text`. Each
 | `./error-view` | none |
 | `./call-trace` | none |
 <!-- entry-peers:end -->
+
+An entry loads a package marked (on demand) only when the variables name its signal and its protocol.
 
 For example, a Node service that imports `/node/context` installs these packages:
 
@@ -593,7 +595,7 @@ export const telemetry = startNodeContext({
 
 `startNodeContext()` and `startNodeTelemetry()` refuse each other: only one part of a program registers the context.
 
-To export the spans, the metrics and the logs with no SDK of `sdk-node`, give the processors and the providers of the entry `@mark1russell7/otel-ts/node/export`. The entry loads the exporters, so import it only when the program exports:
+To export the spans, the metrics and the logs with no SDK of `sdk-node`, give the processors and the providers of the entry `@mark1russell7/otel-ts/node/export`. Import it only when the program exports:
 
 ```ts
 import { startNodeContext } from "@mark1russell7/otel-ts/node/context";
@@ -631,7 +633,7 @@ export const telemetry = startNodeContext({ serviceName: "my-service", spanProce
 ```
 
 - `loadOtelEnv(file)` sets only the `OTEL_*` variables of the file that the environment does not have. It gives the names that it set, kept and ignored. A missing file sets nothing.
-- `spanProcessorsFromEnv()` gives no processor with no value in `OTEL_EXPORTER_OTLP_ENDPOINT`, and then it does not load `/node/export`. With an endpoint, install the packages of `./node/export`.
+- `spanProcessorsFromEnv()` gives no processor with no value in `OTEL_EXPORTER_OTLP_ENDPOINT`, and then it does not load `/node/export`. With an endpoint, install the packages of `./node/export`. Of the exporters, install only the exporter of each signal and protocol that the variables name.
 - A file in the folder of the service keeps the endpoint in that service. A global variable also reaches the other programs of the computer, for example a local collector at that endpoint.
 - These functions are not in `/node/context`, because that entry has a memory gate for a small service.
 
