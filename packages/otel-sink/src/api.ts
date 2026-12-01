@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 import type { ServiceBuilder } from "@mark1russell7/service";
 import { handle, httpTransport, pathOf, type RequestHandler } from "@mark1russell7/service/http";
 import { logRows, OtlpShapeError, pointRows, spanRows, type LogsExport, type MetricsExport, type TracesExport } from "./otlp.ts";
+import { sinkMetrics } from "./metrics.ts";
 import { errors, eventWindowProblems, events, services, slowest, trace, TRACE_ID, windowProblems, type EventWindow, type Window } from "./query.ts";
 import type { Rows, Store } from "./store.ts";
 
@@ -35,7 +36,15 @@ export const DEFAULT_WINDOW_MS: number = 60 * 60 * 1000;
 export const DEFAULT_LIMIT = 50;
 
 /** The routes of the queries. Each one is idempotent. */
-export const QUERY_ROUTES = ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/stats"] as const;
+export const QUERY_ROUTES = [
+  "GET /api/slowest",
+  "GET /api/errors",
+  "GET /api/services",
+  "GET /api/trace",
+  "GET /api/events",
+  "GET /api/stats",
+  "GET /api/metrics",
+] as const;
 
 const s = (value: number) => ({ value, unit: "s" });
 
@@ -229,6 +238,9 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
       now,
     ),
   );
+  // The metrics of the sink: a pull reader collects them at each request, with no timer and no export.
+  const metrics = sinkMetrics(store);
+  http.mount(handle<JsonReply>("api", "GET /api/metrics", async () => ({ status: 200, body: await metrics.readings(now()) }), asJson));
   const received = svc.controller("receiver").requires("store");
   for (const route of RECEIVER_ROUTES) received.route(route, { idempotent: false });
   const api = svc.controller("api").requires("store");

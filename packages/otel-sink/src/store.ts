@@ -101,6 +101,12 @@ export interface Store {
   prune(nowMs: number, batches?: number): Pruned;
   /** This method gives the count and the size of the rows of each signal, and of the events of each rule by its pattern. */
   sizes(): { readonly [signal in Signal]: SignalSize } & { readonly events: { readonly [pattern: string]: SignalSize } };
+  /**
+   * This method gives the rows that the store deleted after it opened, for each signal and each event rule.
+   * It gives the rows past the age and the rows past the size. It counts the deletes of each prune and of the size
+   * check after each insert. The totals are in memory, thus they start at 0 when the store opens again.
+   */
+  deleted(): { readonly [signal in Signal]: SignalPrune } & { readonly events: { readonly [pattern: string]: SignalPrune } };
   /** This method gives the size of the file in bytes, without its write-ahead log. */
   fileBytes(): number;
   close(): void;
@@ -205,6 +211,16 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
   }
   const unbounded = (): Budget => ({ left: Number.POSITIVE_INFINITY, complete: true });
 
+  /** The rows that the store deleted after it opened, by the key of the size row of each part */
+  const totals = new Map<string, { aged: number; capped: number }>();
+  const count = (part: Part, reason: "aged" | "capped", rows: number): void => {
+    if (rows === 0) return;
+    const total = totals.get(part.sizeKey) ?? { aged: 0, capped: 0 };
+    total[reason] += rows;
+    totals.set(part.sizeKey, total);
+  };
+  const totalOf = (part: Part): SignalPrune => ({ aged: totals.get(part.sizeKey)?.aged ?? 0, capped: totals.get(part.sizeKey)?.capped ?? 0 });
+
   const age = (part: Part, nowMs: number, budget: Budget): number => {
     const cutoff = BigInt(Math.floor(nowMs - part.maxAgeMs)) * 1_000_000n;
     let deleted = 0;
@@ -215,6 +231,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
       }
       budget.left--;
       const changes = Number(transaction(db, () => part.deleteAged.run(...part.params, cutoff, batch)).changes);
+      count(part, "aged", changes);
       deleted += changes;
       if (changes < batch) return deleted;
     }
@@ -231,8 +248,10 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         return deleted;
       }
       budget.left--;
-      const count = Math.min(batch, rows, Math.max(1, Math.ceil(excess / (bytes / rows))));
-      deleted += Number(transaction(db, () => part.deleteOldest.run(...part.params, count)).changes);
+      const oldest = Math.min(batch, rows, Math.max(1, Math.ceil(excess / (bytes / rows))));
+      const changes = Number(transaction(db, () => part.deleteOldest.run(...part.params, oldest)).changes);
+      count(part, "capped", changes);
+      deleted += changes;
     }
   };
 
@@ -294,6 +313,14 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         logs: size("logs"),
         points: size("points"),
         events: Object.fromEntries(eventParts.map(([pattern, part]) => [pattern, size(part.sizeKey)])),
+      };
+    },
+    deleted() {
+      return {
+        spans: totalOf(signalParts.spans),
+        logs: totalOf(signalParts.logs),
+        points: totalOf(signalParts.points),
+        events: Object.fromEntries(eventParts.map(([pattern, part]) => [pattern, totalOf(part)])),
       };
     },
     fileBytes() {

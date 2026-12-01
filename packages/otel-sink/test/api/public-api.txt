@@ -40,11 +40,13 @@ ROW_OVERHEAD: dist/store.d.ts#ROW_OVERHEAD
 RetentionRules: dist/retention.d.ts#RetentionRules
 Rows: dist/store.d.ts#Rows
 SIGNALS: dist/retention.d.ts#SIGNALS
+SINK_METRICS: dist/metrics.d.ts#SINK_METRICS
 ServiceView: dist/query.d.ts#ServiceView
 Signal: dist/retention.d.ts#Signal
 SignalPrune: dist/store.d.ts#SignalPrune
 SignalRule: dist/retention.d.ts#SignalRule
 SignalSize: dist/store.d.ts#SignalSize
+SinkMetrics: dist/metrics.d.ts#SinkMetrics
 SpanRow: dist/otlp.d.ts#SpanRow
 SpanView: dist/query.d.ts#SpanView
 Store: dist/store.d.ts#Store
@@ -72,6 +74,7 @@ receiver: dist/api.d.ts#receiver
 retentionOf: dist/retention.d.ts#retentionOf
 retentionProblems: dist/retention.d.ts#retentionProblems
 services: dist/query.d.ts#services
+sinkMetrics: dist/metrics.d.ts#sinkMetrics
 slowest: dist/query.d.ts#slowest
 spanRows: dist/otlp.d.ts#spanRows
 trace: dist/query.d.ts#trace
@@ -96,7 +99,7 @@ export interface ApiOptions {
 export declare const MAX_BODY_BYTES: number;
 
 ### dist/api.d.ts#QUERY_ROUTES
-export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/stats"];
+export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/stats", "GET /api/metrics"];
 
 ### dist/api.d.ts#RECEIVER_ROUTES
 export declare const RECEIVER_ROUTES: readonly ["POST /v1/traces", "POST /v1/logs", "POST /v1/metrics"];
@@ -136,6 +139,23 @@ export declare const declare: (options: Options) => ServiceBuilder;
 
 ### dist/index.d.ts#isOwnEndpoint
 export declare const isOwnEndpoint: (endpoint: string | undefined, port: number) => boolean;
+
+### dist/metrics.d.ts#SINK_METRICS
+export declare const SINK_METRICS: {
+    readonly rows: "otel_sink.store.rows";
+    readonly bytes: "otel_sink.store.bytes";
+    readonly fileSize: "otel_sink.store.file.size";
+    readonly deleted: "otel_sink.store.deleted";
+};
+
+### dist/metrics.d.ts#SinkMetrics
+export interface SinkMetrics {
+    readonly reader: PullMetricReader;
+    readings(at: number): Promise<ReadingsCollection>;
+}
+
+### dist/metrics.d.ts#sinkMetrics
+export declare function sinkMetrics(store: () => Store): SinkMetrics;
 
 ### dist/otlp.d.ts#AnyValue
 export interface AnyValue {
@@ -495,6 +515,13 @@ export interface Store {
     } & {
         readonly events: {
             readonly [pattern: string]: SignalSize;
+        };
+    };
+    deleted(): {
+        readonly [signal in Signal]: SignalPrune;
+    } & {
+        readonly events: {
+            readonly [pattern: string]: SignalPrune;
         };
     };
     fileBytes(): number;

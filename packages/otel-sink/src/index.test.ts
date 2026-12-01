@@ -130,6 +130,9 @@ describe("the lifecycle of the service", () => {
       const { events, ...signals } = stats.sizes;
       expect(Object.fromEntries(Object.entries(signals).map(([signal, size]) => [signal, size.rows]))).toEqual({ spans: 2, logs: 1, points: 2 });
       expect(events["alerts.uptime.*"]?.rows).toBe(2);
+      const read = (await (await fetch(url("/api/metrics"))).json()) as { readings: { series: string; value: number }[]; errors: number };
+      const values = new Map(read.readings.map((reading) => [reading.series, reading.value]));
+      expect([read.errors, values.get('otel_sink.store.rows{signal="spans"}'), values.get('otel_sink.store.rows{rule="alerts.uptime.*",signal="events"}')]).toEqual([0, 2, 2]);
       expect((await (await fetch(url("/api/services"))).json()) as unknown[]).toHaveLength(1);
 
       // the refusals: a type that is not JSON, a body past the limit, a body that is not OTLP, and bad parameters

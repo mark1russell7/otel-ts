@@ -63,6 +63,20 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/services` | For each service: the count of spans, the count of failed spans, the error rate and the slowest span |
 | `GET /api/events?name=<name>` | The log records with that event name, the newest first. Refer to [Events](#events). |
 | `GET /api/stats` | The rows and the bytes of each signal, the size of the file, and the retention rules |
+| `GET /api/metrics` | The metrics of the sink as readings. Refer to [The metrics of the sink](#the-metrics-of-the-sink). |
+
+## The metrics of the sink
+
+`GET /api/metrics` gives the metrics of the store as `{ readings, errors }`. Each reading has a `series`, an `at` time and a `value`. The series is the name of the metric with its attributes, for example `otel_sink.store.rows{signal="logs"}`. The reader collects at each request. It has no timer and no export, thus the sink sends no telemetry to itself.
+
+| Metric | Value |
+| --- | --- |
+| `otel_sink.store.rows` | The rows of each signal, and of the events of each rule |
+| `otel_sink.store.bytes` | The bytes that the store counts for each signal, and for the events of each rule |
+| `otel_sink.store.file.size` | The size of the file in bytes, without its write-ahead log |
+| `otel_sink.store.deleted` | The rows that the store deleted after it opened, with the attribute `reason`: `age` or `size` |
+
+The attribute `signal` is `spans`, `logs`, `points` or `events`. The events have the attribute `rule` with the pattern of their rule. A failed read of the store adds 1 to `errors` and gives no readings of the store.
 
 ## Events
 
