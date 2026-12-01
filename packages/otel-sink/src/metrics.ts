@@ -6,7 +6,7 @@
 import { collectReadings, PullMetricReader, type ReadingsCollection } from "@mark1russell7/otel-ts/pull";
 import type { Attributes } from "@opentelemetry/api";
 import { MeterProvider } from "@opentelemetry/sdk-metrics";
-import { SIGNALS } from "./retention.ts";
+import { SIGNALS, type Signal } from "./retention.ts";
 import type { SignalPrune, SignalSize, Store } from "./store.ts";
 
 /** The names of the metrics of the sink */
@@ -30,8 +30,8 @@ export interface SinkMetrics {
 }
 
 /** The attributes of a part of the store: a signal, or the events of one rule */
-const partsOf = <T>(all: { readonly [signal: string]: T } & { readonly events: { readonly [pattern: string]: T } }): [Attributes, T][] => [
-  ...SIGNALS.map((signal): [Attributes, T] => [{ signal }, all[signal] as T]),
+const partsOf = <T>(all: { readonly [signal in Signal]: T } & { readonly events: { readonly [pattern: string]: T } }): [Attributes, T][] => [
+  ...SIGNALS.map((signal): [Attributes, T] => [{ signal }, all[signal]]),
   ...Object.entries(all.events).map(([rule, value]): [Attributes, T] => [{ signal: "events", rule }, value]),
 ];
 
