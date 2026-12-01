@@ -381,7 +381,7 @@ importers:
         version: link:..
       '@mark1russell7/site-pages':
         specifier: ^0.8.0
-        version: 0.8.10
+        version: 0.8.11
       '@opentelemetry/api':
         specifier: ^1.10.0
         version: 1.10.0
@@ -825,8 +825,8 @@ packages:
       zod:
         optional: true
 
-  '@mark1russell7/site-pages@0.8.10':
-    resolution: {integrity: sha512-FWY5x3byJCL6JzvgWNtBfrIl0cYtGL0AszJeZ3FRGu4s9djx34+sHe6kjsdmYZ/6rdJugrUHVNhMoFhISPOKvQ==}
+  '@mark1russell7/site-pages@0.8.11':
+    resolution: {integrity: sha512-luVTPitir51SIA0h/nwtepofwaRH+ZCKUP0GGcHvh1pcTMiHZeB42iYA935iYUp0/hHqdf2Y3q1I/ndBpVzPoQ==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -2361,7 +2361,7 @@ snapshots:
       '@opentelemetry/api': 1.10.0
       ws: 8.23.0
 
-  '@mark1russell7/site-pages@0.8.10':
+  '@mark1russell7/site-pages@0.8.11':
     dependencies:
       '@mark1russell7/rigor-statistics': 0.2.32
 
