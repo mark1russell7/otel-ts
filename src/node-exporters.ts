@@ -18,7 +18,7 @@ import {
 import { AggregationType, InstrumentType, type AggregationSelector } from "@opentelemetry/sdk-metrics";
 import { BatchSpanProcessor, ConsoleSpanExporter, SimpleSpanProcessor, type SpanExporter, type SpanProcessor } from "@opentelemetry/sdk-trace";
 import { createContextLogRecordProcessor, createContextSpanProcessor, defaultAggregation } from "./context-processors.js";
-import { loadPeer } from "./node-peer.js";
+import { loadPeer, preloadPeer } from "./node-peer.js";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -90,6 +90,22 @@ export function otlpExporterPackage(signal: OtlpSignal, protocol: OtlpProtocol):
 /** The setting that names the OTLP exporter of `signal`, for the error of a missing package. */
 export function otlpSetting(signal: OtlpSignal, protocol: OtlpProtocol): string {
   return `OTEL_${signal.toUpperCase()}_EXPORTER=otlp with the protocol ${protocol}`;
+}
+
+/**
+ * This function loads, with `import()`, the OTLP exporter of each signal of `signals` that the variables name. The
+ * synchronous functions after it then use these ES modules. Thus an ES module program loads no CommonJS copy of the
+ * exporter and of its dependencies. A missing package is an error that names the package and the setting.
+ */
+export async function preloadOtlpExporters(env: Env, signals: readonly OtlpSignal[] = ["traces", "logs", "metrics"]): Promise<void> {
+  await Promise.all(
+    signals
+      .filter((signal) => exporterNames(signal, env).includes("otlp"))
+      .map((signal) => {
+        const protocol = otlpProtocol(signal, env);
+        return preloadPeer(otlpExporterPackage(signal, protocol), otlpSetting(signal, protocol));
+      }),
+  );
 }
 
 /** A new OTLP trace exporter with `protocol`. It loads its package at the first call. */

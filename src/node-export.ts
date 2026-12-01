@@ -13,6 +13,8 @@
  * import { startNodeContext } from "@mark1russell7/otel-ts/node/context";
  *
  * const exporting = process.env["OTEL_EXPORTER_OTLP_ENDPOINT"] ? await import("@mark1russell7/otel-ts/node/export") : undefined;
+ * // An ES module program loads the exporters as ES modules first. Else each one loads as a second, CommonJS copy.
+ * await exporting?.preloadOtlpExporters(process.env);
  * const meterProvider = exporting?.exportMeterProvider();
  * const loggerProvider = exporting?.exportLoggerProvider();
  * const telemetry = startNodeContext({
@@ -32,6 +34,7 @@ import { MeterProvider, type PushMetricExporter } from "@opentelemetry/sdk-metri
 import type { SpanExporter, SpanProcessor } from "@opentelemetry/sdk-trace";
 import { contextMetricViews } from "./context-processors.js";
 import { histogramAggregation, nodeLogRecordProcessors, nodeSpanProcessors } from "./node-exporters.js";
+export { preloadOtlpExporters } from "./node-exporters.js";
 import type { NodeLoggerProviderFactory } from "./node-logger.js";
 import { metricReaderSettings, nodeMetricReaders } from "./node-metric-exporters.js";
 import type { NodeMeterProviderFactory } from "./node-meter.js";

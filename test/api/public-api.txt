@@ -136,6 +136,7 @@ ExportSpanOptions: dist/node-export.d.ts#ExportSpanOptions
 exportLoggerProvider: dist/node-export.d.ts#exportLoggerProvider
 exportMeterProvider: dist/node-export.d.ts#exportMeterProvider
 exportSpanProcessors: dist/node-export.d.ts#exportSpanProcessors
+preloadOtlpExporters: dist/node-exporters.d.ts#preloadOtlpExporters
 
 ## ./node/testing (dist/node-testing.d.ts): names
 
@@ -578,6 +579,9 @@ export declare function histogramAggregation(env: Env): AggregationSelector;
 
 ### dist/node-exporters.d.ts#otlpProtocol
 export declare function otlpProtocol(signal: OtlpSignal, env: Env): OtlpProtocol;
+
+### dist/node-exporters.d.ts#preloadOtlpExporters
+export declare function preloadOtlpExporters(env: Env, signals?: readonly OtlpSignal[]): Promise<void>;
 
 ### dist/node-logger.d.ts#NodeLoggerProvider
 export interface NodeLoggerProvider extends LoggerProvider {

@@ -66,9 +66,11 @@ export function loadOtelEnv(file: string, env: NodeJS.ProcessEnv = process.env):
  * The span processors that export the spans, for the option `spanProcessors` of `startNodeContext()`. With no value
  * in `OTEL_EXPORTER_OTLP_ENDPOINT`, it gives none and it does not load the entry `/node/export`, which loads the
  * exporters. Else it gives `exportSpanProcessors({ env })` of that entry, thus none with `OTEL_TRACES_EXPORTER=none`.
+ * It loads the trace exporter with `import()` first, so an ES module program loads no CommonJS copy of it.
  */
 export async function spanProcessorsFromEnv(env: NodeJS.ProcessEnv = process.env): Promise<SpanProcessor[]> {
   if (!env["OTEL_EXPORTER_OTLP_ENDPOINT"]) return [];
-  const { exportSpanProcessors } = await import("./node-export.js");
+  const { exportSpanProcessors, preloadOtlpExporters } = await import("./node-export.js");
+  await preloadOtlpExporters(env, ["traces"]);
   return exportSpanProcessors({ env });
 }
