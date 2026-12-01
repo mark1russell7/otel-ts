@@ -192,18 +192,18 @@ const traceIdOf = (url: string | undefined): string => new URL(url ?? "/", "http
 
 /**
  * This function gives the handler of one query route. It answers 400 with the problems of bad parameters, and else
- * 200 with the answer as JSON. Each query goes through the service. Thus the drain waits for it, and the shutdown can
+ * 200 with the answer as JSON. The answer can be a promise. Each query goes through the service. Thus the drain waits for it, and the shutdown can
  * cut it.
  */
 const query = (route: (typeof QUERY_ROUTES)[number], answer: (window: Window, req: IncomingMessage) => unknown, now: () => number): RequestHandler =>
   handle<JsonReply>(
     "api",
     route,
-    (req) => {
+    async (req) => {
       const nowMs = now();
       const window = windowOf(req.url, nowMs);
       const problems = problemsOf(route, req.url, window, nowMs);
-      return problems.length === 0 ? { status: 200, body: answer(window, req) } : { status: 400, body: { problems } };
+      return problems.length === 0 ? { status: 200, body: await answer(window, req) } : { status: 400, body: { problems } };
     },
     asJson,
   );
@@ -240,7 +240,7 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   );
   // The metrics of the sink: a pull reader collects them at each request, with no timer and no export.
   const metrics = sinkMetrics(store);
-  http.mount(handle<JsonReply>("api", "GET /api/metrics", async () => ({ status: 200, body: await metrics.readings(now()) }), asJson));
+  http.mount(query("GET /api/metrics", () => metrics.readings(now()), now));
   const received = svc.controller("receiver").requires("store");
   for (const route of RECEIVER_ROUTES) received.route(route, { idempotent: false });
   const api = svc.controller("api").requires("store");
