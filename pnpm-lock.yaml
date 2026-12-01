@@ -298,11 +298,11 @@ importers:
   packages/otel-sink:
     dependencies:
       '@mark1russell7/otel-ts':
-        specifier: ^0.11.2
-        version: 0.11.2(5a98240c6d8dc543da5404e7c83ede84)
+        specifier: workspace:^
+        version: link:../..
       '@mark1russell7/service':
         specifier: ^0.13.0
-        version: 0.13.1(@grpc/grpc-js@1.14.7)(@mark1russell7/otel-ts@0.11.2(5a98240c6d8dc543da5404e7c83ede84))(@opentelemetry/api@1.10.0)(ws@8.23.0)
+        version: 0.13.1(@grpc/grpc-js@1.14.7)(@mark1russell7/otel-ts@+)(@opentelemetry/api@1.10.0)(ws@8.23.0)
       '@mark1russell7/sqlite':
         specifier: ^0.7.1
         version: 0.7.4
@@ -705,78 +705,6 @@ packages:
   '@mark1russell7/optional@1.5.1':
     resolution: {integrity: sha512-UoxSaeYsIr1sf6KHFwdNZiweD9scysg0Gip5UD01qwcPjtQz+9q6sUahY0UESVJCljrhTQJTOQFT449VWVrXDQ==}
     engines: {node: '>=22.12'}
-
-  '@mark1russell7/otel-ts@0.11.2':
-    resolution: {integrity: sha512-3K4KWGMghShagQNyL31GZk33M01jsteLcyNUxskhso3uG+rmQGAJSZINb9aYN6DhBqcxiS8EA31lXmTg8XVVPg==}
-    engines: {node: '>=22.15.0'}
-    peerDependencies:
-      '@grafana/faro-web-sdk': ^2.13.0
-      '@mark1russell7/lag': '>=0.4.2 <0.6.0'
-      '@opentelemetry/auto-instrumentations-web': ^0.70.1
-      '@opentelemetry/context-async-hooks': ^3.1.1
-      '@opentelemetry/context-zone': ^3.1.1
-      '@opentelemetry/core': ^3.1.1
-      '@opentelemetry/exporter-logs-otlp-http': ^0.301.2
-      '@opentelemetry/exporter-logs-otlp-proto': ^0.301.2
-      '@opentelemetry/exporter-metrics-otlp-http': ^0.301.2
-      '@opentelemetry/exporter-metrics-otlp-proto': ^0.301.2
-      '@opentelemetry/exporter-trace-otlp-http': ^0.301.2
-      '@opentelemetry/exporter-trace-otlp-proto': ^0.301.2
-      '@opentelemetry/instrumentation': ^0.301.2
-      '@opentelemetry/instrumentation-long-task': ^0.69.0
-      '@opentelemetry/resources': ^3.1.1
-      '@opentelemetry/sdk-logs': ^3.1.1
-      '@opentelemetry/sdk-metrics': ^3.1.1
-      '@opentelemetry/sdk-node': '>=0.300.0 <0.400.0'
-      '@opentelemetry/sdk-trace': ^3.1.1
-      '@opentelemetry/semantic-conventions': ^1.40.0
-      async-browser-context: ^0.3.0
-      page-lifecycle-tracker: ^0.1.0
-    peerDependenciesMeta:
-      '@grafana/faro-web-sdk':
-        optional: true
-      '@mark1russell7/lag':
-        optional: true
-      '@opentelemetry/auto-instrumentations-web':
-        optional: true
-      '@opentelemetry/context-async-hooks':
-        optional: true
-      '@opentelemetry/context-zone':
-        optional: true
-      '@opentelemetry/core':
-        optional: true
-      '@opentelemetry/exporter-logs-otlp-http':
-        optional: true
-      '@opentelemetry/exporter-logs-otlp-proto':
-        optional: true
-      '@opentelemetry/exporter-metrics-otlp-http':
-        optional: true
-      '@opentelemetry/exporter-metrics-otlp-proto':
-        optional: true
-      '@opentelemetry/exporter-trace-otlp-http':
-        optional: true
-      '@opentelemetry/exporter-trace-otlp-proto':
-        optional: true
-      '@opentelemetry/instrumentation':
-        optional: true
-      '@opentelemetry/instrumentation-long-task':
-        optional: true
-      '@opentelemetry/resources':
-        optional: true
-      '@opentelemetry/sdk-logs':
-        optional: true
-      '@opentelemetry/sdk-metrics':
-        optional: true
-      '@opentelemetry/sdk-node':
-        optional: true
-      '@opentelemetry/sdk-trace':
-        optional: true
-      '@opentelemetry/semantic-conventions':
-        optional: true
-      async-browser-context:
-        optional: true
-      page-lifecycle-tracker:
-        optional: true
 
   '@mark1russell7/quantity@0.4.8':
     resolution: {integrity: sha512-E0R4RoDMdNN+oqSCGsWXVIUo/RCGJozvumrBSoBlWcooJ7ALgW3+OxJ3B2PyrMkvBDNSBBEL7jTZ5I53xkaOrQ==}
@@ -2382,34 +2310,6 @@ snapshots:
 
   '@mark1russell7/optional@1.5.1': {}
 
-  '@mark1russell7/otel-ts@0.11.2(5a98240c6d8dc543da5404e7c83ede84)':
-    dependencies:
-      '@mark1russell7/text': 0.0.20
-      '@opentelemetry/api': 1.10.0
-    optionalDependencies:
-      '@grafana/faro-web-sdk': 2.15.0
-      '@mark1russell7/lag': 0.5.4(@opentelemetry/api@1.10.0)(async-browser-context@0.3.3(@opentelemetry/api@1.10.0)(vite@8.4.0(@types/node@26.6.11)(yaml@2.9.1)))
-      '@opentelemetry/auto-instrumentations-web': 0.70.1(@opentelemetry/api@1.10.0)(zone.js@0.16.3)
-      '@opentelemetry/context-async-hooks': 3.1.1(@opentelemetry/api@1.10.0)
-      '@opentelemetry/context-zone': 3.1.1(@opentelemetry/api@1.10.0)
-      '@opentelemetry/core': 3.1.1(@opentelemetry/api@1.10.0)
-      '@opentelemetry/exporter-logs-otlp-http': 0.301.2(@opentelemetry/api@1.10.0)
-      '@opentelemetry/exporter-logs-otlp-proto': 0.301.2(@opentelemetry/api@1.10.0)
-      '@opentelemetry/exporter-metrics-otlp-http': 0.301.2(@opentelemetry/api@1.10.0)
-      '@opentelemetry/exporter-metrics-otlp-proto': 0.301.2(@opentelemetry/api@1.10.0)
-      '@opentelemetry/exporter-trace-otlp-http': 0.301.2(@opentelemetry/api@1.10.0)
-      '@opentelemetry/exporter-trace-otlp-proto': 0.301.2(@opentelemetry/api@1.10.0)
-      '@opentelemetry/instrumentation': 0.301.2(@opentelemetry/api@1.10.0)
-      '@opentelemetry/instrumentation-long-task': 0.69.0(@opentelemetry/api@1.10.0)
-      '@opentelemetry/resources': 3.1.1(@opentelemetry/api@1.10.0)
-      '@opentelemetry/sdk-logs': 3.1.1(@opentelemetry/api@1.10.0)
-      '@opentelemetry/sdk-metrics': 3.1.1(@opentelemetry/api@1.10.0)
-      '@opentelemetry/sdk-node': 0.301.2(@opentelemetry/api@1.10.0)
-      '@opentelemetry/sdk-trace': 3.1.1(@opentelemetry/api@1.10.0)
-      '@opentelemetry/semantic-conventions': 1.45.0
-      async-browser-context: 0.3.3(@opentelemetry/api@1.10.0)(vite@8.4.0(@types/node@26.6.11)(yaml@2.9.1))
-      page-lifecycle-tracker: 0.1.2
-
   '@mark1russell7/quantity@0.4.8':
     dependencies:
       '@mark1russell7/rational': 0.1.3
@@ -2443,7 +2343,7 @@ snapshots:
       '@opentelemetry/sdk-metrics': 3.1.1(@opentelemetry/api@1.10.0)
       '@opentelemetry/sdk-trace': 3.1.1(@opentelemetry/api@1.10.0)
 
-  '@mark1russell7/service@0.13.1(@grpc/grpc-js@1.14.7)(@mark1russell7/otel-ts@0.11.2(5a98240c6d8dc543da5404e7c83ede84))(@opentelemetry/api@1.10.0)(ws@8.23.0)':
+  '@mark1russell7/service@0.13.1(@grpc/grpc-js@1.14.7)(@mark1russell7/otel-ts@+)(@opentelemetry/api@1.10.0)(ws@8.23.0)':
     dependencies:
       '@mark1russell7/algebra': 0.9.12
       '@mark1russell7/collections': 0.11.6
@@ -2454,7 +2354,7 @@ snapshots:
       '@mark1russell7/text': 0.0.6
     optionalDependencies:
       '@grpc/grpc-js': 1.14.7
-      '@mark1russell7/otel-ts': 0.11.2(5a98240c6d8dc543da5404e7c83ede84)
+      '@mark1russell7/otel-ts': link:.
       '@opentelemetry/api': 1.10.0
       ws: 8.23.0
 
