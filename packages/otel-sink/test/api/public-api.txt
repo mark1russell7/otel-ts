@@ -6,7 +6,7 @@
 
 ## . (dist/index.d.ts): names
 
-AnyValue: dist/otlp.d.ts#AnyValue
+type AnyValue: @mark1russell7/otel-ts/otlp#AnyValue (external)
 type ApiOptions: dist/api.d.ts#ApiOptions
 DEFAULT_RETENTION: dist/retention.d.ts#DEFAULT_RETENTION
 ERROR_SEVERITY: dist/query.d.ts#ERROR_SEVERITY
@@ -14,21 +14,22 @@ EventRule: dist/retention.d.ts#EventRule
 EventWindow: dist/query.d.ts#EventWindow
 HARD_LIMIT_BYTES: dist/retention.d.ts#HARD_LIMIT_BYTES
 HistogramView: dist/query.d.ts#HistogramView
-KeyValue: dist/otlp.d.ts#KeyValue
+type KeyValue: @mark1russell7/otel-ts/otlp#KeyValue (external)
 LogRow: dist/otlp.d.ts#LogRow
 LogView: dist/query.d.ts#LogView
-LogsExport: dist/otlp.d.ts#LogsExport
+type LogsExport: @mark1russell7/otel-ts/otlp#LogsExport (external)
 MAX_BODY_BYTES: dist/api.d.ts#MAX_BODY_BYTES
 MAX_LIMIT: dist/query.d.ts#MAX_LIMIT
 MIGRATIONS: dist/store.d.ts#MIGRATIONS
 MetricsExport: dist/otlp.d.ts#MetricsExport
-Nanos: dist/otlp.d.ts#Nanos
+type Nanos: @mark1russell7/otel-ts/otlp#Nanos (external)
 Options: dist/index.d.ts#Options
 OtlpHistogramPoint: dist/otlp.d.ts#OtlpHistogramPoint
-OtlpLogRecord: dist/otlp.d.ts#OtlpLogRecord
+type OtlpLogRecord: @mark1russell7/otel-ts/otlp#OtlpLogRecord (external)
 OtlpMetric: dist/otlp.d.ts#OtlpMetric
 OtlpNumberPoint: dist/otlp.d.ts#OtlpNumberPoint
-OtlpResource: dist/otlp.d.ts#OtlpResource
+type OtlpResource: @mark1russell7/otel-ts/otlp#OtlpResource (external)
+type OtlpScope: @mark1russell7/otel-ts/otlp#OtlpScope (external)
 OtlpShapeError: dist/otlp.d.ts#OtlpShapeError
 OtlpSpan: dist/otlp.d.ts#OtlpSpan
 PROFILES: dist/index.d.ts#PROFILES
@@ -135,6 +136,7 @@ export interface Options {
     readonly pruneEverySeconds?: number | undefined;
     readonly now?: (() => number) | undefined;
     readonly onPruneError?: ((error: unknown, failures: number) => void) | undefined;
+    readonly discovery?: DependencyHandle | undefined;
 }
 
 ### dist/index.d.ts#PROFILES
@@ -166,27 +168,6 @@ export interface SinkMetrics {
 ### dist/metrics.d.ts#sinkMetrics
 export declare function sinkMetrics(store: () => Store): SinkMetrics;
 
-### dist/otlp.d.ts#AnyValue
-export interface AnyValue {
-    readonly stringValue?: string;
-    readonly boolValue?: boolean;
-    readonly intValue?: string | number;
-    readonly doubleValue?: number;
-    readonly arrayValue?: {
-        readonly values?: readonly AnyValue[];
-    };
-    readonly kvlistValue?: {
-        readonly values?: readonly KeyValue[];
-    };
-    readonly bytesValue?: string;
-}
-
-### dist/otlp.d.ts#KeyValue
-export interface KeyValue {
-    readonly key: string;
-    readonly value?: AnyValue;
-}
-
 ### dist/otlp.d.ts#LogRow
 export interface LogRow {
     readonly timeNs: bigint;
@@ -199,16 +180,6 @@ export interface LogRow {
     readonly eventName: string | null;
 }
 
-### dist/otlp.d.ts#LogsExport
-export interface LogsExport {
-    readonly resourceLogs?: readonly {
-        readonly resource?: OtlpResource;
-        readonly scopeLogs?: readonly {
-            readonly logRecords?: readonly OtlpLogRecord[];
-        }[];
-    }[];
-}
-
 ### dist/otlp.d.ts#MetricsExport
 export interface MetricsExport {
     readonly resourceMetrics?: readonly {
@@ -219,9 +190,6 @@ export interface MetricsExport {
     }[];
 }
 
-### dist/otlp.d.ts#Nanos
-export type Nanos = string | number | undefined;
-
 ### dist/otlp.d.ts#OtlpHistogramPoint
 export interface OtlpHistogramPoint {
     readonly timeUnixNano?: Nanos;
@@ -230,18 +198,6 @@ export interface OtlpHistogramPoint {
     readonly sum?: number;
     readonly explicitBounds?: readonly number[];
     readonly bucketCounts?: readonly (string | number)[];
-}
-
-### dist/otlp.d.ts#OtlpLogRecord
-export interface OtlpLogRecord {
-    readonly timeUnixNano?: Nanos;
-    readonly observedTimeUnixNano?: Nanos;
-    readonly severityNumber?: number;
-    readonly body?: AnyValue;
-    readonly traceId?: string;
-    readonly spanId?: string;
-    readonly attributes?: readonly KeyValue[];
-    readonly eventName?: string;
 }
 
 ### dist/otlp.d.ts#OtlpMetric
@@ -264,11 +220,6 @@ export interface OtlpNumberPoint {
     readonly attributes?: readonly KeyValue[];
     readonly asDouble?: number;
     readonly asInt?: string | number;
-}
-
-### dist/otlp.d.ts#OtlpResource
-export interface OtlpResource {
-    readonly attributes?: readonly KeyValue[];
 }
 
 ### dist/otlp.d.ts#OtlpShapeError

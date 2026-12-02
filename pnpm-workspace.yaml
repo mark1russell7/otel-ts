@@ -8,6 +8,7 @@ packages:
 minimumReleaseAgeExclude:
   - "@mark1russell7/*"
   - "@procedures/*"
+  - page-lifecycle-tracker
 
 # pnpm refuses a version with less evidence of its source than an older version, for 7 days after a publish.
 trustPolicy: no-downgrade

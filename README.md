@@ -36,6 +36,8 @@ The package depends only on `@opentelemetry/api` and `@mark1russell7/text`. Each
 | `./error` | none |
 | `./error-view` | none |
 | `./call-trace` | none |
+| `./otlp` | none |
+| `./page-health` | `page-lifecycle-tracker` |
 <!-- entry-peers:end -->
 
 An entry loads a package marked (on demand) only when the variables name its signal and its protocol.
@@ -351,6 +353,45 @@ slot.replaceChildren(view);
 - The element keeps the redacted copy of the record (`redactErrorRecord`), so the view, the copy and a report hold no secret.
 - The colors follow the `color-scheme` of the page. Set `--otel-error-bg`, `--otel-error-ink`, `--otel-error-muted`, `--otel-error-rule`, `--otel-error-accent` and `--otel-error-accent-ink` to use the colors of your page.
 - With `init()`, the log record of `reportError()` goes to the export of the page, with the trace id and the session.
+
+### The health of a page with no SDK
+
+The entry `@mark1russell7/otel-ts/page-health` reports the uncaught errors of a page. It also reports the crashes, discards and hangs of the earlier loads. It needs no SDK and no Faro.
+
+```ts
+import { toOtlpLogs, watchPageHealth } from "@mark1russell7/otel-ts/page-health";
+
+const health = watchPageHealth({
+  send: (records) =>
+    fetch("/v1/logs", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(toOtlpLogs(records, { "service.name": "web" })),
+      keepalive: true,
+    }),
+  liveMark: { sample: () => ({ domNodes: document.getElementsByTagName("*").length }) },
+});
+health.liveMark?.action("zoom"); // a short token, never typed text
+```
+
+| Event | Severity | When |
+| --- | --- | --- |
+| `browser.page.error` | `ERROR` | An uncaught error or an unhandled rejection of this load |
+| `browser.page.crash` | `ERROR` | The next load finds the live mark of a load with no clean end |
+| `browser.page.discard` | `WARN` | The next load finds the live mark of a discarded load |
+| `browser.page.hang` | `WARN` | A visible load holds its Web Lock, but it does not answer |
+| `browser.page.crash.retracted` | `INFO` | A load continued after a report of its crash or its discard |
+
+- The live mark comes from `page-lifecycle-tracker/live-mark`. Its README tells the verdicts, the basis of each verdict and the probes.
+- Each record has the attribute `page.health.basis`: `error` or `unhandledrejection` for an error, the basis of the live mark for a crash.
+- An error record comes from `errorRecord()`, with the trace and span id of the active context. A stack stays out, unless you give `stacks: true`.
+- The capture limits each message to 300 characters and each load to 20 records. A repeat of an error is not a new record.
+- The path of a record has no query string and no hash. The message of an error is the text of the page itself, with the known secrets removed.
+- The time of a crash, a discard or a hang is the last beat of its mark. The observed time is the time of the report.
+- The watch looks for stale marks one time, at its start. A load that becomes stale later is found by a later load.
+- `toOtlpLogs(records, resource)` gives the body of `POST /v1/logs` in OTLP/HTTP JSON. `@mark1russell7/otel-sink` stores it, and `GET /api/events?name=browser.page.*` finds it.
+- `capturePageErrors()` captures the errors only. Where there is no `document`, the entry registers nothing.
+- The entry `@mark1russell7/otel-ts/otlp` has the types of the OTLP JSON body of logs. The sink uses the same types.
 
 ## Writer identity
 
