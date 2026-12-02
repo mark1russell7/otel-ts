@@ -2,7 +2,8 @@ import { kubernetes, localDev, service, workerLoop } from "@mark1russell7/servic
 import type { DependencyHandle, Profile, ServiceBuilder } from "@mark1russell7/service";
 import { probeServer } from "@mark1russell7/service/http";
 import { attachApi } from "./api.ts";
-import type { RetentionRules } from "./retention.ts";
+import { DEFAULT_RETENTION, type RetentionRules } from "./retention.ts";
+import { sloProblems, type Slo } from "./slo.ts";
 import { openStore, type Store } from "./store.ts";
 
 export { attachApi, eventWindowOf, pointWindowOf, receiver, windowOf, MAX_BODY_BYTES, QUERY_ROUTES, RECEIVER_ROUTES, type ApiOptions } from "./api.ts";
@@ -10,6 +11,7 @@ export * from "./metrics.ts";
 export * from "./otlp.ts";
 export * from "./query.ts";
 export * from "./retention.ts";
+export * from "./slo.ts";
 export * from "./store.ts";
 
 const s = (value: number) => ({ value, unit: "s" });
@@ -57,6 +59,8 @@ export interface Options {
   readonly path: string;
   /** These rules give the age and the size of each signal. The default is `DEFAULT_RETENTION`. */
   readonly rules?: RetentionRules | undefined;
+  /** These SLOs give the answer of `GET /api/slo`. Each window must fit in the age of its records in the store. The default is no SLO. */
+  readonly slos?: readonly Slo[] | undefined;
   /** This time is the sleep of the retention worker between two prunes, in seconds. The default is 60. */
   readonly pruneEverySeconds?: number | undefined;
   /** This function gives the time in milliseconds since the epoch. The default is `Date.now`. */
@@ -77,6 +81,8 @@ export interface Options {
  */
 export const declare = (options: Options): ServiceBuilder => {
   const now = options.now ?? Date.now;
+  const problems = sloProblems(options.slos ?? [], options.rules ?? DEFAULT_RETENTION);
+  if (problems.length > 0) throw new RangeError(`the SLOs have problems: ${problems.join("; ")}`);
   let opened: Store | undefined;
   const store = (): Store => {
     if (opened === undefined) throw new Error("the store is not open");
@@ -112,7 +118,7 @@ export const declare = (options: Options): ServiceBuilder => {
     },
   );
   return (
-    attachApi(svc, { port: options.port, store, now })
+    attachApi(svc, { port: options.port, store, now, slos: options.slos })
       .worker("retention", retention.knobs, retention)
       // The probes have a port of their own. Thus they answer through the whole shutdown.
       .healthServer(probeServer({ port: options.probePort, server_retry_after: s(1) }))

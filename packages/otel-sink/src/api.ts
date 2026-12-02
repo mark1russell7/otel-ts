@@ -20,6 +20,7 @@ import {
   type PointWindow,
   type Window,
 } from "./query.ts";
+import { budget, type Slo } from "./slo.ts";
 import type { Rows, Store } from "./store.ts";
 
 const unzip = promisify(gunzip);
@@ -32,6 +33,8 @@ export interface ApiOptions {
   readonly store: () => Store;
   /** This function gives the time in milliseconds since the epoch. The default is `Date.now`. */
   readonly now?: (() => number) | undefined;
+  /** These SLOs give the answer of `GET /api/slo`. The default is no SLO. */
+  readonly slos?: readonly Slo[] | undefined;
 }
 
 /** The most bytes of the body of one export, after gzip: 8 MiB */
@@ -59,6 +62,7 @@ export const QUERY_ROUTES = [
   "GET /api/points",
   "GET /api/stats",
   "GET /api/metrics",
+  "GET /api/slo",
 ] as const;
 
 const s = (value: number) => ({ value, unit: "s" });
@@ -264,6 +268,9 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   // The metrics of the sink: a pull reader collects them at each request, with no timer and no export.
   const metrics = sinkMetrics(store);
   http.mount(query("GET /api/metrics", () => metrics.readings(now()), now));
+  // The error budget of each SLO at the time of the request
+  const slos = options.slos ?? [];
+  http.mount(query("GET /api/slo", () => slos.map((slo) => budget(store().db, slo, now())), now));
   const received = svc.controller("receiver").requires("store");
   for (const route of RECEIVER_ROUTES) received.route(route, { idempotent: false });
   const api = svc.controller("api").requires("store");

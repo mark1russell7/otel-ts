@@ -18,6 +18,7 @@ The environment gives these values. The value in parentheses is the value withou
 - `SERVICE_PROFILE` (`local`): the profile of the shutdown, `local` or `pod`.
 - `SINK_DB` (`otel-sink.db` in the home folder): the SQLite file. The sink makes its folder when the folder is not there.
 - `SINK_RETENTION` (the default rules): the path of a JSON file with the retention rules. Refer to [Retention](#retention).
+- `SINK_SLO` (no SLO): the path of a JSON file with a list of SLOs. Refer to [SLOs and error budgets](#slos-and-error-budgets).
 - `OTEL_EXPORTER_OTLP_ENDPOINT`: the endpoint of the telemetry of the sink itself. The sink refuses to start when it is its own receiver, because each export then makes a new export.
 
 Point a sender at the sink:
@@ -66,6 +67,7 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/points?name=<name>` | The metric points with that metric name, the newest first. The name can be a prefix with a last `*`, for example `netdiag.*`. A point of a sum or a gauge has its `value`. A point of a histogram has its sum as `value`, and its `histogram` with the count and the buckets. |
 | `GET /api/stats` | The rows and the bytes of each signal, the size of the file, and the retention rules |
 | `GET /api/metrics` | The metrics of the sink as readings. Refer to [The metrics of the sink](#the-metrics-of-the-sink). |
+| `GET /api/slo` | The error budget of each SLO at the time of the request. Refer to [SLOs and error budgets](#slos-and-error-budgets). |
 
 ## The metrics of the sink
 
@@ -88,6 +90,39 @@ An event is a log record with an event name (the field `eventName` of OTLP), for
 - **The last value of each key.** With `distinct=<attribute key>`, the result has only the newest event of each event name and each value of that attribute. For example, `GET /api/events?name=alerts.uptime.flip&distinct=alerts.check` gives the last state of each check.
 - **In the other queries.** The errors and the logs of a trace include the events. Each log record of a result has its `eventName`, or `null`.
 
+## SLOs and error budgets
+
+A service level objective (SLO) is data (`Slo`): an `id`, a `service`, an `objective` (for example 0.999), a rolling window (`windowMs`) and an indicator. The indicator gives the bad part of a window and the measured part:
+
+- **`flips`.** The flips of a check, as events. Each flip gives the state of the check from its time. The bad part is the time in the down state, in milliseconds. The state at the start of the window is the state of the last flip before it. When the store has no flip before the window, the measure starts at the first flip, and `complete` is false.
+
+  The same flip from two copies counts once.
+- **`spans`.** The spans of the service. The bad part is the count of the spans with the status error.
+
+`GET /api/slo` gives a `BudgetView` for each SLO. The budget of a window is the bad share that the objective permits: `1 - objective`. The field `spent` is the bad share of the window divided by the budget, so a value above 1 is a broken SLO. The field `burn` gives the same ratio for the last 5 min, 30 min, 1 h and 6 h. A burn rate of 1 spends the budget in exactly one window.
+
+- **A fast burn** (`fastBurn`) is a burn rate of 14.4 or more on the 1 h window and on the 5 min window.
+- **A slow burn** (`slowBurn`) is a burn rate of 6 or more on the 6 h window and on the 30 min window.
+
+The window of an SLO must fit in the age of its records in the store. For flips, add an event rule that keeps them for the window. The service does not start with an SLO that has problems, and `sloProblems` gives those problems. The file of `SINK_SLO` gives the list as JSON:
+
+```json
+[
+  {
+    "id": "alerts-joint",
+    "service": "alerts-runtime",
+    "objective": 0.999,
+    "windowMs": 604800000,
+    "indicator": {
+      "kind": "flips",
+      "event": "alerts.uptime.flip",
+      "subject": { "key": "alerts.check", "value": "joint" },
+      "state": { "key": "alerts.uptime.state", "up": "up" }
+    }
+  }
+]
+```
+
 ## Retention
 
 The retention rules are data (`RetentionRules`). Each signal has a maximum age and a maximum size.
@@ -109,7 +144,7 @@ The file of `SINK_RETENTION` gives the rules as JSON. Each signal that the file 
 
 ## As a library
 
-`openStore`, the decoders (`spanRows`, `logRows`, `pointRows`) and the queries (`slowest`, `errors`, `trace`, `services`, `events`) are plain functions. `retentionOf(json)` reads the rules of a JSON text. `declare(options)` gives the service with its receiver, its queries and its retention worker, and it starts nothing.
+`openStore`, the decoders (`spanRows`, `logRows`, `pointRows`) and the queries (`slowest`, `errors`, `trace`, `services`, `events`) are plain functions. `retentionOf(json)` reads the rules of a JSON text. `budget`, `downTime`, `sloProblems` and `sloOf(json)` are the functions of the SLOs. `declare(options)` gives the service with its receiver, its queries and its retention worker, and it starts nothing.
 
 ```ts
 import { declare, PROFILES } from "@mark1russell7/otel-sink";

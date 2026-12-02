@@ -8,12 +8,18 @@
 
 type AnyValue: @mark1russell7/otel-ts/otlp#AnyValue (external)
 type ApiOptions: dist/api.d.ts#ApiOptions
+BURN_WINDOWS: dist/slo.d.ts#BURN_WINDOWS
+BudgetView: dist/slo.d.ts#BudgetView
 DEFAULT_RETENTION: dist/retention.d.ts#DEFAULT_RETENTION
 ERROR_SEVERITY: dist/query.d.ts#ERROR_SEVERITY
 EventRule: dist/retention.d.ts#EventRule
 EventWindow: dist/query.d.ts#EventWindow
+FAST_BURN: dist/slo.d.ts#FAST_BURN
+Flip: dist/slo.d.ts#Flip
+FlipIndicator: dist/slo.d.ts#FlipIndicator
 HARD_LIMIT_BYTES: dist/retention.d.ts#HARD_LIMIT_BYTES
 HistogramView: dist/query.d.ts#HistogramView
+Indicator: dist/slo.d.ts#Indicator
 type KeyValue: @mark1russell7/otel-ts/otlp#KeyValue (external)
 LogRow: dist/otlp.d.ts#LogRow
 LogView: dist/query.d.ts#LogView
@@ -21,6 +27,7 @@ type LogsExport: @mark1russell7/otel-ts/otlp#LogsExport (external)
 MAX_BODY_BYTES: dist/api.d.ts#MAX_BODY_BYTES
 MAX_LIMIT: dist/query.d.ts#MAX_LIMIT
 MIGRATIONS: dist/store.d.ts#MIGRATIONS
+Measure: dist/slo.d.ts#Measure
 MetricsExport: dist/otlp.d.ts#MetricsExport
 type Nanos: @mark1russell7/otel-ts/otlp#Nanos (external)
 Options: dist/index.d.ts#Options
@@ -45,12 +52,15 @@ RetentionRules: dist/retention.d.ts#RetentionRules
 Rows: dist/store.d.ts#Rows
 SIGNALS: dist/retention.d.ts#SIGNALS
 SINK_METRICS: dist/metrics.d.ts#SINK_METRICS
+SLOW_BURN: dist/slo.d.ts#SLOW_BURN
 ServiceView: dist/query.d.ts#ServiceView
 Signal: dist/retention.d.ts#Signal
 SignalPrune: dist/store.d.ts#SignalPrune
 SignalRule: dist/retention.d.ts#SignalRule
 SignalSize: dist/store.d.ts#SignalSize
 SinkMetrics: dist/metrics.d.ts#SinkMetrics
+Slo: dist/slo.d.ts#Slo
+SpanIndicator: dist/slo.d.ts#SpanIndicator
 SpanRow: dist/otlp.d.ts#SpanRow
 SpanView: dist/query.d.ts#SpanView
 Store: dist/store.d.ts#Store
@@ -63,7 +73,9 @@ Value: dist/otlp.d.ts#Value
 Window: dist/query.d.ts#Window
 attachApi: dist/api.d.ts#attachApi
 attributesOf: dist/otlp.d.ts#attributesOf
+budget: dist/slo.d.ts#budget
 declare: dist/index.d.ts#declare
+downTime: dist/slo.d.ts#downTime
 errors: dist/query.d.ts#errors
 eventRuleOf: dist/retention.d.ts#eventRuleOf
 eventSizeKey: dist/store.d.ts#eventSizeKey
@@ -82,6 +94,8 @@ retentionOf: dist/retention.d.ts#retentionOf
 retentionProblems: dist/retention.d.ts#retentionProblems
 services: dist/query.d.ts#services
 sinkMetrics: dist/metrics.d.ts#sinkMetrics
+sloOf: dist/slo.d.ts#sloOf
+sloProblems: dist/slo.d.ts#sloProblems
 slowest: dist/query.d.ts#slowest
 spanRows: dist/otlp.d.ts#spanRows
 trace: dist/query.d.ts#trace
@@ -100,13 +114,14 @@ export interface ApiOptions {
     readonly port: number;
     readonly store: () => Store;
     readonly now?: (() => number) | undefined;
+    readonly slos?: readonly Slo[] | undefined;
 }
 
 ### dist/api.d.ts#MAX_BODY_BYTES
 export declare const MAX_BODY_BYTES: number;
 
 ### dist/api.d.ts#QUERY_ROUTES
-export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics"];
+export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo"];
 
 ### dist/api.d.ts#RECEIVER_ROUTES
 export declare const RECEIVER_ROUTES: readonly ["POST /v1/traces", "POST /v1/logs", "POST /v1/metrics"];
@@ -133,6 +148,7 @@ export interface Options {
     readonly profile: Profile;
     readonly path: string;
     readonly rules?: RetentionRules | undefined;
+    readonly slos?: readonly Slo[] | undefined;
     readonly pruneEverySeconds?: number | undefined;
     readonly now?: (() => number) | undefined;
     readonly onPruneError?: ((error: unknown, failures: number) => void) | undefined;
@@ -458,6 +474,89 @@ export declare const retentionOf: (json: string) => RetentionRules;
 
 ### dist/retention.d.ts#retentionProblems
 export declare const retentionProblems: (rules: RetentionRules) => string[];
+
+### dist/slo.d.ts#BURN_WINDOWS
+export declare const BURN_WINDOWS: Readonly<Record<string, number>>;
+
+### dist/slo.d.ts#BudgetView
+export interface BudgetView {
+    readonly id: string;
+    readonly service: string;
+    readonly objective: number;
+    readonly windowMs: number;
+    readonly unit: "ms" | "spans";
+    readonly bad: number;
+    readonly total: number;
+    readonly complete: boolean;
+    readonly good: number | null;
+    readonly spent: number | null;
+    readonly burn: {
+        readonly [window: string]: number | null;
+    };
+    readonly fastBurn: boolean;
+    readonly slowBurn: boolean;
+}
+
+### dist/slo.d.ts#FAST_BURN
+export declare const FAST_BURN = 14.4;
+
+### dist/slo.d.ts#Flip
+export interface Flip {
+    readonly timeMs: number;
+    readonly up: boolean;
+}
+
+### dist/slo.d.ts#FlipIndicator
+export interface FlipIndicator {
+    readonly kind: "flips";
+    readonly event: string;
+    readonly subject: {
+        readonly key: string;
+        readonly value: string;
+    };
+    readonly state: {
+        readonly key: string;
+        readonly up: string;
+    };
+}
+
+### dist/slo.d.ts#Indicator
+export type Indicator = FlipIndicator | SpanIndicator;
+
+### dist/slo.d.ts#Measure
+export interface Measure {
+    readonly bad: number;
+    readonly total: number;
+}
+
+### dist/slo.d.ts#SLOW_BURN
+export declare const SLOW_BURN = 6;
+
+### dist/slo.d.ts#Slo
+export interface Slo {
+    readonly id: string;
+    readonly service: string;
+    readonly objective: number;
+    readonly windowMs: number;
+    readonly indicator: Indicator;
+}
+
+### dist/slo.d.ts#SpanIndicator
+export interface SpanIndicator {
+    readonly kind: "spans";
+}
+
+### dist/slo.d.ts#budget
+export declare const budget: (db: DatabaseSync, slo: Slo, nowMs: number) => BudgetView;
+
+### dist/slo.d.ts#downTime
+export declare const downTime: (before: boolean | undefined, flips: readonly Flip[], startMs: number, endMs: number) => Measure;
+
+### dist/slo.d.ts#sloOf
+export declare const sloOf: (json: string) => Slo[];
+
+### dist/slo.d.ts#sloProblems
+export declare const sloProblems: (slos: readonly Slo[], rules: RetentionRules) => string[];
 
 ### dist/store.d.ts#MIGRATIONS
 export declare const MIGRATIONS: readonly Migration[];
