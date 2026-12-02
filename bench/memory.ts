@@ -6,16 +6,19 @@
  *   line for each child, then one line with the computer.
  * - `node bench/memory.ts verdict <folder>` reads each `records.jsonl` in the folder. The limits come from the variables
  *   `MEMORY_RSS_LIMIT`, `MEMORY_RSS_AA`, `MEMORY_HEAP_LIMIT` and `MEMORY_HEAP_AA`, in bytes. Without them, the read only reports.
+ *   `MEMORY_ENGINES` is the stamp of the engines that the limits came from. A run on other engines names each change.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gateLine, writeGateLine, writeGateVerdict } from "@mark1russell7/rigor-bench";
+import { lockClosure } from "@mark1russell7/rigor-bench/code-stamp";
 import { freshArms } from "@mark1russell7/rigor-bench/fresh";
 import { createPrinter } from "@mark1russell7/text/print";
-import { ARMS, memoryRead, type MemoryChild, type MemoryLimits } from "./memory-gate.ts";
+import { ARMS, ENGINES, engineStamp, memoryRead, stampChanges, type MemoryChild, type MemoryLimits } from "./memory-gate.ts";
 
 const CHILD = fileURLToPath(new URL("./memory-child.ts", import.meta.url));
+const LOCK = fileURLToPath(new URL("../pnpm-lock.yaml", import.meta.url));
 const MIB = 1024 * 1024;
 const out = createPrinter({ out: process.stdout, err: process.stderr });
 
@@ -89,6 +92,9 @@ function verdict(folder: string): void {
   const jobs = new Map<string, ChildRecord[]>();
   for (const line of childrenIn(folder)) jobs.set(line.job, [...(jobs.get(line.job) ?? []), line]);
   const limits = limitsOf();
+  const stamp = engineStamp(lockClosure(readFileSync(LOCK, "utf8"), ".", ENGINES));
+  const recorded = process.env["MEMORY_ENGINES"] ?? "";
+  if (limits !== undefined && recorded === "") throw new RangeError("Give MEMORY_ENGINES with the four limits: the stamp of the engines that the limits came from. A read with no limits prints it.");
   const read = memoryRead([...jobs].map(([job, children]) => ({ job, children })), limits);
   for (const { job, cases } of read.reads) {
     for (const item of cases) {
@@ -99,14 +105,22 @@ function verdict(folder: string): void {
   for (const [measure, derived] of Object.entries(read.derived)) {
     out.line(JSON.stringify({ record: "run limit", measure, jobs: jobs.size, limit: derived?.limit, maxDifference: derived?.maxDifference }));
   }
+  out.line(JSON.stringify({ record: "engines", stamp }));
   if (read.gate === undefined || limits === undefined) {
-    out.line("gate: no limits, so the read only reports.");
+    out.line(`gate: no limits, so the read only reports. The stamp of these engines: MEMORY_ENGINES: "${stamp}"`);
     return;
   }
+  const changes = stampChanges(recorded, stamp);
   const cases = [{ case: "context memory", outcome: read.gate.outcome === "pass" ? "within" : read.gate.outcome === "block" ? "beyond" : "cannot decide" }];
   writeGateLine(gateLine(cases, { title: "node/context memory", enforced: true, reason: `the entry adds at most ${(limits.rss.limit / MIB).toFixed(1)} MiB of resident memory, over ${jobs.size} jobs` }));
   writeGateVerdict(read.gate.outcome);
   out.line(`gate: ${read.gate.outcome}. ${read.gate.reason}`);
+  if (changes.length > 0) {
+    // A pass on other engines holds, but its limits are old. A fail on other engines can come from the engines, not from the change.
+    const words = `The limits came from other engines: ${changes.join("; ")}.`;
+    if (read.gate.outcome === "pass") out.line(`::warning title=Memory gate%3A old limits::${words} Set the limits again from 5 runs or more.`);
+    else out.line(`::error title=Memory gate%3A old limits::${words} This change of the engines can be the cause. To set the limits again, empty the five values: the read prints them.`);
+  }
   if (read.gate.outcome !== "pass") process.exitCode = 1;
 }
 

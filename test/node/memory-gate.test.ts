@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { jobRounds, memoryRead } from "../../bench/memory-gate.ts";
+import { engineStamp, jobRounds, memoryRead, stampChanges } from "../../bench/memory-gate.ts";
 
 const MIB = 1024 * 1024;
 
@@ -58,6 +58,22 @@ describe("the memory gate of /node/context", () => {
   it("blocks when the light entry is beyond the limit", () => {
     const heavy = { ...LIGHT, context: { rss: 12 * MIB, heap: 1 * MIB } };
     expect(memoryRead(jobs(5, heavy), LIMITS).gate?.outcome).toBe("block");
+  });
+
+  it("stamps each engine with its version and the hash of its lock closure, and names each change of a stamp", () => {
+    const engines = [
+      { name: "@x/a", version: "1.0.0", closure: ["@x/a@1.0.0 sha512-a", "dep@2.0.0 sha512-d"] },
+      { name: "b", version: "3.1.0", closure: ["b@3.1.0 sha512-b"] },
+    ];
+    const stamp = engineStamp(engines);
+    expect(stamp).toMatch(/^@x\/a@1\.0\.0#[0-9a-f]{12} b@3\.1\.0#[0-9a-f]{12}$/);
+    expect(stampChanges(stamp, stamp)).toEqual([]);
+    // A new version of a package that an engine pulls in moves only the hash of that engine
+    const moved = engineStamp([{ ...engines[0]!, closure: ["@x/a@1.0.0 sha512-a", "dep@2.0.1 sha512-e"] }, engines[1]!]);
+    const changes = stampChanges(stamp, moved);
+    expect(changes).toHaveLength(1);
+    expect(changes[0]).toMatch(/^@x\/a: 1\.0\.0#\w{12} to 1\.0\.0#\w{12}$/);
+    expect(stampChanges("a@1#x", "b@1#y")).toEqual(["b is new (1#y)", "a is gone (1#x)"]);
   });
 
   it("has no read when the gate cannot tell the full entry from the light entry, or with fewer than 5 jobs", () => {

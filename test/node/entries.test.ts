@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { init, parse } from "es-module-lexer";
 import { describe, expect, it } from "vitest";
+import { ENGINES } from "../../bench/memory-gate.ts";
 import { RUNTIME_METRICS_PACKAGE } from "../../src/node-env.js";
 import { OTLP_EXPORTER_PACKAGES, type OtlpSignal } from "../../src/node-exporters.js";
 
@@ -187,6 +188,13 @@ describe("the module graph of each entry", () => {
       "@opentelemetry/api",
       "page-lifecycle-tracker/live-mark",
     ]);
+  });
+
+  it("the engines of the memory gate are the packages that its children load", () => {
+    // The child loads the API with import(), and the two entries from dist with import(): their source graphs count.
+    const child = staticImports(resolve(root, "bench/memory-child.ts"), false).filter((specifier) => !specifier.startsWith("."));
+    const loaded = new Set([...child, "@opentelemetry/api", ...runtimePackages("src/node-context.ts"), ...runtimePackages("src/node.ts")].filter((specifier) => !specifier.startsWith("node:")).map(packageOf));
+    expect([...ENGINES]).toEqual([...loaded].sort());
   });
 
   it("package.json exports each entry from its build output", () => {
