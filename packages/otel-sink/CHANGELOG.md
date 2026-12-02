@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.0
+
+### Minor Changes
+
+- 0b96039: The sink gives the metrics of its store at `GET /api/metrics`. They are the rows and the bytes of each signal and each event rule, the file size, and the deleted rows. A pull reader collects them at each request, with no timer and no export. The new exports are `sinkMetrics` and `SINK_METRICS`.
+  
+  The interface `Store` has the new method `deleted()`. A caller that gives its own `Store` to `attachApi` must add it. Before 1.0, a change that can break a caller raises the minor version.
+
+### Patch Changes
+
+- f3703a4: The sink answers queries of metric points. `GET /api/points?name=<name>` gives the points of one metric name, or of a prefix with a last `*`, the newest first. The new exports are `points`, `pointWindowOf`, `pointWindowProblems`, `PointView`, `PointWindow` and `HistogramView`.
+  
+  This is a patch, because the version is below 1.0.0 and the change adds a feature. It breaks no caller.
+- Updated dependencies [dbe76eb]
+  - @mark1russell7/otel-ts@0.12.4
+
 ## 0.1.4
 
 ### Patch Changes
