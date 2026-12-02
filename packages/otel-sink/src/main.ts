@@ -64,7 +64,9 @@ async function start(): Promise<void> {
 
   const host = nodeHostPorts();
   const discovery = sinkDiscoveryPath(host);
-  await writeDiscovery(discovery, discoveryOf({ port: api, url: `http://127.0.0.1:${api}/` }, host), host);
+  // PORT=0 gives a port of the system, unknown here. A discovery record with the port 0 is malformed, so it gets no port.
+  const fixed = api === 0 ? null : api;
+  await writeDiscovery(discovery, discoveryOf({ port: fixed, url: fixed === null ? null : `http://127.0.0.1:${fixed}/` }, host), host);
   try {
     await declare({ port: api, probePort: port("PROBE_PORT", 9090), profile, path, rules }).run();
   } finally {
