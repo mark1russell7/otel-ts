@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.5
+
+### Patch Changes
+
+- 0438f2a: The entry `/node/env` has `withRuntimeMetrics(context)`. It starts the metrics of the Node runtime for a started context and gives a context. Its `shutdown()` stops the metrics, then the context. It is for a host that takes its context synchronously, for example `runProcedureHost()`. This is a patch: a new feature before 1.0.0.
+
 ## 0.12.4
 
 ### Patch Changes
