@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { logs, metrics, traces, traceId } from "./fixtures.test-util.ts";
 import { logRows, OtlpShapeError, pointRows, spanRows, UNKNOWN_SERVICE, valueOf } from "./otlp.ts";
-import { errors, services, slowest, trace, windowProblems } from "./query.ts";
+import { errors, points, pointWindowProblems, services, slowest, trace, windowProblems } from "./query.ts";
 import { DEFAULT_RETENTION, HARD_LIMIT_BYTES, retentionProblems, type RetentionRules } from "./retention.ts";
 import { openStore } from "./store.ts";
 import { isOwnEndpoint } from "./index.ts";
@@ -214,6 +214,32 @@ describe("the queries", () => {
     } finally {
       store.close();
     }
+  });
+
+  it("give the metric points of one name or of a prefix, the newest first, with a service filter", () => {
+    const store = openStore(":memory:");
+    try {
+      store.insert({ points: [...pointRows(metrics(T0 - 2 * 60 * MINUTE)), ...pointRows(metrics(T0)), ...pointRows(metrics(T0 + 5))] });
+      expect(points(store.db, { ...window, name: "requests" }).map((point) => [point.timeMs, point.metric, point.value, point.attributes])).toEqual([
+        [T0 + 5, "requests", 7, { route: "/" }],
+        [T0, "requests", 7, { route: "/" }],
+      ]);
+      const [duration] = points(store.db, { ...window, name: "duration", limit: 1 });
+      expect([duration?.value, duration?.histogram]).toEqual([0.6, { count: 3, explicitBounds: [0.1, 1], bucketCounts: [1, 2, 0] }]);
+      expect(points(store.db, { ...window, name: "re*" }).map((point) => point.metric)).toEqual(["requests", "requests"]);
+      expect(points(store.db, { ...window, name: "*" })).toHaveLength(4);
+      // a character of GLOB in the name is a literal: "re?uests" matches no metric
+      expect(points(store.db, { ...window, name: "re?uests" })).toEqual([]);
+      expect(points(store.db, { ...window, name: "requests", service: "db" })).toEqual([]);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("refuse a window of points with no name, or with a * that is not last", () => {
+    expect(pointWindowProblems({ ...window, name: "netdiag.*" })).toEqual([]);
+    expect(pointWindowProblems({ ...window, name: "" })).toEqual(["name must be a metric name, or a prefix with a last *"]);
+    expect(pointWindowProblems({ ...window, name: "a*b", limit: 0 })).toHaveLength(2);
   });
 
   it("refuse a window with a bad time or a bad limit", () => {
