@@ -186,8 +186,8 @@ importers:
   .:
     dependencies:
       '@mark1russell7/text':
-        specifier: ^0.0.28
-        version: 0.0.28
+        specifier: ^0.0.30
+        version: 0.0.30
       '@opentelemetry/api':
         specifier: ^1.10.0
         version: 1.10.0
@@ -310,8 +310,8 @@ importers:
         specifier: ^0.7.1
         version: 0.7.4
       '@mark1russell7/text':
-        specifier: ^0.0.28
-        version: 0.0.28
+        specifier: ^0.0.30
+        version: 0.0.30
       '@opentelemetry/api':
         specifier: ^1.10.0
         version: 1.10.0
@@ -844,6 +844,10 @@ packages:
 
   '@mark1russell7/text@0.0.29':
     resolution: {integrity: sha512-LM1uVuIOSrGd2oOOJ2gOMHNX5DbLc7PRqyH5eT93Na26thdNyTb7nQ3RhB6N0WuhcdmFDvlMGF2rDWQ/3uLowg==}
+    engines: {node: '>=22.12'}
+
+  '@mark1russell7/text@0.0.30':
+    resolution: {integrity: sha512-QGryxFTutzBexpnOS/rZFs0fDpTH3XB+Vv+DbN6p87ftvnfNU4NZ/SPY0FXKUYRnoXtvq1mxgYiaCZ7faQaJgA==}
     engines: {node: '>=22.12'}
 
   '@mark1russell7/text@0.0.6':
@@ -2377,6 +2381,8 @@ snapshots:
   '@mark1russell7/text@0.0.28': {}
 
   '@mark1russell7/text@0.0.29': {}
+
+  '@mark1russell7/text@0.0.30': {}
 
   '@mark1russell7/text@0.0.6': {}
 

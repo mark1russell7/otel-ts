@@ -125,7 +125,7 @@
     "check:api": "api-report check"
   },
   "dependencies": {
-    "@mark1russell7/text": "^0.0.28",
+    "@mark1russell7/text": "^0.0.30",
     "@opentelemetry/api": "^1.10.0"
   },
   "peerDependencies": {

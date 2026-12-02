@@ -73,7 +73,7 @@
     "@mark1russell7/otel-ts": "workspace:^",
     "@mark1russell7/service": "^0.13.0",
     "@mark1russell7/sqlite": "^0.7.1",
-    "@mark1russell7/text": "^0.0.28",
+    "@mark1russell7/text": "^0.0.30",
     "@opentelemetry/api": "^1.10.0",
     "@opentelemetry/context-async-hooks": "^3.1.1",
     "@opentelemetry/core": "^3.1.1",
