@@ -3,7 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { metrics } from "@opentelemetry/api";
 import { resourceFromAttributes } from "@opentelemetry/resources";
-import { MeterProvider, MetricReader } from "@opentelemetry/sdk-metrics";
+import {
+  AggregationTemporality,
+  InMemoryMetricExporter,
+  MeterProvider,
+  MetricReader,
+  PeriodicExportingMetricReader,
+} from "@opentelemetry/sdk-metrics";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   loadOtelEnv,
@@ -162,7 +168,7 @@ describe("withRuntimeMetrics", () => {
     vi.resetModules();
   });
 
-  it("records on the global meter provider, and its shutdown stops the metrics, then the context, once", async () => {
+  it("records on the global meter provider, and its shutdown stops the context, then the metrics, once", async () => {
     const reader = new TestReader();
     const provider = new MeterProvider({ readers: [reader] });
     metrics.setGlobalMeterProvider(provider);
@@ -187,6 +193,61 @@ describe("withRuntimeMetrics", () => {
     expect(telemetry.shutdown()).toBe(first);
     await first;
     expect(steps).toEqual(["context"]);
+  });
+
+  it("keeps the gauges of the runtime in the last export at the stop", async () => {
+    // A service that stops before the first export interval has only this export. A stop of the metrics before the stop
+    // of the context removed the gauges from it, and kept only the histogram of the garbage collector.
+    const exporter = new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE);
+    const reader = new PeriodicExportingMetricReader({ exporter, exportIntervalMillis: 3_600_000 });
+    const provider = new MeterProvider({ readers: [reader] });
+    metrics.setGlobalMeterProvider(provider);
+    // No collect before the stop: a reading before the stop keeps its gauges in the cumulative export at the stop, and hides
+    // the fault. The start is not awaited. A load of the package before the start makes its `import()` resolve at once.
+    await import(RUNTIME_METRICS_PACKAGE);
+    const telemetry = withRuntimeMetrics({ shutdown: () => provider.shutdown() });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(exporter.getMetrics()).toEqual([]);
+
+    await telemetry.shutdown();
+    const exported = exporter
+      .getMetrics()
+      .flatMap((resourceMetrics) => resourceMetrics.scopeMetrics.flatMap((scope) => scope.metrics.map((metric) => metric.descriptor.name)));
+    expect(exported).toContain("nodejs.eventloop.utilization");
+  });
+
+  it("stops the metrics after the context, also when the stop of the context fails", async () => {
+    const steps: string[] = [];
+    vi.doMock(RUNTIME_METRICS_PACKAGE, () => ({
+      RuntimeNodeInstrumentation: class {
+        setMeterProvider(): void {}
+        disable(): void {
+          steps.push("metrics");
+        }
+      },
+    }));
+    vi.resetModules();
+    const fresh = await import("../../src/node-env.js");
+
+    await fresh
+      .withRuntimeMetrics({
+        shutdown: () => {
+          steps.push("context");
+          return Promise.resolve();
+        },
+      })
+      .shutdown();
+    expect(steps).toEqual(["context", "metrics"]);
+
+    steps.length = 0;
+    const failing = fresh.withRuntimeMetrics({
+      shutdown: () => {
+        steps.push("context");
+        return Promise.reject(new Error("a failed flush"));
+      },
+    });
+    await expect(failing.shutdown()).rejects.toThrow("a failed flush");
+    expect(steps).toEqual(["context", "metrics"]);
   });
 
   it("stops the context, then gives the error of a failed start", async () => {

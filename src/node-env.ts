@@ -151,8 +151,11 @@ export interface StoppableTelemetry {
 
 /**
  * Record the metrics of the Node runtime for the started context `context`, with `startRuntimeMetrics()`. The function
- * gives a context. Its `shutdown()` stops the metrics first, then `context`, and a second call does nothing. Use it for a
+ * gives a context. Its `shutdown()` stops `context` first, then the metrics, and a second call does nothing. Use it for a
  * host that takes its context synchronously, for example `runProcedureHost()` of `@procedures/server`.
+ *
+ * The order keeps the last reading: the stop of `context` exports the last reading of its meter provider, and that reading
+ * reads the gauges of the runtime (for example `nodejs.eventloop.utilization`) only while the metrics run.
  *
  * Give it only a context with a meter provider. A failed start of the metrics does not stop the service. In that case,
  * `shutdown()` stops `context` and then rejects with the error of the start.
@@ -167,8 +170,11 @@ export function withRuntimeMetrics(context: StoppableTelemetry): StoppableTeleme
     shutdown: () =>
       (stopping ??= (async () => {
         const started = await runtime;
-        if ("metrics" in started) started.metrics?.stop();
-        await context.shutdown();
+        try {
+          await context.shutdown();
+        } finally {
+          if ("metrics" in started) started.metrics?.stop();
+        }
         if ("error" in started) throw started.error;
       })()),
   };
