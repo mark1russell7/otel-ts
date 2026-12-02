@@ -2,11 +2,18 @@ import type { FakeHostOptions } from "@mark1russell7/service/testing";
 import { fakeHost } from "@mark1russell7/service/testing";
 import { createPrinter } from "@mark1russell7/text/print";
 import { describe, expect, it } from "vitest";
-import { SERVICE_NAME, serviceCommand, sinkServiceSpec } from "./service.ts";
+import { SERVICE_NAME, serviceCommand, sinkDiscoveryPath, sinkServiceSpec } from "./service.ts";
 
 const PROGRAM = { program: "Z:\\node\\node.exe", entry: "Z:\\npm\\otel-sink\\dist\\main.js" };
 const ENV = "Z:\\home\\.otel-sink\\sink.env";
 const TASK_FILE = "Z:\\home\\.otel-sink\\otel-sink.task.xml";
+const DISCOVERY = "Z:\\home\\.otel-sink\\otel-sink.json";
+const SINK_PID = 4242;
+const SINK_START = Date.parse("2026-12-01T08:54:00Z");
+
+/** This function gives the discovery file of a sink with the process SINK_PID, as the sink writes it. */
+const sinkRecord = (): string =>
+  `${JSON.stringify({ pid: SINK_PID, startedAt: new Date(SINK_START).toISOString(), port: 4318, url: "http://127.0.0.1:4318/" }, null, 2)}\n`;
 
 const windows = (options: FakeHostOptions = {}) =>
   fakeHost({ platform: "win32", env: { SystemRoot: "Z:\\Windows" }, user: "HOST\\test", homeDir: "Z:\\home", ...options });
@@ -43,6 +50,11 @@ describe("sinkServiceSpec", () => {
   it("gives Node the env file before the entry, because Node reads its own options first", () => {
     const host = windows();
     expect(sinkServiceSpec({ ...PROGRAM, envFile: ENV }, host.ports).args).toEqual([`--env-file=${ENV}`, PROGRAM.entry]);
+  });
+
+  it("keeps the discovery file in the folder of the files of the service", () => {
+    expect(sinkDiscoveryPath(windows().ports)).toBe(DISCOVERY);
+    expect(sinkDiscoveryPath(fakeHost({ platform: "linux", homeDir: "/srv/sink" }).ports)).toBe("/srv/sink/.otel-sink/otel-sink.json");
   });
 });
 
@@ -93,6 +105,36 @@ describe("serviceCommand", () => {
     expect(made).toContain("schtasks /Change /TN otel-sink /DISABLE");
     expect(made).toContain("schtasks /Change /TN otel-sink /ENABLE");
     expect(made).toContain("schtasks /Delete /TN otel-sink /F");
+  });
+
+  it("stops the process of the sink that the discovery file names, because the end of the task leaves it running", async () => {
+    // A bug class: on Windows the end of a task does not end its Node process, so the old sink kept the port after a stop.
+    for (const action of ["stop", "uninstall"]) {
+      const host = windows();
+      host.processes.set(SINK_PID, SINK_START);
+      host.files.set(DISCOVERY, sinkRecord());
+      expect(await serviceCommand([action], host.ports, PROGRAM, capture().printer)).toBe(0);
+      expect(calls(host)).toContain(`taskkill /T /F /PID ${SINK_PID}`);
+      expect(host.processes.has(SINK_PID)).toBe(false);
+    }
+  });
+
+  it("stops no process when the discovery file is absent, or names a process that stopped", async () => {
+    const absent = windows();
+    expect(await serviceCommand(["stop"], absent.ports, PROGRAM, capture().printer)).toBe(0);
+    const stale = windows({ files: { [DISCOVERY]: sinkRecord() } });
+    expect(await serviceCommand(["stop"], stale.ports, PROGRAM, capture().printer)).toBe(0);
+    for (const host of [absent, stale]) expect(calls(host).filter((call) => call.startsWith("taskkill"))).toEqual([]);
+    expect(stale.files.has(DISCOVERY)).toBe(false);
+  });
+
+  it("tells the process and the port of the running sink in the status", async () => {
+    const host = windows();
+    host.processes.set(SINK_PID, SINK_START);
+    host.files.set(DISCOVERY, sinkRecord());
+    const out = capture();
+    expect(await serviceCommand(["status"], host.ports, PROGRAM, out.printer)).toBe(0);
+    expect(out.text()).toMatch(new RegExp(`instance\\s+process ${SINK_PID}, port 4318`));
   });
 
   it("gives 1 and the problem when Task Scheduler refuses", async () => {

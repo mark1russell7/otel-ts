@@ -4,8 +4,11 @@
  *
  * The task has no environment of its own. Thus the settings of the sink (`PORT`, `PROBE_PORT`, `SINK_DB`) go in an env
  * file, and Node reads it with `--env-file` before the sink starts.
+ *
+ * The sink writes a discovery file at its start (`sinkDiscoveryPath`). Stop and uninstall read it and stop the process
+ * tree of the sink. On Windows, the end of the task does not stop the Node process, so without the file the old process keeps the port.
  */
-import type { HostPorts, ServiceOutcome, ServiceSpec } from "@mark1russell7/service/host";
+import type { DiscoveryRead, HostPorts, ServiceOutcome, ServiceSpec } from "@mark1russell7/service/host";
 import { installService, joinPath, serviceStatus, startService, stopService, uninstallService } from "@mark1russell7/service/host";
 import type { Printer } from "@mark1russell7/text/print";
 
@@ -48,6 +51,22 @@ export const sinkServiceSpec = (options: SinkServiceOptions, ports: HostPorts): 
   restart: { after: { value: 1, unit: "min" } },
   stateDir: joinPath(ports.platform, ports.homeDir, ".otel-sink"),
 });
+
+/**
+ * This function gives the path of the discovery file of the sink, in the folder of the files of the service.
+ * @param ports - The host. Its platform and its home folder give the folder.
+ * @returns The path, for example `C:\Users\me\.otel-sink\otel-sink.json`.
+ */
+export const sinkDiscoveryPath = (ports: Pick<HostPorts, "platform" | "homeDir">): string =>
+  joinPath(ports.platform, ports.homeDir, ".otel-sink", `${SERVICE_NAME}.json`);
+
+/** This function gives the words of a read of the discovery file, for the status table. */
+const instanceWords = (instance: DiscoveryRead | null): string => {
+  if (instance === null || instance.kind === "absent") return "none";
+  if (instance.kind === "running") return `process ${instance.record.pid}${instance.record.port === null ? "" : `, port ${instance.record.port}`}`;
+  if (instance.kind === "stale") return `none (${instance.why})`;
+  return `unknown (${instance.problem})`;
+};
 
 /** A parse is the action of the command and its env file, or the problem of the command line. */
 type Parse = { readonly action: string; readonly envFile: string | undefined } | { readonly problem: string };
@@ -116,12 +135,15 @@ export const serviceCommand = async (args: readonly string[], ports: HostPorts, 
     }
   }
   const spec = sinkServiceSpec({ ...program, envFile }, ports);
+  // Stop, uninstall and status read the discovery file. Thus stop ends the process of the sink, not only the task.
+  const instance = { discovery: sinkDiscoveryPath(ports) };
   if (action === "status") {
-    const status = await serviceStatus(spec, ports);
+    const status = await serviceStatus(spec, ports, instance);
     printer.table(
       [
         ["installed", status.installed ? "yes" : "no"],
         ["state", status.state],
+        ["instance", instanceWords(status.instance)],
       ],
       { head: [SERVICE_NAME, ""] },
     );
@@ -131,9 +153,9 @@ export const serviceCommand = async (args: readonly string[], ports: HostPorts, 
     action === "install"
       ? await installService(spec, ports)
       : action === "uninstall"
-        ? await uninstallService(spec, ports)
+        ? await uninstallService(spec, ports, instance)
         : action === "start"
           ? await startService(spec, ports)
-          : await stopService(spec, ports);
+          : await stopService(spec, ports, instance);
   return report(action, outcome, printer);
 };
