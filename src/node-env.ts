@@ -1,17 +1,29 @@
 /**
  * The entry `@mark1russell7/otel-ts/node/env`: the export settings of a Node service, from a file in its own folder.
  *
- * A service that exports only when its settings name an endpoint uses `loadOtelEnv()` and `spanProcessorsFromEnv()`.
- * The first reads the `OTEL_*` variables of a file in the folder of the service. The second loads the exporters of the
- * entry `/node/export` only when `OTEL_EXPORTER_OTLP_ENDPOINT` has a value:
+ * A service that exports only when its settings name an endpoint uses these functions:
+ *
+ * - `loadOtelEnv()` reads the `OTEL_*` variables of a file in the folder of the service.
+ * - `spanProcessorsFromEnv()` and `meterProviderFromEnv()` load the exporters of the entry `/node/export` only when
+ *   `OTEL_EXPORTER_OTLP_ENDPOINT` has a value.
+ * - `startRuntimeMetrics()` records the metrics of the Node runtime, for example the delay of the event loop.
  *
  * ```ts no-run
  * import { join } from "node:path";
  * import { startNodeContext } from "@mark1russell7/otel-ts/node/context";
- * import { loadOtelEnv, spanProcessorsFromEnv } from "@mark1russell7/otel-ts/node/env";
+ * import { loadOtelEnv, meterProviderFromEnv, spanProcessorsFromEnv, startRuntimeMetrics } from "@mark1russell7/otel-ts/node/env";
  *
  * loadOtelEnv(join(serviceHome, "otel.env"));
- * const telemetry = startNodeContext({ serviceName: "my-service", spanProcessors: await spanProcessorsFromEnv() });
+ * const meterProvider = await meterProviderFromEnv();
+ * const telemetry = startNodeContext({
+ *   serviceName: "my-service",
+ *   spanProcessors: await spanProcessorsFromEnv(),
+ *   ...(meterProvider === undefined ? {} : { meterProvider }),
+ * });
+ * const runtime = meterProvider === undefined ? undefined : await startRuntimeMetrics();
+ * // At the stop of the service:
+ * runtime?.stop();
+ * await telemetry.shutdown();
  * ```
  *
  * These functions are not in `/node/context`, because the memory gate of that entry holds each byte of a small service.
@@ -20,7 +32,12 @@
  */
 import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
+import type { MeterProvider } from "@opentelemetry/api";
 import type { SpanProcessor } from "@opentelemetry/sdk-trace";
+import type { NodeMeterProviderFactory } from "./node-meter.js";
+
+/** The optional peer package of the metrics of the Node runtime */
+export const RUNTIME_METRICS_PACKAGE = "@opentelemetry/instrumentation-runtime-node";
 
 /** What `loadOtelEnv()` did with the variables of a settings file */
 export interface OtelEnvLoad {
@@ -73,4 +90,55 @@ export async function spanProcessorsFromEnv(env: NodeJS.ProcessEnv = process.env
   const { exportSpanProcessors, preloadOtlpExporters } = await import("./node-export.js");
   await preloadOtlpExporters(env, ["traces"]);
   return exportSpanProcessors({ env });
+}
+
+/**
+ * The meter provider that exports the metrics, for the option `meterProvider` of `startNodeContext()`. With no value in
+ * `OTEL_EXPORTER_OTLP_ENDPOINT`, it gives `undefined` and it does not load the entry `/node/export`. Else it gives
+ * `exportMeterProvider({ env })` of that entry, thus `undefined` with `OTEL_METRICS_EXPORTER=none`. It loads the metric
+ * exporter with `import()` first, so an ES module program loads no CommonJS copy of it.
+ */
+export async function meterProviderFromEnv(env: NodeJS.ProcessEnv = process.env): Promise<NodeMeterProviderFactory | undefined> {
+  if (!env["OTEL_EXPORTER_OTLP_ENDPOINT"]) return undefined;
+  const { exportMeterProvider, preloadOtlpExporters } = await import("./node-export.js");
+  await preloadOtlpExporters(env, ["metrics"]);
+  return exportMeterProvider({ env });
+}
+
+/** The recording of the metrics of the Node runtime, from `startRuntimeMetrics()` */
+export interface RuntimeMetrics {
+  /** Stop the recording. Call it before the `shutdown()` of the context. A second call does nothing. */
+  stop(): void;
+}
+
+/**
+ * Record the metrics of the Node runtime with the optional peer `@opentelemetry/instrumentation-runtime-node`. The
+ * metrics are the delay of the event loop (`nodejs.eventloop.delay.*`), its use (`nodejs.eventloop.utilization`), the
+ * collections of the heap (`v8js.gc.duration`) and the memory of the heap. The names are those of the semantic conventions.
+ *
+ * The metrics go to `meterProvider`. The default is the global meter provider, which `startNodeContext()` sets with its
+ * option `meterProvider`. With no meter provider, the instrumentation records nothing, so call this function only with
+ * one. When the package is not installed, the function gives `undefined` and records nothing.
+ */
+export async function startRuntimeMetrics(meterProvider?: MeterProvider): Promise<RuntimeMetrics | undefined> {
+  let entry: typeof import("@opentelemetry/instrumentation-runtime-node");
+  try {
+    entry = await import("@opentelemetry/instrumentation-runtime-node");
+  } catch (error) {
+    const { isMissing } = await import("./node-peer.js");
+    if (isMissing(error, RUNTIME_METRICS_PACKAGE)) return undefined;
+    throw error;
+  }
+  const provider = meterProvider ?? (await import("@opentelemetry/api")).metrics.getMeterProvider();
+  // A new instrumentation is enabled at once. It records nothing until it has a meter provider.
+  const instrumentation = new entry.RuntimeNodeInstrumentation();
+  instrumentation.setMeterProvider(provider);
+  let stopped = false;
+  return {
+    stop: () => {
+      if (stopped) return;
+      stopped = true;
+      instrumentation.disable();
+    },
+  };
 }

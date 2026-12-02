@@ -133,6 +133,7 @@
     "@opentelemetry/exporter-trace-otlp-proto": "^0.301.2",
     "@opentelemetry/instrumentation": "^0.301.2",
     "@opentelemetry/instrumentation-long-task": "^0.69.0",
+    "@opentelemetry/instrumentation-runtime-node": "^0.38.0",
     "@opentelemetry/resources": "^3.1.1",
     "@opentelemetry/sdk-logs": "^3.1.1",
     "@opentelemetry/sdk-metrics": "^3.1.1",
@@ -185,6 +186,9 @@
     "@opentelemetry/instrumentation-long-task": {
       "optional": true
     },
+    "@opentelemetry/instrumentation-runtime-node": {
+      "optional": true
+    },
     "@opentelemetry/resources": {
       "optional": true
     },
@@ -231,6 +235,7 @@
     "@opentelemetry/exporter-trace-otlp-proto": "^0.301.2",
     "@opentelemetry/instrumentation": "^0.301.2",
     "@opentelemetry/instrumentation-long-task": "^0.69.0",
+    "@opentelemetry/instrumentation-runtime-node": "^0.38.0",
     "@opentelemetry/resources": "^3.1.1",
     "@opentelemetry/sdk-logs": "^3.1.1",
     "@opentelemetry/sdk-metrics": "^3.1.1",

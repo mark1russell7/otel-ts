@@ -28,7 +28,7 @@ The package depends only on `@opentelemetry/api` and `@mark1russell7/text`. Each
 | `./incoming-span` | none |
 | `./node` | `@opentelemetry/context-async-hooks`, `@opentelemetry/core`, `@opentelemetry/exporter-logs-otlp-http` (on demand), `@opentelemetry/exporter-logs-otlp-proto` (on demand), `@opentelemetry/exporter-trace-otlp-http` (on demand), `@opentelemetry/exporter-trace-otlp-proto` (on demand), `@opentelemetry/instrumentation`, `@opentelemetry/resources`, `@opentelemetry/sdk-logs`, `@opentelemetry/sdk-metrics`, `@opentelemetry/sdk-node`, `@opentelemetry/sdk-trace`, `@opentelemetry/semantic-conventions` |
 | `./node/context` | `@opentelemetry/context-async-hooks`, `@opentelemetry/core`, `@opentelemetry/resources`, `@opentelemetry/sdk-trace`, `@opentelemetry/semantic-conventions` |
-| `./node/env` | `@opentelemetry/sdk-trace` |
+| `./node/env` | `@opentelemetry/instrumentation-runtime-node` (on demand), `@opentelemetry/resources`, `@opentelemetry/sdk-trace` |
 | `./node/export` | `@opentelemetry/exporter-logs-otlp-http` (on demand), `@opentelemetry/exporter-logs-otlp-proto` (on demand), `@opentelemetry/exporter-metrics-otlp-http` (on demand), `@opentelemetry/exporter-metrics-otlp-proto` (on demand), `@opentelemetry/exporter-trace-otlp-http` (on demand), `@opentelemetry/exporter-trace-otlp-proto` (on demand), `@opentelemetry/resources`, `@opentelemetry/sdk-logs`, `@opentelemetry/sdk-metrics`, `@opentelemetry/sdk-trace` |
 | `./node/testing` | none |
 | `./lag` | `@mark1russell7/lag`, `page-lifecycle-tracker` |
@@ -628,14 +628,23 @@ A service can keep its export settings in a file in its own folder, in the forma
 ```ts
 import { join } from "node:path";
 import { startNodeContext } from "@mark1russell7/otel-ts/node/context";
-import { loadOtelEnv, spanProcessorsFromEnv } from "@mark1russell7/otel-ts/node/env";
+import { loadOtelEnv, meterProviderFromEnv, spanProcessorsFromEnv, startRuntimeMetrics } from "@mark1russell7/otel-ts/node/env";
 
 loadOtelEnv(join(serviceHome, "otel.env"));
-export const telemetry = startNodeContext({ serviceName: "my-service", spanProcessors: await spanProcessorsFromEnv() });
+const meterProvider = await meterProviderFromEnv();
+export const telemetry = startNodeContext({
+  serviceName: "my-service",
+  spanProcessors: await spanProcessorsFromEnv(),
+  ...(meterProvider === undefined ? {} : { meterProvider }),
+});
+// The delay of the event loop and the other metrics of the Node runtime
+export const runtime = meterProvider === undefined ? undefined : await startRuntimeMetrics();
 ```
 
 - `loadOtelEnv(file)` sets only the `OTEL_*` variables of the file that the environment does not have. It gives the names that it set, kept and ignored. A missing file sets nothing.
 - `spanProcessorsFromEnv()` gives no processor with no value in `OTEL_EXPORTER_OTLP_ENDPOINT`, and then it does not load `/node/export`. With an endpoint, install the packages of `./node/export`. Of the exporters, install only the exporter of each signal and protocol that the variables name.
+- `meterProviderFromEnv()` gives the meter provider of `exportMeterProvider()` in the same way: `undefined` with no endpoint or with `OTEL_METRICS_EXPORTER=none`.
+- `startRuntimeMetrics()` records the metrics of the Node runtime on the global meter provider, with the optional peer `@opentelemetry/instrumentation-runtime-node`. The metrics are the delay and the use of the event loop (`nodejs.eventloop.delay.p99`, `nodejs.eventloop.utilization`), the collections of the heap (`v8js.gc.duration`) and the memory of the heap. With no package, it gives `undefined`. Call `runtime.stop()` before `telemetry.shutdown()`.
 - A file in the folder of the service keeps the endpoint in that service. A global variable also reaches the other programs of the computer, for example a local collector at that endpoint.
 - These functions are not in `/node/context`, because that entry has a memory gate for a small service.
 
