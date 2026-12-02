@@ -8,8 +8,19 @@
  * The sink writes a discovery file at its start (`sinkDiscoveryPath`). Stop and uninstall read it and stop the process
  * tree of the sink. On Windows, the end of the task does not stop the Node process, so without the file the old process keeps the port.
  */
+import type { DependencyHandle } from "@mark1russell7/service";
 import type { DiscoveryRead, HostPorts, ServiceOutcome, ServiceSpec } from "@mark1russell7/service/host";
-import { installService, joinPath, serviceStatus, startService, stopService, uninstallService } from "@mark1russell7/service/host";
+import {
+  discoveryOf,
+  installService,
+  joinPath,
+  removeDiscovery,
+  serviceStatus,
+  startService,
+  stopService,
+  uninstallService,
+  writeDiscovery,
+} from "@mark1russell7/service/host";
 import type { Printer } from "@mark1russell7/text/print";
 
 /** This name is the name of the task and of the unit. */
@@ -59,6 +70,28 @@ export const sinkServiceSpec = (options: SinkServiceOptions, ports: HostPorts): 
  */
 export const sinkDiscoveryPath = (ports: Pick<HostPorts, "platform" | "homeDir">): string =>
   joinPath(ports.platform, ports.homeDir, ".otel-sink", `${SERVICE_NAME}.json`);
+
+/**
+ * This function gives the dependency of the discovery file. Give it to `declare` as `discovery`. Its connect writes the
+ * record of this process, and its close removes the record. The lifecycle closes it in the phase "tear down dependencies".
+ *
+ * Code after `run()` cannot remove the file. `run()` resolves when the startup ends, and the lifecycle ends the
+ * process when the shutdown ends.
+ * @param port - The port of the API. The port 0 gives a port of the system, unknown here, so the record gets no port.
+ * @param ports - The host: the path, the process ID and the start time of this process.
+ * @returns The handle of the dependency.
+ */
+export const discoveryHandle = (port: number, ports: HostPorts): DependencyHandle => {
+  const path = sinkDiscoveryPath(ports);
+  const fixed = port === 0 ? null : port;
+  return {
+    connect: () => writeDiscovery(path, discoveryOf({ port: fixed, url: fixed === null ? null : `http://127.0.0.1:${fixed}/` }, ports), ports),
+    // removeDiscovery removes only the record of this process: a new sink can have written its own record.
+    close: async () => {
+      await removeDiscovery(path, ports);
+    },
+  };
+};
 
 /** This function gives the words of a read of the discovery file, for the status table. */
 const instanceWords = (instance: DiscoveryRead | null): string => {

@@ -1,5 +1,5 @@
 import { kubernetes, localDev, service, workerLoop } from "@mark1russell7/service";
-import type { Profile, ServiceBuilder } from "@mark1russell7/service";
+import type { DependencyHandle, Profile, ServiceBuilder } from "@mark1russell7/service";
 import { probeServer } from "@mark1russell7/service/http";
 import { attachApi } from "./api.ts";
 import type { RetentionRules } from "./retention.ts";
@@ -63,6 +63,11 @@ export interface Options {
   readonly now?: (() => number) | undefined;
   /** This function gets each failure of a prune. The default does nothing: the next prune tries again after its backoff. */
   readonly onPruneError?: ((error: unknown, failures: number) => void) | undefined;
+  /**
+   * This handle writes and removes the discovery file (`discoveryHandle`). It is the first dependency: it connects before
+   * the store opens, and it closes after the store closes. The default is no discovery file.
+   */
+  readonly discovery?: DependencyHandle | undefined;
 }
 
 /**
@@ -91,7 +96,9 @@ export const declare = (options: Options): ServiceBuilder => {
     },
     { iteration: () => (store().prune(now(), PRUNE_BATCHES).done ? undefined : "more"), onError: options.onPruneError },
   );
-  const svc = service("otel-sink").dependency(
+  const named = service("otel-sink");
+  const first = options.discovery === undefined ? named : named.dependency("discovery", { system: null, knobs: {}, operations: {} }, options.discovery);
+  const svc = first.dependency(
     "store",
     { system: null, knobs: {}, operations: {} },
     {

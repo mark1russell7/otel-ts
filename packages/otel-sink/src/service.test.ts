@@ -2,7 +2,7 @@ import type { FakeHostOptions } from "@mark1russell7/service/testing";
 import { fakeHost } from "@mark1russell7/service/testing";
 import { createPrinter } from "@mark1russell7/text/print";
 import { describe, expect, it } from "vitest";
-import { SERVICE_NAME, serviceCommand, sinkDiscoveryPath, sinkServiceSpec } from "./service.ts";
+import { SERVICE_NAME, discoveryHandle, serviceCommand, sinkDiscoveryPath, sinkServiceSpec } from "./service.ts";
 
 const PROGRAM = { program: "Z:\\node\\node.exe", entry: "Z:\\npm\\otel-sink\\dist\\main.js" };
 const ENV = "Z:\\home\\.otel-sink\\sink.env";
@@ -55,6 +55,32 @@ describe("sinkServiceSpec", () => {
   it("keeps the discovery file in the folder of the files of the service", () => {
     expect(sinkDiscoveryPath(windows().ports)).toBe(DISCOVERY);
     expect(sinkDiscoveryPath(fakeHost({ platform: "linux", homeDir: "/srv/sink" }).ports)).toBe("/srv/sink/.otel-sink/otel-sink.json");
+  });
+});
+
+describe("discoveryHandle", () => {
+  const text = (value: unknown): string => (value instanceof Uint8Array ? new TextDecoder().decode(value) : String(value));
+
+  it("writes the record of this process at the connect, and removes it at the close", async () => {
+    const host = windows({ self: { pid: SINK_PID, startedAt: SINK_START } });
+    const handle = discoveryHandle(4318, host.ports);
+    await handle.connect(new AbortController().signal);
+    expect(JSON.parse(text(host.files.get(DISCOVERY)))).toEqual(JSON.parse(sinkRecord()));
+    await handle.close();
+    expect(host.files.has(DISCOVERY)).toBe(false);
+  });
+
+  it("writes no port for the port 0, because the system gives the port after the record", async () => {
+    const host = windows({ self: { pid: SINK_PID, startedAt: SINK_START } });
+    await discoveryHandle(0, host.ports).connect(new AbortController().signal);
+    expect(JSON.parse(text(host.files.get(DISCOVERY)))).toMatchObject({ pid: SINK_PID, port: null, url: null });
+  });
+
+  it("keeps the record of a newer sink at the close", async () => {
+    const host = windows({ self: { pid: 7, startedAt: SINK_START } });
+    host.files.set(DISCOVERY, sinkRecord());
+    await discoveryHandle(4318, host.ports).close();
+    expect(text(host.files.get(DISCOVERY))).toBe(sinkRecord());
   });
 });
 

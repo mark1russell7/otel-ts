@@ -155,4 +155,17 @@ describe("the lifecycle of the service", () => {
     expect(await life.done).toBe(0);
     expect(life.errors).toEqual([]);
   });
+
+  it("keeps the discovery dependency connected while the sink runs, and closes it last in the shutdown", async () => {
+    // A bug class: run() resolves when the startup ends. otel-sink 0.3.0 removed its discovery file after run(), thus at once.
+    const events: string[] = [];
+    const discovery = { connect: () => void events.push("connect"), close: () => void events.push("close") };
+    const life = await declare({ port: await freePort(), probePort: await freePort(), profile: localDev, path: ":memory:", discovery }).run({
+      process: embeddedProcess(),
+    });
+    expect([life.state, events]).toEqual(["running", ["connect"]]);
+    await life.shutdown("the test ended");
+    expect(await life.done).toBe(0);
+    expect(events).toEqual(["connect", "close"]);
+  });
 });
