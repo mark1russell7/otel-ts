@@ -1,6 +1,6 @@
 /**
- * The queries of the store: the slowest spans, the errors, one trace with its logs, the counts of each service, and the
- * events.
+ * The queries of the store: the slowest spans, the errors, one trace with its logs, the counts of each service, the
+ * events, the points.
  * Each time in a result is in milliseconds since the epoch, and each duration is in milliseconds.
  */
 import type { DatabaseSync } from "node:sqlite";
@@ -161,10 +161,13 @@ export interface EventWindow extends Window {
   readonly distinct?: string | undefined;
 }
 
+/** The problem of a name pattern: one name, or a prefix with a last `*` */
+const patternProblems = (name: string, kind: string): string[] =>
+  name === "" || name.slice(0, -1).includes("*") ? [`name must be ${kind}, or a prefix with a last *`] : [];
+
 /** This function gives the problems of a window of events. The receiver answers a window with problems with 400. */
 export const eventWindowProblems = (window: EventWindow): string[] => {
-  const problems = windowProblems(window);
-  if (window.name === "" || window.name.slice(0, -1).includes("*")) problems.push("name must be an event name, or a prefix with a last *");
+  const problems = [...windowProblems(window), ...patternProblems(window.name, "an event name")];
   if (window.distinct !== undefined && (window.distinct === "" || window.distinct.includes('"'))) problems.push("distinct must be an attribute key with no double quote");
   return problems;
 };
@@ -196,3 +199,49 @@ export const events = (db: DatabaseSync, window: EventWindow): LogView[] => {
     .all(...params, `$."${window.distinct}"`, window.limit)
     .map(logOf);
 };
+
+/** The count and the buckets of a histogram point */
+export interface HistogramView {
+  readonly count: number;
+  readonly explicitBounds: readonly number[];
+  readonly bucketCounts: readonly number[];
+}
+
+/** A metric point in a result */
+export interface PointView {
+  readonly timeMs: number;
+  readonly service: string;
+  readonly metric: string;
+  readonly attributes: { readonly [key: string]: Value };
+  /** The value of a sum or a gauge, or the sum of a histogram */
+  readonly value: number | null;
+  /** The count and the buckets of a histogram, or null for a sum or a gauge */
+  readonly histogram: HistogramView | null;
+}
+
+/** The window and the names of a query of metric points */
+export interface PointWindow extends Window {
+  /** The metric names: one name, or a prefix with a last `*`, for example `netdiag.*` */
+  readonly name: string;
+}
+
+/** This function gives the problems of a window of metric points. The receiver answers a window with problems with 400. */
+export const pointWindowProblems = (window: PointWindow): string[] => [...windowProblems(window), ...patternProblems(window.name, "a metric name")];
+
+const POINT_COLUMNS = "time_ns / 1000000 AS timeMs, service, metric, attributes, value, histogram";
+
+const pointOf = (row: Row): PointView => ({
+  timeMs: Number(row["timeMs"]),
+  service: String(row["service"]),
+  metric: String(row["metric"]),
+  attributes: JSON.parse(String(row["attributes"])) as PointView["attributes"],
+  value: row["value"] === null ? null : Number(row["value"]),
+  histogram: row["histogram"] === null ? null : (JSON.parse(String(row["histogram"])) as HistogramView),
+});
+
+/** This function gives the metric points of the window whose metric name matches the name, the newest first. */
+export const points = (db: DatabaseSync, window: PointWindow): PointView[] =>
+  db
+    .prepare(`SELECT ${POINT_COLUMNS} FROM points WHERE metric GLOB ? AND time_ns >= ?${serviceFilter(window)} ORDER BY time_ns DESC LIMIT ?`)
+    .all(globOf(window.name), sinceNs(window), ...serviceParam(window), window.limit)
+    .map(pointOf);

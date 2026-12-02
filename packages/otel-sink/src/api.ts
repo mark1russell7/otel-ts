@@ -5,7 +5,21 @@ import type { ServiceBuilder } from "@mark1russell7/service";
 import { handle, httpTransport, pathOf, type RequestHandler } from "@mark1russell7/service/http";
 import { logRows, OtlpShapeError, pointRows, spanRows, type LogsExport, type MetricsExport, type TracesExport } from "./otlp.ts";
 import { sinkMetrics } from "./metrics.ts";
-import { errors, eventWindowProblems, events, services, slowest, trace, TRACE_ID, windowProblems, type EventWindow, type Window } from "./query.ts";
+import {
+  errors,
+  eventWindowProblems,
+  events,
+  points,
+  pointWindowProblems,
+  services,
+  slowest,
+  trace,
+  TRACE_ID,
+  windowProblems,
+  type EventWindow,
+  type PointWindow,
+  type Window,
+} from "./query.ts";
 import type { Rows, Store } from "./store.ts";
 
 const unzip = promisify(gunzip);
@@ -42,6 +56,7 @@ export const QUERY_ROUTES = [
   "GET /api/services",
   "GET /api/trace",
   "GET /api/events",
+  "GET /api/points",
   "GET /api/stats",
   "GET /api/metrics",
 ] as const;
@@ -181,10 +196,17 @@ export const eventWindowOf = (url: string | undefined, nowMs: number): EventWind
   return { ...windowOf(url, nowMs), name: query.get("name") ?? "", ...(distinct === null ? {} : { distinct }) };
 };
 
+/** This function gives the window of a query of metric points: the window and `name` of the query string. */
+export const pointWindowOf = (url: string | undefined, nowMs: number): PointWindow => ({
+  ...windowOf(url, nowMs),
+  name: new URL(url ?? "/", "http://sink").searchParams.get("name") ?? "",
+});
+
 /** This function gives the problems of the parameters of a query route. */
 const problemsOf = (route: (typeof QUERY_ROUTES)[number], url: string | undefined, window: Window, nowMs: number): string[] => {
   if (route === "GET /api/trace") return TRACE_ID.test(traceIdOf(url)) ? [] : ["id must be a trace id of 32 hex digits"];
   if (route === "GET /api/events") return eventWindowProblems(eventWindowOf(url, nowMs));
+  if (route === "GET /api/points") return pointWindowProblems(pointWindowOf(url, nowMs));
   return windowProblems(window);
 };
 
@@ -228,6 +250,7 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   http.mount(query("GET /api/services", (window) => services(store().db, window), now));
   http.mount(query("GET /api/trace", (_window, req) => trace(store().db, traceIdOf(req.url)), now));
   http.mount(query("GET /api/events", (window, req) => events(store().db, { ...eventWindowOf(req.url, 0), ...window }), now));
+  http.mount(query("GET /api/points", (window, req) => points(store().db, { ...pointWindowOf(req.url, 0), ...window }), now));
   http.mount(
     query(
       "GET /api/stats",

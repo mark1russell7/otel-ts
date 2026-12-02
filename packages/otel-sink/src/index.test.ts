@@ -134,6 +134,9 @@ describe("the lifecycle of the service", () => {
       const values = new Map(read.readings.map((reading) => [reading.series, reading.value]));
       expect([read.errors, values.get('otel_sink.store.rows{signal="spans"}'), values.get('otel_sink.store.rows{rule="alerts.uptime.*",signal="events"}')]).toEqual([0, 2, 2]);
       expect((await (await fetch(url("/api/services"))).json()) as unknown[]).toHaveLength(1);
+      const sums = (await (await fetch(url("/api/points?name=requests"))).json()) as { metric: string; service: string; value: number }[];
+      expect(sums.map((point) => [point.metric, point.service, point.value])).toEqual([["requests", "api", 7]]);
+      expect((await fetch(url("/api/points"))).status).toBe(400);
 
       // the refusals: a type that is not JSON, a body past the limit, a body that is not OTLP, and bad parameters
       const proto = await post("/v1/traces", new Uint8Array([1, 2, 3]), { "content-type": "application/x-protobuf" });

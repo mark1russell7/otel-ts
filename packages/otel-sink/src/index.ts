@@ -5,7 +5,7 @@ import { attachApi } from "./api.ts";
 import type { RetentionRules } from "./retention.ts";
 import { openStore, type Store } from "./store.ts";
 
-export { attachApi, eventWindowOf, receiver, windowOf, MAX_BODY_BYTES, QUERY_ROUTES, RECEIVER_ROUTES, type ApiOptions } from "./api.ts";
+export { attachApi, eventWindowOf, pointWindowOf, receiver, windowOf, MAX_BODY_BYTES, QUERY_ROUTES, RECEIVER_ROUTES, type ApiOptions } from "./api.ts";
 export * from "./metrics.ts";
 export * from "./otlp.ts";
 export * from "./query.ts";

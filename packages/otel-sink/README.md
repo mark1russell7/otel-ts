@@ -62,6 +62,7 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/trace?id=<trace id>` | The spans and the logs of one trace, in the order of their times |
 | `GET /api/services` | For each service: the count of spans, the count of failed spans, the error rate and the slowest span |
 | `GET /api/events?name=<name>` | The log records with that event name, the newest first. Refer to [Events](#events). |
+| `GET /api/points?name=<name>` | The metric points with that metric name, the newest first. The name can be a prefix with a last `*`, for example `netdiag.*`. A point of a sum or a gauge has its `value`. A point of a histogram has its sum as `value`, and its `histogram` with the count and the buckets. |
 | `GET /api/stats` | The rows and the bytes of each signal, the size of the file, and the retention rules |
 | `GET /api/metrics` | The metrics of the sink as readings. Refer to [The metrics of the sink](#the-metrics-of-the-sink). |
 

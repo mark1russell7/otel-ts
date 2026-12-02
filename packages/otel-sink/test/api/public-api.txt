@@ -13,6 +13,7 @@ ERROR_SEVERITY: dist/query.d.ts#ERROR_SEVERITY
 EventRule: dist/retention.d.ts#EventRule
 EventWindow: dist/query.d.ts#EventWindow
 HARD_LIMIT_BYTES: dist/retention.d.ts#HARD_LIMIT_BYTES
+HistogramView: dist/query.d.ts#HistogramView
 KeyValue: dist/otlp.d.ts#KeyValue
 LogRow: dist/otlp.d.ts#LogRow
 LogView: dist/query.d.ts#LogView
@@ -33,6 +34,8 @@ OtlpSpan: dist/otlp.d.ts#OtlpSpan
 PROFILES: dist/index.d.ts#PROFILES
 PRUNE_BATCHES: dist/index.d.ts#PRUNE_BATCHES
 PointRow: dist/otlp.d.ts#PointRow
+PointView: dist/query.d.ts#PointView
+PointWindow: dist/query.d.ts#PointWindow
 Pruned: dist/store.d.ts#Pruned
 QUERY_ROUTES: dist/api.d.ts#QUERY_ROUTES
 RECEIVER_ROUTES: dist/api.d.ts#RECEIVER_ROUTES
@@ -70,6 +73,9 @@ isOwnEndpoint: dist/index.d.ts#isOwnEndpoint
 logRows: dist/otlp.d.ts#logRows
 openStore: dist/store.d.ts#openStore
 pointRows: dist/otlp.d.ts#pointRows
+pointWindowOf: dist/api.d.ts#pointWindowOf
+pointWindowProblems: dist/query.d.ts#pointWindowProblems
+points: dist/query.d.ts#points
 receiver: dist/api.d.ts#receiver
 retentionOf: dist/retention.d.ts#retentionOf
 retentionProblems: dist/retention.d.ts#retentionProblems
@@ -99,7 +105,7 @@ export interface ApiOptions {
 export declare const MAX_BODY_BYTES: number;
 
 ### dist/api.d.ts#QUERY_ROUTES
-export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/stats", "GET /api/metrics"];
+export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics"];
 
 ### dist/api.d.ts#RECEIVER_ROUTES
 export declare const RECEIVER_ROUTES: readonly ["POST /v1/traces", "POST /v1/logs", "POST /v1/metrics"];
@@ -109,6 +115,9 @@ export declare const attachApi: (svc: ServiceBuilder, options: ApiOptions) => Se
 
 ### dist/api.d.ts#eventWindowOf
 export declare const eventWindowOf: (url: string | undefined, nowMs: number) => EventWindow;
+
+### dist/api.d.ts#pointWindowOf
+export declare const pointWindowOf: (url: string | undefined, nowMs: number) => PointWindow;
 
 ### dist/api.d.ts#receiver
 export declare const receiver: (store: () => Store) => RequestHandler;
@@ -351,6 +360,13 @@ export interface EventWindow extends Window {
     readonly distinct?: string | undefined;
 }
 
+### dist/query.d.ts#HistogramView
+export interface HistogramView {
+    readonly count: number;
+    readonly explicitBounds: readonly number[];
+    readonly bucketCounts: readonly number[];
+}
+
 ### dist/query.d.ts#LogView
 export interface LogView {
     readonly timeMs: number;
@@ -367,6 +383,23 @@ export interface LogView {
 
 ### dist/query.d.ts#MAX_LIMIT
 export declare const MAX_LIMIT = 1000;
+
+### dist/query.d.ts#PointView
+export interface PointView {
+    readonly timeMs: number;
+    readonly service: string;
+    readonly metric: string;
+    readonly attributes: {
+        readonly [key: string]: Value;
+    };
+    readonly value: number | null;
+    readonly histogram: HistogramView | null;
+}
+
+### dist/query.d.ts#PointWindow
+export interface PointWindow extends Window {
+    readonly name: string;
+}
 
 ### dist/query.d.ts#ServiceView
 export interface ServiceView {
@@ -414,6 +447,12 @@ export declare const eventWindowProblems: (window: EventWindow) => string[];
 
 ### dist/query.d.ts#events
 export declare const events: (db: DatabaseSync, window: EventWindow) => LogView[];
+
+### dist/query.d.ts#pointWindowProblems
+export declare const pointWindowProblems: (window: PointWindow) => string[];
+
+### dist/query.d.ts#points
+export declare const points: (db: DatabaseSync, window: PointWindow) => PointView[];
 
 ### dist/query.d.ts#services
 export declare const services: (db: DatabaseSync, window: Window) => ServiceView[];
