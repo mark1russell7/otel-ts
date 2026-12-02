@@ -11,7 +11,9 @@
  *
  * A value below 0 becomes 0. For a claim "at most the limit", this change can only make a pass harder.
  */
+import { createHash } from "node:crypto";
 import { budgetVerdict, gateOf, runLimit, type BudgetRound, type CaseBudget, type Gate, type GateCaseOutcome, type RunLimit } from "@mark1russell7/rigor-bench";
+import type { EngineClosure } from "@mark1russell7/rigor-bench/code-stamp";
 
 /** A measure of a child: the resident set or the live heap after a full GC, in bytes. */
 export type Measure = "rss" | "heap";
@@ -198,4 +200,58 @@ export function memoryRead(jobs: readonly MemoryJob[], limits: MemoryLimits | un
   }
   if (!enough) outcomes.push({ case: `${MIN_JOBS} jobs or more`, outcome: "cannot decide" });
   return { reads, derived, gate: gateOf(outcomes) };
+}
+
+/**
+ * The packages that the children of the gate load: the entries `/node/context` and `/node`, and the child itself. The
+ * test `test/node/entries.test.ts` holds this list equal to the module graph of the three files.
+ */
+export const ENGINES: readonly string[] = [
+  "@mark1russell7/rigor-bench",
+  "@mark1russell7/text",
+  "@opentelemetry/api",
+  "@opentelemetry/context-async-hooks",
+  "@opentelemetry/core",
+  "@opentelemetry/instrumentation",
+  "@opentelemetry/resources",
+  "@opentelemetry/sdk-logs",
+  "@opentelemetry/sdk-metrics",
+  "@opentelemetry/sdk-node",
+  "@opentelemetry/sdk-trace",
+  "@opentelemetry/semantic-conventions",
+];
+
+/**
+ * This function gives the stamp of the engines: `name@version#hash` for each engine, with spaces between them. The hash
+ * is the first 12 characters of the SHA-256 of the lock closure of the engine. Thus a new version of a package that an
+ * engine pulls in also moves the stamp, and a change names its engine.
+ */
+export function engineStamp(engines: readonly EngineClosure[]): string {
+  return engines.map(({ name, version, closure }) => `${name}@${version}#${createHash("sha256").update(JSON.stringify(closure)).digest("hex").slice(0, 12)}`).join(" ");
+}
+
+/**
+ * This function gives each difference between the stamp of the limits and the stamp of the run, as words. An empty
+ * list tells that the limits came from the same engines.
+ */
+export function stampChanges(limits: string, run: string): string[] {
+  const parse = (stamp: string): Map<string, string> =>
+    new Map(
+      stamp
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((part) => {
+          const at = part.indexOf("@", 1);
+          return at === -1 ? [part, ""] : [part.slice(0, at), part.slice(at + 1)];
+        }),
+    );
+  const [before, after] = [parse(limits), parse(run)];
+  const changes: string[] = [];
+  for (const [name, value] of after) {
+    const old = before.get(name);
+    if (old === undefined) changes.push(`${name} is new (${value})`);
+    else if (old !== value) changes.push(`${name}: ${old} to ${value}`);
+  }
+  for (const [name, value] of before) if (!after.has(name)) changes.push(`${name} is gone (${value})`);
+  return changes;
 }

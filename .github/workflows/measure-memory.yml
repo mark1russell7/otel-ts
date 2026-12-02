@@ -110,8 +110,8 @@ jobs:
           # The limits in bytes: the worst of the 15 jobs of runs 45890888717 (two attempts) and 45892067143, 2026-11-26,
           # 10 rounds each, plus their spread. The children run on one thread, as TypeScript with the type stripping of
           # Node. The stripping adds about 600 KB of resident memory to the context case. The heap of each arm has modes
-          # about 72 bytes apart, so the A/A limit of the heap is 2 of them. To set the limits again, empty the four
-          # values: the read then only reports, and it prints the limits that its runs give.
+          # about 72 bytes apart, so the A/A limit of the heap is 2 of them. To set the limits again, empty the five
+          # values: the read then only reports, and it prints the limits and the stamp that its runs give.
           # The heap limit moved from 1874248 in 0.11.1: contextOwner() adds about 2.4 KB of source and code to /context,
           # which /node/context loads. The new limit is the worst of the 5 jobs of run 45902888632 plus their spread.
           # The heap limit moved from 1876800 in 0.11.2: the option meterProvider of startNodeContext() adds about 1 KB
@@ -126,10 +126,27 @@ jobs:
           # 480 bytes, not 104. Thus 9 of the 11 runs with the new lock file had no read. Each new limit is
           # runLimit() of rigor-bench over the 55 jobs of these 11 runs, the worst value plus the range. The heap limit
           # and the rss limit go down, and the two A/A limits go up.
+          # MEMORY_ENGINES is the stamp of the packages that the children loaded in the runs of the limits: the version
+          # and the hash of the lock closure of each one. A run on another stamp names each change, with a warning on a
+          # pass and an error on a fail. A read with no limits prints its stamp. The stamp below is of the lock file of
+          # #196, which the 11 runs used. #196 changed only rigor-bench (0.3.12 to 0.3.23) and import-in-the-middle.
           MEMORY_RSS_LIMIT: "5402624"
           MEMORY_RSS_AA: "485376"
           MEMORY_HEAP_LIMIT: "1875976"
           MEMORY_HEAP_AA: "960"
+          MEMORY_ENGINES: >-
+            @mark1russell7/rigor-bench@0.3.23#73ba81e3425d
+            @mark1russell7/text@0.0.28#614fb0f847c2
+            @opentelemetry/api@1.10.0#5c6e6fc938fb
+            @opentelemetry/context-async-hooks@3.1.1#3a3f9b5819ca
+            @opentelemetry/core@3.1.1#d9a891dde6cf
+            @opentelemetry/instrumentation@0.301.2#5ad9404a3744
+            @opentelemetry/resources@3.1.1#e71f1d710852
+            @opentelemetry/sdk-logs@3.1.1#f33f6c708c53
+            @opentelemetry/sdk-metrics@3.1.1#2cb70f0778bb
+            @opentelemetry/sdk-node@0.301.2#0819e04855ee
+            @opentelemetry/sdk-trace@3.1.1#dc0cb30710df
+            @opentelemetry/semantic-conventions@1.45.0#fcc68d2f9ea5
         run: node bench/memory.ts verdict "$GITHUB_WORKSPACE/memory"
 
   measure-ok:
