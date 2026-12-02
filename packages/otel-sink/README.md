@@ -55,7 +55,7 @@ otel-sink service uninstall
 
 ## The queries
 
-Each query takes `since` (a time in milliseconds since the epoch, the last hour by default), `limit` (from 1 to 1000, 50 by default) and `service`. Each time in a result is in milliseconds since the epoch. A bad parameter gets 400 with a list of the problems.
+Each query takes `since` (a time in milliseconds since the epoch, the last hour by default), `until` (the end of the window, not in it: no end by default), `limit` (from 1 to 1000, 50 by default) and `service`. Each time in a result is in milliseconds since the epoch. A bad parameter gets 400 with a list of the problems.
 
 | Route | Result |
 | --- | --- |
@@ -68,6 +68,8 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/stats` | The rows and the bytes of each signal, the size of the file, and the retention rules |
 | `GET /api/metrics` | The metrics of the sink as readings. Refer to [The metrics of the sink](#the-metrics-of-the-sink). |
 | `GET /api/slo` | The error budget of each SLO at the time of the request. Refer to [SLOs and error budgets](#slos-and-error-budgets). |
+| `GET /api/logs` | The log records of the window, the newest first. With `severity=<number>`, only the records from that severity number. |
+| `GET /api/links` | The 12 links between the signals, with the state of each one. Refer to [Links between the signals](#links-between-the-signals). |
 
 ## The metrics of the sink
 
@@ -123,6 +125,15 @@ The window of an SLO must fit in the age of its records in the store. For flips,
 ]
 ```
 
+## Links between the signals
+
+Logs, metrics, traces and profiles give 12 directed links. `LINKS` holds each link as data: its key, its precision and its state. `linkTarget(link, record)` gives the query of the API that gives the linked records of one record.
+
+- **By trace id** (exact): a log goes to its trace, and a trace goes to its logs, with `GET /api/trace`.
+- **By resource and time** (a window): a span, a log or a metric point goes to the records of its service in a window. The window starts 60 s (`LINK_WINDOW_MS`) before the record and ends 60 s after it. The default export interval of the metrics is 60 s, so the window holds at least one point.
+
+Six links are live: logs and traces by trace id, and the four links between traces, metrics and logs by resource and time. The six links of the profiles are missing, because the sink has no profiles signal yet. A test follows each live link through the API, from a record to its target record.
+
 ## Retention
 
 The retention rules are data (`RetentionRules`). Each signal has a maximum age and a maximum size.
@@ -144,7 +155,7 @@ The file of `SINK_RETENTION` gives the rules as JSON. Each signal that the file 
 
 ## As a library
 
-`openStore`, the decoders (`spanRows`, `logRows`, `pointRows`) and the queries (`slowest`, `errors`, `trace`, `services`, `events`) are plain functions. `retentionOf(json)` reads the rules of a JSON text. `budget`, `downTime`, `sloProblems` and `sloOf(json)` are the functions of the SLOs. `declare(options)` gives the service with its receiver, its queries and its retention worker, and it starts nothing.
+`openStore`, the decoders (`spanRows`, `logRows`, `pointRows`) and the queries (`slowest`, `errors`, `trace`, `services`, `events`) are plain functions. `retentionOf(json)` reads the rules of a JSON text. `budget`, `downTime`, `sloProblems` and `sloOf(json)` are the functions of the SLOs. `LINKS` and `linkTarget` give the links between the signals. `declare(options)` gives the service with its receiver, its queries and its retention worker, and it starts nothing.
 
 ```ts
 import { declare, PROFILES } from "@mark1russell7/otel-sink";

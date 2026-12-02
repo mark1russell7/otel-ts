@@ -10,6 +10,7 @@ export { attachApi, eventWindowOf, pointWindowOf, receiver, windowOf, MAX_BODY_B
 export * from "./metrics.ts";
 export * from "./otlp.ts";
 export * from "./query.ts";
+export * from "./links.ts";
 export * from "./retention.ts";
 export * from "./slo.ts";
 export * from "./store.ts";
