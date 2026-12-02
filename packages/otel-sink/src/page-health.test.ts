@@ -24,12 +24,12 @@ const SPAN = "b7ad6b7169203331";
 /** The live mark of page-lifecycle-tracker, as the records of the entry take it */
 type LiveMark = Parameters<typeof revivedRecord>[0];
 
-const mark = (id: string, state: LiveMark["state"]): LiveMark => ({
+const mark = (id: string, state: LiveMark["state"], beat = NOW - 30_000): LiveMark => ({
   v: 1,
   id,
   path: "/map",
   start: NOW - 60_000,
-  beat: NOW - 30_000,
+  beat,
   state,
   sample: { domNodes: 1200 },
   actions: ["zoom", "pan"],
@@ -59,8 +59,8 @@ const records = (): PageHealthRecord[] => [
     },
   },
   staleMarkRecord({ verdict: "crash", basis: "same-tab", probe: "lock", mark: mark("load-1", "visible"), age: 30_000 }, NOW - 3000),
-  staleMarkRecord({ verdict: "hang", basis: "other-tab", probe: "ping", mark: mark("load-0", "visible"), age: 9000 }, NOW - 2000),
-  staleMarkRecord({ verdict: "discard", basis: "wasDiscarded", probe: "lock", mark: mark("load-3", "hidden"), age: 50_000 }, NOW - 1500),
+  staleMarkRecord({ verdict: "hang", basis: "other-tab", probe: "ping", mark: mark("load-0", "visible", NOW - 20_000), age: 18_000 }, NOW - 2000),
+  staleMarkRecord({ verdict: "discard", basis: "wasDiscarded", probe: "lock", mark: mark("load-3", "hidden", NOW - 50_000), age: 48_500 }, NOW - 1500),
   revivedRecord(mark("load-1", "visible"), NOW - 1000),
 ];
 
@@ -76,13 +76,13 @@ describe("the records of @mark1russell7/otel-ts/page-health in the sink", () => 
       expect(sent.status).toBe(200);
 
       const found = (await (await fetch(url("/api/events?name=browser.page.*"))).json()) as LogView[];
-      // the newest first
+      // the newest first: the time of a crash, a discard or a hang is the last beat of its mark
       expect(found.map((event) => [event.eventName, event.severity, event.service, event.timeMs])).toEqual([
         ["browser.page.crash.retracted", 9, "web", NOW - 1000],
-        ["browser.page.discard", 13, "web", NOW - 1500],
-        ["browser.page.hang", 13, "web", NOW - 2000],
-        ["browser.page.crash", 17, "web", NOW - 3000],
         ["browser.page.error", 17, "web", NOW - 4000],
+        ["browser.page.hang", 13, "web", NOW - 20_000],
+        ["browser.page.crash", 17, "web", NOW - 30_000],
+        ["browser.page.discard", 13, "web", NOW - 50_000],
       ]);
       const byName = new Map(found.map((event) => [event.eventName, event]));
       const error = byName.get("browser.page.error");
@@ -99,6 +99,7 @@ describe("the records of @mark1russell7/otel-ts/page-health in the sink", () => 
         "page.health.basis": "same-tab",
         "page.health.probe": "lock",
         "page.health.age_ms": 30_000,
+        "page.load.start_ms": NOW - 60_000,
         "page.load.id": "load-1",
         "page.state": "visible",
         "page.sample.domNodes": 1200,

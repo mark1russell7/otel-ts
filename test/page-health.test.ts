@@ -173,14 +173,16 @@ const liveMark = (id: string, state: "visible" | "hidden" | "frozen" = "visible"
 });
 
 describe("the records of the live mark", () => {
-  it("give the event of each verdict, with the basis, the probe and the age", () => {
+  it("give the event of each verdict, at the last beat, with the basis, the probe, the age and the start of the load", () => {
     const crash = staleMarkRecord({ verdict: "crash", basis: "same-tab", probe: "lock", mark: liveMark("a"), age: 30_000 }, T0);
     expect(crash).toEqual({
       event: "browser.page.crash",
-      timeMs: T0,
+      timeMs: T0 - 30_000,
+      observedMs: T0,
       basis: "same-tab",
       path: "/map",
       loadId: "a",
+      loadStartMs: T0 - 60_000,
       state: "visible",
       sample: { domNodes: 1200, heapMb: 41.5 },
       actions: ["zoom"],
@@ -189,13 +191,17 @@ describe("the records of the live mark", () => {
     });
     expect(staleMarkRecord({ verdict: "discard", basis: "inferred", probe: "ping", mark: liveMark("b", "hidden"), age: 1 }, T0).event).toBe("browser.page.discard");
     expect(staleMarkRecord({ verdict: "hang", basis: "other-tab", probe: "lock", mark: liveMark("c"), age: 1 }, T0).event).toBe("browser.page.hang");
-    expect(revivedRecord(liveMark("a"), T0)).toMatchObject({ event: "browser.page.crash.retracted", basis: "revived", loadId: "a" });
+    expect(revivedRecord(liveMark("a"), T0)).toMatchObject({ event: "browser.page.crash.retracted", timeMs: T0, basis: "revived", loadId: "a" });
   });
 });
+
+/** The time of `ms` in nanoseconds, as OTLP JSON gives it */
+const nanosOf = (ms: number): string => (BigInt(ms) * 1_000_000n).toString();
 
 describe("toOtlpLogs", () => {
   it("gives the body of POST /v1/logs with the severity, the event name and the attributes of each record", () => {
     const crash = staleMarkRecord({ verdict: "crash", basis: "same-tab", probe: "lock", mark: liveMark("a"), age: 30_000 }, T0 + 0.75);
+    expect(crash.timeMs).toBe(T0 - 30_000);
     const body = toOtlpLogs([crash], { "service.name": "web", "deployment.version": 3 });
     expect(body.resourceLogs?.[0]?.resource?.attributes).toEqual([
       { key: "service.name", value: { stringValue: "web" } },
@@ -204,7 +210,7 @@ describe("toOtlpLogs", () => {
     expect(body.resourceLogs?.[0]?.scopeLogs?.[0]?.scope).toEqual({ name: PAGE_HEALTH_SCOPE });
     const [record] = body.resourceLogs?.[0]?.scopeLogs?.[0]?.logRecords ?? [];
     expect(record).toEqual({
-      timeUnixNano: `${T0}000000`,
+      timeUnixNano: `${T0 - 30_000}000000`,
       observedTimeUnixNano: `${T0}000000`,
       severityNumber: 17,
       severityText: "ERROR",
@@ -216,12 +222,33 @@ describe("toOtlpLogs", () => {
         { key: "page.load.id", value: { stringValue: "a" } },
         { key: "page.health.probe", value: { stringValue: "lock" } },
         { key: "page.health.age_ms", value: { intValue: 30_000 } },
+        { key: "page.load.start_ms", value: { intValue: T0 - 60_000 } },
         { key: "page.state", value: { stringValue: "visible" } },
         { key: "page.actions", value: { arrayValue: { values: [{ stringValue: "zoom" }] } } },
         { key: "page.sample.domNodes", value: { intValue: 1200 } },
         { key: "page.sample.heapMb", value: { doubleValue: 41.5 } },
       ],
     });
+  });
+
+  it("gives a stale report the time of its last beat, and the time of the report as the observed time", () => {
+    const HOUR = 3_600_000;
+    const mark = { ...liveMark("a"), start: T0 - 3 * HOUR, beat: T0 - 2 * HOUR };
+    const log = toOtlpLogRecord(staleMarkRecord({ verdict: "crash", basis: "other-tab", probe: "lock", mark, age: 2 * HOUR }, T0));
+    expect([log.timeUnixNano, log.observedTimeUnixNano]).toEqual([nanosOf(T0 - 2 * HOUR), nanosOf(T0)]);
+    const attribute = (key: string) => log.attributes?.find((pair) => pair.key === key)?.value;
+    expect([attribute("page.health.age_ms"), attribute("page.load.start_ms")]).toEqual([{ intValue: 2 * HOUR }, { intValue: T0 - 3 * HOUR }]);
+  });
+
+  it("leaves out a time that is not finite, and toOtlpLogs leaves out its record", () => {
+    const good = staleMarkRecord({ verdict: "crash", basis: "same-tab", probe: "lock", mark: liveMark("a"), age: 1 }, Number.NaN);
+    const bad: PageHealthRecord = { event: "browser.page.crash", timeMs: Number.POSITIVE_INFINITY, basis: "same-tab", path: "/" };
+    expect(() => toOtlpLogRecord(bad)).not.toThrow();
+    expect(toOtlpLogRecord(bad)).not.toHaveProperty("timeUnixNano");
+    // an observed time that is not finite gives the time of the event
+    expect(toOtlpLogRecord(good).observedTimeUnixNano).toBe(nanosOf(T0 - 30_000));
+    const logs = toOtlpLogs([bad, good, { ...bad, timeMs: Number.NaN }]).resourceLogs?.[0]?.scopeLogs?.[0]?.logRecords ?? [];
+    expect(logs.map((log) => log.attributes?.find((pair) => pair.key === "page.load.id")?.value)).toEqual([{ stringValue: "a" }]);
   });
 
   it("gives each event its severity", () => {
@@ -291,7 +318,7 @@ describe("watchPageHealth", () => {
     const session = fakeStorage();
     let id = 0;
     let now = T0;
-    const options = (timers: LiveMarkTimers) => ({ localStorage: local, sessionStorage: session, locks: null, openChannel: null, timers, randomId: () => `load-${++id}`, path: () => "/map" });
+    const options = (timers: LiveMarkTimers) => ({ localStorage: local, sessionStorage: session, locks: null, openChannel: null, timers, randomId: () => `load-${++id}`, path: () => "/map", now: () => now });
     const sentFirst: PageHealthRecord[] = [];
     const first = fakeTimers();
     const one = watchPageHealth({ send: (records) => sentFirst.push(...records), liveMark: options(first.timers), errors: false, now: () => now });
@@ -303,8 +330,9 @@ describe("watchPageHealth", () => {
     const sentSecond: PageHealthRecord[] = [];
     const two = watchPageHealth({ send: (records) => sentSecond.push(...records), liveMark: options(fakeTimers().timers), errors: false, now: () => now });
     await two.ready;
-    expect(sentSecond.map((record) => [record.event, record.basis, record.probe, record.loadId, record.timeMs])).toEqual([
-      ["browser.page.crash", "same-tab", "ping", "load-1", T0 + 1000],
+    // The time of the crash is the last beat of the first load, and the second load saw it 1 s later
+    expect(sentSecond.map((record) => [record.event, record.basis, record.probe, record.loadId, record.timeMs, record.observedMs, record.ageMs])).toEqual([
+      ["browser.page.crash", "same-tab", "ping", "load-1", T0, T0 + 1000, 1000],
     ]);
 
     // The first load was alive: its next beat writes its mark again and sends the retraction

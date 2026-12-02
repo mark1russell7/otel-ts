@@ -14,7 +14,8 @@
  * - `browser.page.hang`: a visible load that holds its Web Lock but does not answer. Severity `WARN`.
  * - `browser.page.crash.retracted`: a load that continued after a report of a crash or a discard. Severity `INFO`.
  *
- * Each record carries the basis of its evidence. A record holds no query string, no hash and no typed text.
+ * Each record carries the basis of its evidence. A record holds no query string and no hash. The message of an error is
+ * the text of the page itself, with a limit on its length and with the known secrets removed.
  */
 import { cleanPath, startLiveMark, type LiveMark, type LiveMarkHandle, type LiveMarkOptions, type LiveMarkState, type StaleBasis, type StaleMarkReport, type StaleProbe } from "page-lifecycle-tracker/live-mark";
 import { errorLogAttributes, errorRecord, type ErrorCause, type ErrorRecord } from "./error-record.js";
@@ -44,8 +45,13 @@ export type PageHealthBasis = PageErrorBasis | StaleBasis | "revived";
 /** One fact about the health of a page. It is plain JSON. */
 export interface PageHealthRecord {
   readonly event: PageHealthEvent;
-  /** The wall time of the record, in Unix milliseconds */
+  /**
+   * The wall time of the event, in Unix milliseconds. For a crash, a discard or a hang, it is the last beat of the
+   * mark, because the load ended or stopped after that beat.
+   */
   readonly timeMs: number;
+  /** The wall time at which this load saw the event, in Unix milliseconds. The default is `timeMs`. */
+  readonly observedMs?: number;
   readonly basis: PageHealthBasis;
   /** The path of the page, with no query string and no hash */
   readonly path: string;
@@ -57,6 +63,8 @@ export interface PageHealthRecord {
   readonly probe?: StaleProbe;
   /** The time from the last write of the mark to the report, in milliseconds */
   readonly ageMs?: number;
+  /** The wall time of the start of the load, from its mark, in Unix milliseconds */
+  readonly loadStartMs?: number;
   /** The state of the load in its last mark */
   readonly state?: LiveMarkState;
   /** The sample of the caller in the last mark */
@@ -239,21 +247,26 @@ const VERDICT_EVENTS = {
 } as const;
 
 /** The facts of a mark that go into each record about its load */
-function markFacts(mark: LiveMark): Pick<PageHealthRecord, "path" | "loadId" | "state" | "sample" | "actions"> {
+function markFacts(mark: LiveMark): Pick<PageHealthRecord, "path" | "loadId" | "loadStartMs" | "state" | "sample" | "actions"> {
   return {
     path: mark.path,
     loadId: mark.id,
+    loadStartMs: mark.start,
     state: mark.state,
     ...(mark.sample ? { sample: mark.sample } : {}),
     ...(mark.actions ? { actions: mark.actions } : {}),
   };
 }
 
-/** This function gives the record of a report of the live mark: a crash, a discard or a hang. */
-export function staleMarkRecord(report: StaleMarkReport, timeMs: number): PageHealthRecord {
+/**
+ * This function gives the record of a report of the live mark: a crash, a discard or a hang. The time of the event
+ * is the last beat of the mark, and `observedMs` is the time of the report.
+ */
+export function staleMarkRecord(report: StaleMarkReport, observedMs: number): PageHealthRecord {
   return {
     event: VERDICT_EVENTS[report.verdict],
-    timeMs,
+    timeMs: report.mark.beat,
+    observedMs,
     basis: report.basis,
     ...markFacts(report.mark),
     probe: report.probe,
@@ -292,9 +305,9 @@ function keyValue(key: string, value: AttributeValue): KeyValue | undefined {
   return { key, value: anyValue(value as string | number | boolean) };
 }
 
-/** The time of `ms` in nanoseconds, as a string of digits */
-function nanos(ms: number): string {
-  return (BigInt(Math.trunc(ms)) * 1_000_000n).toString();
+/** The time of `ms` in nanoseconds, as a string of digits, or `undefined` for a time that is not a finite number */
+function nanos(ms: number | undefined): string | undefined {
+  return typeof ms === "number" && Number.isFinite(ms) ? (BigInt(Math.trunc(ms)) * 1_000_000n).toString() : undefined;
 }
 
 function bodyOf(record: PageHealthRecord): string {
@@ -310,7 +323,10 @@ function errorPairs(error: ErrorRecord | undefined): [string, AttributeValue][] 
     .map(([key, value]): [string, AttributeValue] => [key, value as AttributeValue]);
 }
 
-/** This function gives the OTLP log record of one record. */
+/**
+ * This function gives the OTLP log record of one record. A time that is not a finite number is left out of the log
+ * record. The observed time is `observedMs`, or else `timeMs`.
+ */
 export function toOtlpLogRecord(record: PageHealthRecord): OtlpLogRecord {
   const [severityNumber, severityText] = SEVERITY[record.event];
   const pairs: [string, AttributeValue][] = [
@@ -319,6 +335,7 @@ export function toOtlpLogRecord(record: PageHealthRecord): OtlpLogRecord {
     ["page.load.id", record.loadId],
     ["page.health.probe", record.probe],
     ["page.health.age_ms", record.ageMs],
+    ["page.load.start_ms", record.loadStartMs],
     ["page.state", record.state],
     ["page.actions", record.actions],
     ...Object.entries(record.sample ?? {}).map(([key, value]): [string, AttributeValue] => [`page.sample.${key}`, value]),
@@ -326,9 +343,10 @@ export function toOtlpLogRecord(record: PageHealthRecord): OtlpLogRecord {
   ];
   const attributes = pairs.map(([key, value]) => keyValue(key, value)).filter((pair): pair is KeyValue => pair !== undefined);
   const time = nanos(record.timeMs);
+  const observed = nanos(record.observedMs) ?? time;
   return {
-    timeUnixNano: time,
-    observedTimeUnixNano: time,
+    ...(time === undefined ? {} : { timeUnixNano: time }),
+    ...(observed === undefined ? {} : { observedTimeUnixNano: observed }),
     severityNumber,
     severityText,
     eventName: record.event,
@@ -344,7 +362,8 @@ export const PAGE_HEALTH_SCOPE = "@mark1russell7/otel-ts/page-health";
 
 /**
  * This function gives the body of an OTLP/HTTP JSON export of logs (`POST /v1/logs`) with the records. The
- * resource holds the attributes of `resource`, for example `service.name`.
+ * resource holds the attributes of `resource`, for example `service.name`. A record whose time is not a finite
+ * number is left out, so one bad record does not stop the others.
  */
 export function toOtlpLogs(records: readonly PageHealthRecord[], resource: Readonly<Record<string, string | number | boolean>> = {}): LogsExport {
   const attributes = Object.entries(resource)
@@ -354,7 +373,7 @@ export function toOtlpLogs(records: readonly PageHealthRecord[], resource: Reado
     resourceLogs: [
       {
         resource: { attributes },
-        scopeLogs: [{ scope: { name: PAGE_HEALTH_SCOPE }, logRecords: records.map(toOtlpLogRecord) }],
+        scopeLogs: [{ scope: { name: PAGE_HEALTH_SCOPE }, logRecords: records.filter((record) => Number.isFinite(record.timeMs)).map(toOtlpLogRecord) }],
       },
     ],
   };
@@ -392,7 +411,8 @@ export interface PageHealthWatch {
  * sends the crashes, discards and hangs of the earlier loads, each uncaught error, and a retraction for each load
  * that continued after a report. It needs no SDK.
  *
- * Where there is no `document`, it registers nothing.
+ * The watch looks for stale marks one time, at its start. A load that becomes stale after that start is found by a
+ * later load. Each record goes to `send` at once. Where there is no `document`, it registers nothing.
  */
 export function watchPageHealth(options: WatchPageHealthOptions): PageHealthWatch {
   const now = options.now ?? (() => Date.now());

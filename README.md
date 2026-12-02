@@ -386,7 +386,9 @@ health.liveMark?.action("zoom"); // a short token, never typed text
 - Each record has the attribute `page.health.basis`: `error` or `unhandledrejection` for an error, the basis of the live mark for a crash.
 - An error record comes from `errorRecord()`, with the trace and span id of the active context. A stack stays out, unless you give `stacks: true`.
 - The capture limits each message to 300 characters and each load to 20 records. A repeat of an error is not a new record.
-- The path of a record has no query string and no hash.
+- The path of a record has no query string and no hash. The message of an error is the text of the page itself, with the known secrets removed.
+- The time of a crash, a discard or a hang is the last beat of its mark. The observed time is the time of the report.
+- The watch looks for stale marks one time, at its start. A load that becomes stale later is found by a later load.
 - `toOtlpLogs(records, resource)` gives the body of `POST /v1/logs` in OTLP/HTTP JSON. `@mark1russell7/otel-sink` stores it, and `GET /api/events?name=browser.page.*` finds it.
 - `capturePageErrors()` captures the errors only. Where there is no `document`, the entry registers nothing.
 - The entry `@mark1russell7/otel-ts/otlp` has the types of the OTLP JSON body of logs. The sink uses the same types.

@@ -810,12 +810,14 @@ export type PageHealthEvent = (typeof PAGE_HEALTH_EVENTS)[keyof typeof PAGE_HEAL
 export interface PageHealthRecord {
     readonly event: PageHealthEvent;
     readonly timeMs: number;
+    readonly observedMs?: number;
     readonly basis: PageHealthBasis;
     readonly path: string;
     readonly loadId?: string;
     readonly error?: ErrorRecord;
     readonly probe?: StaleProbe;
     readonly ageMs?: number;
+    readonly loadStartMs?: number;
     readonly state?: LiveMarkState;
     readonly sample?: Readonly<Record<string, number>>;
     readonly actions?: readonly string[];
@@ -846,7 +848,7 @@ export declare function capturePageErrors(options: PageErrorCaptureOptions): Pag
 export declare function revivedRecord(mark: LiveMark, timeMs: number): PageHealthRecord;
 
 ### dist/page-health.d.ts#staleMarkRecord
-export declare function staleMarkRecord(report: StaleMarkReport, timeMs: number): PageHealthRecord;
+export declare function staleMarkRecord(report: StaleMarkReport, observedMs: number): PageHealthRecord;
 
 ### dist/page-health.d.ts#toOtlpLogRecord
 export declare function toOtlpLogRecord(record: PageHealthRecord): OtlpLogRecord;
