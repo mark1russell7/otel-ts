@@ -127,10 +127,12 @@ startNodeContext: dist/node-context.d.ts#startNodeContext
 OtelEnvLoad: dist/node-env.d.ts#OtelEnvLoad
 RUNTIME_METRICS_PACKAGE: dist/node-env.d.ts#RUNTIME_METRICS_PACKAGE
 RuntimeMetrics: dist/node-env.d.ts#RuntimeMetrics
+StoppableTelemetry: dist/node-env.d.ts#StoppableTelemetry
 loadOtelEnv: dist/node-env.d.ts#loadOtelEnv
 meterProviderFromEnv: dist/node-env.d.ts#meterProviderFromEnv
 spanProcessorsFromEnv: dist/node-env.d.ts#spanProcessorsFromEnv
 startRuntimeMetrics: dist/node-env.d.ts#startRuntimeMetrics
+withRuntimeMetrics: dist/node-env.d.ts#withRuntimeMetrics
 
 ## ./node/export (dist/node-export.d.ts): names
 
@@ -541,6 +543,11 @@ export interface RuntimeMetrics {
     stop(): void;
 }
 
+### dist/node-env.d.ts#StoppableTelemetry
+export interface StoppableTelemetry {
+    shutdown(): Promise<void>;
+}
+
 ### dist/node-env.d.ts#loadOtelEnv
 export declare function loadOtelEnv(file: string, env?: NodeJS.ProcessEnv): OtelEnvLoad;
 
@@ -552,6 +559,9 @@ export declare function spanProcessorsFromEnv(env?: NodeJS.ProcessEnv): Promise<
 
 ### dist/node-env.d.ts#startRuntimeMetrics
 export declare function startRuntimeMetrics(meterProvider?: MeterProvider): Promise<RuntimeMetrics | undefined>;
+
+### dist/node-env.d.ts#withRuntimeMetrics
+export declare function withRuntimeMetrics(context: StoppableTelemetry): StoppableTelemetry;
 
 ### dist/node-export.d.ts#ExportLogOptions
 export interface ExportLogOptions {

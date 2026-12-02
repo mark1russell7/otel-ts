@@ -7,22 +7,22 @@
  * - `spanProcessorsFromEnv()` and `meterProviderFromEnv()` load the exporters of the entry `/node/export` only when
  *   `OTEL_EXPORTER_OTLP_ENDPOINT` has a value.
  * - `startRuntimeMetrics()` records the metrics of the Node runtime, for example the delay of the event loop.
+ *   `withRuntimeMetrics()` starts them for a started context, and its `shutdown()` stops the two.
  *
  * ```ts no-run
  * import { join } from "node:path";
  * import { startNodeContext } from "@mark1russell7/otel-ts/node/context";
- * import { loadOtelEnv, meterProviderFromEnv, spanProcessorsFromEnv, startRuntimeMetrics } from "@mark1russell7/otel-ts/node/env";
+ * import { loadOtelEnv, meterProviderFromEnv, spanProcessorsFromEnv, withRuntimeMetrics } from "@mark1russell7/otel-ts/node/env";
  *
  * loadOtelEnv(join(serviceHome, "otel.env"));
  * const meterProvider = await meterProviderFromEnv();
- * const telemetry = startNodeContext({
+ * const context = startNodeContext({
  *   serviceName: "my-service",
  *   spanProcessors: await spanProcessorsFromEnv(),
  *   ...(meterProvider === undefined ? {} : { meterProvider }),
  * });
- * const runtime = meterProvider === undefined ? undefined : await startRuntimeMetrics();
+ * const telemetry = meterProvider === undefined ? context : withRuntimeMetrics(context);
  * // At the stop of the service:
- * runtime?.stop();
  * await telemetry.shutdown();
  * ```
  *
@@ -140,5 +140,36 @@ export async function startRuntimeMetrics(meterProvider?: MeterProvider): Promis
       stopped = true;
       instrumentation.disable();
     },
+  };
+}
+
+/** A started telemetry that a service stops at its end, for example the result of `startNodeContext()` */
+export interface StoppableTelemetry {
+  /** Flush and stop the telemetry. */
+  shutdown(): Promise<void>;
+}
+
+/**
+ * Record the metrics of the Node runtime for the started context `context`, with `startRuntimeMetrics()`. The function
+ * gives a context. Its `shutdown()` stops the metrics first, then `context`, and a second call does nothing. Use it for a
+ * host that takes its context synchronously, for example `runProcedureHost()` of `@procedures/server`.
+ *
+ * Give it only a context with a meter provider. A failed start of the metrics does not stop the service. In that case,
+ * `shutdown()` stops `context` and then rejects with the error of the start.
+ */
+export function withRuntimeMetrics(context: StoppableTelemetry): StoppableTelemetry {
+  const runtime = startRuntimeMetrics().then(
+    (metrics) => ({ metrics }),
+    (error: unknown) => ({ error }),
+  );
+  let stopping: Promise<void> | undefined;
+  return {
+    shutdown: () =>
+      (stopping ??= (async () => {
+        const started = await runtime;
+        if ("metrics" in started) started.metrics?.stop();
+        await context.shutdown();
+        if ("error" in started) throw started.error;
+      })()),
   };
 }
