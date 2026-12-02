@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0
+
+### Minor Changes
+
+- e02c5fa: The release train: the ranges of @mark1russell7/text change to a version outside the old range. This release has breaking changes.
+
+### Patch Changes
+
+- 01030c5: The sink gives the links between the signals. `LINKS` holds the 12 directed links between logs, metrics, traces and profiles, and `GET /api/links` gives them. `linkTarget` gives the query of a link for one record. Each query takes `until`, and `GET /api/logs` gives the log records of a window. Six links are live, and the six links of the profiles are missing. This is a new feature with no change to the old API, so before 1.0.0 it is a patch.
+- Updated dependencies [9e4bb7c]
+- Updated dependencies [e02c5fa]
+  - @mark1russell7/otel-ts@0.15.0
+
 ## 0.3.3
 
 ### Patch Changes
