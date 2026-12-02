@@ -9,6 +9,8 @@ import {
   errors,
   eventWindowProblems,
   events,
+  logs,
+  logWindowProblems,
   points,
   pointWindowProblems,
   services,
@@ -17,9 +19,11 @@ import {
   TRACE_ID,
   windowProblems,
   type EventWindow,
+  type LogWindow,
   type PointWindow,
   type Window,
 } from "./query.ts";
+import { LINKS } from "./links.ts";
 import { budget, type Slo } from "./slo.ts";
 import type { Rows, Store } from "./store.ts";
 
@@ -63,6 +67,8 @@ export const QUERY_ROUTES = [
   "GET /api/stats",
   "GET /api/metrics",
   "GET /api/slo",
+  "GET /api/logs",
+  "GET /api/links",
 ] as const;
 
 const s = (value: number) => ({ value, unit: "s" });
@@ -186,10 +192,12 @@ export const windowOf = (url: string | undefined, nowMs: number): Window => {
   const since = query.get("since");
   const limit = query.get("limit");
   const service = query.get("service");
+  const until = query.get("until");
   return {
     sinceMs: since === null ? nowMs - DEFAULT_WINDOW_MS : Number(since),
     limit: limit === null ? DEFAULT_LIMIT : Number(limit),
     ...(service === null || service === "" ? {} : { service }),
+    ...(until === null ? {} : { untilMs: Number(until) }),
   };
 };
 
@@ -206,11 +214,18 @@ export const pointWindowOf = (url: string | undefined, nowMs: number): PointWind
   name: new URL(url ?? "/", "http://sink").searchParams.get("name") ?? "",
 });
 
+/** This function gives the window of a query of logs: the window and `severity` of the query string. */
+export const logWindowOf = (url: string | undefined, nowMs: number): LogWindow => {
+  const severity = new URL(url ?? "/", "http://sink").searchParams.get("severity");
+  return { ...windowOf(url, nowMs), ...(severity === null ? {} : { severity: Number(severity) }) };
+};
+
 /** This function gives the problems of the parameters of a query route. */
 const problemsOf = (route: (typeof QUERY_ROUTES)[number], url: string | undefined, window: Window, nowMs: number): string[] => {
   if (route === "GET /api/trace") return TRACE_ID.test(traceIdOf(url)) ? [] : ["id must be a trace id of 32 hex digits"];
   if (route === "GET /api/events") return eventWindowProblems(eventWindowOf(url, nowMs));
   if (route === "GET /api/points") return pointWindowProblems(pointWindowOf(url, nowMs));
+  if (route === "GET /api/logs") return logWindowProblems(logWindowOf(url, nowMs));
   return windowProblems(window);
 };
 
@@ -271,6 +286,9 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   // The error budget of each SLO at the time of the request
   const slos = options.slos ?? [];
   http.mount(query("GET /api/slo", () => slos.map((slo) => budget(store().db, slo, now())), now));
+  http.mount(query("GET /api/logs", (window, req) => logs(store().db, { ...logWindowOf(req.url, 0), ...window }), now));
+  // The 12 links between the signals, with the state of each one
+  http.mount(query("GET /api/links", () => LINKS, now));
   const received = svc.controller("receiver").requires("store");
   for (const route of RECEIVER_ROUTES) received.route(route, { idempotent: false });
   const api = svc.controller("api").requires("store");

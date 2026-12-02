@@ -1,5 +1,17 @@
-/** The bodies of OTLP JSON for the tests */
+/** The bodies of OTLP JSON for the tests, and a free port */
+import { createServer, type AddressInfo } from "node:net";
 import type { LogsExport, MetricsExport, TracesExport } from "./otlp.ts";
+
+/** This function gives a free TCP port of the loopback interface. */
+export const freePort = (): Promise<number> =>
+  new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address() as AddressInfo;
+      probe.close(() => resolve(port));
+    });
+  });
 
 /** A time in milliseconds as OTLP JSON gives it: nanoseconds in a string */
 export const nanos = (ms: number): string => (BigInt(ms) * 1_000_000n).toString();

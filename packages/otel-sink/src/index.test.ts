@@ -1,10 +1,8 @@
-import { createServer } from "node:net";
 import { gzipSync } from "node:zlib";
-import type { AddressInfo } from "node:net";
 import { embeddedProcess, lint, localDev } from "@mark1russell7/service";
 import type { Rule, Scenario } from "@mark1russell7/service";
 import { describe, expect, it } from "vitest";
-import { logs, metrics, traceId, traces } from "./fixtures.test-util.ts";
+import { freePort, logs, metrics, traceId, traces } from "./fixtures.test-util.ts";
 import { DEFAULT_RETENTION, MAX_BODY_BYTES, PROFILES, declare } from "./index.ts";
 
 const s = (value: number) => ({ value, unit: "s" });
@@ -51,17 +49,6 @@ const POD: Scenario = {
   platform: { "termination_grace@pod": s(30), "prestop_sleep@pod": s(0) },
   probes: { readiness: s(30), liveness: s(30) },
 };
-
-/** This function gives a free TCP port of the loopback interface. */
-const freePort = (): Promise<number> =>
-  new Promise((resolve, reject) => {
-    const probe = createServer();
-    probe.once("error", reject);
-    probe.listen(0, "127.0.0.1", () => {
-      const { port } = probe.address() as AddressInfo;
-      probe.close(() => resolve(port));
-    });
-  });
 
 describe("the declaration of the service", () => {
   for (const [name, profile] of Object.entries(PROFILES)) {

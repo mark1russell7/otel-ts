@@ -1,6 +1,6 @@
 /**
- * The queries of the store: the slowest spans, the errors, one trace with its logs, the counts of each service, the
- * events, the points.
+ * The queries of the store: the slowest spans, the errors, one trace with its logs and the counts of each service.
+ * Also the events, the logs and the points.
  * Each time in a result is in milliseconds since the epoch, and each duration is in milliseconds.
  */
 import type { DatabaseSync } from "node:sqlite";
@@ -53,6 +53,8 @@ export interface Window {
   readonly limit: number;
   /** Only the rows of this service, when it is given */
   readonly service?: string | undefined;
+  /** The end of the window (not in it), in milliseconds since the epoch. The default is no end. */
+  readonly untilMs?: number | undefined;
 }
 
 /** The most rows of one result */
@@ -96,12 +98,19 @@ export const windowProblems = (window: Window): string[] => {
   const problems: string[] = [];
   if (!Number.isFinite(window.sinceMs) || window.sinceMs < 0) problems.push("since must be a time in milliseconds from 0");
   if (!Number.isSafeInteger(window.limit) || window.limit < 1 || window.limit > MAX_LIMIT) problems.push(`limit must be a whole number from 1 to ${MAX_LIMIT}`);
+  if (window.untilMs !== undefined && !(Number.isFinite(window.untilMs) && window.untilMs > window.sinceMs)) problems.push("until must be a time in milliseconds after since");
   return problems;
 };
 
-const sinceNs = (window: Window): bigint => BigInt(Math.floor(window.sinceMs)) * 1_000_000n;
-const serviceFilter = (window: Window, column = "service"): string => (window.service === undefined ? "" : ` AND ${column} = ?`);
-const serviceParam = (window: Window): string[] => (window.service === undefined ? [] : [window.service]);
+const nanosOf = (ms: number): bigint => BigInt(Math.floor(ms)) * 1_000_000n;
+const sinceNs = (window: Window): bigint => nanosOf(window.sinceMs);
+/** The filter of the service and of the end of the window, after the filter of the start. `column` is the column of the time. */
+const serviceFilter = (window: Window, column = "start_ns"): string =>
+  (window.service === undefined ? "" : " AND service = ?") + (window.untilMs === undefined ? "" : ` AND ${column} < ?`);
+const serviceParam = (window: Window): (string | bigint)[] => [
+  ...(window.service === undefined ? [] : [window.service]),
+  ...(window.untilMs === undefined ? [] : [nanosOf(window.untilMs)]),
+];
 
 /** This function gives the slowest spans that start in the window, the slowest first. */
 export const slowest = (db: DatabaseSync, window: Window): SpanView[] =>
@@ -118,7 +127,7 @@ export const errors = (db: DatabaseSync, window: Window): { readonly spans: Span
       .all(sinceNs(window), ...serviceParam(window), window.limit)
       .map(spanOf),
     logs: db
-      .prepare(`SELECT ${LOG_COLUMNS} FROM ${ALL_LOGS} WHERE severity >= ${ERROR_SEVERITY} AND time_ns >= ?${serviceFilter(window)} ORDER BY time_ns DESC LIMIT ?`)
+      .prepare(`SELECT ${LOG_COLUMNS} FROM ${ALL_LOGS} WHERE severity >= ${ERROR_SEVERITY} AND time_ns >= ?${serviceFilter(window, "time_ns")} ORDER BY time_ns DESC LIMIT ?`)
       .all(sinceNs(window), ...serviceParam(window), window.limit)
       .map(logOf),
   }));
@@ -184,7 +193,7 @@ const globOf = (name: string): string => {
  * each event name and each value of that attribute.
  */
 export const events = (db: DatabaseSync, window: EventWindow): LogView[] => {
-  const where = `event_name GLOB ? AND time_ns >= ?${serviceFilter(window)}`;
+  const where = `event_name GLOB ? AND time_ns >= ?${serviceFilter(window, "time_ns")}`;
   const params = [globOf(window.name), sinceNs(window), ...serviceParam(window)];
   if (window.distinct === undefined)
     return db.prepare(`SELECT ${LOG_COLUMNS} FROM ${ALL_LOGS} WHERE ${where} ORDER BY time_ns DESC LIMIT ?`).all(...params, window.limit).map(logOf);
@@ -196,6 +205,32 @@ export const events = (db: DatabaseSync, window: EventWindow): LogView[] => {
        GROUP BY event_name, json_extract(attributes, ?) ORDER BY newest DESC LIMIT ?`,
     )
     .all(...params, `$."${window.distinct}"`, window.limit)
+    .map(logOf);
+};
+
+/** The window and the severity of a query of logs */
+export interface LogWindow extends Window {
+  /** Only the log records from this severity number, when it is given */
+  readonly severity?: number | undefined;
+}
+
+/** This function gives the problems of a window of logs. The receiver answers a window with problems with 400. */
+export const logWindowProblems = (window: LogWindow): string[] => {
+  const problems = windowProblems(window);
+  if (window.severity !== undefined && !(Number.isSafeInteger(window.severity) && window.severity >= 1 && window.severity <= 24))
+    problems.push("severity must be a severity number of OTLP from 1 to 24");
+  return problems;
+};
+
+/**
+ * This function gives the log records of the window, the newest first: the logs and the events of the event rules. With
+ * `severity`, it gives only the records from that severity number.
+ */
+export const logs = (db: DatabaseSync, window: LogWindow): LogView[] => {
+  const severity = window.severity === undefined ? "" : " AND severity >= ?";
+  return db
+    .prepare(`SELECT ${LOG_COLUMNS} FROM ${ALL_LOGS} WHERE time_ns >= ?${severity}${serviceFilter(window, "time_ns")} ORDER BY time_ns DESC LIMIT ?`)
+    .all(sinceNs(window), ...(window.severity === undefined ? [] : [window.severity]), ...serviceParam(window), window.limit)
     .map(logOf);
 };
 
@@ -241,6 +276,6 @@ const pointOf = (row: Row): PointView => ({
 /** This function gives the metric points of the window whose metric name matches the name, the newest first. */
 export const points = (db: DatabaseSync, window: PointWindow): PointView[] =>
   db
-    .prepare(`SELECT ${POINT_COLUMNS} FROM points WHERE metric GLOB ? AND time_ns >= ?${serviceFilter(window)} ORDER BY time_ns DESC LIMIT ?`)
+    .prepare(`SELECT ${POINT_COLUMNS} FROM points WHERE metric GLOB ? AND time_ns >= ?${serviceFilter(window, "time_ns")} ORDER BY time_ns DESC LIMIT ?`)
     .all(globOf(window.name), sinceNs(window), ...serviceParam(window), window.limit)
     .map(pointOf);
