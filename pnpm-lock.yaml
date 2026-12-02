@@ -289,8 +289,8 @@ importers:
         specifier: ^21.0.4
         version: 21.0.4
       page-lifecycle-tracker:
-        specifier: ^0.1.0
-        version: 0.1.2
+        specifier: ^0.1.3
+        version: 0.1.3
       typescript:
         specifier: ^7.0.0
         version: 7.0.2
@@ -1720,8 +1720,8 @@ packages:
   package-manager-detector@1.10.0:
     resolution: {integrity: sha512-FlC7wr4YYRfVyk1E3u3qwi7Vh6qVvPowYkHQSDEoSKCN0o0F7w0TzNfJSBb/1rwEQbU3c96Exx/2vMYiCIx+wQ==}
 
-  page-lifecycle-tracker@0.1.2:
-    resolution: {integrity: sha512-QoVlIyIlgM88v08p2D63g/ClrvmFvzyy+omKNwUDo3SLUyYCkETM84xpfh9ZB64aPHfx6T/2reJSOJhg8wuuaQ==}
+  page-lifecycle-tracker@0.1.3:
+    resolution: {integrity: sha512-SFe0bPsofNETL2spooyrE+z1Jg+Vd5b50Z26S5yT/FpsJJcVaS4D7ahpKCLa+UuNaoWOXp9cMy8jN4guDgpbqQ==}
 
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
@@ -2308,7 +2308,7 @@ snapshots:
 
   '@mark1russell7/lag@0.5.4(@opentelemetry/api@1.10.0)(async-browser-context@0.3.3(@opentelemetry/api@1.10.0)(vite@8.4.0(@types/node@26.6.11)(yaml@2.9.1)))':
     dependencies:
-      page-lifecycle-tracker: 0.1.2
+      page-lifecycle-tracker: 0.1.3
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
       async-browser-context: 0.3.3(@opentelemetry/api@1.10.0)(vite@8.4.0(@types/node@26.6.11)(yaml@2.9.1))
@@ -3115,7 +3115,7 @@ snapshots:
 
   package-manager-detector@1.10.0: {}
 
-  page-lifecycle-tracker@0.1.2: {}
+  page-lifecycle-tracker@0.1.3: {}
 
   picocolors@1.1.1: {}
 
