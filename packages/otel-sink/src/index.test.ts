@@ -92,7 +92,16 @@ describe("the lifecycle of the service", () => {
     const now = Date.UTC(2026, 10, 26, 12);
     // embeddedProcess() adds no signal handler and does not end the process of the test
     const rules = { ...DEFAULT_RETENTION, events: [{ pattern: "alerts.uptime.*", maxAgeMs: 30 * 24 * 3_600_000, maxBytes: 1_000_000 }] };
-    const life = await declare({ port, probePort, profile: localDev, path: ":memory:", rules, now: () => now }).run({ process: embeddedProcess() });
+    const slos = [
+      {
+        id: "a-up",
+        service: "api",
+        objective: 0.999,
+        windowMs: 7 * 24 * 3_600_000,
+        indicator: { kind: "flips" as const, event: "alerts.uptime.flip", subject: { key: "alerts.check", value: "a" }, state: { key: "alerts.uptime.state", up: "up" } },
+      },
+    ];
+    const life = await declare({ port, probePort, profile: localDev, path: ":memory:", rules, slos, now: () => now }).run({ process: embeddedProcess() });
     const url = (path: string) => `http://127.0.0.1:${port}${path}`;
     const post = (path: string, body: string | Uint8Array, headers: Record<string, string> = { "content-type": "application/json" }) =>
       fetch(url(path), { method: "POST", headers, body });
@@ -119,6 +128,9 @@ describe("the lifecycle of the service", () => {
       expect(last.map((event) => [event.body, event.eventName])).toEqual([["a up", "alerts.uptime.flip"]]);
       expect((await fetch(url("/api/events"))).status).toBe(400);
       expect((await fetch(url("/api/events?name=a*b"))).status).toBe(400);
+      // The SLO of the check a: 100 ms down from the first flip, 900 ms before now. The store has no state before it.
+      const budgets = (await (await fetch(url("/api/slo"))).json()) as { id: string; bad: number; total: number; complete: boolean }[];
+      expect(budgets.map((view) => [view.id, view.bad, view.total, view.complete])).toEqual([["a-up", 100, 900, false]]);
 
       const slow = (await (await fetch(url("/api/slowest?limit=1"))).json()) as { name: string; durationMs: number }[];
       expect(slow.map((span) => [span.name, span.durationMs])).toEqual([["GET /slow", 250]]);

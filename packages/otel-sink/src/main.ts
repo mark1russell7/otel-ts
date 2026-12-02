@@ -7,7 +7,7 @@
  * The environment gives `PORT` (4318), `PROBE_PORT` (9090), `SERVICE_PROFILE` (`local`) and `SINK_DB`
  * (`otel-sink.db` in the home folder). The value in parentheses is the value without the variable. `SINK_RETENTION`
  * is the path of a JSON file with the retention rules, for example the event rules. Without it, the rules are the
- * default rules.
+ * default rules. `SINK_SLO` is the path of a JSON file with a list of SLOs, for `GET /api/slo`. Without it, the sink has no SLO.
  *
  * The run starts the context of otel-ts, so each log and each span of a request has its context. With a value in
  * `OTEL_EXPORTER_OTLP_ENDPOINT`, the run also exports the spans.
@@ -24,7 +24,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nodeHostPorts } from "@mark1russell7/service/host";
 import { createPrinter } from "@mark1russell7/text/print";
-import { PROFILES, declare, isOwnEndpoint, retentionOf } from "./index.ts";
+import { PROFILES, declare, isOwnEndpoint, retentionOf, sloOf } from "./index.ts";
 import { SERVICE_USAGE, discoveryHandle, serviceCommand } from "./service.ts";
 
 /** This function gives a port from the environment, or the fallback when the variable is not set. */
@@ -61,7 +61,9 @@ async function start(): Promise<void> {
 
   const retention = process.env["SINK_RETENTION"];
   const rules = retention === undefined || retention === "" ? undefined : retentionOf(readFileSync(retention, "utf8"));
+  const sloFile = process.env["SINK_SLO"];
+  const slos = sloFile === undefined || sloFile === "" ? undefined : sloOf(readFileSync(sloFile, "utf8"));
 
   // A bug class: run() resolves when the startup ends. A removal of the file after run() removed it at once.
-  await declare({ port: api, probePort: port("PROBE_PORT", 9090), profile, path, rules, discovery: discoveryHandle(api, nodeHostPorts()) }).run();
+  await declare({ port: api, probePort: port("PROBE_PORT", 9090), profile, path, rules, slos, discovery: discoveryHandle(api, nodeHostPorts()) }).run();
 }

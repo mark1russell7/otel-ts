@@ -6,6 +6,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { readTransaction } from "@mark1russell7/sqlite";
 import type { Value } from "./otlp.ts";
+import { ALL_LOGS } from "./tables.ts";
 
 /** A span in a result */
 export interface SpanView {
@@ -63,8 +64,6 @@ export const ERROR_SEVERITY = 17;
 const SPAN_COLUMNS = `trace_id AS traceId, span_id AS spanId, parent_id AS parentId, service, name, kind,
   start_ns / 1000000 AS startMs, (end_ns - start_ns) / 1e6 AS durationMs, status, attributes`;
 const LOG_COLUMNS = "time_ns / 1000000 AS timeMs, service, severity, body, trace_id AS traceId, span_id AS spanId, attributes, event_name AS eventName";
-/** The log records of the two tables: the logs, and the events that an event rule keeps */
-const ALL_LOGS = "(SELECT time_ns, service, severity, body, trace_id, span_id, attributes, event_name FROM logs UNION ALL SELECT time_ns, service, severity, body, trace_id, span_id, attributes, event_name FROM events)";
 
 type Row = Record<string, unknown>;
 
