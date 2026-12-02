@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { init, parse } from "es-module-lexer";
 import { describe, expect, it } from "vitest";
+import { RUNTIME_METRICS_PACKAGE } from "../../src/node-env.js";
 import { OTLP_EXPORTER_PACKAGES, type OtlpSignal } from "../../src/node-exporters.js";
 
 const root = resolve(import.meta.dirname, "..", "..");
@@ -215,15 +216,17 @@ function allPackages(entry: string): string[] {
 }
 
 /**
- * The OTLP exporters that the module graph of the source file `entry` loads on demand. `node-exporters.ts` loads
- * those of the traces and the logs, and `node-metric-exporters.ts` loads those of the metrics.
+ * The packages that the module graph of the source file `entry` loads on demand. `node-exporters.ts` loads the OTLP
+ * exporters of the traces and the logs, and `node-metric-exporters.ts` loads those of the metrics. `node-env.ts` loads
+ * the instrumentation of the runtime metrics.
  */
 function onDemandPackages(entry: string): string[] {
   const files = runtimeFiles(entry);
   const signals: OtlpSignal[] = [];
   if (files.includes("node-exporters.ts")) signals.push("traces", "logs");
   if (files.includes("node-metric-exporters.ts")) signals.push("metrics");
-  return signals.flatMap((signal) => Object.values(OTLP_EXPORTER_PACKAGES[signal])).sort();
+  const instrumentations = files.includes("node-env.ts") ? [RUNTIME_METRICS_PACKAGE] : [];
+  return [...signals.flatMap((signal) => Object.values(OTLP_EXPORTER_PACKAGES[signal])), ...instrumentations].sort();
 }
 
 /** The table of the README between the marks `entry-peers`: the packages that a program installs with each entry. */

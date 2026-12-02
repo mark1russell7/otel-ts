@@ -20,10 +20,15 @@ function missingPeer(name: string, setting: string, error: unknown): Error {
   return new Error(`${setting} needs the package ${name}. Install it next to @mark1russell7/otel-ts.`, { cause: error });
 }
 
-/** True when `error` is the error of a missing package `name`, from `require()` or from `import()`. */
-function isMissing(error: unknown, name: string): boolean {
+/**
+ * True when `error` is the error of a missing package `name`, from `require()` or from `import()`. A loader that wraps
+ * the error (for example a test runner or a bundler) keeps it in `cause`, so the function also reads up to 4 causes.
+ */
+export function isMissing(error: unknown, name: string, depth = 0): boolean {
+  if (!(error instanceof Error) || depth > 4) return false;
   const code = (error as NodeJS.ErrnoException).code;
-  return (code === "MODULE_NOT_FOUND" || code === "ERR_MODULE_NOT_FOUND") && error instanceof Error && error.message.includes(name);
+  if ((code === "MODULE_NOT_FOUND" || code === "ERR_MODULE_NOT_FOUND") && error.message.includes(name)) return true;
+  return isMissing(error.cause, name, depth + 1);
 }
 
 /**

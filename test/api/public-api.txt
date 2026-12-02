@@ -125,8 +125,12 @@ startNodeContext: dist/node-context.d.ts#startNodeContext
 ## ./node/env (dist/node-env.d.ts): names
 
 OtelEnvLoad: dist/node-env.d.ts#OtelEnvLoad
+RUNTIME_METRICS_PACKAGE: dist/node-env.d.ts#RUNTIME_METRICS_PACKAGE
+RuntimeMetrics: dist/node-env.d.ts#RuntimeMetrics
 loadOtelEnv: dist/node-env.d.ts#loadOtelEnv
+meterProviderFromEnv: dist/node-env.d.ts#meterProviderFromEnv
 spanProcessorsFromEnv: dist/node-env.d.ts#spanProcessorsFromEnv
+startRuntimeMetrics: dist/node-env.d.ts#startRuntimeMetrics
 
 ## ./node/export (dist/node-export.d.ts): names
 
@@ -529,11 +533,25 @@ export interface OtelEnvLoad {
     readonly ignored: readonly string[];
 }
 
+### dist/node-env.d.ts#RUNTIME_METRICS_PACKAGE
+export declare const RUNTIME_METRICS_PACKAGE = "@opentelemetry/instrumentation-runtime-node";
+
+### dist/node-env.d.ts#RuntimeMetrics
+export interface RuntimeMetrics {
+    stop(): void;
+}
+
 ### dist/node-env.d.ts#loadOtelEnv
 export declare function loadOtelEnv(file: string, env?: NodeJS.ProcessEnv): OtelEnvLoad;
 
+### dist/node-env.d.ts#meterProviderFromEnv
+export declare function meterProviderFromEnv(env?: NodeJS.ProcessEnv): Promise<NodeMeterProviderFactory | undefined>;
+
 ### dist/node-env.d.ts#spanProcessorsFromEnv
 export declare function spanProcessorsFromEnv(env?: NodeJS.ProcessEnv): Promise<SpanProcessor[]>;
+
+### dist/node-env.d.ts#startRuntimeMetrics
+export declare function startRuntimeMetrics(meterProvider?: MeterProvider): Promise<RuntimeMetrics | undefined>;
 
 ### dist/node-export.d.ts#ExportLogOptions
 export interface ExportLogOptions {

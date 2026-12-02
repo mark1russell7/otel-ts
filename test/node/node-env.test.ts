@@ -1,8 +1,10 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { loadOtelEnv, spanProcessorsFromEnv } from "../../src/node-env.js";
+import { resourceFromAttributes } from "@opentelemetry/resources";
+import { MeterProvider, MetricReader } from "@opentelemetry/sdk-metrics";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { loadOtelEnv, meterProviderFromEnv, RUNTIME_METRICS_PACKAGE, spanProcessorsFromEnv, startRuntimeMetrics } from "../../src/node-env.js";
 
 // The settings file of the export of a service (loadOtelEnv), and the processors that load the exporters only with an
 // endpoint (spanProcessorsFromEnv). No test sends a span: the processors are made, then stopped.
@@ -73,5 +75,74 @@ describe("spanProcessorsFromEnv", () => {
     await Promise.all(processors.map((processor) => processor.shutdown()));
 
     expect(await spanProcessorsFromEnv({ ...env, OTEL_TRACES_EXPORTER: "none" })).toEqual([]);
+  });
+});
+
+describe("meterProviderFromEnv", () => {
+  it("gives no meter provider with no endpoint", async () => {
+    expect(await meterProviderFromEnv({})).toBeUndefined();
+    expect(await meterProviderFromEnv({ OTEL_EXPORTER_OTLP_ENDPOINT: "" })).toBeUndefined();
+  });
+
+  it("gives the factory of the export with an endpoint, and none with OTEL_METRICS_EXPORTER=none", async () => {
+    const env = { OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9", OTEL_EXPORTER_OTLP_PROTOCOL: "http/json" };
+    const factory = await meterProviderFromEnv(env);
+    expect(factory).toBeTypeOf("function");
+    const provider = factory?.(resourceFromAttributes({ "service.name": "env-test" }));
+    expect(provider?.getMeter("env-test")).toBeDefined();
+    // No export at the stop: nothing was recorded.
+    await provider?.shutdown();
+
+    expect(await meterProviderFromEnv({ ...env, OTEL_METRICS_EXPORTER: "none" })).toBeUndefined();
+  });
+});
+
+/** A reader that collects on demand, with no timer and no export. */
+class TestReader extends MetricReader {
+  protected override onShutdown(): Promise<void> {
+    return Promise.resolve();
+  }
+  protected override onForceFlush(): Promise<void> {
+    return Promise.resolve();
+  }
+}
+
+describe("startRuntimeMetrics", () => {
+  afterEach(() => {
+    vi.doUnmock(RUNTIME_METRICS_PACKAGE);
+    vi.resetModules();
+  });
+
+  it("records the delay of the event loop on the meter provider, and stops once", async () => {
+    const reader = new TestReader();
+    const provider = new MeterProvider({ readers: [reader] });
+    const runtime = await startRuntimeMetrics(provider);
+    expect(runtime).toBeDefined();
+    // The delay histogram of the event loop needs a few turns of the loop before it has a value.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const { resourceMetrics } = await reader.collect();
+    const names = resourceMetrics.scopeMetrics.flatMap((scope) => scope.metrics.map((metric) => metric.descriptor.name));
+    expect(names).toContain("nodejs.eventloop.delay.p99");
+    expect(names).toContain("nodejs.eventloop.utilization");
+    runtime?.stop();
+    runtime?.stop();
+    await provider.shutdown();
+  });
+
+  it("gives undefined when the package is not installed, and the error of another failed load", async () => {
+    const missing = Object.assign(new Error(`Cannot find package '${RUNTIME_METRICS_PACKAGE}'`), { code: "ERR_MODULE_NOT_FOUND" });
+    vi.doMock(RUNTIME_METRICS_PACKAGE, () => {
+      throw missing;
+    });
+    vi.resetModules();
+    const fresh = await import("../../src/node-env.js");
+    expect(await fresh.startRuntimeMetrics(new MeterProvider())).toBeUndefined();
+
+    vi.doMock(RUNTIME_METRICS_PACKAGE, () => {
+      throw new Error("a broken build");
+    });
+    vi.resetModules();
+    const broken = await import("../../src/node-env.js");
+    await expect(broken.startRuntimeMetrics(new MeterProvider())).rejects.toThrow();
   });
 });
