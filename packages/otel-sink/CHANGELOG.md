@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0
+
+### Minor Changes
+
+- 3af91de: The release train: the ranges of @mark1russell7/text change to a version outside the old range. This release has breaking changes.
+
+### Patch Changes
+
+- 5ebe96e: `otel-sink service stop` and `uninstall` stop the process of the sink. Before, on Windows, the end of the task left the Node process running, and it kept the port and the old code. The sink writes a discovery file in the folder `.otel-sink` at its start, and `status` shows its process ID and its port.
+- Updated dependencies [3af91de]
+  - @mark1russell7/otel-ts@0.13.0
+
 ## 0.2.0
 
 ### Minor Changes
