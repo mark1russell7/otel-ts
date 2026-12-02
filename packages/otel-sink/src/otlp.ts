@@ -6,30 +6,10 @@
  * is past 2^53, so each time stays a `bigint`.
  */
 
-/** A value of an attribute, in the JSON of OTLP */
-export interface AnyValue {
-  readonly stringValue?: string;
-  readonly boolValue?: boolean;
-  readonly intValue?: string | number;
-  readonly doubleValue?: number;
-  readonly arrayValue?: { readonly values?: readonly AnyValue[] };
-  readonly kvlistValue?: { readonly values?: readonly KeyValue[] };
-  readonly bytesValue?: string;
-}
+import type { AnyValue, KeyValue, LogsExport, Nanos, OtlpResource } from "@mark1russell7/otel-ts/otlp";
 
-/** An attribute, in the JSON of OTLP */
-export interface KeyValue {
-  readonly key: string;
-  readonly value?: AnyValue;
-}
-
-/** A resource, in the JSON of OTLP */
-export interface OtlpResource {
-  readonly attributes?: readonly KeyValue[];
-}
-
-/** A time in nanoseconds since the epoch, as OTLP JSON gives it */
-export type Nanos = string | number | undefined;
+// The browser entry /page-health of otel-ts sends log records with these types, so the sink shares them
+export type { AnyValue, KeyValue, LogsExport, Nanos, OtlpLogRecord, OtlpResource, OtlpScope } from "@mark1russell7/otel-ts/otlp";
 
 /** A span, in the JSON of OTLP */
 export interface OtlpSpan {
@@ -42,19 +22,6 @@ export interface OtlpSpan {
   readonly endTimeUnixNano?: Nanos;
   readonly attributes?: readonly KeyValue[];
   readonly status?: { readonly code?: number; readonly message?: string };
-}
-
-/** A log record, in the JSON of OTLP */
-export interface OtlpLogRecord {
-  readonly timeUnixNano?: Nanos;
-  readonly observedTimeUnixNano?: Nanos;
-  readonly severityNumber?: number;
-  readonly body?: AnyValue;
-  readonly traceId?: string;
-  readonly spanId?: string;
-  readonly attributes?: readonly KeyValue[];
-  /** The name of the event of the record, for example `deploy.done`. A record with no event name is a plain log record. */
-  readonly eventName?: string;
 }
 
 /** A point of a sum or a gauge, in the JSON of OTLP */
@@ -86,11 +53,6 @@ export interface OtlpMetric {
 /** The body of an export of traces, in the JSON of OTLP */
 export interface TracesExport {
   readonly resourceSpans?: readonly { readonly resource?: OtlpResource; readonly scopeSpans?: readonly { readonly spans?: readonly OtlpSpan[] }[] }[];
-}
-
-/** The body of an export of logs, in the JSON of OTLP */
-export interface LogsExport {
-  readonly resourceLogs?: readonly { readonly resource?: OtlpResource; readonly scopeLogs?: readonly { readonly logRecords?: readonly OtlpLogRecord[] }[] }[];
 }
 
 /** The body of an export of metrics, in the JSON of OTLP */

@@ -202,6 +202,36 @@ CallTrace: dist/call-trace.d.ts#CallTrace
 CallTraceOptions: dist/call-trace.d.ts#CallTraceOptions
 callTrace: dist/call-trace.d.ts#callTrace
 
+## ./otlp (dist/otlp-json.d.ts): names
+
+AnyValue: dist/otlp-json.d.ts#AnyValue
+KeyValue: dist/otlp-json.d.ts#KeyValue
+LogsExport: dist/otlp-json.d.ts#LogsExport
+Nanos: dist/otlp-json.d.ts#Nanos
+OtlpLogRecord: dist/otlp-json.d.ts#OtlpLogRecord
+OtlpResource: dist/otlp-json.d.ts#OtlpResource
+OtlpScope: dist/otlp-json.d.ts#OtlpScope
+
+## ./page-health (dist/page-health.d.ts): names
+
+PAGE_HEALTH_EVENTS: dist/page-health.d.ts#PAGE_HEALTH_EVENTS
+PAGE_HEALTH_SCOPE: dist/page-health.d.ts#PAGE_HEALTH_SCOPE
+PageErrorBasis: dist/page-health.d.ts#PageErrorBasis
+PageErrorCapture: dist/page-health.d.ts#PageErrorCapture
+PageErrorCaptureOptions: dist/page-health.d.ts#PageErrorCaptureOptions
+PageErrorTarget: dist/page-health.d.ts#PageErrorTarget
+PageHealthBasis: dist/page-health.d.ts#PageHealthBasis
+PageHealthEvent: dist/page-health.d.ts#PageHealthEvent
+PageHealthRecord: dist/page-health.d.ts#PageHealthRecord
+PageHealthWatch: dist/page-health.d.ts#PageHealthWatch
+WatchPageHealthOptions: dist/page-health.d.ts#WatchPageHealthOptions
+capturePageErrors: dist/page-health.d.ts#capturePageErrors
+revivedRecord: dist/page-health.d.ts#revivedRecord
+staleMarkRecord: dist/page-health.d.ts#staleMarkRecord
+toOtlpLogRecord: dist/page-health.d.ts#toOtlpLogRecord
+toOtlpLogs: dist/page-health.d.ts#toOtlpLogs
+watchPageHealth: dist/page-health.d.ts#watchPageHealth
+
 ## Declarations
 
 ### dist/call-trace.d.ts#CallTrace
@@ -670,6 +700,162 @@ export interface NodeTelemetryOptions {
 
 ### dist/node.d.ts#startNodeTelemetry
 export declare function startNodeTelemetry(options?: NodeTelemetryOptions): NodeTelemetry;
+
+### dist/otlp-json.d.ts#AnyValue
+export interface AnyValue {
+    readonly stringValue?: string;
+    readonly boolValue?: boolean;
+    readonly intValue?: string | number;
+    readonly doubleValue?: number;
+    readonly arrayValue?: {
+        readonly values?: readonly AnyValue[];
+    };
+    readonly kvlistValue?: {
+        readonly values?: readonly KeyValue[];
+    };
+    readonly bytesValue?: string;
+}
+
+### dist/otlp-json.d.ts#KeyValue
+export interface KeyValue {
+    readonly key: string;
+    readonly value?: AnyValue;
+}
+
+### dist/otlp-json.d.ts#LogsExport
+export interface LogsExport {
+    readonly resourceLogs?: readonly {
+        readonly resource?: OtlpResource;
+        readonly scopeLogs?: readonly {
+            readonly scope?: OtlpScope;
+            readonly logRecords?: readonly OtlpLogRecord[];
+        }[];
+    }[];
+}
+
+### dist/otlp-json.d.ts#Nanos
+export type Nanos = string | number | undefined;
+
+### dist/otlp-json.d.ts#OtlpLogRecord
+export interface OtlpLogRecord {
+    readonly timeUnixNano?: Nanos;
+    readonly observedTimeUnixNano?: Nanos;
+    readonly severityNumber?: number;
+    readonly severityText?: string;
+    readonly body?: AnyValue;
+    readonly traceId?: string;
+    readonly spanId?: string;
+    readonly attributes?: readonly KeyValue[];
+    readonly eventName?: string;
+}
+
+### dist/otlp-json.d.ts#OtlpResource
+export interface OtlpResource {
+    readonly attributes?: readonly KeyValue[];
+}
+
+### dist/otlp-json.d.ts#OtlpScope
+export interface OtlpScope {
+    readonly name?: string;
+    readonly version?: string;
+}
+
+### dist/page-health.d.ts#PAGE_HEALTH_EVENTS
+export declare const PAGE_HEALTH_EVENTS: {
+    readonly error: "browser.page.error";
+    readonly crash: "browser.page.crash";
+    readonly discard: "browser.page.discard";
+    readonly hang: "browser.page.hang";
+    readonly retracted: "browser.page.crash.retracted";
+};
+
+### dist/page-health.d.ts#PAGE_HEALTH_SCOPE
+export declare const PAGE_HEALTH_SCOPE = "@mark1russell7/otel-ts/page-health";
+
+### dist/page-health.d.ts#PageErrorBasis
+export type PageErrorBasis = "error" | "unhandledrejection";
+
+### dist/page-health.d.ts#PageErrorCapture
+export interface PageErrorCapture {
+    readonly count: number;
+    readonly dropped: number;
+    stop(): void;
+}
+
+### dist/page-health.d.ts#PageErrorCaptureOptions
+export interface PageErrorCaptureOptions {
+    readonly onRecord: (record: PageHealthRecord) => void;
+    readonly target?: PageErrorTarget;
+    readonly maxMessageLength?: number;
+    readonly maxPerLoad?: number;
+    readonly stacks?: boolean;
+    readonly loadId?: () => string | undefined;
+    readonly path?: () => string;
+    readonly now?: () => number;
+}
+
+### dist/page-health.d.ts#PageErrorTarget
+export interface PageErrorTarget {
+    addEventListener(type: PageErrorBasis, listener: (event: unknown) => void): void;
+    removeEventListener(type: PageErrorBasis, listener: (event: unknown) => void): void;
+}
+
+### dist/page-health.d.ts#PageHealthBasis
+export type PageHealthBasis = PageErrorBasis | StaleBasis | "revived";
+
+### dist/page-health.d.ts#PageHealthEvent
+export type PageHealthEvent = (typeof PAGE_HEALTH_EVENTS)[keyof typeof PAGE_HEALTH_EVENTS];
+
+### dist/page-health.d.ts#PageHealthRecord
+export interface PageHealthRecord {
+    readonly event: PageHealthEvent;
+    readonly timeMs: number;
+    readonly basis: PageHealthBasis;
+    readonly path: string;
+    readonly loadId?: string;
+    readonly error?: ErrorRecord;
+    readonly probe?: StaleProbe;
+    readonly ageMs?: number;
+    readonly state?: LiveMarkState;
+    readonly sample?: Readonly<Record<string, number>>;
+    readonly actions?: readonly string[];
+    readonly traceId?: string;
+    readonly spanId?: string;
+}
+
+### dist/page-health.d.ts#PageHealthWatch
+export interface PageHealthWatch {
+    readonly liveMark: LiveMarkHandle | undefined;
+    readonly errors: PageErrorCapture | undefined;
+    readonly ready: Promise<void>;
+    stop(): void;
+}
+
+### dist/page-health.d.ts#WatchPageHealthOptions
+export interface WatchPageHealthOptions {
+    readonly send: (records: readonly PageHealthRecord[]) => unknown;
+    readonly liveMark?: false | Omit<LiveMarkOptions, "onRevived">;
+    readonly errors?: false | Omit<PageErrorCaptureOptions, "onRecord" | "loadId">;
+    readonly now?: () => number;
+}
+
+### dist/page-health.d.ts#capturePageErrors
+export declare function capturePageErrors(options: PageErrorCaptureOptions): PageErrorCapture | undefined;
+
+### dist/page-health.d.ts#revivedRecord
+export declare function revivedRecord(mark: LiveMark, timeMs: number): PageHealthRecord;
+
+### dist/page-health.d.ts#staleMarkRecord
+export declare function staleMarkRecord(report: StaleMarkReport, timeMs: number): PageHealthRecord;
+
+### dist/page-health.d.ts#toOtlpLogRecord
+export declare function toOtlpLogRecord(record: PageHealthRecord): OtlpLogRecord;
+
+### dist/page-health.d.ts#toOtlpLogs
+export declare function toOtlpLogs(records: readonly PageHealthRecord[], resource?: Readonly<Record<string, string | number | boolean>>): LogsExport;
+
+### dist/page-health.d.ts#watchPageHealth
+export declare function watchPageHealth(options: WatchPageHealthOptions): PageHealthWatch;
 
 ### dist/pull.d.ts#MetricReading
 export interface MetricReading {

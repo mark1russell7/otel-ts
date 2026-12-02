@@ -1,0 +1,438 @@
+/**
+ * The health of a page with no SDK: its uncaught errors, and the crashes, discards and hangs that the next load finds.
+ *
+ * A crashed tab sends no telemetry. The live mark of `page-lifecycle-tracker/live-mark` keeps a mark of each load in
+ * `localStorage`, and the next load reports the marks of the loads that ended with no clean end. This module turns
+ * those reports and the uncaught errors of the page into records, and the records into the body of an OTLP/HTTP JSON
+ * export of logs (`POST /v1/logs`). It needs no SDK and no Faro: the caller sends the body, for example with `fetch`
+ * and `keepalive`.
+ *
+ * The events of the records:
+ * - `browser.page.error`: an uncaught error or an unhandled rejection of the page. Severity `ERROR`.
+ * - `browser.page.crash`: a load that ended with no clean end. Severity `ERROR`.
+ * - `browser.page.discard`: a load that the browser discarded. Severity `WARN`.
+ * - `browser.page.hang`: a visible load that holds its Web Lock but does not answer. Severity `WARN`.
+ * - `browser.page.crash.retracted`: a load that continued after a report of a crash or a discard. Severity `INFO`.
+ *
+ * Each record carries the basis of its evidence. A record holds no query string, no hash and no typed text.
+ */
+import { cleanPath, startLiveMark, type LiveMark, type LiveMarkHandle, type LiveMarkOptions, type LiveMarkState, type StaleBasis, type StaleMarkReport, type StaleProbe } from "page-lifecycle-tracker/live-mark";
+import { errorLogAttributes, errorRecord, type ErrorCause, type ErrorRecord } from "./error-record.js";
+import type { AnyValue, KeyValue, LogsExport, OtlpLogRecord } from "./otlp-json.js";
+
+/** The event names of the records */
+export const PAGE_HEALTH_EVENTS = {
+  error: "browser.page.error",
+  crash: "browser.page.crash",
+  discard: "browser.page.discard",
+  hang: "browser.page.hang",
+  retracted: "browser.page.crash.retracted",
+} as const;
+
+/** The event name of a record */
+export type PageHealthEvent = (typeof PAGE_HEALTH_EVENTS)[keyof typeof PAGE_HEALTH_EVENTS];
+
+/** The browser event of an error record: `error` for an uncaught error, `unhandledrejection` for a rejection */
+export type PageErrorBasis = "error" | "unhandledrejection";
+
+/**
+ * The basis of a record: the browser event of an error, the basis of the live mark for a crash, a discard or a
+ * hang, or `revived` for a retraction.
+ */
+export type PageHealthBasis = PageErrorBasis | StaleBasis | "revived";
+
+/** One fact about the health of a page. It is plain JSON. */
+export interface PageHealthRecord {
+  readonly event: PageHealthEvent;
+  /** The wall time of the record, in Unix milliseconds */
+  readonly timeMs: number;
+  readonly basis: PageHealthBasis;
+  /** The path of the page, with no query string and no hash */
+  readonly path: string;
+  /** The id of the load that the record is about. For a crash, it is the id of the load that ended. */
+  readonly loadId?: string;
+  /** The error record of a `browser.page.error` */
+  readonly error?: ErrorRecord;
+  /** The probe that found the end of the load */
+  readonly probe?: StaleProbe;
+  /** The time from the last write of the mark to the report, in milliseconds */
+  readonly ageMs?: number;
+  /** The state of the load in its last mark */
+  readonly state?: LiveMarkState;
+  /** The sample of the caller in the last mark */
+  readonly sample?: Readonly<Record<string, number>>;
+  /** The kinds of the last actions in the last mark */
+  readonly actions?: readonly string[];
+  /** The trace id of the active span at the error */
+  readonly traceId?: string;
+  /** The span id of the active span at the error */
+  readonly spanId?: string;
+}
+
+/** The part of `window` that the capture of errors uses */
+export interface PageErrorTarget {
+  addEventListener(type: PageErrorBasis, listener: (event: unknown) => void): void;
+  removeEventListener(type: PageErrorBasis, listener: (event: unknown) => void): void;
+}
+
+/** The options of `capturePageErrors()` */
+export interface PageErrorCaptureOptions {
+  /** This function gets each new record. */
+  readonly onRecord: (record: PageHealthRecord) => void;
+  /** The default is `globalThis` where there is a `document`. */
+  readonly target?: PageErrorTarget;
+  /** The most characters of each message. The default is 300. */
+  readonly maxMessageLength?: number;
+  /** The most records of one load. The default is 20. A repeat of the same error is not a new record. */
+  readonly maxPerLoad?: number;
+  /** Keep the stack of each cause. The default is false, because a stack can tell the paths of a computer. */
+  readonly stacks?: boolean;
+  /** This function gives the id of the current load. */
+  readonly loadId?: () => string | undefined;
+  /** This function gives the path of the page. The default is `location.pathname`. */
+  readonly path?: () => string;
+  /** The wall clock, in Unix milliseconds. The default is `Date.now`. */
+  readonly now?: () => number;
+}
+
+/** The capture of the errors of a page, from `capturePageErrors()` */
+export interface PageErrorCapture {
+  /** The number of records of this load */
+  readonly count: number;
+  /** The number of errors after the limit `maxPerLoad`, and the repeats of an error */
+  readonly dropped: number;
+  /** This method removes the listeners. */
+  stop(): void;
+}
+
+const DEFAULT_MAX_MESSAGE_LENGTH = 300;
+const DEFAULT_MAX_PER_LOAD = 20;
+
+type Globals = {
+  document?: unknown;
+  location?: { pathname?: string };
+  addEventListener?: PageErrorTarget["addEventListener"];
+  removeEventListener?: PageErrorTarget["removeEventListener"];
+};
+
+/** This function gives `text` with at most `max` characters. A longer text ends with `…`. */
+function cap(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, Math.max(0, max - 1))}…` : text;
+}
+
+function capRecord(record: ErrorRecord, max: number): ErrorRecord {
+  const causes = record.causes.map((cause): ErrorCause => ({ ...cause, message: cap(cause.message, max) }));
+  return { ...record, message: cap(record.message, max), causes };
+}
+
+/** The thrown value of an `error` or an `unhandledrejection` event */
+function thrownValue(basis: PageErrorBasis, event: unknown): unknown {
+  const read = (key: string): unknown => {
+    try {
+      return (event as Record<string, unknown> | null | undefined)?.[key];
+    } catch {
+      return undefined;
+    }
+  };
+  if (basis === "unhandledrejection") return read("reason");
+  // A script of a different origin gives no error object, only the message `Script error.`
+  return read("error") ?? read("message") ?? "Script error.";
+}
+
+function defaultPath(): string {
+  return (globalThis as Globals).location?.pathname ?? "/";
+}
+
+function safePath(read: () => string): string {
+  try {
+    return cleanPath(read());
+  } catch {
+    return "/";
+  }
+}
+
+function defaultTarget(): PageErrorTarget | undefined {
+  const g = globalThis as Globals;
+  if (g.document === undefined || typeof g.addEventListener !== "function" || typeof g.removeEventListener !== "function") return undefined;
+  return g as PageErrorTarget;
+}
+
+/**
+ * This function captures the uncaught errors and the unhandled rejections of the page as records. It gives
+ * `undefined` where there is no `document` and no `target`, and then it registers nothing.
+ *
+ * Each record holds the error record of `errorRecord()`: the trace id and the span id of the active context, and
+ * the cause chain with no secret. The function limits the length of each message and the number of records of
+ * one load. It gives one record for each distinct error.
+ */
+export function capturePageErrors(options: PageErrorCaptureOptions): PageErrorCapture | undefined {
+  const target = options.target ?? defaultTarget();
+  if (!target) return undefined;
+  const maxMessageLength = options.maxMessageLength ?? DEFAULT_MAX_MESSAGE_LENGTH;
+  const maxPerLoad = options.maxPerLoad ?? DEFAULT_MAX_PER_LOAD;
+  const now = options.now ?? (() => Date.now());
+  const readPath = options.path ?? defaultPath;
+  const seen = new Set<string>();
+  let count = 0;
+  let dropped = 0;
+
+  const handle = (basis: PageErrorBasis, event: unknown): void => {
+    try {
+      if (count >= maxPerLoad) {
+        dropped++;
+        return;
+      }
+      const timeMs = now();
+      const path = safePath(readPath);
+      const record = capRecord(
+        errorRecord(thrownValue(basis, event), { at: new Date(timeMs), stacks: options.stacks ?? false, attributes: { "url.path": path } }),
+        maxMessageLength,
+      );
+      const key = [basis, record.name, record.message, record.code ?? "", record.causes[0]?.stack?.split("\n")[1] ?? ""].join("\u0000");
+      if (seen.has(key)) {
+        dropped++;
+        return;
+      }
+      seen.add(key);
+      count++;
+      const loadId = options.loadId?.();
+      options.onRecord({
+        event: PAGE_HEALTH_EVENTS.error,
+        timeMs,
+        basis,
+        path,
+        ...(loadId === undefined ? {} : { loadId }),
+        error: record,
+        ...(record.traceId === undefined ? {} : { traceId: record.traceId }),
+        ...(record.spanId === undefined ? {} : { spanId: record.spanId }),
+      });
+    } catch {
+      // The capture of an error never throws in the handler of the page
+    }
+  };
+  const onError = (event: unknown): void => handle("error", event);
+  const onRejection = (event: unknown): void => handle("unhandledrejection", event);
+  target.addEventListener("error", onError);
+  target.addEventListener("unhandledrejection", onRejection);
+  let stopped = false;
+
+  return {
+    get count() {
+      return count;
+    },
+    get dropped() {
+      return dropped;
+    },
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      target.removeEventListener("error", onError);
+      target.removeEventListener("unhandledrejection", onRejection);
+    },
+  };
+}
+
+const VERDICT_EVENTS = {
+  crash: PAGE_HEALTH_EVENTS.crash,
+  discard: PAGE_HEALTH_EVENTS.discard,
+  hang: PAGE_HEALTH_EVENTS.hang,
+} as const;
+
+/** The facts of a mark that go into each record about its load */
+function markFacts(mark: LiveMark): Pick<PageHealthRecord, "path" | "loadId" | "state" | "sample" | "actions"> {
+  return {
+    path: mark.path,
+    loadId: mark.id,
+    state: mark.state,
+    ...(mark.sample ? { sample: mark.sample } : {}),
+    ...(mark.actions ? { actions: mark.actions } : {}),
+  };
+}
+
+/** This function gives the record of a report of the live mark: a crash, a discard or a hang. */
+export function staleMarkRecord(report: StaleMarkReport, timeMs: number): PageHealthRecord {
+  return {
+    event: VERDICT_EVENTS[report.verdict],
+    timeMs,
+    basis: report.basis,
+    ...markFacts(report.mark),
+    probe: report.probe,
+    ageMs: report.age,
+  };
+}
+
+/** This function gives the record of a load that continued after a report: `browser.page.crash.retracted`. */
+export function revivedRecord(mark: LiveMark, timeMs: number): PageHealthRecord {
+  return { event: PAGE_HEALTH_EVENTS.retracted, timeMs, basis: "revived", ...markFacts(mark) };
+}
+
+/** The severity of each event, as the number and the text of OTLP */
+const SEVERITY: Readonly<Record<PageHealthEvent, readonly [number, string]>> = {
+  "browser.page.error": [17, "ERROR"],
+  "browser.page.crash": [17, "ERROR"],
+  "browser.page.discard": [13, "WARN"],
+  "browser.page.hang": [13, "WARN"],
+  "browser.page.crash.retracted": [9, "INFO"],
+};
+
+type AttributeValue = string | number | boolean | readonly (string | number | boolean | null | undefined)[] | null | undefined;
+
+function anyValue(value: string | number | boolean): AnyValue {
+  if (typeof value === "string") return { stringValue: value };
+  if (typeof value === "boolean") return { boolValue: value };
+  return Number.isSafeInteger(value) ? { intValue: value } : { doubleValue: value };
+}
+
+function keyValue(key: string, value: AttributeValue): KeyValue | undefined {
+  if (value === null || value === undefined) return undefined;
+  if (Array.isArray(value)) {
+    const values = (value as readonly unknown[]).filter((each): each is string | number | boolean => each !== null && each !== undefined).map(anyValue);
+    return { key, value: { arrayValue: { values } } };
+  }
+  return { key, value: anyValue(value as string | number | boolean) };
+}
+
+/** The time of `ms` in nanoseconds, as a string of digits */
+function nanos(ms: number): string {
+  return (BigInt(Math.trunc(ms)) * 1_000_000n).toString();
+}
+
+function bodyOf(record: PageHealthRecord): string {
+  if (record.error) return `${record.error.name}: ${record.error.message}`;
+  return `${record.event} ${record.path}`;
+}
+
+/** The attributes of an error record, with no second `url.path` */
+function errorPairs(error: ErrorRecord | undefined): [string, AttributeValue][] {
+  if (!error) return [];
+  return Object.entries(errorLogAttributes(error))
+    .filter(([key]) => key !== "url.path")
+    .map(([key, value]): [string, AttributeValue] => [key, value as AttributeValue]);
+}
+
+/** This function gives the OTLP log record of one record. */
+export function toOtlpLogRecord(record: PageHealthRecord): OtlpLogRecord {
+  const [severityNumber, severityText] = SEVERITY[record.event];
+  const pairs: [string, AttributeValue][] = [
+    ["page.health.basis", record.basis],
+    ["url.path", record.path],
+    ["page.load.id", record.loadId],
+    ["page.health.probe", record.probe],
+    ["page.health.age_ms", record.ageMs],
+    ["page.state", record.state],
+    ["page.actions", record.actions],
+    ...Object.entries(record.sample ?? {}).map(([key, value]): [string, AttributeValue] => [`page.sample.${key}`, value]),
+    ...errorPairs(record.error),
+  ];
+  const attributes = pairs.map(([key, value]) => keyValue(key, value)).filter((pair): pair is KeyValue => pair !== undefined);
+  const time = nanos(record.timeMs);
+  return {
+    timeUnixNano: time,
+    observedTimeUnixNano: time,
+    severityNumber,
+    severityText,
+    eventName: record.event,
+    body: { stringValue: bodyOf(record) },
+    ...(record.traceId === undefined ? {} : { traceId: record.traceId }),
+    ...(record.spanId === undefined ? {} : { spanId: record.spanId }),
+    attributes,
+  };
+}
+
+/** The name of the instrumentation scope of the records */
+export const PAGE_HEALTH_SCOPE = "@mark1russell7/otel-ts/page-health";
+
+/**
+ * This function gives the body of an OTLP/HTTP JSON export of logs (`POST /v1/logs`) with the records. The
+ * resource holds the attributes of `resource`, for example `service.name`.
+ */
+export function toOtlpLogs(records: readonly PageHealthRecord[], resource: Readonly<Record<string, string | number | boolean>> = {}): LogsExport {
+  const attributes = Object.entries(resource)
+    .map(([key, value]) => keyValue(key, value))
+    .filter((pair): pair is KeyValue => pair !== undefined);
+  return {
+    resourceLogs: [
+      {
+        resource: { attributes },
+        scopeLogs: [{ scope: { name: PAGE_HEALTH_SCOPE }, logRecords: records.map(toOtlpLogRecord) }],
+      },
+    ],
+  };
+}
+
+/** The options of `watchPageHealth()` */
+export interface WatchPageHealthOptions {
+  /**
+   * This function sends records. For example, it posts `toOtlpLogs(records, resource)` to a collector. An error or
+   * a rejection of it does not stop the watch.
+   */
+  readonly send: (records: readonly PageHealthRecord[]) => unknown;
+  /** The options of the live mark, or `false` for no live mark. The watch sets `onRevived`. */
+  readonly liveMark?: false | Omit<LiveMarkOptions, "onRevived">;
+  /** The options of the capture of errors, or `false` for no capture. The watch sets `onRecord` and `loadId`. */
+  readonly errors?: false | Omit<PageErrorCaptureOptions, "onRecord" | "loadId">;
+  /** The wall clock, in Unix milliseconds. The default is `Date.now`. */
+  readonly now?: () => number;
+}
+
+/** The watch of the health of a page, from `watchPageHealth()` */
+export interface PageHealthWatch {
+  /** The live mark of this load, or `undefined` where there is none */
+  readonly liveMark: LiveMarkHandle | undefined;
+  /** The capture of errors, or `undefined` where there is none */
+  readonly errors: PageErrorCapture | undefined;
+  /** This promise resolves after the watch sent the records of the stale marks. It never rejects. */
+  readonly ready: Promise<void>;
+  /** This method stops the capture and the live mark. */
+  stop(): void;
+}
+
+/**
+ * This function watches the health of the page. It starts the live mark of the load and the capture of errors. It
+ * sends the crashes, discards and hangs of the earlier loads, each uncaught error, and a retraction for each load
+ * that continued after a report. It needs no SDK.
+ *
+ * Where there is no `document`, it registers nothing.
+ */
+export function watchPageHealth(options: WatchPageHealthOptions): PageHealthWatch {
+  const now = options.now ?? (() => Date.now());
+  const deliver = (records: readonly PageHealthRecord[]): void => {
+    if (records.length === 0) return;
+    try {
+      const result = options.send(records);
+      if (typeof (result as { then?: unknown } | null | undefined)?.then === "function") (result as Promise<unknown>).then(undefined, () => {});
+    } catch {
+      // A failed send does not stop the watch
+    }
+  };
+
+  const liveMark =
+    options.liveMark === false
+      ? undefined
+      : startLiveMark({ ...options.liveMark, onRevived: (mark) => deliver([revivedRecord(mark, now())]) });
+  const errors =
+    options.errors === false
+      ? undefined
+      : capturePageErrors({
+          now,
+          ...options.errors,
+          onRecord: (record) => deliver([record]),
+          loadId: () => liveMark?.loadId,
+        });
+  const ready = liveMark
+    ? liveMark.collectStale().then(
+        (reports) => deliver(reports.map((report) => staleMarkRecord(report, now()))),
+        () => {},
+      )
+    : Promise.resolve();
+
+  return {
+    liveMark,
+    errors,
+    ready,
+    stop() {
+      errors?.stop();
+      liveMark?.stop();
+    },
+  };
+}

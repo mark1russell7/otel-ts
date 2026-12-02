@@ -95,6 +95,16 @@
       "types": "./dist/call-trace.d.ts",
       "import": "./dist/call-trace.js",
       "default": "./dist/call-trace.js"
+    },
+    "./otlp": {
+      "types": "./dist/otlp-json.d.ts",
+      "import": "./dist/otlp-json.js",
+      "default": "./dist/otlp-json.js"
+    },
+    "./page-health": {
+      "types": "./dist/page-health.d.ts",
+      "import": "./dist/page-health.js",
+      "default": "./dist/page-health.js"
     }
   },
   "files": [
@@ -141,7 +151,7 @@
     "@opentelemetry/sdk-trace": "^3.1.1",
     "@opentelemetry/semantic-conventions": "^1.40.0",
     "async-browser-context": "^0.3.0",
-    "page-lifecycle-tracker": "^0.1.0"
+    "page-lifecycle-tracker": "^0.1.3"
   },
   "peerDependenciesMeta": {
     "@grafana/faro-web-sdk": {
@@ -247,7 +257,7 @@
     "async-browser-context": "^0.3.0",
     "es-module-lexer": "^3.0.5",
     "happy-dom": "^21.0.4",
-    "page-lifecycle-tracker": "^0.1.0",
+    "page-lifecycle-tracker": "^0.1.3",
     "typescript": "^7.0.0",
     "vitest": "^5.0.0"
   },

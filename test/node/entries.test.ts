@@ -174,6 +174,21 @@ describe("the module graph of each entry", () => {
     expect(runtimePackages("src/call-trace.ts")).toEqual(["@opentelemetry/api"]);
   });
 
+  it("@mark1russell7/otel-ts/otlp has types only", () => {
+    // A page and the sink share the types of the OTLP JSON body, so the entry must load no code
+    expect(runtimePackages("src/otlp-json.ts")).toEqual([]);
+  });
+
+  it("@mark1russell7/otel-ts/page-health imports the live mark, the API and the plain-text helpers only", () => {
+    // A page reports its errors and crashes with no SDK, so it must not bring an SDK or Faro
+    expect(runtimePackages("src/page-health.ts")).toEqual([
+      "@mark1russell7/text",
+      "@mark1russell7/text/redact",
+      "@opentelemetry/api",
+      "page-lifecycle-tracker/live-mark",
+    ]);
+  });
+
   it("package.json exports each entry from its build output", () => {
     expect(manifest.exports).toEqual({
       ".": { types: "./dist/index.d.ts", import: "./dist/index.js", default: "./dist/index.js" },
@@ -191,6 +206,8 @@ describe("the module graph of each entry", () => {
       "./error": { types: "./dist/error-record.d.ts", import: "./dist/error-record.js", default: "./dist/error-record.js" },
       "./error-view": { types: "./dist/error-view.d.ts", import: "./dist/error-view.js", default: "./dist/error-view.js" },
       "./call-trace": { types: "./dist/call-trace.d.ts", import: "./dist/call-trace.js", default: "./dist/call-trace.js" },
+      "./otlp": { types: "./dist/otlp-json.d.ts", import: "./dist/otlp-json.js", default: "./dist/otlp-json.js" },
+      "./page-health": { types: "./dist/page-health.d.ts", import: "./dist/page-health.js", default: "./dist/page-health.js" },
     });
   });
 });
