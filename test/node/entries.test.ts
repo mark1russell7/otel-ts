@@ -170,6 +170,11 @@ describe("the module graph of each entry", () => {
     expect(runtimePackages("src/error-view.ts")).toEqual(["@mark1russell7/text", "@mark1russell7/text/redact", "@opentelemetry/api"]);
   });
 
+  it("@mark1russell7/otel-ts/log imports the same packages as /error, and no SDK", () => {
+    // Each library logs its diagnostics with this entry, so a library must not pay for an SDK
+    expect(runtimePackages("src/log.ts")).toEqual(["@mark1russell7/text", "@mark1russell7/text/redact", "@opentelemetry/api"]);
+  });
+
   it("@mark1russell7/otel-ts/call-trace imports the API only", () => {
     // A page with no SDK gives each call a trace context with it, so it must not bring an SDK
     expect(runtimePackages("src/call-trace.ts")).toEqual(["@opentelemetry/api"]);
@@ -216,6 +221,7 @@ describe("the module graph of each entry", () => {
       "./call-trace": { types: "./dist/call-trace.d.ts", import: "./dist/call-trace.js", default: "./dist/call-trace.js" },
       "./otlp": { types: "./dist/otlp-json.d.ts", import: "./dist/otlp-json.js", default: "./dist/otlp-json.js" },
       "./page-health": { types: "./dist/page-health.d.ts", import: "./dist/page-health.js", default: "./dist/page-health.js" },
+      "./log": { types: "./dist/log.d.ts", import: "./dist/log.js", default: "./dist/log.js" },
     });
   });
 });
