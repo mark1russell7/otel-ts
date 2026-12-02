@@ -42,6 +42,7 @@ otel-sink service uninstall
 - The task has no environment of its own. Thus the settings go in an env file, one `NAME=value` on each line, for example `PORT=4318`. Node reads the file before the sink starts.
 - Give the full path of the env file. The command refuses a file that does not exist.
 - The task file and the unit go in the folder `.otel-sink` of the home folder.
+- The sink writes the discovery file `otel-sink.json` in the same folder, with its process ID and its port. `stop` and `uninstall` read it and stop the process of the sink. `status` shows the process ID and the port.
 - An install starts the service at once. After an update of the package, do `stop` and `start` to load the new version.
 
 ## The receiver
