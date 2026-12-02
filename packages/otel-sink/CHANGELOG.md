@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.2
+
+### Patch Changes
+
+- 9ea1c69: The sink takes the types of the OTLP JSON body of logs from `@mark1russell7/otel-ts/otlp`, and exports them as before. `OtlpLogRecord` has the new optional field `severityText`, and the new type `OtlpScope` gives the scope of a group of records. A test sends the records of `@mark1russell7/otel-ts/page-health` through `POST /v1/logs`, and finds them with `GET /api/events?name=browser.page.*`.
+- Updated dependencies [9ea1c69]
+  - @mark1russell7/otel-ts@0.14.0
+
 ## 0.3.1
 
 ### Patch Changes
