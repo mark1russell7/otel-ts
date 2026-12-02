@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0
+
+### Minor Changes
+
+- 3af91de: The release train: the ranges of @mark1russell7/text change to a version outside the old range. This release has breaking changes.
+
 ## 0.12.6
 
 ### Patch Changes
