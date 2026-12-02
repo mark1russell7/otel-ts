@@ -181,6 +181,7 @@ errorLogAttributes: dist/error-record.d.ts#errorLogAttributes
 errorRecord: dist/error-record.d.ts#errorRecord
 errorRecordText: dist/error-record.d.ts#errorRecordText
 redactErrorRecord: dist/error-record.d.ts#redactErrorRecord
+redactText: dist/error-record.d.ts#redactText
 reportError: dist/error-record.d.ts#reportError
 
 ## ./error-view (dist/error-view.d.ts): names
@@ -231,6 +232,15 @@ staleMarkRecord: dist/page-health.d.ts#staleMarkRecord
 toOtlpLogRecord: dist/page-health.d.ts#toOtlpLogRecord
 toOtlpLogs: dist/page-health.d.ts#toOtlpLogs
 watchPageHealth: dist/page-health.d.ts#watchPageHealth
+
+## ./log (dist/log.d.ts): names
+
+DIAGNOSTIC_SEVERITY: dist/log.d.ts#DIAGNOSTIC_SEVERITY
+DiagnosticAttributes: dist/log.d.ts#DiagnosticAttributes
+DiagnosticLevel: dist/log.d.ts#DiagnosticLevel
+Diagnostics: dist/log.d.ts#Diagnostics
+DiagnosticsOptions: dist/log.d.ts#DiagnosticsOptions
+diagnostics: dist/log.d.ts#diagnostics
 
 ## Declarations
 
@@ -433,6 +443,9 @@ export declare function errorRecordText(input: ErrorRecord): string;
 ### dist/error-record.d.ts#redactErrorRecord
 export declare function redactErrorRecord(record: ErrorRecord): ErrorRecord;
 
+### dist/error-record.d.ts#redactText
+export declare const redactText: (text: string) => string;
+
 ### dist/error-record.d.ts#reportError
 export declare function reportError(error: unknown, options?: ReportErrorOptions): ErrorRecord;
 
@@ -539,6 +552,36 @@ export interface LagFlushTarget {
 
 ### dist/lag.d.ts#lagDeps
 export declare function lagDeps(instance: Pick<OtelTsInstance, "getMeter" | "getLogger" | "onBeforeFlush">, options?: LagDepsOptions): LagDeps;
+
+### dist/log.d.ts#DIAGNOSTIC_SEVERITY
+export declare const DIAGNOSTIC_SEVERITY: Readonly<Record<DiagnosticLevel, {
+    readonly number: SeverityNumber;
+    readonly text: string;
+}>>;
+
+### dist/log.d.ts#DiagnosticAttributes
+export type DiagnosticAttributes = NonNullable<ErrorRecordOptions["attributes"]>;
+
+### dist/log.d.ts#DiagnosticLevel
+export type DiagnosticLevel = "debug" | "info" | "warn" | "error";
+
+### dist/log.d.ts#Diagnostics
+export interface Diagnostics {
+    readonly name: string;
+    debug(message: string, attributes?: DiagnosticAttributes): void;
+    info(message: string, attributes?: DiagnosticAttributes): void;
+    warn(message: string, attributes?: DiagnosticAttributes): void;
+    error(message: string, cause?: unknown, attributes?: DiagnosticAttributes): ErrorRecord;
+    enabled(level: DiagnosticLevel): boolean;
+}
+
+### dist/log.d.ts#DiagnosticsOptions
+export interface DiagnosticsOptions {
+    readonly version?: string;
+}
+
+### dist/log.d.ts#diagnostics
+export declare function diagnostics(name: string, options?: DiagnosticsOptions): Diagnostics;
 
 ### dist/node-context.d.ts#NodeContext
 export interface NodeContext {

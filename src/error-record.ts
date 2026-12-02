@@ -99,7 +99,12 @@ export interface ErrorRecordOptions {
   readonly id?: string;
 }
 
-const redact = (text: string): string => redactSecretShapes(text, { shapes: [...SECRET_SHAPES, ...CONTEXT_SHAPES] });
+/**
+ * The redaction of each text of a record: the token shapes of known services, and the values of parameters with the
+ * name of a secret. The entry `/log` uses it for each diagnostic.
+ */
+export const redactText = (text: string): string => redactSecretShapes(text, { shapes: [...SECRET_SHAPES, ...CONTEXT_SHAPES] });
+const redact = redactText;
 
 const isError = (value: unknown): value is Error =>
   value instanceof Error || Object.prototype.toString.call(value) === "[object Error]";
