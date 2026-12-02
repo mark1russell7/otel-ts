@@ -12,8 +12,8 @@
  * The run starts the context of otel-ts, so each log and each span of a request has its context. With a value in
  * `OTEL_EXPORTER_OTLP_ENDPOINT`, the run also exports the spans.
  *
- * Before the sink starts, the run writes the discovery file of the service (`sinkDiscoveryPath`) with its process ID
- * and its port. `otel-sink service stop` reads it to stop this process. After a stop in phases, the run removes the file.
+ * The first dependency of the service writes the discovery file (`discoveryHandle`) with the process ID and the port.
+ * `otel-sink service stop` reads it to stop this process. The shutdown removes the file before the process exits.
  *
  * The command `otel-sink service <action>` does not start the sink. It installs, starts, stops or removes the user
  * service of the sink (`./service.ts`), and the process exits with its code.
@@ -22,10 +22,10 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { discoveryOf, nodeHostPorts, removeDiscovery, writeDiscovery } from "@mark1russell7/service/host";
+import { nodeHostPorts } from "@mark1russell7/service/host";
 import { createPrinter } from "@mark1russell7/text/print";
 import { PROFILES, declare, isOwnEndpoint, retentionOf } from "./index.ts";
-import { SERVICE_USAGE, serviceCommand, sinkDiscoveryPath } from "./service.ts";
+import { SERVICE_USAGE, discoveryHandle, serviceCommand } from "./service.ts";
 
 /** This function gives a port from the environment, or the fallback when the variable is not set. */
 const port = (name: string, fallback: number): number => {
@@ -62,15 +62,6 @@ async function start(): Promise<void> {
   const retention = process.env["SINK_RETENTION"];
   const rules = retention === undefined || retention === "" ? undefined : retentionOf(readFileSync(retention, "utf8"));
 
-  const host = nodeHostPorts();
-  const discovery = sinkDiscoveryPath(host);
-  // PORT=0 gives a port of the system, unknown here. A discovery record with the port 0 is malformed, so it gets no port.
-  const fixed = api === 0 ? null : api;
-  await writeDiscovery(discovery, discoveryOf({ port: fixed, url: fixed === null ? null : `http://127.0.0.1:${fixed}/` }, host), host);
-  try {
-    await declare({ port: api, probePort: port("PROBE_PORT", 9090), profile, path, rules }).run();
-  } finally {
-    // removeDiscovery removes only the record of this process: a new sink can have written its own record.
-    await removeDiscovery(discovery, host);
-  }
+  // A bug class: run() resolves when the startup ends. A removal of the file after run() removed it at once.
+  await declare({ port: api, probePort: port("PROBE_PORT", 9090), profile, path, rules, discovery: discoveryHandle(api, nodeHostPorts()) }).run();
 }
