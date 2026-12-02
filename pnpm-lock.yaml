@@ -212,10 +212,10 @@ importers:
         version: 0.5.4(@opentelemetry/api@1.10.0)(async-browser-context@0.3.3(@opentelemetry/api@1.10.0)(vite@8.4.0(@types/node@26.6.11)(yaml@2.9.1)))
       '@mark1russell7/rigor-bench':
         specifier: ^0.3.2
-        version: 0.3.12
+        version: 0.3.23
       '@mark1russell7/rigor-testkit':
         specifier: ^0.2.0
-        version: 0.2.1(@mark1russell7/rigor-generators@0.2.9)(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.1(@opentelemetry/api@1.10.0))
+        version: 0.2.7(@mark1russell7/rigor-generators@0.2.10)(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.1(@opentelemetry/api@1.10.0))
       '@opentelemetry/auto-instrumentations-web':
         specifier: ^0.70.1
         version: 0.70.1(@opentelemetry/api@1.10.0)(zone.js@0.16.3)
@@ -305,7 +305,7 @@ importers:
         version: link:../..
       '@mark1russell7/service':
         specifier: ^0.13.0
-        version: 0.13.1(@grpc/grpc-js@1.14.7)(@mark1russell7/otel-ts@+)(@opentelemetry/api@1.10.0)(@opentelemetry/instrumentation-runtime-node@0.38.0(@opentelemetry/api@1.10.0))(ws@8.23.0)
+        version: 0.13.4(@grpc/grpc-js@1.14.7)(@mark1russell7/otel-ts@+)(@opentelemetry/api@1.10.0)(@opentelemetry/instrumentation-runtime-node@0.38.0(@opentelemetry/api@1.10.0))(ws@8.23.1)
       '@mark1russell7/sqlite':
         specifier: ^0.7.1
         version: 0.7.4
@@ -360,7 +360,7 @@ importers:
         version: 2.1.5
       '@mark1russell7/rigor-generators':
         specifier: ^0.2.9
-        version: 0.2.9
+        version: 0.2.10
       '@types/node':
         specifier: ^26.6.5
         version: 26.6.11
@@ -418,12 +418,12 @@ packages:
     resolution: {integrity: sha512-XvUnYY6D/bJMB88821n7HFmiwFS6feV7vZLxxudRgWnnwAGtOnDa7C+6svNciIN+BAZDY6WEdIeKHaEW9c0LPg==}
     engines: {node: ^22.18.0 || >=24.11.0}
 
-  '@babel/core@8.1.3':
-    resolution: {integrity: sha512-kcHuFAOr6mQDd9acrkBd138f+HzIjFmhPAP3yMKL+M3/ncMEYjd3JKvdK7G+b1FR9tc0uhzo9PqgXMtLIL/qzg==}
+  '@babel/core@8.1.4':
+    resolution: {integrity: sha512-ArS53Qo2b5FsmuotQ0zwEwcf636K09P8zuze1UTasKmonS1zWcw+VCWvNfjeayYy0wU45ZKp5xYqtW8C0T1+PA==}
     engines: {node: ^22.18.0 || >=24.11.0}
 
-  '@babel/generator@8.1.3':
-    resolution: {integrity: sha512-lfUz17Qtr+EinAoqyK1+4J5F0GtgsZjXktM5o+QXWM8KRUOauR/WuwBHWGU/aaSp4FI99M7rj6kg851XYWDvmQ==}
+  '@babel/generator@8.1.4':
+    resolution: {integrity: sha512-pK5fBMR2lWVPILB71LQkXNGCDhiR+ctNtN6xlNK04+rGaHhJiLZ5VGTDjpqqiNKzXNzn91wH/L1XcbBHXyTQ6g==}
     engines: {node: ^22.18.0 || >=24.11.0}
 
   '@babel/helper-annotate-as-pure@8.0.0':
@@ -474,12 +474,12 @@ packages:
     resolution: {integrity: sha512-U4Dybxh4WESWHt5XhBeExi4DrY0/DNK1aHpQbsrQXCUbFHuMweT0TpLEWKvaraV2Y6fS+ZXunsZ8zIuZIgvF2Q==}
     engines: {node: ^22.18.0 || >=24.11.0}
 
-  '@babel/helper-wrap-function@8.1.3':
-    resolution: {integrity: sha512-fF+v68uOfIJJyN53pFKXfCkczgmNeY/Dm4MXcQuS4ok6Dag3mpYNyvMqu4FO5+X826KOG17dnQJd75wvWL8e3w==}
+  '@babel/helper-wrap-function@8.1.4':
+    resolution: {integrity: sha512-n3C4AKHuJHV/muowGwuS5hxhj7xO50DdeZT9AR793UcNCyHBTyM2eNM5dcreTYHK4FMYCtTyDwU24sC530Nizg==}
     engines: {node: ^22.18.0 || >=24.11.0}
 
-  '@babel/helpers@8.1.3':
-    resolution: {integrity: sha512-s5s0hMqsgSVikMuK7XHFDlIJvZp5CdAFpJcgNF5b/6oRvVCS8n779zsJVQuwtUUu75/nCYceKvi+K2FDKcogXg==}
+  '@babel/helpers@8.1.4':
+    resolution: {integrity: sha512-amJuSGP90GKWdn3rOWkSJ6EHrJyhBuSHWIIhF4K8TuLS+nqQoYepWI0Y66NxEPlN6SzlQC4i8tbMjYj4LeFEeA==}
     engines: {node: ^22.18.0 || >=24.11.0}
 
   '@babel/parser@7.29.15':
@@ -492,8 +492,8 @@ packages:
     engines: {node: ^22.18.0 || >=24.11.0}
     hasBin: true
 
-  '@babel/plugin-transform-async-generator-functions@8.0.6':
-    resolution: {integrity: sha512-4K13qZ2TVi9W/NHMg3y0Fguu63cPjGNZT5TpPctIUDdiuIpxo4jwvySGrPWlD6KD00exvpx6Y6l5foFEpnzDcg==}
+  '@babel/plugin-transform-async-generator-functions@8.1.4':
+    resolution: {integrity: sha512-KP2gFjFLQj8TuWKbyuzR4IcA2GGQG4NMVHO+XHna1LYNhIJNdRb1Ngcqyzzb+zH6l4cAzgkZO3p3YLQkWfWXkQ==}
     engines: {node: ^22.18.0 || >=24.11.0}
     peerDependencies:
       '@babel/core': ^8.0.0
@@ -520,8 +520,8 @@ packages:
     resolution: {integrity: sha512-9B3FA5HZWK7rTJ7nU2F03qAc/t80O/WB5YQ7NKYdvmMwpq7EUyN04APNQWpkqwSqWtOsuwR0jMSRYLFoAd1m9A==}
     engines: {node: ^22.18.0 || >=24.11.0}
 
-  '@babel/traverse@8.1.3':
-    resolution: {integrity: sha512-Mil7E37zLel1sjGwcgAF0wn8tbTJp3LLVMb0fqgDxWJJm52NXBv3MJaqmNOp76qzInY/0uDH3rSZfl3BqCjHiw==}
+  '@babel/traverse@8.1.4':
+    resolution: {integrity: sha512-HMv5dlDElg36crW+z+GPQ8RRGFfD85sfaQoBnE7+iXix4H+m8a+mEkQkjWvJBTeVrHajRwUk5caX40GLb+OmTg==}
     engines: {node: ^22.18.0 || >=24.11.0}
 
   '@babel/types@7.29.15':
@@ -657,8 +657,8 @@ packages:
       zod:
         optional: true
 
-  '@mark1russell7/algebra@0.9.12':
-    resolution: {integrity: sha512-UDsDKAfvyRj/0IwI1N2dOzH5E6SgjXWbRiomuH3bWMDbENlgFOROvu+78RVQJgv2y5VZPNjS2ccfiCGjMyVpSQ==}
+  '@mark1russell7/algebra@0.9.14':
+    resolution: {integrity: sha512-JKiZ1xkc2plsiRr9Wi3YKmV9867oCA8XFSp3axydCWKgVWHY+p0CKI/eEHeD6wEGgCY8fDptc2bEeGE0zRXv1w==}
     engines: {node: '>=22.19'}
     peerDependencies:
       zod: ^4.1.0
@@ -708,8 +708,8 @@ packages:
       async-browser-context:
         optional: true
 
-  '@mark1russell7/optional@1.5.1':
-    resolution: {integrity: sha512-UoxSaeYsIr1sf6KHFwdNZiweD9scysg0Gip5UD01qwcPjtQz+9q6sUahY0UESVJCljrhTQJTOQFT449VWVrXDQ==}
+  '@mark1russell7/optional@1.6.0':
+    resolution: {integrity: sha512-IODICW4PK5rOYNA0WOOhHEWsjauGbEk95zBcq8jJdidoCmzQbORTvOXF2P8YiRW0gaQf2LndeBm5k2lrWc9zKg==}
     engines: {node: '>=22.12'}
 
   '@mark1russell7/quantity@0.4.8':
@@ -721,8 +721,8 @@ packages:
       zod:
         optional: true
 
-  '@mark1russell7/quantity@0.5.1':
-    resolution: {integrity: sha512-TT4zOVA7xYTUW/A99IaqnkzscNgCwmsucf/tY6vrv6qEYUI2vlUK1FReUBEye/jiOFt8PtLkRnAJADKjyXbI+g==}
+  '@mark1russell7/quantity@0.5.3':
+    resolution: {integrity: sha512-7Ta0M9qnmKPqweZpSWIA6gkBPiiN9iPCqyNlvIr8RYN1I7+XuoVyaUBJp2SOCcnCfiNNnp6gumKQMUkaz0N7mw==}
     engines: {node: '>=22.19'}
     peerDependencies:
       zod: ^4.1.0
@@ -734,8 +734,8 @@ packages:
     resolution: {integrity: sha512-S28nfQFfRax40wbV9UTw711ZwnVB3rCW/SPpAuJtyKBh/zFbQx69+qnAeLF7u2B9GccaY75nIMZtN8mvgSRA1Q==}
     engines: {node: '>=22'}
 
-  '@mark1russell7/rigor-bench@0.3.12':
-    resolution: {integrity: sha512-yptlEIy1I+wgDqpA+rkc3oJOIwIt75GJrhUHAYUI5K/GT2mKVf93+yTj5LDR3K6EtilEYSnD6IsgAd81y5+/+w==}
+  '@mark1russell7/rigor-bench@0.3.23':
+    resolution: {integrity: sha512-u6ktS2bYNz+tnV6zf50DnxJ4ewndz66H0bjyXHsCN3K4KkmXSp8W5E6G/LMu/LGySecNBFzB7NVfSwbZdAjSPQ==}
     engines: {node: '>=22'}
     hasBin: true
     peerDependencies:
@@ -748,21 +748,22 @@ packages:
     resolution: {integrity: sha512-WIo/zJhj8RRRdNCz8JKEXOMZ4iPSh1h3igFGiWgRoAZGgETPuW7bP2oBgKVbMKEHn66c+hoXuCnwrIjguBaByA==}
     engines: {node: '>=22'}
 
-  '@mark1russell7/rigor-generators@0.2.9':
-    resolution: {integrity: sha512-ssTLlGcAJ8Se13LEmj6YkkuKLtjZMtYEbZi/l/E4Y4z9pknGBepQOJzwKO3YNfPVRRwkUEvi0ECYDr7HoqsH1g==}
+  '@mark1russell7/rigor-generators@0.2.10':
+    resolution: {integrity: sha512-/exYn3Jxc2+8QyE9e6/ZC4NJt29gnFI/dgg8hrPQ32eleHoye4eDsWNIWEYXPCUisyZC08jhG8uT/s0QMbNrJQ==}
     engines: {node: '>=22'}
 
-  '@mark1russell7/rigor-statistics@0.2.32':
-    resolution: {integrity: sha512-CERYoh7Azv+1EMgx5EriH6c17DDj6EVJljxNVaWPC0HnkmmkzUCCGtUTY+1UNO8a1/kreuUytoH/AnvleeyrDQ==}
+  '@mark1russell7/rigor-statistics@0.2.42':
+    resolution: {integrity: sha512-u/C8EoqbIQk0lbb79lFaVOL0LzdvTo/T2BoPc+gwfMQsshsZ6dXDiCcyTjMC1CanpZEByV5ocNeaWaiE+z1wtA==}
     engines: {node: '>=22'}
 
-  '@mark1russell7/rigor-testkit@0.2.1':
-    resolution: {integrity: sha512-i4STsrk+wAn1RZdzOiGsGwerOdXQWO0p0uAVljd1h1iKYkbM6xvb74HmsnK5L3t3RIXUT8hxr7LkB+Q3KhHbiQ==}
+  '@mark1russell7/rigor-testkit@0.2.7':
+    resolution: {integrity: sha512-9TKPoPfPYGpUVsMsrlM5W4c5ZIrhU2862SzrUga6FkaN2DtHTGYXYDhZAyPopWzsqtAz83xdl2971mS8LWrPJA==}
     engines: {node: '>=22'}
+    hasBin: true
     peerDependencies:
-      '@mark1russell7/rigor-chaos': ^0.3.2
-      '@mark1russell7/rigor-generators': ^0.1.18 || ^0.2.0
-      '@mark1russell7/rigor-proxy': ^0.4.1
+      '@mark1russell7/rigor-chaos': ^0.5.0
+      '@mark1russell7/rigor-generators': ^0.2.10
+      '@mark1russell7/rigor-proxy': ^0.5.2
       '@opentelemetry/api': ^1.10.0
       '@opentelemetry/api-logs': ^0.213.0 || ^0.223.0
       '@opentelemetry/sdk-logs': ^3.0.0
@@ -792,12 +793,12 @@ packages:
       ltx:
         optional: true
 
-  '@mark1russell7/service@0.13.1':
-    resolution: {integrity: sha512-rssXAeim4mIahCaVf04tHD5DbrDAPC/YitW26qXcfKLy3HBs/8uzIifjbHmbPuJT7tLI/beasgZanMt9nypAPQ==}
+  '@mark1russell7/service@0.13.4':
+    resolution: {integrity: sha512-5PwJeCAXRaGDADwVFdJQAmNpgWIunpB/7pET+Ew8UkIOXoxHzSB1ZMeTUU3KgfmLu1b1rZiW3GonlVlxP14QbA==}
     engines: {node: '>=22.19'}
     peerDependencies:
       '@grpc/grpc-js': ^1.14.6
-      '@mark1russell7/otel-ts': ^0.11.1
+      '@mark1russell7/otel-ts': ^0.11.1 || ^0.12.0
       '@opentelemetry/api': ^1.9.0
       '@opentelemetry/instrumentation-runtime-node': ^0.38.0
       amqplib: ^2.2.0
@@ -836,10 +837,6 @@ packages:
   '@mark1russell7/sqlite@0.7.4':
     resolution: {integrity: sha512-IxkRm99TwIL7ZXuFHZZ9wTuO7sjmmjPorPNPiu2n0jL1W5OtU6nvev1iQ5bW6NRuch8pmBEVduGiMeiEsEzX2w==}
     engines: {node: '>=22.13'}
-
-  '@mark1russell7/text@0.0.20':
-    resolution: {integrity: sha512-HrjBak4BE0fDC+bLzFi/c4NDCHqiUm7VhYR5YhJmkApRSB8mUOao4bFiO9Jy3xwpsCGJCj4echVDCUxXjV+3NA==}
-    engines: {node: '>=22.12'}
 
   '@mark1russell7/text@0.0.28':
     resolution: {integrity: sha512-U8yHa7xHpvb//aLjTyowHF4hksms/VKGyDKsyj+2sQcmFZWEUfluUilbhVsj7TxruMb/yv8tp65TtU8ZFAWgbw==}
@@ -1447,8 +1444,8 @@ packages:
       vite:
         optional: true
 
-  baseline-browser-mapping@2.11.40:
-    resolution: {integrity: sha512-WJhaQ3kW5+5BpOduI64ewvykhCyK/IHHG5jCIzivmW2nkYPRowUjs0DbBXY4CAr1LLrN7QEzZGL9727aXH9sJA==}
+  baseline-browser-mapping@2.11.41:
+    resolution: {integrity: sha512-yjL/sZCpbpL0ocwmrUe1YFUelyMcifcByF4UYCBDyubFXQRs3lUjo9VoPKdjoFFhmzLAAGNJb1GBBCQJ6B4eyg==}
     engines: {node: '>=6.0.0'}
     hasBin: true
 
@@ -1465,8 +1462,8 @@ packages:
     resolution: {integrity: sha512-8zc+h51HxpodKsA7L4PpBNd+9qlrfuUcyUDE5a793BJfN4NZgwk7v9NmrY3ptZ+Sk0+ToigxSzkb47AsEgyizw==}
     engines: {node: '>=20.19.0'}
 
-  caniuse-lite@1.0.30001828:
-    resolution: {integrity: sha512-7MWeT+3DlrpuDybTWHl4Zb1Z80Z1fLLnOXuBjDXebzDVcqnEWUlV8JcbASg8B8BhcW8QT2UiR1KAtzYFIZHZYA==}
+  caniuse-lite@1.0.30001829:
+    resolution: {integrity: sha512-FeVvlaVr3r+cdHIYXyZhtVkqroSYjYaoNxItxQNjusurUE+IqODawDsbzk02HJgi2RdKiaGGFm+EKbXku+yITg==}
 
   chai@6.3.0:
     resolution: {integrity: sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg==}
@@ -1502,8 +1499,8 @@ packages:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
 
-  electron-to-chromium@1.5.495:
-    resolution: {integrity: sha512-dZcmtNbDI5oeT9uP9Z+D7h/H5C1mvBewDTLgZgo9WgyPmqOXSt2cmoCK99evPygUOn9lyXZ4w0Eb8APrkBjqBA==}
+  electron-to-chromium@1.5.496:
+    resolution: {integrity: sha512-4sf4mO47X5zvV2sdcuxiI2JCk7isjijaim3YGhl3bleY+fOf7dvua8Ucg889v3htWk8bP3T2+eYVxx9bUGTvPQ==}
 
   emoji-regex@8.0.0:
     resolution: {integrity: sha512-MSjYzcWNOA0ewAHpz0MxpYFvwg6yjy1NG3xteoqz644VCo/RPgnr1/GGt+ic3iJTzQ8Eu3TdM14SawnVUmGE6A==}
@@ -1576,8 +1573,8 @@ packages:
     resolution: {integrity: sha512-Z+8unD6em/MJwyrkWQ2M3wygRGI1+MztbutiNwk1DCuEPXOZRWGjtcMPZYP1exY9iNZMhd7ZOSMQSo9WYtiQRw==}
     hasBin: true
 
-  import-in-the-middle@3.7.0:
-    resolution: {integrity: sha512-E+eunmEgK2Bd9nHQCR0IsG52TEaVzSZqRH4RLcEmcUazGAnjoyXDYsoGnf4OnggekXiG7Zz11XFh3gH+Br04Yw==}
+  import-in-the-middle@3.7.1:
+    resolution: {integrity: sha512-Bxnb2pIpS1C2PdtpQH6rar03EPLcOWUSb1xH+3MLKcEBwe/OiKide3RzMYbTAiasYjzJriehz5rdPZ5KFJSN6w==}
     engines: {node: '>=18'}
 
   import-meta-resolve@4.2.0:
@@ -1720,8 +1717,8 @@ packages:
     resolution: {integrity: sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==}
     engines: {node: '>=12.20.0'}
 
-  package-manager-detector@1.9.0:
-    resolution: {integrity: sha512-zAMfbta9nPA8AKkA4WdmNAT8R8s6Dk0/xwPsqNnRidMFcLo1YkLuPDTgs2f64XdzS8vbLNnoJ+uUIkgbz7oRHA==}
+  package-manager-detector@1.10.0:
+    resolution: {integrity: sha512-FlC7wr4YYRfVyk1E3u3qwi7Vh6qVvPowYkHQSDEoSKCN0o0F7w0TzNfJSBb/1rwEQbU3c96Exx/2vMYiCIx+wQ==}
 
   page-lifecycle-tracker@0.1.2:
     resolution: {integrity: sha512-QoVlIyIlgM88v08p2D63g/ClrvmFvzyy+omKNwUDo3SLUyYCkETM84xpfh9ZB64aPHfx6T/2reJSOJhg8wuuaQ==}
@@ -1733,8 +1730,8 @@ packages:
     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
     engines: {node: '>=12'}
 
-  postcss@8.5.33:
-    resolution: {integrity: sha512-RVHEU9/Pp1Fnjr/MpAJsZoADukCKhfIi15OunEYiGktIkYLkPVvC1sioWolGDS7XByMTx9m/IGbro0Js13zhnQ==}
+  postcss@8.5.34:
+    resolution: {integrity: sha512-P1Qzj0XXZjMda74C7qiVnBG90UKNbyNUAOeQRBW8X63RsIMV57gevRqjnkELdwtZ/S2/uQFksJhmwuN8xShLPw==}
     engines: {node: ^10 || ^12 || >=14}
 
   protobufjs@7.6.6:
@@ -1767,8 +1764,8 @@ packages:
     resolution: {integrity: sha512-2WCqLdt12eN6ehLI50S2/ZxoowXU3DD1KVPRyVP0WEsFahrGZZmCdq1K59qjJljMRIDTwx1D9YaRK+hDneBUMg==}
     engines: {node: '>=20'}
 
-  source-map-js@1.2.4:
-    resolution: {integrity: sha512-J7ZjMvHd9O1fcT/5V09QWaaSl2BbWx3F6O08spde82Namf9UB0GxRVIPiNbVsdKkoizHiSpTodo3vp2bAy91MA==}
+  source-map-js@1.3.0:
+    resolution: {integrity: sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==}
     engines: {node: '>=6.0.0'}
 
   std-env@4.3.0:
@@ -1920,8 +1917,8 @@ packages:
     resolution: {integrity: sha512-YVGIj2kamLSTxw6NsZjoBxfSwsn0ycdesmc4p+Q21c5zPuZ1pl+NfxVdxPtdHvmNVOQ6XSYG4AUtyt/Fi7D16Q==}
     engines: {node: '>=10'}
 
-  ws@8.23.0:
-    resolution: {integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==}
+  ws@8.23.1:
+    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -1961,15 +1958,15 @@ snapshots:
 
   '@babel/compat-data@8.1.2': {}
 
-  '@babel/core@8.1.3':
+  '@babel/core@8.1.4':
     dependencies:
       '@babel/code-frame': 8.0.6
-      '@babel/generator': 8.1.3
+      '@babel/generator': 8.1.4
       '@babel/helper-compilation-targets': 8.0.7
-      '@babel/helpers': 8.1.3
+      '@babel/helpers': 8.1.4
       '@babel/parser': 8.1.3
       '@babel/template': 8.1.2
-      '@babel/traverse': 8.1.3
+      '@babel/traverse': 8.1.4
       '@babel/types': 8.1.3
       '@types/convert-source-map': 2.0.3
       '@types/gensync': 1.0.5
@@ -1981,7 +1978,7 @@ snapshots:
       obug: 3.0.0
       verkit: 0.5.0
 
-  '@babel/generator@8.1.3':
+  '@babel/generator@8.1.4':
     dependencies:
       '@babel/parser': 8.1.3
       '@babel/types': 8.1.3
@@ -2006,19 +2003,19 @@ snapshots:
 
   '@babel/helper-module-imports@8.0.0':
     dependencies:
-      '@babel/traverse': 8.1.3
+      '@babel/traverse': 8.1.4
       '@babel/types': 8.1.3
 
-  '@babel/helper-plugin-utils@8.0.1(@babel/core@8.1.3)':
+  '@babel/helper-plugin-utils@8.0.1(@babel/core@8.1.4)':
     dependencies:
-      '@babel/core': 8.1.3
+      '@babel/core': 8.1.4
 
-  '@babel/helper-remap-async-to-generator@8.0.1(@babel/core@8.1.3)':
+  '@babel/helper-remap-async-to-generator@8.0.1(@babel/core@8.1.4)':
     dependencies:
-      '@babel/core': 8.1.3
+      '@babel/core': 8.1.4
       '@babel/helper-annotate-as-pure': 8.0.0
-      '@babel/helper-wrap-function': 8.1.3
-      '@babel/traverse': 8.1.3
+      '@babel/helper-wrap-function': 8.1.4
+      '@babel/traverse': 8.1.4
 
   '@babel/helper-string-parser@7.29.15': {}
 
@@ -2030,13 +2027,13 @@ snapshots:
 
   '@babel/helper-validator-option@8.0.0': {}
 
-  '@babel/helper-wrap-function@8.1.3':
+  '@babel/helper-wrap-function@8.1.4':
     dependencies:
       '@babel/template': 8.1.2
-      '@babel/traverse': 8.1.3
+      '@babel/traverse': 8.1.4
       '@babel/types': 8.1.3
 
-  '@babel/helpers@8.1.3':
+  '@babel/helpers@8.1.4':
     dependencies:
       '@babel/template': 8.1.2
       '@babel/types': 8.1.3
@@ -2049,30 +2046,30 @@ snapshots:
     dependencies:
       '@babel/types': 8.1.3
 
-  '@babel/plugin-transform-async-generator-functions@8.0.6(@babel/core@8.1.3)':
+  '@babel/plugin-transform-async-generator-functions@8.1.4(@babel/core@8.1.4)':
     dependencies:
-      '@babel/core': 8.1.3
-      '@babel/helper-plugin-utils': 8.0.1(@babel/core@8.1.3)
-      '@babel/helper-remap-async-to-generator': 8.0.1(@babel/core@8.1.3)
-      '@babel/traverse': 8.1.3
+      '@babel/core': 8.1.4
+      '@babel/helper-plugin-utils': 8.0.1(@babel/core@8.1.4)
+      '@babel/helper-remap-async-to-generator': 8.0.1(@babel/core@8.1.4)
+      '@babel/traverse': 8.1.4
 
-  '@babel/plugin-transform-async-to-generator@8.0.1(@babel/core@8.1.3)':
+  '@babel/plugin-transform-async-to-generator@8.0.1(@babel/core@8.1.4)':
     dependencies:
-      '@babel/core': 8.1.3
+      '@babel/core': 8.1.4
       '@babel/helper-module-imports': 8.0.0
-      '@babel/helper-plugin-utils': 8.0.1(@babel/core@8.1.3)
-      '@babel/helper-remap-async-to-generator': 8.0.1(@babel/core@8.1.3)
+      '@babel/helper-plugin-utils': 8.0.1(@babel/core@8.1.4)
+      '@babel/helper-remap-async-to-generator': 8.0.1(@babel/core@8.1.4)
 
-  '@babel/plugin-transform-destructuring@8.0.5(@babel/core@8.1.3)':
+  '@babel/plugin-transform-destructuring@8.0.5(@babel/core@8.1.4)':
     dependencies:
-      '@babel/core': 8.1.3
-      '@babel/helper-plugin-utils': 8.0.1(@babel/core@8.1.3)
+      '@babel/core': 8.1.4
+      '@babel/helper-plugin-utils': 8.0.1(@babel/core@8.1.4)
 
-  '@babel/plugin-transform-explicit-resource-management@8.1.3(@babel/core@8.1.3)':
+  '@babel/plugin-transform-explicit-resource-management@8.1.3(@babel/core@8.1.4)':
     dependencies:
-      '@babel/core': 8.1.3
-      '@babel/helper-plugin-utils': 8.0.1(@babel/core@8.1.3)
-      '@babel/plugin-transform-destructuring': 8.0.5(@babel/core@8.1.3)
+      '@babel/core': 8.1.4
+      '@babel/helper-plugin-utils': 8.0.1(@babel/core@8.1.4)
+      '@babel/plugin-transform-destructuring': 8.0.5(@babel/core@8.1.4)
 
   '@babel/template@8.1.2':
     dependencies:
@@ -2080,10 +2077,10 @@ snapshots:
       '@babel/parser': 8.1.3
       '@babel/types': 8.1.3
 
-  '@babel/traverse@8.1.3':
+  '@babel/traverse@8.1.4':
     dependencies:
       '@babel/code-frame': 8.0.6
-      '@babel/generator': 8.1.3
+      '@babel/generator': 8.1.4
       '@babel/helper-globals': 8.0.6
       '@babel/parser': 8.1.3
       '@babel/template': 8.1.2
@@ -2145,7 +2142,7 @@ snapshots:
       cac: 7.1.1
       import-meta-resolve: 4.2.0
       launch-editor: 2.14.2
-      package-manager-detector: 1.9.0
+      package-manager-detector: 1.10.0
       semver: 7.8.6
       tinyexec: 1.4.0
 
@@ -2161,7 +2158,7 @@ snapshots:
 
   '@changesets/format@0.1.3':
     dependencies:
-      package-manager-detector: 1.9.0
+      package-manager-detector: 1.10.0
       tinyexec: 1.4.0
 
   '@changesets/get-dependents-graph@3.0.1':
@@ -2278,10 +2275,10 @@ snapshots:
     dependencies:
       '@mark1russell7/quantity': 0.4.8
 
-  '@mark1russell7/algebra@0.9.12':
+  '@mark1russell7/algebra@0.9.14':
     dependencies:
-      '@mark1russell7/quantity': 0.5.1
-      '@mark1russell7/rigor-statistics': 0.2.32
+      '@mark1russell7/quantity': 0.5.3
+      '@mark1russell7/rigor-statistics': 0.2.42
 
   '@mark1russell7/api-report@0.5.29':
     dependencies:
@@ -2292,8 +2289,8 @@ snapshots:
   '@mark1russell7/collections@0.11.6':
     dependencies:
       '@mark1russell7/algebra': 0.8.10
-      '@mark1russell7/optional': 1.5.1
-      '@mark1russell7/rigor-statistics': 0.2.32
+      '@mark1russell7/optional': 1.6.0
+      '@mark1russell7/rigor-statistics': 0.2.42
     transitivePeerDependencies:
       - zod
 
@@ -2316,47 +2313,47 @@ snapshots:
       '@opentelemetry/api': 1.10.0
       async-browser-context: 0.3.3(@opentelemetry/api@1.10.0)(vite@8.4.0(@types/node@26.6.11)(yaml@2.9.1))
 
-  '@mark1russell7/optional@1.5.1': {}
+  '@mark1russell7/optional@1.6.0': {}
 
   '@mark1russell7/quantity@0.4.8':
     dependencies:
       '@mark1russell7/rational': 0.1.3
 
-  '@mark1russell7/quantity@0.5.1':
+  '@mark1russell7/quantity@0.5.3':
     dependencies:
       '@mark1russell7/rational': 0.1.3
 
   '@mark1russell7/rational@0.1.3': {}
 
-  '@mark1russell7/rigor-bench@0.3.12':
+  '@mark1russell7/rigor-bench@0.3.23':
     dependencies:
-      '@mark1russell7/rigor-generators': 0.2.9
-      '@mark1russell7/rigor-statistics': 0.2.32
-      '@mark1russell7/text': 0.0.20
+      '@mark1russell7/rigor-generators': 0.2.10
+      '@mark1russell7/rigor-statistics': 0.2.42
+      '@mark1russell7/text': 0.0.28
 
   '@mark1russell7/rigor-generators@0.1.19': {}
 
-  '@mark1russell7/rigor-generators@0.2.9': {}
+  '@mark1russell7/rigor-generators@0.2.10': {}
 
-  '@mark1russell7/rigor-statistics@0.2.32':
+  '@mark1russell7/rigor-statistics@0.2.42':
     dependencies:
-      '@mark1russell7/rigor-generators': 0.2.9
+      '@mark1russell7/rigor-generators': 0.2.10
 
-  '@mark1russell7/rigor-testkit@0.2.1(@mark1russell7/rigor-generators@0.2.9)(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.1(@opentelemetry/api@1.10.0))':
+  '@mark1russell7/rigor-testkit@0.2.7(@mark1russell7/rigor-generators@0.2.10)(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.1(@opentelemetry/api@1.10.0))':
     optionalDependencies:
-      '@mark1russell7/rigor-generators': 0.2.9
+      '@mark1russell7/rigor-generators': 0.2.10
       '@opentelemetry/api': 1.10.0
       '@opentelemetry/api-logs': 0.223.2
       '@opentelemetry/sdk-logs': 3.1.1(@opentelemetry/api@1.10.0)
       '@opentelemetry/sdk-metrics': 3.1.1(@opentelemetry/api@1.10.0)
       '@opentelemetry/sdk-trace': 3.1.1(@opentelemetry/api@1.10.0)
 
-  '@mark1russell7/service@0.13.1(@grpc/grpc-js@1.14.7)(@mark1russell7/otel-ts@+)(@opentelemetry/api@1.10.0)(@opentelemetry/instrumentation-runtime-node@0.38.0(@opentelemetry/api@1.10.0))(ws@8.23.0)':
+  '@mark1russell7/service@0.13.4(@grpc/grpc-js@1.14.7)(@mark1russell7/otel-ts@+)(@opentelemetry/api@1.10.0)(@opentelemetry/instrumentation-runtime-node@0.38.0(@opentelemetry/api@1.10.0))(ws@8.23.1)':
     dependencies:
-      '@mark1russell7/algebra': 0.9.12
+      '@mark1russell7/algebra': 0.9.14
       '@mark1russell7/collections': 0.11.6
       '@mark1russell7/files': 0.0.3
-      '@mark1russell7/quantity': 0.5.1
+      '@mark1russell7/quantity': 0.5.3
       '@mark1russell7/rational': 0.1.3
       '@mark1russell7/rigor-generators': 0.1.19
       '@mark1russell7/text': 0.0.6
@@ -2365,15 +2362,13 @@ snapshots:
       '@mark1russell7/otel-ts': link:.
       '@opentelemetry/api': 1.10.0
       '@opentelemetry/instrumentation-runtime-node': 0.38.0(@opentelemetry/api@1.10.0)
-      ws: 8.23.0
+      ws: 8.23.1
 
   '@mark1russell7/site-pages@0.8.11':
     dependencies:
-      '@mark1russell7/rigor-statistics': 0.2.32
+      '@mark1russell7/rigor-statistics': 0.2.42
 
   '@mark1russell7/sqlite@0.7.4': {}
-
-  '@mark1russell7/text@0.0.20': {}
 
   '@mark1russell7/text@0.0.28': {}
 
@@ -2568,7 +2563,7 @@ snapshots:
   '@opentelemetry/instrumentation@0.301.2(@opentelemetry/api@1.10.0)':
     dependencies:
       '@opentelemetry/api': 1.10.0
-      import-in-the-middle: 3.7.0
+      import-in-the-middle: 3.7.1
       require-in-the-middle: 8.0.1
     transitivePeerDependencies:
       - supports-color
@@ -2908,22 +2903,22 @@ snapshots:
 
   async-browser-context@0.3.3(@opentelemetry/api@1.10.0)(vite@8.4.0(@types/node@26.6.11)(yaml@2.9.1)):
     dependencies:
-      '@babel/core': 8.1.3
+      '@babel/core': 8.1.4
       '@babel/helper-module-imports': 8.0.0
-      '@babel/plugin-transform-async-generator-functions': 8.0.6(@babel/core@8.1.3)
-      '@babel/plugin-transform-async-to-generator': 8.0.1(@babel/core@8.1.3)
-      '@babel/plugin-transform-explicit-resource-management': 8.1.3(@babel/core@8.1.3)
+      '@babel/plugin-transform-async-generator-functions': 8.1.4(@babel/core@8.1.4)
+      '@babel/plugin-transform-async-to-generator': 8.0.1(@babel/core@8.1.4)
+      '@babel/plugin-transform-explicit-resource-management': 8.1.3(@babel/core@8.1.4)
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
       vite: 8.4.0(@types/node@26.6.11)(yaml@2.9.1)
 
-  baseline-browser-mapping@2.11.40: {}
+  baseline-browser-mapping@2.11.41: {}
 
   browserslist@4.29.6:
     dependencies:
-      baseline-browser-mapping: 2.11.40
-      caniuse-lite: 1.0.30001828
-      electron-to-chromium: 1.5.495
+      baseline-browser-mapping: 2.11.41
+      caniuse-lite: 1.0.30001829
+      electron-to-chromium: 1.5.496
       node-releases: 2.0.66
       update-browserslist-db: 1.4.0(browserslist@4.29.6)
 
@@ -2933,7 +2928,7 @@ snapshots:
 
   cac@7.1.1: {}
 
-  caniuse-lite@1.0.30001828: {}
+  caniuse-lite@1.0.30001829: {}
 
   chai@6.3.0: {}
 
@@ -2959,7 +2954,7 @@ snapshots:
 
   detect-libc@2.1.2: {}
 
-  electron-to-chromium@1.5.495: {}
+  electron-to-chromium@1.5.496: {}
 
   emoji-regex@8.0.0: {}
 
@@ -3010,14 +3005,14 @@ snapshots:
       buffer-image-size: 0.6.4
       entities: 7.0.1
       whatwg-mimetype: 3.0.0
-      ws: 8.23.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
   human-id@4.2.2: {}
 
-  import-in-the-middle@3.7.0:
+  import-in-the-middle@3.7.1:
     dependencies:
       cjs-module-lexer: 2.3.0
       es-module-lexer: 3.0.5
@@ -3103,7 +3098,7 @@ snapshots:
     dependencies:
       '@babel/parser': 7.29.15
       '@babel/types': 7.29.15
-      source-map-js: 1.2.4
+      source-map-js: 1.3.0
 
   module-details-from-path@1.0.4: {}
 
@@ -3118,7 +3113,7 @@ snapshots:
 
   obug@3.0.0: {}
 
-  package-manager-detector@1.9.0: {}
+  package-manager-detector@1.10.0: {}
 
   page-lifecycle-tracker@0.1.2: {}
 
@@ -3126,11 +3121,11 @@ snapshots:
 
   picomatch@4.0.7: {}
 
-  postcss@8.5.33:
+  postcss@8.5.34:
     dependencies:
       nanoid: 3.3.20
       picocolors: 1.1.1
-      source-map-js: 1.2.4
+      source-map-js: 1.3.0
 
   protobufjs@7.6.6:
     dependencies:
@@ -3183,7 +3178,7 @@ snapshots:
 
   sisteransi@2.0.0: {}
 
-  source-map-js@1.2.4: {}
+  source-map-js@1.3.0: {}
 
   std-env@4.3.0: {}
 
@@ -3247,7 +3242,7 @@ snapshots:
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
-      postcss: 8.5.33
+      postcss: 8.5.34
       rolldown: 1.3.4
       tinyglobby: 0.2.17
     optionalDependencies:
@@ -3292,7 +3287,7 @@ snapshots:
       string-width: 4.2.3
       strip-ansi: 6.0.1
 
-  ws@8.23.0: {}
+  ws@8.23.1: {}
 
   y18n@5.0.8: {}
 
