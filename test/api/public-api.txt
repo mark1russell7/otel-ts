@@ -578,6 +578,7 @@ export interface Diagnostics {
 ### dist/log.d.ts#DiagnosticsOptions
 export interface DiagnosticsOptions {
     readonly version?: string;
+    readonly provider?: LoggerProvider;
 }
 
 ### dist/log.d.ts#diagnostics

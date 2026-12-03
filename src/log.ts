@@ -12,7 +12,7 @@
  * This module depends on `@opentelemetry/api` and `@mark1russell7/text` only. Each text goes through the redaction of
  * the error record.
  */
-import { context, logs, SeverityNumber, type Logger } from "@opentelemetry/api";
+import { context, logs, SeverityNumber, type Logger, type LoggerProvider } from "@opentelemetry/api";
 import { errorLogAttributes, errorRecord, redactText, type ErrorRecord, type ErrorRecordOptions } from "./error-record.js";
 
 /** The levels of a diagnostic */
@@ -33,6 +33,11 @@ export type DiagnosticAttributes = NonNullable<ErrorRecordOptions["attributes"]>
 export interface DiagnosticsOptions {
   /** The version of the library, as the version of the scope of the logger */
   readonly version?: string;
+  /**
+   * The logger provider of the records. Default: the global logger provider of the API. A library leaves it out. A
+   * program that holds its own provider, and does not register it, gives it here.
+   */
+  readonly provider?: LoggerProvider;
 }
 
 /** The logger of the diagnostics of one library */
@@ -64,7 +69,7 @@ const redactAttributes = (attributes: DiagnosticAttributes): DiagnosticAttribute
  * throw: a record that the provider does not take goes nowhere.
  */
 export function diagnostics(name: string, options: DiagnosticsOptions = {}): Diagnostics {
-  const logger: Logger = logs.getLogger(name, options.version);
+  const logger: Logger = (options.provider ?? logs).getLogger(name, options.version);
   const enabled = (level: DiagnosticLevel): boolean =>
     logger.enabled({ severityNumber: DIAGNOSTIC_SEVERITY[level].number, context: context.active() });
   const emit = (level: DiagnosticLevel, message: string, attributes: DiagnosticAttributes | undefined): void => {

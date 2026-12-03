@@ -17,6 +17,7 @@ import { setupLogs } from "./logs.js";
 import { setupFaro } from "./faro.js";
 import { registerLifecycleHandlers } from "./lifecycle.js";
 import { createBeforeFlushListeners } from "./before-flush.js";
+import { diagnostics } from "./log.js";
 import { hasDom } from "./env.js";
 import {
   DEFAULT_METRICS_EXPORT_INTERVAL_MS,
@@ -173,7 +174,12 @@ function startInstance(
 
   // Run synchronously before every flush (page hide, shutdown, manual), so
   // values they record are in it whatever order pagehide listeners run in
-  const beforeFlush = createBeforeFlushListeners();
+  // The diagnostics of this instance go to its own logger provider: the
+  // global provider is set only when this instance owns the registration
+  const log = diagnostics("@mark1russell7/otel-ts", { provider: loggerProvider });
+  const beforeFlush = createBeforeFlushListeners((message, error) => {
+    log.error(message, error);
+  });
   let shutdownPromise: Promise<void> | undefined;
 
   const forceFlush = async (cause: FlushCause = {}): Promise<void> => {
@@ -202,7 +208,7 @@ function startInstance(
   });
 
   if (resolved.debug) {
-    console.log("[otel-ts] Initialized", {
+    log.debug("Initialized", {
       endpoint: resolved.endpoint,
       serviceName: resolved.serviceName,
       serviceInstanceId: resolved.serviceInstanceId,

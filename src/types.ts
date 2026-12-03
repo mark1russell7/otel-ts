@@ -172,7 +172,7 @@ export interface OtelTsConfig<Name extends ContextManagerName = ContextManagerNa
 
   // --- Debug ---
 
-  /** Enable console debug output. Default: false */
+  /** Emit the configuration as a debug log record of otel-ts when `init()` runs. Default: false */
   debug?: boolean;
 }
 

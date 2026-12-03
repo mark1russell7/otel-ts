@@ -108,7 +108,7 @@ meter.createHistogram("checkout.duration", { unit: "ms" }).record(120);
 | `faroCollectorUrl` | `string` | Not set | The Faro collector URL. Without this URL, Faro does not start. |
 | `faroAppName` | `string` | The `serviceName` value | The Faro app name. |
 | `sessionTracking` | `boolean` | `true` | Keeps the session ID in `sessionStorage`. Refer to [Sessions](#sessions). |
-| `debug` | `boolean` | `false` | Writes the configuration to the console when `init()` runs. |
+| `debug` | `boolean` | `false` | Emits the configuration as a debug log record of the scope `@mark1russell7/otel-ts` when `init()` runs. |
 
 ### Trace headers to other origins
 

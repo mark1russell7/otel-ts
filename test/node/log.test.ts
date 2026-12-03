@@ -119,4 +119,18 @@ describe("diagnostics", () => {
     const log = diagnostics("@example/cache");
     expect((["debug", "info", "warn", "error"] as const).map((level) => log.enabled(level))).toEqual([true, true, true, true]);
   });
+
+  it("emits to the provider of the option provider, and not to the global provider", async () => {
+    const emitted: unknown[] = [];
+    const provider = { getLogger: () => ({ emit: (record: unknown) => emitted.push(record), enabled: () => true }) };
+    const log = diagnostics("@example/own", { provider });
+    log.info("to the own provider");
+    log.error("a failure", new Error("broken"));
+
+    expect(emitted).toMatchObject([
+      { severityText: "INFO", body: "to the own provider" },
+      { severityText: "ERROR", body: "a failure", attributes: { "exception.message": "broken" } },
+    ]);
+    expect(await take()).toEqual([]);
+  });
 });
