@@ -160,3 +160,6 @@ jobs:
       - uses: mark1russell7/template/.github/actions/gate-summary@30caf59a134325df5101644b67d7dd7d58458eae # main
         with:
           needs: ${{ toJSON(needs) }}
+
+          # The kind of the gate for the readers of the gates: a limit of the memory of rigor-bench is a speed gate.
+          gate: speed
