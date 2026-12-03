@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.2
+
+### Patch Changes
+
+- f990e4a: The entry `/otlp` gives the types of the OTLP/HTTP JSON body of traces and metrics, next to the types of logs: `OtlpSpan`, `TracesExport`, `OtlpNumberPoint`, `OtlpHistogramPoint`, `OtlpMetric` and `MetricsExport`. A sender with no SDK uses them.
+  
+  `@mark1russell7/otel-sink` exports the same names as before. They now come from `@mark1russell7/otel-ts/otlp`. `TracesExport` and `MetricsExport` get the optional field `scope`, as `LogsExport` has.
+- Updated dependencies [f990e4a]
+  - @mark1russell7/otel-ts@0.16.1
+
 ## 0.4.1
 
 ### Patch Changes
