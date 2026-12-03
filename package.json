@@ -269,9 +269,9 @@
   "conventions": {
     "rules": {
       "no-console": {
-        "baseline": 2,
-        "failFrom": "2026-12-23",
-        "reason": "Wave 2 of the no-console plan: src has 2 console calls. A new call fails at once, and the last ones fail from 2026-12-23."
+        "baseline": 0,
+        "failFrom": "2026-12-03",
+        "reason": "The sources have no console calls. Each new call fails."
       }
     }
   }

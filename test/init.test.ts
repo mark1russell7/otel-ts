@@ -19,10 +19,12 @@ const providers = vi.hoisted(() => {
     forceFlush: vi.fn(() => Promise.resolve()),
     shutdown: vi.fn(() => Promise.resolve()),
   });
+  // The logger of the diagnostics of init(): it takes each record
+  const logger = { emit: vi.fn(), enabled: vi.fn(() => true) };
   return {
     tracer: fakeProvider(),
     meter: fakeProvider(),
-    logger: fakeProvider(),
+    logger: { ...fakeProvider(), getLogger: vi.fn(() => logger), logger },
   };
 });
 
@@ -318,7 +320,6 @@ describe("onBeforeFlush", () => {
   });
 
   it("keeps running listeners and flushing when a listener throws", () => {
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     const otel = start();
     const after = vi.fn();
     otel.onBeforeFlush(() => {
@@ -334,10 +335,28 @@ describe("onBeforeFlush", () => {
     for (const provider of allProviders) {
       expect(provider.forceFlush).toHaveBeenCalledTimes(2);
     }
-    // Logged once, not on every flush
-    expect(logged).toHaveBeenCalledOnce();
-    expect(logged.mock.calls[0]![0]).toContain("[otel-ts]");
-    expect(logged.mock.calls[0]![1]).toEqual(new Error("listener failed"));
+    // One error record of the diagnostics of otel-ts, not one on every flush
+    const emitted = providers.logger.logger.emit;
+    expect(providers.logger.getLogger).toHaveBeenCalledWith("@mark1russell7/otel-ts", undefined);
+    expect(emitted).toHaveBeenCalledOnce();
+    expect(emitted.mock.calls[0]![0]).toMatchObject({
+      severityText: "ERROR",
+      body: expect.stringContaining("onBeforeFlush listener threw"),
+      attributes: { "exception.type": "Error", "exception.message": "listener failed" },
+    });
+  });
+
+  it("emits the configuration as a debug record of otel-ts with debug true, and nothing without it", async () => {
+    start({ serviceName: "shop" });
+    expect(providers.logger.logger.emit).not.toHaveBeenCalled();
+
+    await restart({ serviceName: "shop", debug: true });
+    expect(providers.logger.logger.emit).toHaveBeenCalledOnce();
+    expect(providers.logger.logger.emit.mock.calls[0]![0]).toMatchObject({
+      severityText: "DEBUG",
+      body: "Initialized",
+      attributes: { serviceName: "shop", tracing: true },
+    });
   });
 
   it("stops calling a listener once it is removed", () => {

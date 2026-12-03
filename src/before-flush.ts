@@ -8,8 +8,8 @@ export interface BeforeFlushListeners {
 
   /**
    * Calls every listener synchronously, in registration order, with the
-   * cause of the flush. A listener that throws does not stop the others; the
-   * first error is logged.
+   * cause of the flush. A listener that throws does not stop the others. The
+   * first error goes to the report function.
    */
   run(cause?: FlushCause): void;
 }
@@ -20,8 +20,13 @@ export interface BeforeFlushListeners {
  * runs them at the start of `forceFlush()` and `shutdown()`, which is also
  * what its page-hide handlers call. So they don't depend on the order in
  * which `pagehide` listeners run (which differs between browsers).
+ *
+ * `report` gets the first error of a listener. `init()` emits it as a log
+ * record, which goes out in the flush that follows.
  */
-export function createBeforeFlushListeners(): BeforeFlushListeners {
+export function createBeforeFlushListeners(
+  report: (message: string, error: unknown) => void,
+): BeforeFlushListeners {
   // Wrapped, so the same function can be added twice and removed once
   const entries = new Set<{ listener: BeforeFlushListener }>();
   let running = false;
@@ -49,8 +54,8 @@ export function createBeforeFlushListeners(): BeforeFlushListeners {
           } catch (error) {
             if (!errorLogged) {
               errorLogged = true;
-              console.error(
-                "[otel-ts] An onBeforeFlush listener threw; telemetry is flushed anyway. Later listener errors are not logged.",
+              report(
+                "An onBeforeFlush listener threw. Telemetry is flushed anyway. Later listener errors are not reported.",
                 error,
               );
             }
