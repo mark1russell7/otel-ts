@@ -58,3 +58,61 @@ export interface LogsExport {
     readonly scopeLogs?: readonly { readonly scope?: OtlpScope; readonly logRecords?: readonly OtlpLogRecord[] }[];
   }[];
 }
+
+/**
+ * A span, in the JSON of OTLP. The field `kind` is 1 (internal), 2 (server), 3 (client), 4 (producer) or 5 (consumer).
+ * The code of the status is 0 (unset), 1 (ok) or 2 (error).
+ */
+export interface OtlpSpan {
+  readonly traceId: string;
+  readonly spanId: string;
+  readonly parentSpanId?: string;
+  readonly name: string;
+  readonly kind?: number;
+  readonly startTimeUnixNano?: Nanos;
+  readonly endTimeUnixNano?: Nanos;
+  readonly attributes?: readonly KeyValue[];
+  readonly status?: { readonly code?: number; readonly message?: string };
+}
+
+/** The body of an export of traces, in the JSON of OTLP */
+export interface TracesExport {
+  readonly resourceSpans?: readonly {
+    readonly resource?: OtlpResource;
+    readonly scopeSpans?: readonly { readonly scope?: OtlpScope; readonly spans?: readonly OtlpSpan[] }[];
+  }[];
+}
+
+/** A point of a sum or a gauge, in the JSON of OTLP */
+export interface OtlpNumberPoint {
+  readonly timeUnixNano?: Nanos;
+  readonly attributes?: readonly KeyValue[];
+  readonly asDouble?: number;
+  readonly asInt?: string | number;
+}
+
+/** A point of a histogram, in the JSON of OTLP */
+export interface OtlpHistogramPoint {
+  readonly timeUnixNano?: Nanos;
+  readonly attributes?: readonly KeyValue[];
+  readonly count?: string | number;
+  readonly sum?: number;
+  readonly explicitBounds?: readonly number[];
+  readonly bucketCounts?: readonly (string | number)[];
+}
+
+/** A metric, in the JSON of OTLP: a sum, a gauge or a histogram */
+export interface OtlpMetric {
+  readonly name: string;
+  readonly sum?: { readonly dataPoints?: readonly OtlpNumberPoint[] };
+  readonly gauge?: { readonly dataPoints?: readonly OtlpNumberPoint[] };
+  readonly histogram?: { readonly dataPoints?: readonly OtlpHistogramPoint[] };
+}
+
+/** The body of an export of metrics, in the JSON of OTLP */
+export interface MetricsExport {
+  readonly resourceMetrics?: readonly {
+    readonly resource?: OtlpResource;
+    readonly scopeMetrics?: readonly { readonly scope?: OtlpScope; readonly metrics?: readonly OtlpMetric[] }[];
+  }[];
+}

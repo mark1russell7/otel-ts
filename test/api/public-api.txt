@@ -208,10 +208,16 @@ callTrace: dist/call-trace.d.ts#callTrace
 AnyValue: dist/otlp-json.d.ts#AnyValue
 KeyValue: dist/otlp-json.d.ts#KeyValue
 LogsExport: dist/otlp-json.d.ts#LogsExport
+MetricsExport: dist/otlp-json.d.ts#MetricsExport
 Nanos: dist/otlp-json.d.ts#Nanos
+OtlpHistogramPoint: dist/otlp-json.d.ts#OtlpHistogramPoint
 OtlpLogRecord: dist/otlp-json.d.ts#OtlpLogRecord
+OtlpMetric: dist/otlp-json.d.ts#OtlpMetric
+OtlpNumberPoint: dist/otlp-json.d.ts#OtlpNumberPoint
 OtlpResource: dist/otlp-json.d.ts#OtlpResource
 OtlpScope: dist/otlp-json.d.ts#OtlpScope
+OtlpSpan: dist/otlp-json.d.ts#OtlpSpan
+TracesExport: dist/otlp-json.d.ts#TracesExport
 
 ## ./page-health (dist/page-health.d.ts): names
 
@@ -777,8 +783,29 @@ export interface LogsExport {
     }[];
 }
 
+### dist/otlp-json.d.ts#MetricsExport
+export interface MetricsExport {
+    readonly resourceMetrics?: readonly {
+        readonly resource?: OtlpResource;
+        readonly scopeMetrics?: readonly {
+            readonly scope?: OtlpScope;
+            readonly metrics?: readonly OtlpMetric[];
+        }[];
+    }[];
+}
+
 ### dist/otlp-json.d.ts#Nanos
 export type Nanos = string | number | undefined;
+
+### dist/otlp-json.d.ts#OtlpHistogramPoint
+export interface OtlpHistogramPoint {
+    readonly timeUnixNano?: Nanos;
+    readonly attributes?: readonly KeyValue[];
+    readonly count?: string | number;
+    readonly sum?: number;
+    readonly explicitBounds?: readonly number[];
+    readonly bucketCounts?: readonly (string | number)[];
+}
 
 ### dist/otlp-json.d.ts#OtlpLogRecord
 export interface OtlpLogRecord {
@@ -793,6 +820,28 @@ export interface OtlpLogRecord {
     readonly eventName?: string;
 }
 
+### dist/otlp-json.d.ts#OtlpMetric
+export interface OtlpMetric {
+    readonly name: string;
+    readonly sum?: {
+        readonly dataPoints?: readonly OtlpNumberPoint[];
+    };
+    readonly gauge?: {
+        readonly dataPoints?: readonly OtlpNumberPoint[];
+    };
+    readonly histogram?: {
+        readonly dataPoints?: readonly OtlpHistogramPoint[];
+    };
+}
+
+### dist/otlp-json.d.ts#OtlpNumberPoint
+export interface OtlpNumberPoint {
+    readonly timeUnixNano?: Nanos;
+    readonly attributes?: readonly KeyValue[];
+    readonly asDouble?: number;
+    readonly asInt?: string | number;
+}
+
 ### dist/otlp-json.d.ts#OtlpResource
 export interface OtlpResource {
     readonly attributes?: readonly KeyValue[];
@@ -802,6 +851,33 @@ export interface OtlpResource {
 export interface OtlpScope {
     readonly name?: string;
     readonly version?: string;
+}
+
+### dist/otlp-json.d.ts#OtlpSpan
+export interface OtlpSpan {
+    readonly traceId: string;
+    readonly spanId: string;
+    readonly parentSpanId?: string;
+    readonly name: string;
+    readonly kind?: number;
+    readonly startTimeUnixNano?: Nanos;
+    readonly endTimeUnixNano?: Nanos;
+    readonly attributes?: readonly KeyValue[];
+    readonly status?: {
+        readonly code?: number;
+        readonly message?: string;
+    };
+}
+
+### dist/otlp-json.d.ts#TracesExport
+export interface TracesExport {
+    readonly resourceSpans?: readonly {
+        readonly resource?: OtlpResource;
+        readonly scopeSpans?: readonly {
+            readonly scope?: OtlpScope;
+            readonly spans?: readonly OtlpSpan[];
+        }[];
+    }[];
 }
 
 ### dist/page-health.d.ts#PAGE_HEALTH_EVENTS

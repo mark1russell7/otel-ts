@@ -6,59 +6,24 @@
  * is past 2^53, so each time stays a `bigint`.
  */
 
-import type { AnyValue, KeyValue, LogsExport, Nanos, OtlpResource } from "@mark1russell7/otel-ts/otlp";
+import type { AnyValue, KeyValue, LogsExport, MetricsExport, Nanos, OtlpResource, TracesExport } from "@mark1russell7/otel-ts/otlp";
 
-// The browser entry /page-health of otel-ts sends log records with these types, so the sink shares them
-export type { AnyValue, KeyValue, LogsExport, Nanos, OtlpLogRecord, OtlpResource, OtlpScope } from "@mark1russell7/otel-ts/otlp";
-
-/** A span, in the JSON of OTLP */
-export interface OtlpSpan {
-  readonly traceId: string;
-  readonly spanId: string;
-  readonly parentSpanId?: string;
-  readonly name: string;
-  readonly kind?: number;
-  readonly startTimeUnixNano?: Nanos;
-  readonly endTimeUnixNano?: Nanos;
-  readonly attributes?: readonly KeyValue[];
-  readonly status?: { readonly code?: number; readonly message?: string };
-}
-
-/** A point of a sum or a gauge, in the JSON of OTLP */
-export interface OtlpNumberPoint {
-  readonly timeUnixNano?: Nanos;
-  readonly attributes?: readonly KeyValue[];
-  readonly asDouble?: number;
-  readonly asInt?: string | number;
-}
-
-/** A point of a histogram, in the JSON of OTLP */
-export interface OtlpHistogramPoint {
-  readonly timeUnixNano?: Nanos;
-  readonly attributes?: readonly KeyValue[];
-  readonly count?: string | number;
-  readonly sum?: number;
-  readonly explicitBounds?: readonly number[];
-  readonly bucketCounts?: readonly (string | number)[];
-}
-
-/** A metric, in the JSON of OTLP. The store keeps sums, gauges and histograms. */
-export interface OtlpMetric {
-  readonly name: string;
-  readonly sum?: { readonly dataPoints?: readonly OtlpNumberPoint[] };
-  readonly gauge?: { readonly dataPoints?: readonly OtlpNumberPoint[] };
-  readonly histogram?: { readonly dataPoints?: readonly OtlpHistogramPoint[] };
-}
-
-/** The body of an export of traces, in the JSON of OTLP */
-export interface TracesExport {
-  readonly resourceSpans?: readonly { readonly resource?: OtlpResource; readonly scopeSpans?: readonly { readonly spans?: readonly OtlpSpan[] }[] }[];
-}
-
-/** The body of an export of metrics, in the JSON of OTLP */
-export interface MetricsExport {
-  readonly resourceMetrics?: readonly { readonly resource?: OtlpResource; readonly scopeMetrics?: readonly { readonly metrics?: readonly OtlpMetric[] }[] }[];
-}
+// Each sender of OTLP JSON (the browser entry /page-health of otel-ts, a sender with no SDK) shares these types with the sink
+export type {
+  AnyValue,
+  KeyValue,
+  LogsExport,
+  MetricsExport,
+  Nanos,
+  OtlpHistogramPoint,
+  OtlpLogRecord,
+  OtlpMetric,
+  OtlpNumberPoint,
+  OtlpResource,
+  OtlpScope,
+  OtlpSpan,
+  TracesExport,
+} from "@mark1russell7/otel-ts/otlp";
 
 /** The value of an attribute in the store */
 export type Value = string | number | boolean | null | readonly Value[] | { readonly [key: string]: Value };
