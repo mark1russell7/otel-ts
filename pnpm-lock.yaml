@@ -200,10 +200,10 @@ importers:
         version: 2.15.0
       '@mark1russell7/api-report':
         specifier: ^0.5.22
-        version: 0.5.34
+        version: 0.5.35
       '@mark1russell7/conventions':
-        specifier: ^0.64.0
-        version: 0.64.4
+        specifier: ^0.65.0
+        version: 0.65.0
       '@mark1russell7/grafana-infra':
         specifier: github:mark1russell7/grafana-infra#618d1ab7042455f81a81e219af6d33022551305e
         version: https://codeload.github.com/mark1russell7/grafana-infra/tar.gz/618d1ab7042455f81a81e219af6d33022551305e
@@ -666,8 +666,8 @@ packages:
       zod:
         optional: true
 
-  '@mark1russell7/api-report@0.5.34':
-    resolution: {integrity: sha512-qkYmHxd0+oKn2akUMPp/oD+1kOOwDg47ai+VIrgxywv9951Y1aDm5XK//8qWe05ey1VVXXuzfv7ABlq43NLSnw==}
+  '@mark1russell7/api-report@0.5.35':
+    resolution: {integrity: sha512-IZpA0WfmI2EAZqJ9IOA7Rs6M20q3Jhhbo8YTn+0fx16vszDtOgafmcmeORcS3ZjV9eJfuJt3B2RkIg4Mqi4MjQ==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -679,8 +679,8 @@ packages:
     resolution: {integrity: sha512-7vYnlTkNTuPia5GXimxVildlFreRrbpZBqNEq92sNzd9e4pNRQ1r+BbAAH8x/uLzBLA3nr5oNJNp64tDs5zA8A==}
     engines: {node: '>=22.12'}
 
-  '@mark1russell7/conventions@0.64.4':
-    resolution: {integrity: sha512-RGFmT6/TJ0yutoiCfWrDBP+so+n+9RS9g13CGxnnACQu2YX4njjtfRNP8cSAD/7TplVoE9yEUkEzPQs9uJkBIg==}
+  '@mark1russell7/conventions@0.65.0':
+    resolution: {integrity: sha512-iVjbdMQCEWzUQfu33jakJseSYkNSwoPp+jOutVBvpP0XClGHEDKyK8LPG/VdOeJ7/YzTA9kpRHhF6rcBG885Jg==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -856,10 +856,6 @@ packages:
 
   '@mark1russell7/text@0.0.30':
     resolution: {integrity: sha512-QGryxFTutzBexpnOS/rZFs0fDpTH3XB+Vv+DbN6p87ftvnfNU4NZ/SPY0FXKUYRnoXtvq1mxgYiaCZ7faQaJgA==}
-    engines: {node: '>=22.12'}
-
-  '@mark1russell7/text@0.0.32':
-    resolution: {integrity: sha512-4y7tHHvGDLDIOlhBj+WY0c0PuIPemCiE0wC4bTdjMokrXLHAt69urBLzodHNPOrMUu++fH+0n1o4BITgs3GpNg==}
     engines: {node: '>=22.12'}
 
   '@mark1russell7/text@0.0.33':
@@ -2304,9 +2300,9 @@ snapshots:
       '@mark1russell7/quantity': 0.5.3
       '@mark1russell7/rigor-statistics': 0.2.42
 
-  '@mark1russell7/api-report@0.5.34':
+  '@mark1russell7/api-report@0.5.35':
     dependencies:
-      '@mark1russell7/conventions': 0.64.4
+      '@mark1russell7/conventions': 0.65.0
 
   '@mark1russell7/code-shape@0.0.2': {}
 
@@ -2318,10 +2314,10 @@ snapshots:
     transitivePeerDependencies:
       - zod
 
-  '@mark1russell7/conventions@0.64.4':
+  '@mark1russell7/conventions@0.65.0':
     dependencies:
       '@mark1russell7/code-shape': 0.0.2
-      '@mark1russell7/text': 0.0.32
+      '@mark1russell7/text': 0.0.33
       yaml: 2.9.1
 
   '@mark1russell7/cue@2.1.5': {}
@@ -2402,8 +2398,6 @@ snapshots:
   '@mark1russell7/text@0.0.28': {}
 
   '@mark1russell7/text@0.0.30': {}
-
-  '@mark1russell7/text@0.0.32': {}
 
   '@mark1russell7/text@0.0.33': {}
 
