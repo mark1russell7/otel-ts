@@ -384,7 +384,7 @@ importers:
         version: link:..
       '@mark1russell7/site-pages':
         specifier: ^0.9.0
-        version: 0.9.0
+        version: 0.9.1
       '@opentelemetry/api':
         specifier: ^1.10.0
         version: 1.10.0
@@ -689,6 +689,10 @@ packages:
     engines: {node: '>=22'}
     hasBin: true
 
+  '@mark1russell7/files@0.0.12':
+    resolution: {integrity: sha512-u/aUPKB5CCJNiEskNRLnF004Yf6ykdcQX0SW9lPBPMsb2BcQNUTslKxLMoXrM2GFf65MvAdlNfV34+4IiRM3fg==}
+    engines: {node: '>=22'}
+
   '@mark1russell7/files@0.0.3':
     resolution: {integrity: sha512-FiiKK/sAbp39ypGv+2XzYRc+s911pdCtu97UQ4LiKmQKHjqPiyocGO48r2YObucxUkQhnm9mCdkiQxW6rFjiAg==}
     engines: {node: '>=22'}
@@ -829,8 +833,8 @@ packages:
       zod:
         optional: true
 
-  '@mark1russell7/site-pages@0.9.0':
-    resolution: {integrity: sha512-/FbG4hFcsP7cOOcI6DUePpL/EzngMTy7P7EvoNyeIaBaOnt1dvSrvkvt4AB37vX6o3PoYVE69MB/tVS5jrpyAw==}
+  '@mark1russell7/site-pages@0.9.1':
+    resolution: {integrity: sha512-nu/UfL18pL90AcEnPb1NdtG64qOZGyTE5w7tCg4i6R9RMqkaAn4tGfyxAaK/PX1iMSpELN1Bp3VSPnVFBhEFoQ==}
     engines: {node: '>=22'}
     hasBin: true
     peerDependencies:
@@ -856,6 +860,10 @@ packages:
 
   '@mark1russell7/text@0.0.32':
     resolution: {integrity: sha512-4y7tHHvGDLDIOlhBj+WY0c0PuIPemCiE0wC4bTdjMokrXLHAt69urBLzodHNPOrMUu++fH+0n1o4BITgs3GpNg==}
+    engines: {node: '>=22.12'}
+
+  '@mark1russell7/text@0.0.33':
+    resolution: {integrity: sha512-784yCnN1oA7XnqfE1k0ZEiXG+MeYvLgS8nP05nZxMBdYqIgaKkOKC7DrSmYduWIZYKpbeg9aPUN126nQNvSnUg==}
     engines: {node: '>=22.12'}
 
   '@mark1russell7/text@0.0.6':
@@ -2318,6 +2326,8 @@ snapshots:
 
   '@mark1russell7/cue@2.1.5': {}
 
+  '@mark1russell7/files@0.0.12': {}
+
   '@mark1russell7/files@0.0.3': {}
 
   '@mark1russell7/grafana-infra@https://codeload.github.com/mark1russell7/grafana-infra/tar.gz/618d1ab7042455f81a81e219af6d33022551305e': {}
@@ -2380,11 +2390,12 @@ snapshots:
       '@opentelemetry/instrumentation-runtime-node': 0.38.0(@opentelemetry/api@1.10.0)
       ws: 8.23.1
 
-  '@mark1russell7/site-pages@0.9.0':
+  '@mark1russell7/site-pages@0.9.1':
     dependencies:
+      '@mark1russell7/files': 0.0.12
       '@mark1russell7/optional': 1.6.0
       '@mark1russell7/rigor-statistics': 0.2.42
-      '@mark1russell7/text': 0.0.32
+      '@mark1russell7/text': 0.0.33
 
   '@mark1russell7/sqlite@0.7.4': {}
 
@@ -2393,6 +2404,8 @@ snapshots:
   '@mark1russell7/text@0.0.30': {}
 
   '@mark1russell7/text@0.0.32': {}
+
+  '@mark1russell7/text@0.0.33': {}
 
   '@mark1russell7/text@0.0.6': {}
 
