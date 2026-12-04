@@ -33,7 +33,7 @@ defaults:
 jobs:
   changes:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       pull-requests: read
     outputs:
@@ -154,7 +154,7 @@ jobs:
     if: ${{ !cancelled() }}
     needs: [changes, measure, verdict]
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 10
     permissions: {}
     steps:
       - uses: mark1russell7/template/.github/actions/gate-summary@30caf59a134325df5101644b67d7dd7d58458eae # main
