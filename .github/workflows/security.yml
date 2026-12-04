@@ -28,4 +28,4 @@ jobs:
       security-events: write
       actions: read
     steps:
-      - uses: mark1russell7/template/.github/actions/security-scan@30caf59a134325df5101644b67d7dd7d58458eae # main
+      - uses: mark1russell7/template/.github/actions/security-scan@1eabce68bfd74b0df53b8c487b2e63efd08ff373 # main
