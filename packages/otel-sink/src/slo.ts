@@ -24,6 +24,12 @@ export interface FlipIndicator {
   readonly subject: { readonly key: string; readonly value: string };
   /** The attribute of the state, and its value for the up state, for example `{ key: "alerts.uptime.state", up: "up" }` */
   readonly state: { readonly key: string; readonly up: string };
+  /**
+   * The longest time that one record gives the state, in milliseconds. After it, the time is not measured until the next
+   * record: it is no data, not bad time. Give it when the service sends its state at each read, for example 2 reads. With
+   * no value, a state holds until the next record, also a lost one.
+   */
+  readonly maxGapMs?: number;
 }
 
 /** The indicator of the spans of the service: a span with the status error is bad */
@@ -103,33 +109,32 @@ export interface Flip {
  * their times. A flip to the same state changes nothing, so the same flip from two copies counts once.
  */
 export const downTime = (before: boolean | undefined, flips: readonly Flip[], startMs: number, endMs: number): Measure => {
-  let state = before;
-  let at = startMs;
-  let from = before === undefined ? undefined : startMs;
+  const inside = flips.filter((flip) => flip.timeMs >= startMs && flip.timeMs < endMs);
+  return measureStates(before === undefined ? inside : [{ timeMs: startMs, up: before }, ...inside], startMs, endMs);
+};
+
+/**
+ * This function gives the down time of a check in the window from `startMs` to `endMs`. The state records are in the order of
+ * their times. A record before the window can give the state at its start. Each record gives the state from its time to the
+ * next record, but for `maxGapMs` at most. The time after that limit is not measured: it is not in `total` and not in `bad`.
+ * A record with the same state as the record before it changes no state, but it starts the limit again.
+ */
+export const measureStates = (records: readonly Flip[], startMs: number, endMs: number, maxGapMs: number = Number.POSITIVE_INFINITY): Measure => {
+  const before = records.filter((record) => record.timeMs < endMs);
   let bad = 0;
-  for (const flip of flips) {
-    if (flip.timeMs < startMs || flip.timeMs >= endMs) continue;
-    if (state === false) bad += flip.timeMs - at;
-    from ??= flip.timeMs;
-    state = flip.up;
-    at = flip.timeMs;
+  let total = 0;
+  for (const [index, record] of before.entries()) {
+    const from = Math.max(record.timeMs, startMs);
+    const to = Math.min(before[index + 1]?.timeMs ?? endMs, record.timeMs + maxGapMs, endMs);
+    if (to <= from) continue;
+    total += to - from;
+    if (!record.up) bad += to - from;
   }
-  if (state === false) bad += endMs - at;
-  return { bad, total: from === undefined ? 0 : endMs - from };
+  return { bad, total };
 };
 
-/** This function gives the state at a time: the state of the last flip before it, else `before` */
-const stateAt = (before: boolean | undefined, flips: readonly Flip[], timeMs: number): boolean | undefined => {
-  let state = before;
-  for (const flip of flips) {
-    if (flip.timeMs >= timeMs) break;
-    state = flip.up;
-  }
-  return state;
-};
-
-/** The flips of the largest window, and the state before it */
-const flipsOf = (db: DatabaseSync, slo: Slo, indicator: FlipIndicator, startMs: number): { before: boolean | undefined; flips: Flip[] } => {
+/** The flips of the largest window, and the last record before it */
+const flipsOf = (db: DatabaseSync, slo: Slo, indicator: FlipIndicator, startMs: number): { before: Flip | undefined; flips: Flip[] } => {
   const subject = `$."${indicator.subject.key}"`;
   const state = `$."${indicator.state.key}"`;
   const where = "event_name = ? AND service = ? AND json_extract(attributes, ?) = ?";
@@ -137,13 +142,13 @@ const flipsOf = (db: DatabaseSync, slo: Slo, indicator: FlipIndicator, startMs: 
   const startNs = BigInt(Math.floor(startMs)) * 1_000_000n;
   const up = (row: Record<string, unknown>): boolean => String(row["state"]) === indicator.state.up;
   const last = db
-    .prepare(`SELECT json_extract(attributes, ?) AS state FROM ${ALL_LOGS} WHERE ${where} AND time_ns < ? ORDER BY time_ns DESC LIMIT 1`)
+    .prepare(`SELECT time_ns / 1000000 AS timeMs, json_extract(attributes, ?) AS state FROM ${ALL_LOGS} WHERE ${where} AND time_ns < ? ORDER BY time_ns DESC LIMIT 1`)
     .get(state, ...params, startNs);
   const flips = db
     .prepare(`SELECT time_ns / 1000000 AS timeMs, json_extract(attributes, ?) AS state FROM ${ALL_LOGS} WHERE ${where} AND time_ns >= ? ORDER BY time_ns`)
     .all(state, ...params, startNs)
     .map((row) => ({ timeMs: Number(row["timeMs"]), up: up(row) }));
-  return { before: last === undefined ? undefined : up(last), flips };
+  return { before: last === undefined ? undefined : { timeMs: Number(last["timeMs"]), up: up(last) }, flips };
 };
 
 /** The count of the spans of the service and the count of its spans with the status error, from a start */
@@ -166,7 +171,9 @@ const measures = (db: DatabaseSync, slo: Slo, nowMs: number): { window: Measure;
   }
   const largest = Math.max(slo.windowMs, ...sizes.map(([, size]) => size));
   const { before, flips } = flipsOf(db, slo, slo.indicator, nowMs - largest);
-  const measure = (size: number): Measure => downTime(stateAt(before, flips, nowMs - size), flips, nowMs - size, nowMs);
+  const records = before === undefined ? flips : [before, ...flips];
+  const { maxGapMs } = slo.indicator;
+  const measure = (size: number): Measure => measureStates(records, nowMs - size, nowMs, maxGapMs);
   return { window: measure(slo.windowMs), burn: Object.fromEntries(sizes.map(([name, size]) => [name, measure(size)])) };
 };
 
@@ -206,6 +213,8 @@ const indicatorProblems = (at: string, indicator: Partial<Indicator> | undefined
   if (!isText(flips.event) || flips.event.includes("*")) problems.push(`${at}: indicator.event must be one event name, with no *`);
   if (!isAttribute(flips.subject?.key) || !isText(flips.subject?.value)) problems.push(`${at}: indicator.subject must have a key with no double quote and a value`);
   if (!isAttribute(flips.state?.key) || !isText(flips.state?.up)) problems.push(`${at}: indicator.state must have a key with no double quote and an up value`);
+  const gap: unknown = flips.maxGapMs;
+  if (gap !== undefined && !(typeof gap === "number" && Number.isFinite(gap) && gap > 0)) problems.push(`${at}: indicator.maxGapMs must be a positive finite number`);
   return problems;
 };
 

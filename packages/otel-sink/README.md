@@ -99,6 +99,8 @@ A service level objective (SLO) is data (`Slo`): an `id`, a `service`, an `objec
 - **`flips`.** The flips of a check, as events. Each flip gives the state of the check from its time. The bad part is the time in the down state, in milliseconds. The state at the start of the window is the state of the last flip before it. When the store has no flip before the window, the measure starts at the first flip, and `complete` is false.
 
   The same flip from two copies counts once.
+
+  A service can lose a flip, for example a flip from before its export started. The last state then holds until the next record. To limit that error, give the indicator `maxGapMs`: the longest time that one record gives the state. After it, the time is no data: it is not bad time, and it is not in the measured part. A service that sends its state at each read keeps its state fresh with records that change nothing. Give it a limit of approximately 2 reads.
 - **`spans`.** The spans of the service. The bad part is the count of the spans with the status error.
 
 `GET /api/slo` gives a `BudgetView` for each SLO. The budget of a window is the bad share that the objective permits: `1 - objective`. The field `spent` is the bad share of the window divided by the budget, so a value above 1 is a broken SLO. The field `burn` gives the same ratio for the last 5 min, 30 min, 1 h and 6 h. A burn rate of 1 spends the budget in exactly one window.

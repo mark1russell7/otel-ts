@@ -5,7 +5,7 @@ import { logs, traces, type LogSpec } from "./fixtures.test-util.ts";
 import { declare } from "./index.ts";
 import { logRows, spanRows } from "./otlp.ts";
 import { DEFAULT_RETENTION, type RetentionRules } from "./retention.ts";
-import { budget, downTime, FAST_BURN, sloProblems, sloOf, type Flip, type Slo } from "./slo.ts";
+import { budget, downTime, FAST_BURN, measureStates, sloProblems, sloOf, type Flip, type Slo } from "./slo.ts";
 import { openStore } from "./store.ts";
 
 const MINUTE = 60_000;
@@ -77,6 +77,57 @@ describe("the down time of a check", () => {
       expect(measured.bad + inverted.bad).toBe(measured.total);
     });
   }
+});
+
+describe("the time limit of a state record (maxGapMs)", () => {
+  const START = NOW - 7 * DAY;
+  const LIMITED: Slo = { ...JOINT, indicator: { ...JOINT.indicator, maxGapMs: 2 * HOUR } as Slo["indicator"] };
+  // Each case: the records in the store, then the bad time and the measured time of the 7 d window, with a limit of 2 h.
+  const cases: readonly { name: string; records: readonly LogSpec[]; bad: number; total: number }[] = [
+    { name: "no record", records: [], bad: 0, total: 0 },
+    { name: "a down record 1 h before the window: it holds 1 h into the window", records: [flip(START - HOUR, "down")], bad: HOUR, total: HOUR },
+    { name: "a down record 3 h before the window: it is stale at the start", records: [flip(START - 3 * HOUR, "down")], bad: 0, total: 0 },
+    { name: "a down flip and an up flip inside the window", records: [flip(NOW - 2 * HOUR, "down"), flip(NOW - HOUR, "up")], bad: HOUR, total: 2 * HOUR },
+    {
+      name: "an up record at each read keeps the state for the whole window",
+      records: Array.from({ length: 7 * 24 + 1 }, (_, hour) => flip(START - 30 * MINUTE + hour * HOUR, "up")),
+      bad: 0,
+      total: 7 * DAY,
+    },
+    {
+      name: "a lost up flip: the stale down record counts 2 h, not the whole window",
+      records: [flip(START - 30 * MINUTE, "down"), flip(NOW - HOUR, "up")],
+      bad: 90 * MINUTE,
+      total: 90 * MINUTE + HOUR,
+    },
+  ];
+  for (const { name, records, bad, total } of cases) {
+    it(name, () => {
+      const view = budget(storeWith(records).db, LIMITED, NOW);
+      expect({ bad: view.bad, total: view.total }).toEqual({ bad, total });
+      expect(view.good).toBe(total === 0 ? null : 1 - bad / total);
+      expect(view.complete).toBe(total >= 7 * DAY);
+    });
+  }
+
+  it("with no limit, a down record before the window holds for the whole window", () => {
+    const view = budget(storeWith([flip(START - 30 * MINUTE, "down"), flip(START - 30 * MINUTE, "down", "home")]).db, JOINT, NOW);
+    expect({ bad: view.bad, total: view.total, complete: view.complete }).toEqual({ bad: 7 * DAY, total: 7 * DAY, complete: true });
+  });
+
+  it("gives the same measure as downTime when the state at the start is known and there is no limit", () => {
+    const flips: Flip[] = [{ timeMs: 10, up: false }, { timeMs: 20, up: true }, { timeMs: 40, up: false }];
+    expect(measureStates([{ timeMs: -5, up: true }, ...flips], 0, 60)).toEqual(downTime(true, flips, 0, 60));
+    expect(measureStates(flips, 0, 60, 15)).toEqual({ bad: 10 + 15, total: 10 + 15 + 15 });
+  });
+
+  it("refuses a limit that is not a positive finite number", () => {
+    for (const maxGapMs of [0, -1, Number.POSITIVE_INFINITY, "2h"]) {
+      const slo = { ...JOINT, indicator: { ...JOINT.indicator, maxGapMs } } as unknown as Slo;
+      expect(sloProblems([slo], KEEP_FLIPS)).toEqual(["slo 0 (alerts-joint): indicator.maxGapMs must be a positive finite number"]);
+    }
+    expect(sloProblems([LIMITED], KEEP_FLIPS)).toEqual([]);
+  });
 });
 
 describe("the error budget of the flips of a check", () => {
