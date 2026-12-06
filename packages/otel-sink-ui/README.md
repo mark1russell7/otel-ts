@@ -9,7 +9,10 @@ The views have the page frame, the logs view and the traces view:
 
 - the frame: the time range, the service, the light or dark theme, and the tabs Logs, Traces, Metrics and Profiles.
 - the logs view: a filter by least severity, the log volume by severity as stacked bars, and the records with the newest
-  first. Each record with a trace has a link to its trace.
+  first. Each record with a trace has a link to its trace. The LogQL mode of the view has one query box for the route
+  `logql` of the sink, and example queries. A log query shows in the log list. A metric query shows as lines on one
+  chart, with the labels of each series. The view shows the problem of a refused query, and marks its position in the
+  query.
 - the traces view: a search by span name (one name, or a prefix with a last `*`), by least duration and by status, with
   a bar of the duration of each trace. One trace shows as a waterfall of its spans under their parents, on one time
   axis. A span opens its details: its times, its ids, its attributes and its log records.
@@ -40,11 +43,14 @@ The entry `./bundle` is one ES module with React, @grafana/ui and the views (`di
 
 The query function gets a route of the sink (`logs`, `services`, `trace` and the others) and the query string of the
 route as an object. It resolves to the JSON body of the answer. A 400 answer of the sink has the field `problems`: give
-it as the error, and the view shows the problems.
+it as the error, and the view shows the problems. A 400 answer of the route `logql` also has the field `position`, and
+the view marks that character of the query.
 
 The bundle needs no `unsafe-eval` in the content security policy of the page. The demo page `dist/bundle/demo.html`
 shows the views on sample data: `?mode=light`, `?tab=traces` and `?now=<ms>` change it. `?trace=<trace id>` opens one
-trace, and `?span=<span id>` opens the details of one of its spans. The options `trace` and `span` of `mount` do the same.
+trace, and `?span=<span id>` opens the details of one of its spans. `?logql=<query>` sends one LogQL query from the logs
+view. The options `trace`, `span` and `logql` of `mount` do the same. The demo has no sink: its sample answers only a
+service selector, line filters and `count_over_time`, with `sum by (service)`, and refuses other LogQL.
 
 ## Use with a bundler
 
