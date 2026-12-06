@@ -11,16 +11,22 @@ import {
   events,
   logs,
   logWindowProblems,
+  names,
+  nameWindowProblems,
   points,
   pointWindowProblems,
   services,
   slowest,
   trace,
   TRACE_ID,
+  traceSearch,
+  traceWindowProblems,
   windowProblems,
   type EventWindow,
   type LogWindow,
+  type NameWindow,
   type PointWindow,
+  type TraceWindow,
   type Window,
 } from "./query.ts";
 import { LINKS } from "./links.ts";
@@ -69,6 +75,8 @@ export const QUERY_ROUTES = [
   "GET /api/slo",
   "GET /api/logs",
   "GET /api/links",
+  "GET /api/traces",
+  "GET /api/names",
 ] as const;
 
 const s = (value: number) => ({ value, unit: "s" });
@@ -214,11 +222,33 @@ export const pointWindowOf = (url: string | undefined, nowMs: number): PointWind
   name: new URL(url ?? "/", "http://sink").searchParams.get("name") ?? "",
 });
 
-/** This function gives the window of a query of logs: the window and `severity` of the query string. */
+/** This function gives the window of a query of logs: the window, `severity` and `text` of the query string. */
 export const logWindowOf = (url: string | undefined, nowMs: number): LogWindow => {
-  const severity = new URL(url ?? "/", "http://sink").searchParams.get("severity");
-  return { ...windowOf(url, nowMs), ...(severity === null ? {} : { severity: Number(severity) }) };
+  const query = new URL(url ?? "/", "http://sink").searchParams;
+  const severity = query.get("severity");
+  const text = query.get("text");
+  return { ...windowOf(url, nowMs), ...(severity === null ? {} : { severity: Number(severity) }), ...(text === null ? {} : { text }) };
 };
+
+/** This function gives the window of a trace search: the window, `name`, `minMs` and `status` of the query string. */
+export const traceWindowOf = (url: string | undefined, nowMs: number): TraceWindow => {
+  const query = new URL(url ?? "/", "http://sink").searchParams;
+  const name = query.get("name");
+  const minMs = query.get("minMs");
+  const status = query.get("status");
+  return {
+    ...windowOf(url, nowMs),
+    ...(name === null || name === "" ? {} : { name }),
+    ...(minMs === null || minMs === "" ? {} : { minMs: Number(minMs) }),
+    ...(status === null || status === "" ? {} : { status: Number(status) }),
+  };
+};
+
+/** This function gives the window of a query of names: the window and `of` of the query string. */
+export const nameWindowOf = (url: string | undefined, nowMs: number): NameWindow => ({
+  ...windowOf(url, nowMs),
+  signal: new URL(url ?? "/", "http://sink").searchParams.get("of") ?? "",
+});
 
 /** This function gives the problems of the parameters of a query route. */
 const problemsOf = (route: (typeof QUERY_ROUTES)[number], url: string | undefined, window: Window, nowMs: number): string[] => {
@@ -226,6 +256,8 @@ const problemsOf = (route: (typeof QUERY_ROUTES)[number], url: string | undefine
   if (route === "GET /api/events") return eventWindowProblems(eventWindowOf(url, nowMs));
   if (route === "GET /api/points") return pointWindowProblems(pointWindowOf(url, nowMs));
   if (route === "GET /api/logs") return logWindowProblems(logWindowOf(url, nowMs));
+  if (route === "GET /api/traces") return traceWindowProblems(traceWindowOf(url, nowMs));
+  if (route === "GET /api/names") return nameWindowProblems(nameWindowOf(url, nowMs));
   return windowProblems(window);
 };
 
@@ -287,6 +319,9 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   const slos = options.slos ?? [];
   http.mount(query("GET /api/slo", () => slos.map((slo) => budget(store().db, slo, now())), now));
   http.mount(query("GET /api/logs", (window, req) => logs(store().db, { ...logWindowOf(req.url, 0), ...window }), now));
+  // The search of traces by their spans, and the names of each signal for the pickers of a page
+  http.mount(query("GET /api/traces", (window, req) => traceSearch(store().db, { ...traceWindowOf(req.url, 0), ...window }), now));
+  http.mount(query("GET /api/names", (window, req) => names(store().db, { ...nameWindowOf(req.url, 0), ...window }), now));
   // The 12 links between the signals, with the state of each one
   http.mount(query("GET /api/links", () => LINKS, now));
   const received = svc.controller("receiver").requires("store");
