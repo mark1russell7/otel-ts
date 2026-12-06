@@ -31,6 +31,16 @@ describe("readGate", () => {
     expect(problems).toEqual(["x: the page is 450 px wide, wider than its screen of 390 px (div.bar to 450)"]);
   });
 
+  it("fails text that starts past the left edge of the screen", () => {
+    const problems = readGate(frame({ ...FIT, under: "span from -14" }, []), "x", 390).problems;
+    expect(problems).toEqual(["x: text starts past the left edge of the screen: span from -14"]);
+  });
+
+  it("fails two boxes of text that overlap", () => {
+    const problems = readGate(frame({ ...FIT, overlap: "div.badge on span at 340,160" }, []), "x", 390).problems;
+    expect(problems).toEqual(["x: two boxes of text overlap: div.badge on span at 340,160"]);
+  });
+
   it("fails a form control wider than its box", () => {
     const problems = readGate(frame({ ...FIT, wide: "input#service 250 px in 200 px" }, []), "x", 390).problems;
     expect(problems).toEqual(["x: a form control is wider than its box: input#service 250 px in 200 px"]);
@@ -39,6 +49,19 @@ describe("readGate", () => {
   it("fails each other GATE line: an error, a request to another origin, another refusal", () => {
     const lines = ["GATE error boom @a.js:1", "GATE request https://example.com/x", "GATE csp img-src https://example.com/i.png"];
     expect(readGate(frame(FIT, lines), "x", 390).problems).toEqual(lines.map((l) => `x: ${l}`));
+  });
+
+  it("counts the traces of the trace search, and the spans and open details of one trace", () => {
+    const search = readGate(frame(FIT, [], 'role="tab" role="tab" role="tab" role="tab" data-view="traces" <li style="x" data-trace="a"> <li style="x" data-trace="b">'), "traces-390-dark", 390, "traces");
+    expect(search).toMatchObject({ records: 2, charts: 1, problems: [] });
+    const trace = readGate(frame(FIT, [], 'role="tab" role="tab" role="tab" role="tab" role="treeitem" role="treeitem" data-testid="span-details"'), "trace-390-dark", 390, "trace");
+    expect(trace).toMatchObject({ records: 2, charts: 1, problems: [] });
+  });
+
+  it("fails a trace search with no trace, and a trace with no span and no open details", () => {
+    const tabs = 'role="tab" role="tab" role="tab" role="tab"';
+    expect(readGate(frame(FIT, [], `${tabs} data-view="traces"`), "x", 390, "traces").problems).toEqual(["x: the trace search shows no trace"]);
+    expect(readGate(frame(FIT, [], tabs), "x", 390, "trace").problems).toEqual(["x: the waterfall shows no span", "x: the span details are not open"]);
   });
 
   it("fails a demo that did not render, and a page with no report", () => {

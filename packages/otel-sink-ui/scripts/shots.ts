@@ -1,6 +1,7 @@
 // The screenshot gate of the views: it serves dist/bundle with the content security policy of a page of the site
 // (no eval, connect-src 'self'), opens the demo in headless Chrome at 1280 and 390 wide, in dark and light, and writes
-// a PNG of each to the folder of its argument. It fails in these conditions:
+// a PNG of each view (the logs, the trace search, one failed trace with its span details) to the folder of its
+// argument. It fails in these conditions:
 //
 // - a view does not render;
 // - the page is wider than its screen, or a form control is wider than its box;
@@ -20,7 +21,8 @@ import { tmpdir } from "node:os";
 import { dirname, extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { readGate } from "./gate.ts";
+import { sampleSpans } from "../src/sample.ts";
+import { readGate, type GateView } from "./gate.ts";
 
 // Chrome runs async: the server of this process answers its requests while it runs.
 const run = promisify(execFile);
@@ -85,6 +87,49 @@ setInterval(() => {
     if (wide.length >= 5) break;
   }
   r.dataset.wide = wide.join(", ");
+  // Text past the left edge of the screen: the scroll width does not show it, because a page does not scroll to the left.
+  const under = [];
+  for (const e of document.body.querySelectorAll("*")) {
+    const own = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() !== "");
+    const box = e.getBoundingClientRect();
+    if (own && box.width > 0 && box.height > 0 && box.left < -1) under.push(gateName(e) + " from " + Math.round(box.left));
+    if (under.length >= 5) break;
+  }
+  r.dataset.under = under.join(", ");
+  // Two boxes of text that overlap: for example a badge that spills from its column onto the text of the next column.
+  // Each box is cut to the ancestors that clip it, so the hidden part of a cut text does not count.
+  const clips = new Map();
+  const clipOf = (a) => {
+    if (a === null || a === document.body) return { l: -1e9, t: -1e9, r: 1e9, b: 1e9 };
+    if (clips.has(a)) return clips.get(a);
+    const up = clipOf(a.parentElement);
+    const s = getComputedStyle(a);
+    const p = a.getBoundingClientRect();
+    const c = s.overflowX === "visible" && s.overflowY === "visible" ? up : { l: Math.max(up.l, p.left), t: Math.max(up.t, p.top), r: Math.min(up.r, p.right), b: Math.min(up.b, p.bottom) };
+    clips.set(a, c);
+    return c;
+  };
+  const boxes = [];
+  for (const e of document.body.querySelectorAll("*")) {
+    if (![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() !== "")) continue;
+    if (!e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+    const c = clipOf(e.parentElement);
+    for (const q of e.getClientRects()) {
+      const box = { e, l: Math.max(c.l, q.left), t: Math.max(c.t, q.top), r: Math.min(c.r, q.right), b: Math.min(c.b, q.bottom) };
+      if (box.r - box.l > 2 && box.b - box.t > 2) boxes.push(box);
+    }
+  }
+  boxes.sort((x, y) => x.t - y.t);
+  const overlap = [];
+  for (let i = 0; i < boxes.length && overlap.length < 5; i++) {
+    const x = boxes[i];
+    for (let j = i + 1; j < boxes.length && boxes[j].t < x.b - 2 && overlap.length < 5; j++) {
+      const y = boxes[j];
+      if (x.e === y.e || x.e.contains(y.e) || y.e.contains(x.e)) continue;
+      if (Math.min(x.r, y.r) - Math.max(x.l, y.l) > 2 && Math.min(x.b, y.b) - Math.max(x.t, y.t) > 2) overlap.push(gateName(x.e) + " on " + gateName(y.e) + " at " + Math.round(Math.max(x.l, y.l)) + "," + Math.round(y.t));
+    }
+  }
+  r.dataset.overlap = overlap.join(", ");
   if (document.documentElement.scrollWidth <= client) return r.dataset.over = "";
   const over = [];
   for (const e of document.body.querySelectorAll("*")) {
@@ -107,6 +152,17 @@ const framePage = (src: string, width: number, height: number): string => `<!doc
 /** The fixed clock of the demo, so each run shows the same records */
 const NOW = Date.UTC(2026, 11, 5, 15, 0, 0);
 
+/** A failed sample trace at the fixed clock, and its child span that failed: the trace view opens it with its details. */
+const FAILED = sampleSpans(NOW, 11);
+const failedSpan = FAILED.find((s) => s.status === 2 && s.parentId !== null);
+
+/** The views of the gate, each with the search of its demo page. The search has only ids of the sample. */
+const VIEWS: readonly { readonly name: GateView; readonly search: string }[] = [
+  { name: "logs", search: "" },
+  { name: "traces", search: "&tab=traces" },
+  { name: "trace", search: `&tab=traces&trace=${failedSpan?.traceId ?? ""}&span=${failedSpan?.spanId ?? ""}` },
+];
+
 /** The paths that the page asked for and the server did not have */
 const missing = new Set<string>();
 
@@ -117,9 +173,10 @@ const server = createServer((req, res) => {
     const width = Number(url.searchParams.get("w"));
     const height = Number(url.searchParams.get("h"));
     const mode = url.searchParams.get("mode") === "light" ? "light" : "dark";
+    const view = VIEWS.find((v) => v.name === url.searchParams.get("view")) ?? VIEWS[0];
     if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) return void res.writeHead(400).end();
     res.writeHead(200, { "content-type": "text/html", "content-security-policy": POLICY });
-    return void res.end(framePage(`/demo.html?mode=${mode}&now=${NOW}`, width, height));
+    return void res.end(framePage(`/demo.html?mode=${mode}&now=${NOW}${view?.search ?? ""}`, width, height));
   }
   const path = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, "");
   const file = join(root, path === "" ? "demo.html" : path);
@@ -145,15 +202,15 @@ try {
     [1280, 1200],
     [390, 1500],
   ] as const) {
-    for (const mode of ["dark", "light"]) {
-      const url = `http://127.0.0.1:${port}/gate-frame.html?w=${width}&h=${height}&mode=${mode}`;
+    for (const [mode, view] of ["dark", "light"].flatMap((m) => VIEWS.map((v) => [m, v.name] as const))) {
+      const url = `http://127.0.0.1:${port}/gate-frame.html?w=${width}&h=${height}&mode=${mode}&view=${view}`;
       const profile = mkdtempSync(join(tmpdir(), "sink-ui-shot-"));
       const flags = ["--headless=new", "--disable-gpu", "--no-first-run", "--no-sandbox", "--hide-scrollbars", `--user-data-dir=${profile}`, `--window-size=${width},${height}`, "--virtual-time-budget=10000"];
-      const name = `logs-${width}-${mode}`;
+      const name = `${view}-${width}-${mode}`;
       try {
         await run(chrome, [...flags, `--screenshot=${join(out, `${name}.png`)}`, url], { timeout: 90_000 });
         const top = (await run(chrome, [...flags, "--dump-dom", url], { timeout: 90_000, maxBuffer: 64 << 20 })).stdout;
-        const read = readGate(top, name, width);
+        const read = readGate(top, name, width, view);
         const { records, charts, tabs, viewport, page } = read;
         report.push(`${name}: ${JSON.stringify({ records, charts, tabs, viewport, page })}`, ...read.lines.map((l) => `  ${l}`));
         problems.push(...read.problems);

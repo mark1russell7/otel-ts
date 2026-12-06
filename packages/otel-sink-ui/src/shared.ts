@@ -1,0 +1,70 @@
+/**
+ * The hooks and helpers that each view uses. They give the colors of a theme, the width of an element, the load of a
+ * query and the text of a time.
+ */
+import type { GrafanaTheme2 } from "@grafana/data";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { problemOf } from "./model.ts";
+
+/**
+ * The colors that the views read from a theme. The theme types of @grafana/data 13.3.2 come from its zod schemas.
+ * With the zod of the workspace, each color type is optional, and each badge color type is `never`. The function
+ * createTheme fills each color at run time. Remove this reader when the types of a next Grafana version resolve.
+ */
+export interface Colors {
+  readonly canvas: string;
+  readonly text: string;
+  readonly muted: string;
+  readonly border: string;
+}
+
+export const colorsOf = (theme: GrafanaTheme2): Colors => {
+  const c = theme.colors as unknown as {
+    readonly background: { readonly canvas: string };
+    readonly text: { readonly primary: string; readonly secondary: string };
+    readonly border: { readonly weak: string };
+  };
+  return { canvas: c.background.canvas, text: c.text.primary, muted: c.text.secondary, border: c.border.weak };
+};
+
+/** This hook gives the width of an element, and follows its changes. */
+export const useWidth = (): [RefObject<HTMLDivElement | null>, number] => {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const element = ref.current;
+    if (element === null) return undefined;
+    setWidth(element.clientWidth);
+    const observer = new ResizeObserver((entries) => setWidth(Math.floor(entries[0]?.contentRect.width ?? element.clientWidth)));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width];
+};
+
+/** The state of one query: loading, its data, or its problem */
+export type Load<T> = { readonly state: "loading" } | { readonly state: "done"; readonly data: T } | { readonly state: "failed"; readonly problem: string };
+
+/** This hook starts a query again when one of its keys changes. A late answer of an older run is dropped. */
+export const useLoad = <T>(run: () => Promise<T>, keys: readonly unknown[]): Load<T> => {
+  const [load, setLoad] = useState<Load<T>>({ state: "loading" });
+  useEffect(() => {
+    let live = true;
+    setLoad({ state: "loading" });
+    run().then(
+      (data) => live && setLoad({ state: "done", data }),
+      (error: unknown) => live && setLoad({ state: "failed", problem: problemOf(error) }),
+    );
+    return () => {
+      live = false;
+    };
+    // The keys are the inputs of `run`.
+  }, keys);
+  return load;
+};
+
+export const timeText = (ms: number): string => {
+  const d = new Date(ms);
+  const pad = (n: number, w = 2): string => String(n).padStart(w, "0");
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
+};

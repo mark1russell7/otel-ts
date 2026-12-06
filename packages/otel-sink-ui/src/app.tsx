@@ -1,17 +1,16 @@
 /**
- * The page of the views: the frame (time range, service, theme, tabs) and the logs view. The views of traces, metrics
- * and profiles come in the next versions. Their tabs show what comes.
+ * The page of the views: the frame (time range, service, theme, tabs), the logs view and the traces view. The views of
+ * metrics and profiles come in the next versions. Their tabs show what comes.
  */
 import { applyFieldOverrides, createTheme, dateTime, FieldColorModeId, FieldType, toDataFrame, type DataFrame, type GrafanaTheme2 } from "@grafana/data";
 import { GraphDrawStyle, LegendDisplayMode, StackingMode } from "@grafana/schema";
 import { Alert, Badge, type BadgeColor, Button, Combobox, EmptyState, RadioButtonGroup, Tab, TabsBar, ThemeContext, TimeSeries } from "@grafana/ui";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import {
   levelOf,
   LOG_LIMIT,
   logParams,
   logVolume,
-  problemOf,
   RANGE_PRESETS,
   rangeOf,
   readLogs,
@@ -24,6 +23,8 @@ import {
   type TabId,
   type ThemeMode,
 } from "./model.ts";
+import { colorsOf, timeText, useLoad, useWidth } from "./shared.ts";
+import { TracesView } from "./traces-view.tsx";
 
 /** The properties of the page */
 export interface AppProps {
@@ -32,6 +33,10 @@ export interface AppProps {
   /** The clock of the time ranges. The default is `Date.now`. */
   readonly now?: (() => number) | undefined;
   readonly tab?: TabId | undefined;
+  /** The trace that the traces view opens first, for a link to one trace */
+  readonly trace?: string | undefined;
+  /** The span of that trace whose details are open first */
+  readonly span?: string | undefined;
 }
 
 const TABS: readonly { readonly id: TabId; readonly label: string }[] = [
@@ -59,27 +64,6 @@ const LEVEL_COLORS: Readonly<Record<string, string>> = {
   UNSET: "#8e8e8e",
 };
 
-/**
- * The colors that the views read from a theme. The theme types of @grafana/data 13.3.2 come from its zod schemas.
- * With the zod of the workspace, each color type is optional, and each badge color type is `never`. The function
- * createTheme fills each color at run time. Remove this reader when the types of a next Grafana version resolve.
- */
-interface Colors {
-  readonly canvas: string;
-  readonly text: string;
-  readonly muted: string;
-  readonly border: string;
-}
-
-const colorsOf = (theme: GrafanaTheme2): Colors => {
-  const c = theme.colors as unknown as {
-    readonly background: { readonly canvas: string };
-    readonly text: { readonly primary: string; readonly secondary: string };
-    readonly border: { readonly weak: string };
-  };
-  return { canvas: c.background.canvas, text: c.text.primary, muted: c.text.secondary, border: c.border.weak };
-};
-
 const BADGE_COLORS: Readonly<Record<string, string>> = {
   TRACE: "purple",
   DEBUG: "blue",
@@ -88,48 +72,6 @@ const BADGE_COLORS: Readonly<Record<string, string>> = {
   ERROR: "red",
   FATAL: "red",
   UNSET: "darkgrey",
-};
-
-/** This hook gives the width of an element, and follows its changes. */
-const useWidth = (): [RefObject<HTMLDivElement | null>, number] => {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [width, setWidth] = useState(0);
-  useEffect(() => {
-    const element = ref.current;
-    if (element === null) return undefined;
-    setWidth(element.clientWidth);
-    const observer = new ResizeObserver((entries) => setWidth(Math.floor(entries[0]?.contentRect.width ?? element.clientWidth)));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  return [ref, width];
-};
-
-/** The state of one query: loading, its data, or its problem */
-type Load<T> = { readonly state: "loading" } | { readonly state: "done"; readonly data: T } | { readonly state: "failed"; readonly problem: string };
-
-/** This hook starts a query again when one of its keys changes. A late answer of an older run is dropped. */
-const useLoad = <T,>(run: () => Promise<T>, keys: readonly unknown[]): Load<T> => {
-  const [load, setLoad] = useState<Load<T>>({ state: "loading" });
-  useEffect(() => {
-    let live = true;
-    setLoad({ state: "loading" });
-    run().then(
-      (data) => live && setLoad({ state: "done", data }),
-      (error: unknown) => live && setLoad({ state: "failed", problem: problemOf(error) }),
-    );
-    return () => {
-      live = false;
-    };
-    // The keys are the inputs of `run`.
-  }, keys);
-  return load;
-};
-
-const timeText = (ms: number): string => {
-  const d = new Date(ms);
-  const pad = (n: number, w = 2): string => String(n).padStart(w, "0");
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
 };
 
 /** The style of the log volume: stacked bars, each one at the start of its bucket */
@@ -271,14 +213,14 @@ const BOX_SIZING = [
 ].join("\n");
 
 /** The page: the frame and the selected view */
-export const App = ({ query, mode: initialMode = "dark", now = Date.now, tab: initialTab = "logs" }: AppProps): ReactNode => {
+export const App = ({ query, mode: initialMode = "dark", now = Date.now, tab: initialTab = "logs", trace, span }: AppProps): ReactNode => {
   const [mode, setMode] = useState<ThemeMode>(initialMode);
   const theme = useMemo(() => createTheme({ colors: { mode } }), [mode]);
   const [tab, setTab] = useState<TabId>(initialTab);
   const [preset, setPreset] = useState("1h");
   const [service, setService] = useState("");
   const [reload, setReload] = useState(0);
-  const [traceId, setTraceId] = useState<string | undefined>(undefined);
+  const [traceId, setTraceId] = useState<string | undefined>(trace);
   // The range ends at the time of the last choice or reload, so the queries of one view read one range.
   const range = useMemo(() => rangeOf(preset, now()), [preset, reload, now]);
   const services = useLoad(async () => readServices(await query("services", serviceParams(range))), [query, range.fromMs, range.toMs]);
@@ -337,7 +279,7 @@ export const App = ({ query, mode: initialMode = "dark", now = Date.now, tab: in
         </TabsBar>
         {tab === "logs" ? <LogsView query={query} range={range} service={service} theme={theme} reload={reload} onTrace={openTrace} /> : null}
         {tab === "traces" ? (
-          <Coming what="trace" detail={traceId === undefined ? "Search, the span waterfall and span details." : `It opens trace ${traceId}: the span waterfall and span details.`} />
+          <TracesView query={query} range={range} service={service} theme={theme} reload={reload} traceId={traceId} span={traceId === trace ? span : undefined} onTrace={setTraceId} />
         ) : null}
         {tab === "metrics" ? <Coming what="metrics" detail="A metric picker, the chart over the time range and the traces of a point." /> : null}
         {tab === "profiles" ? <Coming what="profiles" detail="The flame graph of the CPU profiles of a service." /> : null}

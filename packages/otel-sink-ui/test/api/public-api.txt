@@ -12,15 +12,25 @@ LogRow: dist/model.d.ts#LogRow
 RANGE_PRESETS: dist/model.d.ts#RANGE_PRESETS
 RangePreset: dist/model.d.ts#RangePreset
 SEVERITY_LEVELS: dist/model.d.ts#SEVERITY_LEVELS
+SPAN_KINDS: dist/traces.d.ts#SPAN_KINDS
+SPAN_STATUS: dist/traces.d.ts#SPAN_STATUS
 ServiceRow: dist/model.d.ts#ServiceRow
 SeverityLevel: dist/model.d.ts#SeverityLevel
 SinkParams: dist/model.d.ts#SinkParams
 SinkQuery: dist/model.d.ts#SinkQuery
 SinkRoute: dist/model.d.ts#SinkRoute
+SpanRow: dist/traces.d.ts#SpanRow
+TRACE_LIMIT: dist/traces.d.ts#TRACE_LIMIT
 TabId: dist/model.d.ts#TabId
 ThemeMode: dist/model.d.ts#ThemeMode
 TimeRange: dist/model.d.ts#TimeRange
+TraceDetail: dist/traces.d.ts#TraceDetail
+TraceFilter: dist/traces.d.ts#TraceFilter
+TraceRow: dist/traces.d.ts#TraceRow
 VolumeBucket: dist/model.d.ts#VolumeBucket
+Waterfall: dist/traces.d.ts#Waterfall
+WaterfallRow: dist/traces.d.ts#WaterfallRow
+durationText: dist/traces.d.ts#durationText
 levelOf: dist/model.d.ts#levelOf
 logParams: dist/model.d.ts#logParams
 logVolume: dist/model.d.ts#logVolume
@@ -28,11 +38,17 @@ problemOf: dist/model.d.ts#problemOf
 rangeOf: dist/model.d.ts#rangeOf
 readLogs: dist/model.d.ts#readLogs
 readServices: dist/model.d.ts#readServices
+readTrace: dist/traces.d.ts#readTrace
+readTraces: dist/traces.d.ts#readTraces
 sampleLogs: dist/sample.d.ts#sampleLogs
 sampleQuery: dist/sample.d.ts#sampleQuery
 sampleServices: dist/sample.d.ts#sampleServices
+sampleSpans: dist/sample.d.ts#sampleSpans
+sampleTraces: dist/sample.d.ts#sampleTraces
 serviceParams: dist/model.d.ts#serviceParams
 severityName: dist/model.d.ts#severityName
+traceParams: dist/traces.d.ts#traceParams
+waterfall: dist/traces.d.ts#waterfall
 
 ## ./mount (dist/mount.d.ts): names
 
@@ -105,7 +121,7 @@ export type SinkParams = Readonly<Record<string, string | number>>;
 export type SinkQuery = (route: SinkRoute, params: SinkParams) => Promise<unknown>;
 
 ### dist/model.d.ts#SinkRoute
-export type SinkRoute = "logs" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo";
+export type SinkRoute = "logs" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names";
 
 ### dist/model.d.ts#TabId
 export type TabId = "logs" | "traces" | "metrics" | "profiles";
@@ -157,6 +173,8 @@ export interface MountOptions {
     readonly query: SinkQuery;
     readonly mode?: ThemeMode | undefined;
     readonly tab?: TabId | undefined;
+    readonly trace?: string | undefined;
+    readonly span?: string | undefined;
     readonly now?: (() => number) | undefined;
 }
 
@@ -171,3 +189,96 @@ export declare const sampleQuery: (nowMs: number) => SinkQuery;
 
 ### dist/sample.d.ts#sampleServices
 export declare const sampleServices: () => ServiceRow[];
+
+### dist/sample.d.ts#sampleSpans
+export declare const sampleSpans: (nowMs: number, k: number) => SpanRow[];
+
+### dist/sample.d.ts#sampleTraces
+export declare const sampleTraces: (nowMs: number) => TraceRow[];
+
+### dist/traces.d.ts#SPAN_KINDS
+export declare const SPAN_KINDS: Readonly<Record<number, string>>;
+
+### dist/traces.d.ts#SPAN_STATUS
+export declare const SPAN_STATUS: {
+    readonly unset: 0;
+    readonly ok: 1;
+    readonly error: 2;
+};
+
+### dist/traces.d.ts#SpanRow
+export interface SpanRow {
+    readonly traceId: string;
+    readonly spanId: string;
+    readonly parentId: string | null;
+    readonly service: string;
+    readonly name: string;
+    readonly kind: number | null;
+    readonly startMs: number;
+    readonly durationMs: number;
+    readonly status: number;
+    readonly attributes: Readonly<Record<string, unknown>>;
+}
+
+### dist/traces.d.ts#TRACE_LIMIT
+export declare const TRACE_LIMIT = 100;
+
+### dist/traces.d.ts#TraceDetail
+export interface TraceDetail {
+    readonly spans: readonly SpanRow[];
+    readonly logs: readonly LogRow[];
+}
+
+### dist/traces.d.ts#TraceFilter
+export interface TraceFilter {
+    readonly range: TimeRange;
+    readonly service: string;
+    readonly name?: string | undefined;
+    readonly minMs?: number | undefined;
+    readonly status?: number | undefined;
+    readonly limit?: number | undefined;
+}
+
+### dist/traces.d.ts#TraceRow
+export interface TraceRow {
+    readonly traceId: string;
+    readonly service: string;
+    readonly name: string;
+    readonly startMs: number;
+    readonly durationMs: number;
+    readonly spans: number;
+    readonly failed: number;
+    readonly services: readonly string[];
+}
+
+### dist/traces.d.ts#Waterfall
+export interface Waterfall {
+    readonly rows: readonly WaterfallRow[];
+    readonly startMs: number;
+    readonly durationMs: number;
+}
+
+### dist/traces.d.ts#WaterfallRow
+export interface WaterfallRow {
+    readonly span: SpanRow;
+    readonly depth: number;
+    readonly offsetMs: number;
+    readonly left: number;
+    readonly width: number;
+    readonly orphan: boolean;
+}
+
+### dist/traces.d.ts#durationText
+export declare const durationText: (ms: number) => string;
+
+### dist/traces.d.ts#readTrace
+export declare const readTrace: (answer: unknown) => TraceDetail;
+
+### dist/traces.d.ts#readTraces
+export declare const readTraces: (answer: unknown) => readonly TraceRow[];
+
+### dist/traces.d.ts#traceParams
+export declare const traceParams: (filter: TraceFilter) => SinkParams;
+
+### dist/traces.d.ts#waterfall
+export declare const waterfall: (spans: readonly SpanRow[]) => Waterfall;

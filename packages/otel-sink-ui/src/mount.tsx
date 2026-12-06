@@ -15,6 +15,10 @@ export interface MountOptions {
   readonly mode?: ThemeMode | undefined;
   /** The first tab. The default is the logs. */
   readonly tab?: TabId | undefined;
+  /** The trace that the traces view opens first, for a link to one trace */
+  readonly trace?: string | undefined;
+  /** The span of that trace whose details are open first */
+  readonly span?: string | undefined;
   /** The clock of the time ranges. The default is `Date.now`. */
   readonly now?: (() => number) | undefined;
 }
@@ -24,7 +28,7 @@ export const mount = (element: Element, options: MountOptions): (() => void) => 
   const root = createRoot(element);
   root.render(
     <StrictMode>
-      <App query={options.query} mode={options.mode} tab={options.tab} now={options.now} />
+      <App query={options.query} mode={options.mode} tab={options.tab} trace={options.trace} span={options.span} now={options.now} />
     </StrictMode>,
   );
   return () => root.unmount();
