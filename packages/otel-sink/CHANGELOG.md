@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.6
+
+### Patch Changes
+
+- 66b74d5: The list of the query routes (`QUERY_ROUTES`) moves to its own module with no imports. The export from the package root does not change. PATCH: an internal change with no effect on the public API.
+
 ## 0.4.5
 
 ### Patch Changes
