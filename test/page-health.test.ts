@@ -3,7 +3,9 @@ import { context, trace } from "@opentelemetry/api";
 import { AsyncContextManager } from "async-browser-context/opentelemetry";
 import type { LiveMarkStorage, LiveMarkTimers } from "page-lifecycle-tracker/live-mark";
 import {
+  BROWSER_NOTICES,
   PAGE_HEALTH_EVENTS,
+  browserNotice,
   PAGE_HEALTH_SCOPE,
   capturePageErrors,
   revivedRecord,
@@ -138,6 +140,44 @@ describe("capturePageErrors", () => {
     expect(second.map((record) => [record.path, record.error?.message])).toEqual([["/", "Script error."]]);
   });
 
+  it("gives a notice of the browser as a WARN notice with a count, not as an error, and keeps the limit of the errors", () => {
+    const { records, fire, handle } = capture({ loadId: () => "load-1", maxPerLoad: 1 });
+    const notice = "ResizeObserver loop completed with undelivered notifications.";
+    // Chrome sends the notice as an ErrorEvent with no error object.
+    fire("error", { error: null, message: notice });
+    expect(records).toEqual([{ event: PAGE_HEALTH_EVENTS.notice, timeMs: T0, basis: "error", path: "/map", loadId: "load-1", notice, count: 1 }]);
+    // A notice does not use the limit of the errors: the first error still gets its record.
+    fire("error", { error: new Error("a real error") });
+    expect(records.map((record) => record.event)).toEqual([PAGE_HEALTH_EVENTS.notice, PAGE_HEALTH_EVENTS.error]);
+    expect(handle.count).toBe(1);
+    expect(handle.notices).toBe(1);
+    const [log] = toOtlpLogs([records[0]!], { "service.name": "web" }).resourceLogs?.[0]?.scopeLogs?.[0]?.logRecords ?? [];
+    expect(log).toMatchObject({ severityNumber: 13, severityText: "WARN", eventName: "browser.page.notice", body: { stringValue: notice } });
+    expect(log?.attributes).toContainEqual({ key: "page.notice.count", value: { intValue: 1 } });
+    expect(log?.attributes?.some((pair) => pair.key.startsWith("exception."))).toBe(false);
+  });
+
+  it("gives a notice that repeats a record at the counts 1, 10, 100 and 1000, so a loop shows as a count that grows", () => {
+    const { records, fire, handle } = capture();
+    for (let i = 0; i < 1500; i++) fire("error", { message: "ResizeObserver loop limit exceeded" });
+    expect(records.map((record) => record.count)).toEqual([1, 10, 100, 1000]);
+    expect(handle.notices).toBe(1500);
+    expect(handle.dropped).toBe(0);
+  });
+
+  it("knows a notice only by its text and by no error object", () => {
+    for (const message of ["ResizeObserver loop completed with undelivered notifications.", "ResizeObserver loop limit exceeded"]) {
+      expect(browserNotice({ message }), message).toBe(message);
+      expect(BROWSER_NOTICES.some((notice) => notice.test(message))).toBe(true);
+    }
+    // A thrown error with the same text is an error of the page.
+    expect(browserNotice({ error: new Error("x"), message: "ResizeObserver loop limit exceeded" })).toBeUndefined();
+    for (const event of [{ message: "Script error." }, { message: "Uncaught ResizeObserver loop limit exceeded" }, {}, null, undefined, "text"]) expect(browserNotice(event)).toBeUndefined();
+    const { records, fire } = capture();
+    fire("unhandledrejection", { reason: "ResizeObserver loop limit exceeded" });
+    expect(records.map((record) => record.event)).toEqual([PAGE_HEALTH_EVENTS.error]);
+  });
+
   it("removes its listeners at stop", () => {
     const { handle, fire, count, records } = capture();
     expect(count()).toBe(2);
@@ -258,6 +298,7 @@ describe("toOtlpLogs", () => {
     });
     expect(severities).toEqual([
       ["browser.page.error", 17, "ERROR"],
+      ["browser.page.notice", 13, "WARN"],
       ["browser.page.crash", 17, "ERROR"],
       ["browser.page.discard", 13, "WARN"],
       ["browser.page.hang", 13, "WARN"],
