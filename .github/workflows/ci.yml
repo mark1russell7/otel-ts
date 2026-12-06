@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   ci:
-    uses: mark1russell7/template/.github/workflows/reusable-ci.yml@6377ef32cac725389d29637ed872a61dbff38152 # main
+    uses: mark1russell7/template/.github/workflows/reusable-ci.yml@1c012ca75898046cf806b464c99514d0b2fade3d # main
     with:
       # build: tsc -b type-checks src and writes dist, as release.yml builds it.
       # test: the "browser runtime" project (happy-dom) and the "node" project.
@@ -32,7 +32,7 @@ jobs:
   # The site of .github/site.json: the build, the site check and the probe, with no deploy (CI.md of the
   # template, "The site config"). The Pages workflow deploys the same site from main.
   site:
-    uses: mark1russell7/template/.github/workflows/reusable-pages-check.yml@6377ef32cac725389d29637ed872a61dbff38152 # main
+    uses: mark1russell7/template/.github/workflows/reusable-pages-check.yml@1c012ca75898046cf806b464c99514d0b2fade3d # main
     permissions:
       contents: read
 
@@ -53,12 +53,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@6377ef32cac725389d29637ed872a61dbff38152 # main
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@1c012ca75898046cf806b464c99514d0b2fade3d # main
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: pnpm
-      - uses: mark1russell7/template/.github/actions/pnpm-install@6377ef32cac725389d29637ed872a61dbff38152 # main
+      - uses: mark1russell7/template/.github/actions/pnpm-install@1c012ca75898046cf806b464c99514d0b2fade3d # main
       - run: pnpm --filter @mark1russell7/otel-sink-ui run build
       - run: pnpm --filter @mark1russell7/otel-sink-ui run shots "$RUNNER_TEMP/sink-ui-shots"
       - if: ${{ !cancelled() }}
@@ -103,6 +103,6 @@ jobs:
     timeout-minutes: 10
     permissions: {}
     steps:
-      - uses: mark1russell7/template/.github/actions/gate-summary@6377ef32cac725389d29637ed872a61dbff38152 # main
+      - uses: mark1russell7/template/.github/actions/gate-summary@1c012ca75898046cf806b464c99514d0b2fade3d # main
         with:
           needs: ${{ toJSON(needs) }}
