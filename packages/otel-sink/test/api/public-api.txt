@@ -70,7 +70,7 @@ PointRow: dist/otlp.d.ts#PointRow
 PointView: dist/query.d.ts#PointView
 PointWindow: dist/query.d.ts#PointWindow
 Pruned: dist/store.d.ts#Pruned
-QUERY_ROUTES: dist/api.d.ts#QUERY_ROUTES
+QUERY_ROUTES: dist/routes.d.ts#QUERY_ROUTES
 RECEIVER_ROUTES: dist/api.d.ts#RECEIVER_ROUTES
 ROW_OVERHEAD: dist/store.d.ts#ROW_OVERHEAD
 RangeFunction: dist/logql.d.ts#RangeFunction
@@ -170,9 +170,6 @@ export interface ApiOptions {
 
 ### dist/api.d.ts#MAX_BODY_BYTES
 export declare const MAX_BODY_BYTES: number;
-
-### dist/api.d.ts#QUERY_ROUTES
-export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/names", "GET /api/logql"];
 
 ### dist/api.d.ts#RECEIVER_ROUTES
 export declare const RECEIVER_ROUTES: readonly ["POST /v1/traces", "POST /v1/logs", "POST /v1/metrics"];
@@ -682,6 +679,9 @@ export declare const retentionOf: (json: string) => RetentionRules;
 
 ### dist/retention.d.ts#retentionProblems
 export declare const retentionProblems: (rules: RetentionRules) => string[];
+
+### dist/routes.d.ts#QUERY_ROUTES
+export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/names", "GET /api/logql"];
 
 ### dist/slo.d.ts#BURN_WINDOWS
 export declare const BURN_WINDOWS: Readonly<Record<string, number>>;
