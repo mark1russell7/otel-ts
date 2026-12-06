@@ -112,6 +112,22 @@ export async function packageImports(dir: string, module: string): Promise<Map<s
   return names;
 }
 
+/**
+ * This function gives each version of a package in the section `packages:` of a pnpm lockfile. A key there is
+ * `name@version:`, or `'@scope/name@version':` in quotes.
+ */
+export async function lockedVersions(chunks: AsyncIterable<string | Uint8Array>, name: string): Promise<Set<string>> {
+  const key = new RegExp(`^ {2}'?${escapeRegExp(name)}@(\\d+\\.\\d+\\.\\d+[^(':]*)`);
+  const versions = new Set<string>();
+  let section = "";
+  for await (const line of linesOf(chunks)) {
+    if (/^\S/.test(line)) section = line;
+    const m = section.startsWith("packages:") ? key.exec(line) : null;
+    if (m) versions.add(m[1] as string);
+  }
+  return versions;
+}
+
 /** The packages of the advisory GHSA-x8j4-g9rr-8j87: react-router 6 and its core. */
 const VULNERABLE = /(?:^|[\s'"/])(?:react-router@6\.|@remix-run\/router@)/;
 
