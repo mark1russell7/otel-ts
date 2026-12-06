@@ -15,6 +15,10 @@
  * The first dependency of the service writes the discovery file (`discoveryHandle`) with the process ID and the port.
  * `otel-sink service stop` reads it to stop this process. The shutdown removes the file before the process exits.
  *
+ * The command `otel-sink supervise [--env-file=<path>]` starts the supervisor of the sink (`./supervise.ts`): the user service
+ * runs it. The supervisor starts the sink as its child, with the variable `OTEL_SINK_SUPERVISED`. A supervised sink writes no
+ * discovery file (the supervisor writes it), and it stops when its IPC channel closes or gives the message "shutdown".
+ *
  * The command `otel-sink service <action>` does not start the sink. It installs, starts, stops or removes the user
  * service of the sink (`./service.ts`), and the process exits with its code.
  */
@@ -25,7 +29,13 @@ import { fileURLToPath } from "node:url";
 import { nodeHostPorts } from "@mark1russell7/service/host";
 import { createPrinter } from "@mark1russell7/text/print";
 import { PROFILES, declare, isOwnEndpoint, retentionOf, sloOf } from "./index.ts";
-import { SERVICE_USAGE, discoveryHandle, serviceCommand } from "./service.ts";
+import { SERVICE_USAGE, discoveryHandle, serviceCommand, sinkPortOf } from "./service.ts";
+import { SUPERVISED_ENV, declareSupervisor } from "./supervise.ts";
+
+/** The version of the package, from its package.json. The file is next to the folder of this entry, in src and in dist. */
+const version = (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version?: unknown }).version;
+const VERSION = typeof version === "string" ? version : undefined;
+const ENTRY = fileURLToPath(import.meta.url);
 
 /** This function gives a port from the environment, or the fallback when the variable is not set. */
 const port = (name: string, fallback: number): number => {
@@ -38,7 +48,9 @@ const port = (name: string, fallback: number): number => {
 const [command, ...rest] = process.argv.slice(2);
 const printer = createPrinter({ out: process.stdout, err: process.stderr });
 if (command === "service") {
-  process.exitCode = await serviceCommand(rest, nodeHostPorts(), { program: process.execPath, entry: fileURLToPath(import.meta.url) }, printer);
+  process.exitCode = await serviceCommand(rest, nodeHostPorts(), { program: process.execPath, entry: ENTRY, version: VERSION }, printer);
+} else if (command === "supervise") {
+  await supervise(rest);
 } else if (command !== undefined) {
   printer.status("fail", `The command "${command}" is not known. Without a command, otel-sink starts the sink.`);
   printer.line(`Usage: ${SERVICE_USAGE}`);
@@ -65,5 +77,24 @@ async function start(): Promise<void> {
   const slos = sloFile === undefined || sloFile === "" ? undefined : sloOf(readFileSync(sloFile, "utf8"));
 
   // A bug class: run() resolves when the startup ends. A removal of the file after run() removed it at once.
-  await declare({ port: api, probePort: port("PROBE_PORT", 9090), profile, path, rules, slos, discovery: discoveryHandle(api, nodeHostPorts()) }).run();
+  // A supervised sink: the supervisor writes the discovery file, and the IPC channel stops the sink.
+  const supervised = process.env[SUPERVISED_ENV] === "1";
+  const identity = { version: VERSION ?? null, pid: process.pid, startedAt: new Date().toISOString() };
+  const discovery = supervised ? undefined : discoveryHandle(api, nodeHostPorts());
+  const svc = declare({ port: api, probePort: port("PROBE_PORT", 9090), profile, path, rules, slos, identity, discovery });
+  await (supervised ? svc.trigger("ipc-close").trigger("ipc-message", { match: "shutdown", as: "SIGTERM" }) : svc).run();
+}
+
+/** This function starts the supervisor of the sink. The words are the options after `supervise`. */
+async function supervise(words: readonly string[]): Promise<void> {
+  const option = words.find((word) => word.startsWith("--env-file="));
+  const unknown = words.filter((word) => word !== option);
+  if (unknown.length > 0) {
+    printer.status("fail", `The words "${unknown.join(" ")}" are not options of supervise. Usage: otel-sink supervise [--env-file=<absolute path>]`);
+    process.exitCode = 2;
+    return;
+  }
+  const envFile = option?.slice("--env-file=".length);
+  const ports = nodeHostPorts();
+  await declareSupervisor({ program: process.execPath, entry: ENTRY, envFile, port: await sinkPortOf(envFile, ports) }, ports).run();
 }

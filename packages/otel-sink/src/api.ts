@@ -48,6 +48,21 @@ export interface ApiOptions {
   readonly now?: (() => number) | undefined;
   /** These SLOs give the answer of `GET /api/slo`. The default is no SLO. */
   readonly slos?: readonly Slo[] | undefined;
+  /** This record is the answer of `GET /api/health`. The default has no version, the process ID and the time of the attach. */
+  readonly identity?: SinkIdentity | undefined;
+}
+
+/**
+ * The identity of the process of the sink: the answer of `GET /api/health`. The command `otel-sink service restart`
+ * reads it before the stop and after the start, so it can tell that a new process with the installed version answers.
+ */
+export interface SinkIdentity {
+  /** This text is the version of the package, or null when the entry does not know it. */
+  readonly version: string | null;
+  /** This number is the ID of the process of the sink. */
+  readonly pid: number;
+  /** This text is the start time of the process, as an ISO 8601 time. */
+  readonly startedAt: string;
 }
 
 /** The most bytes of the body of one export, after gzip: 8 MiB */
@@ -351,6 +366,9 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   http.mount(query("GET /api/promql", (window, req, nowMs) => promql(store().db, { ...promqlWindowOf(req.url, 0), ...window }, nowMs), now));
   // The 12 links between the signals, with the state of each one
   http.mount(query("GET /api/links", () => LINKS, now));
+  // The identity of the process: its version, its ID and its start time
+  const identity: SinkIdentity = options.identity ?? { version: null, pid: process.pid, startedAt: new Date(now()).toISOString() };
+  http.mount(query("GET /api/health", () => identity, now));
   const received = svc.controller("receiver").requires("store");
   for (const route of RECEIVER_ROUTES) received.route(route, { idempotent: false });
   const api = svc.controller("api").requires("store");

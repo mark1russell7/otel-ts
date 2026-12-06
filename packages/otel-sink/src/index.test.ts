@@ -88,7 +88,8 @@ describe("the lifecycle of the service", () => {
         indicator: { kind: "flips" as const, event: "alerts.uptime.flip", subject: { key: "alerts.check", value: "a" }, state: { key: "alerts.uptime.state", up: "up" } },
       },
     ];
-    const life = await declare({ port, probePort, profile: localDev, path: ":memory:", rules, slos, now: () => now }).run({ process: embeddedProcess() });
+    const identity = { version: "9.9.9", pid: 4242, startedAt: "2026-12-06T20:09:01.211Z" };
+    const life = await declare({ port, probePort, profile: localDev, path: ":memory:", rules, slos, now: () => now, identity }).run({ process: embeddedProcess() });
     const url = (path: string) => `http://127.0.0.1:${port}${path}`;
     const post = (path: string, body: string | Uint8Array, headers: Record<string, string> = { "content-type": "application/json" }) =>
       fetch(url(path), { method: "POST", headers, body });
@@ -173,6 +174,7 @@ describe("the lifecycle of the service", () => {
       expect((await fetch(url("/api/slowest?limit=0"))).status).toBe(400);
       expect((await fetch(url("/api/trace?id=nothex"))).status).toBe(400);
       expect((await fetch(url("/nothing"))).status).toBe(404);
+      expect(await (await fetch(url("/api/health"))).json()).toEqual(identity);
       expect((await fetch(`http://127.0.0.1:${probePort}/readiness`)).status).toBe(200);
     } finally {
       await life.shutdown("the test ended");
