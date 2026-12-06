@@ -170,11 +170,11 @@ interface SampleProblem {
 }
 
 /** The part of LogQL that the sample answers. A sink answers a larger part. */
-const SAMPLE_SUBSET = "the demo has no sink, and its sample runs only a service selector, line filters and count_over_time, with sum by (service)";
+const SAMPLE_SUBSET = "The demo has no sink. Its sample answers only a service selector, line filters and count_over_time with sum by (service)";
 
 /** A refusal of the sample at a position of the query */
 const refusal = (expected: string, position: number): SampleProblem => ({
-  problems: [`${SAMPLE_SUBSET}: here it expects ${expected} (at position ${position})`],
+  problems: [`${SAMPLE_SUBSET}. Here it expects ${expected} (at position ${position}).`],
   position,
 });
 

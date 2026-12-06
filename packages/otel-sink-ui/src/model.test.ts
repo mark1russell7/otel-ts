@@ -191,7 +191,7 @@ describe("sample LogQL", () => {
     const query = '{service="checkout"} |= "503" | line_format "{{.body}}"';
     const error: unknown = await run(query).catch((e: unknown) => e);
     expect(positionOf(error)).toBe(query.indexOf("| line_format"));
-    expect(problemOf(error)).toMatch(/the demo has no sink/);
+    expect(problemOf(error)).toMatch(/^The demo has no sink\./);
     expect(positionOf(await run("topk(3, x)").catch((e: unknown) => e))).toBe(0);
     expect(positionOf(await run('{service=~"("}').catch((e: unknown) => e))).toBe(10);
     const empty: unknown = await run("  ").catch((e: unknown) => e);

@@ -124,14 +124,12 @@ export const LogqlView = ({ query, range, service, theme, reload, width, narrow,
             ref={input}
             aria-label="LogQL query"
             aria-describedby={problemId}
-            aria-invalid={load.state === "failed"}
             invalid={load.state === "failed"}
             placeholder='{service="api"} |= "error"'
             spellCheck={false}
             autoComplete="off"
             value={draft}
             onChange={(e) => setDraft(e.currentTarget.value)}
-            style={{ fontFamily: theme.typography.fontFamilyMonospace }}
           />
         </div>
         <Button size="md" type="submit">
