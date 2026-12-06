@@ -7,14 +7,33 @@
  */
 export type GateView = "logs" | "traces" | "trace" | "logql" | "logql-problem";
 
+/** A part that a view must show, and the problem when it does not */
+interface GatePart {
+  readonly re: RegExp;
+  readonly missing: string;
+}
+
+/**
+ * The parts of the full record that the open span of the trace view shows: the marks of its events, its resource and
+ * its links. The trace also shows the spans of other traces that link to it.
+ */
+const TRACE_PARTS: readonly GatePart[] = [
+  { re: /data-event-mark=/g, missing: "the waterfall shows no event mark" },
+  { re: /data-testid="resource"/g, missing: "the span details show no resource" },
+  { re: /data-testid="span-links"/g, missing: "the span details show no links" },
+  { re: /data-testid="linked-by"/g, missing: "the trace shows no spans that link to it" },
+];
+
 /**
  * The facts that the gate counts in each view. `records` counts the rows of the view, and `charts` counts its chart or
- * its open details. Each text is the problem when a count is 0.
+ * its open details. Each text is the problem when a count is 0. `parts` are the other parts that the view must show.
  */
-const COUNTS: Readonly<Record<GateView, { readonly records: RegExp; readonly charts: RegExp; readonly noRecords: string; readonly noCharts: string }>> = {
+const COUNTS: Readonly<
+  Record<GateView, { readonly records: RegExp; readonly charts: RegExp; readonly noRecords: string; readonly noCharts: string; readonly parts?: readonly GatePart[] }>
+> = {
   logs: { records: /<li data-severity=/g, charts: /class="u-over"/g, noRecords: "the logs view shows no record", noCharts: "the log volume chart did not render" },
   traces: { records: /<li [^>]*data-trace=/g, charts: /data-view="traces"/g, noRecords: "the trace search shows no trace", noCharts: "the traces view did not render" },
-  trace: { records: /role="treeitem"/g, charts: /data-testid="span-details"/g, noRecords: "the waterfall shows no span", noCharts: "the span details are not open" },
+  trace: { records: /role="treeitem"/g, charts: /data-testid="span-details"/g, noRecords: "the waterfall shows no span", noCharts: "the span details are not open", parts: TRACE_PARTS },
   logql: { records: /<li [^>]*data-series=/g, charts: /class="u-over"/g, noRecords: "the LogQL view shows no series", noCharts: "the LogQL series chart did not render" },
   "logql-problem": { records: /<mark[ >]/g, charts: /data-testid="logql-problem"/g, noRecords: "the LogQL problem has no mark at its position", noCharts: "the LogQL view shows no problem" },
 };
@@ -66,6 +85,7 @@ export function readGate(top: string, name: string, width: number, view: GateVie
   if (records === 0) problems.push(`${name}: ${expect.noRecords}`);
   if (charts === 0) problems.push(`${name}: ${expect.noCharts}`);
   if (tabs < 4) problems.push(`${name}: the tabs did not render`);
+  for (const part of expect.parts ?? []) if (count(part.re) === 0) problems.push(`${name}: ${part.missing}`);
   for (const line of lines) if (!ACCEPTED.test(line)) problems.push(`${name}: ${line}`);
   return { records, charts, tabs, viewport, page, lines, problems };
 }

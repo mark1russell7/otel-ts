@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  attributeEntries,
+  attributeText,
   levelOf,
   LOGQL_EXAMPLES,
   logqlParams,
@@ -12,7 +14,12 @@ import {
   readLogqlLogs,
   readLogqlSeries,
   readLogs,
+  readResource,
+  readScope,
   readServices,
+  RESOURCE_FIRST,
+  resourceEntries,
+  scopeText,
   seriesName,
   seriesTable,
   severityName,
@@ -56,6 +63,66 @@ describe("decoders", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({ severity: 17, body: "boom", traceId: "a".repeat(32) });
     expect(rows[1]).toMatchObject({ severity: null, body: '{"code":3}', traceId: null });
+  });
+
+  it("reads the resource and the scope of a record of otel-sink 0.4.10, and null for a record from before", () => {
+    const record = { timeMs: NOW, service: "api", resource: { "service.name": "api", "host.name": "h1" }, scope: { name: "lib", version: "1.2.0" } };
+    expect(readLogs([record])[0]).toMatchObject({ resource: { "service.name": "api", "host.name": "h1" }, scope: { name: "lib", version: "1.2.0" } });
+    // A row from before 0.4.10 has null in both fields, or no fields at all.
+    expect(readLogs([{ timeMs: NOW, service: "api", resource: null, scope: null }, { timeMs: NOW, service: "api" }]).map((r) => [r.resource, r.scope])).toEqual([
+      [null, null],
+      [null, null],
+    ]);
+    expect(readScope({ scope: { name: "lib", version: null } })).toEqual({ name: "lib", version: null });
+    expect(readScope({ scope: { name: "" } })).toBeNull();
+    expect(readScope({ scope: "lib" })).toBeNull();
+    expect(readResource({ resource: [1, 2] })).toBeNull();
+  });
+});
+
+describe("the resource and the attributes of a record", () => {
+  it("puts the keys that name the process first, in their order, then the others by name", () => {
+    const resource = {
+      "telemetry.sdk.name": "opentelemetry",
+      "service.name": "api",
+      "process.pid": 4100,
+      "deployment.environment.name": "prod",
+      "host.arch": "amd64",
+      "service.version": "1.2.0",
+      "host.name": "h1",
+    };
+    expect(resourceEntries(resource)).toEqual([
+      ["service.version", "1.2.0"],
+      ["host.name", "h1"],
+      ["process.pid", "4100"],
+      ["deployment.environment.name", "prod"],
+      ["host.arch", "amd64"],
+      ["service.name", "api"],
+      ["telemetry.sdk.name", "opentelemetry"],
+    ]);
+    expect(RESOURCE_FIRST).toEqual(["service.version", "host.name", "process.pid", "deployment.environment.name"]);
+  });
+
+  it("leaves out a first key that the resource does not have, and gives no rows for no resource", () => {
+    expect(resourceEntries({ "host.name": "h1", a: true })).toEqual([
+      ["host.name", "h1"],
+      ["a", "true"],
+    ]);
+    expect(resourceEntries(null)).toEqual([]);
+    expect(resourceEntries({})).toEqual([]);
+  });
+
+  it("gives the text of each attribute value and of a scope", () => {
+    expect(attributeText("x")).toBe("x");
+    expect(attributeText(3)).toBe("3");
+    expect(attributeText(["a", 1])).toBe('["a",1]');
+    expect(attributeText(undefined)).toBe("undefined");
+    expect(attributeEntries({ b: 1, a: "x" })).toEqual([
+      ["a", "x"],
+      ["b", "1"],
+    ]);
+    expect(scopeText({ name: "lib", version: "1.2.0" })).toBe("lib 1.2.0");
+    expect(scopeText({ name: "lib", version: null })).toBe("lib");
   });
 
   it("reads rows from a field rows, and gives no rows for an answer of another shape", () => {
@@ -113,7 +180,7 @@ describe("LogQL", () => {
     // An answer as the route logql of the sink gives it (LogqlLogs of @mark1russell7/otel-sink)
     const view = { timeMs: NOW, service: "api", severity: 17, body: "boom", traceId: null, spanId: null, attributes: {}, eventName: null };
     const answer = { kind: "logs", records: [view, { body: "no time" }] };
-    expect(readLogqlLogs(answer)).toEqual({ kind: "logs", rows: [{ timeMs: NOW, service: "api", severity: 17, body: "boom", traceId: null, spanId: null, attributes: {} }] });
+    expect(readLogqlLogs(answer)).toEqual({ kind: "logs", rows: [{ timeMs: NOW, service: "api", severity: 17, body: "boom", traceId: null, spanId: null, attributes: {}, resource: null, scope: null }] });
     expect(readLogql(answer)).toEqual(readLogqlLogs(answer));
     expect(readLogqlLogs({ kind: "logs" }).rows).toEqual([]);
   });

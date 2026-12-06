@@ -7,6 +7,7 @@ import { GraphDrawStyle, LegendDisplayMode, StackingMode } from "@grafana/schema
 import { Alert, Badge, type BadgeColor, Button, Combobox, EmptyState, RadioButtonGroup, Tab, TabsBar, ThemeContext, TimeSeries } from "@grafana/ui";
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import {
+  attributeEntries,
   levelOf,
   LOG_LIMIT,
   logParams,
@@ -15,6 +16,7 @@ import {
   rangeOf,
   readLogs,
   readServices,
+  scopeText,
   serviceParams,
   severityName,
   type LogRow,
@@ -24,6 +26,7 @@ import {
   type ThemeMode,
 } from "./model.ts";
 import { colorsOf, timeText, useLoad, useWidth } from "./shared.ts";
+import { LinkButton, Pairs, ResourceBlock, type Pair } from "./details.tsx";
 import { LogqlView } from "./logql-view.tsx";
 import { TracesView } from "./traces-view.tsx";
 
@@ -111,7 +114,8 @@ interface LogsProps {
   readonly service: string;
   readonly theme: GrafanaTheme2;
   readonly reload: number;
-  readonly onTrace: (traceId: string) => void;
+  /** This function opens a trace, with the details of one of its spans when `spanId` is given */
+  readonly onTrace: (traceId: string, spanId?: string) => void;
   /** The LogQL query that runs first. When it is given, the view opens in the LogQL mode. */
   readonly logql?: string | undefined;
 }
@@ -185,7 +189,7 @@ interface RecordsProps {
   readonly theme: GrafanaTheme2;
   readonly width: number;
   readonly narrow: boolean;
-  readonly onTrace: (traceId: string) => void;
+  readonly onTrace: (traceId: string, spanId?: string) => void;
 }
 
 /** The log volume and the list of the records. The filter mode and the LogQL mode show their records with it. */
@@ -216,11 +220,15 @@ interface LineProps {
   readonly row: LogRow;
   readonly theme: GrafanaTheme2;
   readonly narrow: boolean;
-  readonly onTrace: (traceId: string) => void;
+  readonly onTrace: (traceId: string, spanId?: string) => void;
 }
 
-/** One log record: the time, the level, the service, the body and the link to its trace */
+/**
+ * One log record: the time, the level, the service, the body and the link to its trace. The body is a button that
+ * opens the details of the record.
+ */
 const LogLine = ({ row, theme, narrow, onTrace }: LineProps): ReactNode => {
+  const [open, setOpen] = useState(false);
   const level = levelOf(row.severity)?.name ?? "UNSET";
   const bar = theme.visualization.getColorByName(LEVEL_COLORS[level] ?? "text");
   const grid: CSSProperties = narrow
@@ -237,7 +245,25 @@ const LogLine = ({ row, theme, narrow, onTrace }: LineProps): ReactNode => {
         <Badge color={(BADGE_COLORS[level] ?? "darkgrey") as BadgeColor} text={severityName(row.severity)} />
       </span>
       <span style={{ color: colorsOf(theme).muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{row.service}</span>
-      <span style={{ fontFamily: theme.typography.fontFamilyMonospace, wordBreak: "break-word", ...(narrow ? { gridRow: 2, gridColumn: "1 / -1" } : {}) }}>{row.body}</span>
+      <button
+        type="button"
+        aria-expanded={open}
+        title={open ? "Hide the details of the record" : "Show the details of the record"}
+        onClick={() => setOpen(!open)}
+        style={{
+          fontFamily: theme.typography.fontFamilyMonospace,
+          wordBreak: "break-word",
+          padding: 0,
+          border: 0,
+          background: "none",
+          cursor: "pointer",
+          textAlign: "left",
+          minWidth: 0,
+          ...(narrow ? { gridRow: 2, gridColumn: "1 / -1" } : {}),
+        }}
+      >
+        {row.body === "" ? <span style={{ color: colorsOf(theme).muted }}>(no body)</span> : row.body}
+      </button>
       {traceId === null ? (
         <span />
       ) : (
@@ -245,7 +271,51 @@ const LogLine = ({ row, theme, narrow, onTrace }: LineProps): ReactNode => {
           Trace
         </Button>
       )}
+      {open ? <LogDetails row={row} theme={theme} narrow={narrow} onTrace={onTrace} /> : null}
     </li>
+  );
+};
+
+/**
+ * The details of one log record: its time, its service and level, its trace id and span id (each opens the trace), its
+ * scope, its attributes and its resource. A record from a sink before 0.4.10 has no resource and no scope.
+ */
+const LogDetails = ({ row, theme, narrow, onTrace }: LineProps): ReactNode => {
+  const { traceId, spanId } = row;
+  const pairs: Pair[] = [
+    ["Time", timeText(row.timeMs)],
+    ["Service", row.service],
+    ["Severity", row.severity === null ? severityName(null) : `${severityName(row.severity)} (${row.severity})`],
+    [
+      "Trace id",
+      traceId === null ? (
+        "none"
+      ) : (
+        <LinkButton theme={theme} onClick={() => onTrace(traceId)} title={`Open trace ${traceId}`}>
+          {traceId}
+        </LinkButton>
+      ),
+    ],
+    [
+      "Span id",
+      spanId === null ? (
+        "none"
+      ) : traceId === null ? (
+        spanId
+      ) : (
+        <LinkButton theme={theme} onClick={() => onTrace(traceId, spanId)} title={`Open span ${spanId} of trace ${traceId}`}>
+          {spanId}
+        </LinkButton>
+      ),
+    ],
+    ...(row.scope === null ? [] : [["Scope", scopeText(row.scope)] as const]),
+    ...attributeEntries(row.attributes),
+  ];
+  return (
+    <div data-testid="log-details" style={{ gridColumn: "1 / -1", display: "grid", gap: 8, padding: "4px 0 8px" }}>
+      <Pairs pairs={pairs} theme={theme} narrow={narrow} label="Details of the record" />
+      <ResourceBlock resource={row.resource} theme={theme} narrow={narrow} />
+    </div>
   );
 };
 
@@ -276,13 +346,14 @@ export const App = ({ query, mode: initialMode = "dark", now = Date.now, tab: in
   const [preset, setPreset] = useState("1h");
   const [service, setService] = useState("");
   const [reload, setReload] = useState(0);
-  const [traceId, setTraceId] = useState<string | undefined>(trace);
+  // The open trace and the span whose details it opens first. A link of a log record or of a span changes both.
+  const [target, setTarget] = useState<{ readonly traceId: string | undefined; readonly span: string | undefined }>({ traceId: trace, span });
   // The range ends at the time of the last choice or reload, so the queries of one view read one range.
   const range = useMemo(() => rangeOf(preset, now()), [preset, reload, now]);
   const services = useLoad(async () => readServices(await query("services", serviceParams(range))), [query, range.fromMs, range.toMs]);
   const serviceOptions = [{ label: "All services", value: "" }, ...(services.state === "done" ? services.data.map((s) => ({ label: s.service, value: s.service })) : [])];
-  const openTrace = (id: string): void => {
-    setTraceId(id);
+  const openTrace = (id: string, spanId?: string): void => {
+    setTarget({ traceId: id, span: spanId });
     setTab("traces");
   };
   return (
@@ -335,7 +406,16 @@ export const App = ({ query, mode: initialMode = "dark", now = Date.now, tab: in
         </TabsBar>
         {tab === "logs" ? <LogsView query={query} range={range} service={service} theme={theme} reload={reload} onTrace={openTrace} logql={logql} /> : null}
         {tab === "traces" ? (
-          <TracesView query={query} range={range} service={service} theme={theme} reload={reload} traceId={traceId} span={traceId === trace ? span : undefined} onTrace={setTraceId} />
+          <TracesView
+            query={query}
+            range={range}
+            service={service}
+            theme={theme}
+            reload={reload}
+            traceId={target.traceId}
+            span={target.span}
+            onTrace={(id, spanId) => setTarget({ traceId: id, span: spanId })}
+          />
         ) : null}
         {tab === "metrics" ? <Coming what="metrics" detail="A metric picker, the chart over the time range and the traces of a point." /> : null}
         {tab === "profiles" ? <Coming what="profiles" detail="The flame graph of the CPU profiles of a service." /> : null}

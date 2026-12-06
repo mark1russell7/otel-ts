@@ -1,6 +1,6 @@
 // The screenshot gate of the views: it serves dist/bundle with the content security policy of a page of the site
 // (no eval, connect-src 'self'), opens the demo in headless Chrome at 1280 and 390 wide, in dark and light, and writes
-// a PNG of each view (the logs, the trace search, one failed trace with its span details) to the folder of its
+// a PNG of each view (the logs, the trace search, one failed trace with its span details, events and links) to the folder of its
 // argument. It also shows the series of a LogQL metric query and the problem of a refused LogQL query. It fails in
 // these conditions:
 //

@@ -16,15 +16,17 @@ export interface Colors {
   readonly text: string;
   readonly muted: string;
   readonly border: string;
+  /** The color of the text of a link */
+  readonly link: string;
 }
 
 export const colorsOf = (theme: GrafanaTheme2): Colors => {
   const c = theme.colors as unknown as {
     readonly background: { readonly canvas: string };
-    readonly text: { readonly primary: string; readonly secondary: string };
+    readonly text: { readonly primary: string; readonly secondary: string; readonly link: string };
     readonly border: { readonly weak: string };
   };
-  return { canvas: c.background.canvas, text: c.text.primary, muted: c.text.secondary, border: c.border.weak };
+  return { canvas: c.background.canvas, text: c.text.primary, muted: c.text.secondary, border: c.border.weak, link: c.text.link };
 };
 
 /** This hook gives the width of an element, and follows its changes. */

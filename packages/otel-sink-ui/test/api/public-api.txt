@@ -6,8 +6,11 @@
 
 ## . (dist/index.d.ts): names
 
+LINK_CHECKS: dist/traces.d.ts#LINK_CHECKS
 LOGQL_EXAMPLES: dist/model.d.ts#LOGQL_EXAMPLES
 LOG_LIMIT: dist/model.d.ts#LOG_LIMIT
+LinkTarget: dist/traces.d.ts#LinkTarget
+LinkedBy: dist/traces.d.ts#LinkedBy
 LogFilter: dist/model.d.ts#LogFilter
 LogRow: dist/model.d.ts#LogRow
 LogqlExample: dist/model.d.ts#LogqlExample
@@ -15,11 +18,16 @@ LogqlFilter: dist/model.d.ts#LogqlFilter
 LogqlLogsResult: dist/model.d.ts#LogqlLogsResult
 LogqlResult: dist/model.d.ts#LogqlResult
 LogqlSeriesResult: dist/model.d.ts#LogqlSeriesResult
+OpenTrace: dist/traces.d.ts#OpenTrace
 RANGE_PRESETS: dist/model.d.ts#RANGE_PRESETS
+RESOURCE_FIRST: dist/model.d.ts#RESOURCE_FIRST
+RESOURCE_FOLD: dist/model.d.ts#RESOURCE_FOLD
 RangePreset: dist/model.d.ts#RangePreset
+Resource: dist/model.d.ts#Resource
 SEVERITY_LEVELS: dist/model.d.ts#SEVERITY_LEVELS
 SPAN_KINDS: dist/traces.d.ts#SPAN_KINDS
 SPAN_STATUS: dist/traces.d.ts#SPAN_STATUS
+Scope: dist/model.d.ts#Scope
 SeriesPoint: dist/model.d.ts#SeriesPoint
 SeriesRow: dist/model.d.ts#SeriesRow
 SeriesTable: dist/model.d.ts#SeriesTable
@@ -28,6 +36,8 @@ SeverityLevel: dist/model.d.ts#SeverityLevel
 SinkParams: dist/model.d.ts#SinkParams
 SinkQuery: dist/model.d.ts#SinkQuery
 SinkRoute: dist/model.d.ts#SinkRoute
+SpanEvent: dist/traces.d.ts#SpanEvent
+SpanLink: dist/traces.d.ts#SpanLink
 SpanRow: dist/traces.d.ts#SpanRow
 TRACE_LIMIT: dist/traces.d.ts#TRACE_LIMIT
 TabId: dist/model.d.ts#TabId
@@ -39,8 +49,13 @@ TraceRow: dist/traces.d.ts#TraceRow
 VolumeBucket: dist/model.d.ts#VolumeBucket
 Waterfall: dist/traces.d.ts#Waterfall
 WaterfallRow: dist/traces.d.ts#WaterfallRow
+attributeEntries: dist/model.d.ts#attributeEntries
+attributeText: dist/model.d.ts#attributeText
 durationText: dist/traces.d.ts#durationText
+eventPlace: dist/traces.d.ts#eventPlace
 levelOf: dist/model.d.ts#levelOf
+linkTarget: dist/traces.d.ts#linkTarget
+linkedTraces: dist/traces.d.ts#linkedTraces
 logParams: dist/model.d.ts#logParams
 logVolume: dist/model.d.ts#logVolume
 logqlParams: dist/model.d.ts#logqlParams
@@ -51,18 +66,23 @@ readLogql: dist/model.d.ts#readLogql
 readLogqlLogs: dist/model.d.ts#readLogqlLogs
 readLogqlSeries: dist/model.d.ts#readLogqlSeries
 readLogs: dist/model.d.ts#readLogs
+readResource: dist/model.d.ts#readResource
+readScope: dist/model.d.ts#readScope
 readServices: dist/model.d.ts#readServices
 readTrace: dist/traces.d.ts#readTrace
 readTraces: dist/traces.d.ts#readTraces
+resourceEntries: dist/model.d.ts#resourceEntries
 sampleLogs: dist/sample.d.ts#sampleLogs
 sampleQuery: dist/sample.d.ts#sampleQuery
 sampleServices: dist/sample.d.ts#sampleServices
 sampleSpans: dist/sample.d.ts#sampleSpans
 sampleTraces: dist/sample.d.ts#sampleTraces
+scopeText: dist/model.d.ts#scopeText
 seriesName: dist/model.d.ts#seriesName
 seriesTable: dist/model.d.ts#seriesTable
 serviceParams: dist/model.d.ts#serviceParams
 severityName: dist/model.d.ts#severityName
+shortId: dist/traces.d.ts#shortId
 traceParams: dist/traces.d.ts#traceParams
 waterfall: dist/traces.d.ts#waterfall
 
@@ -105,6 +125,8 @@ export interface LogRow {
     readonly traceId: string | null;
     readonly spanId: string | null;
     readonly attributes: Readonly<Record<string, unknown>>;
+    readonly resource: Resource | null;
+    readonly scope: Scope | null;
 }
 
 ### dist/model.d.ts#LogqlExample
@@ -142,6 +164,12 @@ export interface LogqlSeriesResult {
 ### dist/model.d.ts#RANGE_PRESETS
 export declare const RANGE_PRESETS: readonly RangePreset[];
 
+### dist/model.d.ts#RESOURCE_FIRST
+export declare const RESOURCE_FIRST: readonly string[];
+
+### dist/model.d.ts#RESOURCE_FOLD
+export declare const RESOURCE_FOLD = 8;
+
 ### dist/model.d.ts#RangePreset
 export interface RangePreset {
     readonly id: string;
@@ -149,8 +177,17 @@ export interface RangePreset {
     readonly ms: number;
 }
 
+### dist/model.d.ts#Resource
+export type Resource = Readonly<Record<string, unknown>>;
+
 ### dist/model.d.ts#SEVERITY_LEVELS
 export declare const SEVERITY_LEVELS: readonly SeverityLevel[];
+
+### dist/model.d.ts#Scope
+export interface Scope {
+    readonly name: string;
+    readonly version: string | null;
+}
 
 ### dist/model.d.ts#SeriesPoint
 export interface SeriesPoint {
@@ -210,6 +247,12 @@ export interface VolumeBucket {
     readonly counts: Readonly<Record<SeverityLevel["name"] | "UNSET", number>>;
 }
 
+### dist/model.d.ts#attributeEntries
+export declare const attributeEntries: (attributes: Readonly<Record<string, unknown>>) => (readonly [string, string])[];
+
+### dist/model.d.ts#attributeText
+export declare const attributeText: (value: unknown) => string;
+
 ### dist/model.d.ts#levelOf
 export declare const levelOf: (severity: number | null) => SeverityLevel | undefined;
 
@@ -243,8 +286,20 @@ export declare const readLogqlSeries: (answer: unknown) => LogqlSeriesResult;
 ### dist/model.d.ts#readLogs
 export declare const readLogs: (answer: unknown) => LogRow[];
 
+### dist/model.d.ts#readResource
+export declare const readResource: (value: unknown) => Resource | null;
+
+### dist/model.d.ts#readScope
+export declare const readScope: (value: unknown) => Scope | null;
+
 ### dist/model.d.ts#readServices
 export declare const readServices: (answer: unknown) => ServiceRow[];
+
+### dist/model.d.ts#resourceEntries
+export declare const resourceEntries: (resource: Resource | null) => (readonly [string, string])[];
+
+### dist/model.d.ts#scopeText
+export declare const scopeText: (scope: Scope) => string;
 
 ### dist/model.d.ts#seriesName
 export declare const seriesName: (labels: Readonly<Record<string, string>>) => string;
@@ -287,6 +342,26 @@ export declare const sampleSpans: (nowMs: number, k: number) => SpanRow[];
 ### dist/sample.d.ts#sampleTraces
 export declare const sampleTraces: (nowMs: number) => TraceRow[];
 
+### dist/traces.d.ts#LINK_CHECKS
+export declare const LINK_CHECKS = 20;
+
+### dist/traces.d.ts#LinkTarget
+export type LinkTarget = "span" | "trace" | "missing" | "unknown";
+
+### dist/traces.d.ts#LinkedBy
+export interface LinkedBy {
+    readonly traceId: string;
+    readonly spanId: string;
+    readonly linkedSpanId: string;
+    readonly attributes: Readonly<Record<string, unknown>>;
+}
+
+### dist/traces.d.ts#OpenTrace
+export interface OpenTrace {
+    readonly traceId: string;
+    readonly spanIds: ReadonlySet<string>;
+}
+
 ### dist/traces.d.ts#SPAN_KINDS
 export declare const SPAN_KINDS: Readonly<Record<number, string>>;
 
@@ -296,6 +371,20 @@ export declare const SPAN_STATUS: {
     readonly ok: 1;
     readonly error: 2;
 };
+
+### dist/traces.d.ts#SpanEvent
+export interface SpanEvent {
+    readonly timeMs: number;
+    readonly name: string;
+    readonly attributes: Readonly<Record<string, unknown>>;
+}
+
+### dist/traces.d.ts#SpanLink
+export interface SpanLink {
+    readonly traceId: string;
+    readonly spanId: string;
+    readonly attributes: Readonly<Record<string, unknown>>;
+}
 
 ### dist/traces.d.ts#SpanRow
 export interface SpanRow {
@@ -309,6 +398,11 @@ export interface SpanRow {
     readonly durationMs: number;
     readonly status: number;
     readonly attributes: Readonly<Record<string, unknown>>;
+    readonly statusMessage: string | null;
+    readonly resource: Resource | null;
+    readonly scope: Scope | null;
+    readonly events: readonly SpanEvent[];
+    readonly links: readonly SpanLink[];
 }
 
 ### dist/traces.d.ts#TRACE_LIMIT
@@ -318,6 +412,7 @@ export declare const TRACE_LIMIT = 100;
 export interface TraceDetail {
     readonly spans: readonly SpanRow[];
     readonly logs: readonly LogRow[];
+    readonly linkedBy: readonly LinkedBy[];
 }
 
 ### dist/traces.d.ts#TraceFilter
@@ -362,11 +457,23 @@ export interface WaterfallRow {
 ### dist/traces.d.ts#durationText
 export declare const durationText: (ms: number) => string;
 
+### dist/traces.d.ts#eventPlace
+export declare const eventPlace: (span: Pick<SpanRow, "startMs" | "durationMs">, timeMs: number) => number;
+
+### dist/traces.d.ts#linkTarget
+export declare const linkTarget: (traceId: string, spanId: string, open: OpenTrace, stored: ReadonlyMap<string, boolean>) => LinkTarget;
+
+### dist/traces.d.ts#linkedTraces
+export declare const linkedTraces: (spans: readonly SpanRow[], traceId: string, max?: number) => string[];
+
 ### dist/traces.d.ts#readTrace
 export declare const readTrace: (answer: unknown) => TraceDetail;
 
 ### dist/traces.d.ts#readTraces
 export declare const readTraces: (answer: unknown) => readonly TraceRow[];
+
+### dist/traces.d.ts#shortId
+export declare const shortId: (id: string) => string;
 
 ### dist/traces.d.ts#traceParams
 export declare const traceParams: (filter: TraceFilter) => SinkParams;

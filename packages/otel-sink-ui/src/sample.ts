@@ -1,11 +1,41 @@
 /**
  * Sample data for the demo and the tests. It has three services with log records and traces over the last hour. A fixed
  * rule makes them, with no random numbers. `sampleQuery` answers the routes as an otel-sink does, with its filters.
+ * The records have the resource and the scope of their service, the spans have events and some have links. The
+ * oldest records are as a sink before 0.4.10 gives them: no resource, no scope, no events and no links.
  */
-import type { LogRow, SeriesRow, ServiceRow, SinkParams, SinkQuery, SinkRoute } from "./model.ts";
-import type { SpanRow, TraceRow } from "./traces.ts";
+import type { LogRow, Resource, Scope, SeriesRow, ServiceRow, SinkParams, SinkQuery, SinkRoute } from "./model.ts";
+import type { LinkedBy, SpanLink, SpanRow, TraceDetail, TraceRow } from "./traces.ts";
 
 const SERVICES = ["checkout", "inventory", "gateway"] as const;
+
+/**
+ * This function gives the resource of a sample service: 12 attributes, so the details fold the last 4. Each service
+ * has its own version, host and process.
+ */
+export const sampleResource = (service: string): Resource => {
+  const i = Math.max(0, SERVICES.indexOf(service as (typeof SERVICES)[number]));
+  return {
+    "service.name": service,
+    "service.version": `1.${4 + i}.${i * 3}`,
+    "host.name": `${service}-7f9c${i}`,
+    "process.pid": 4100 + i * 17,
+    "deployment.environment.name": "demo",
+    "host.arch": "amd64",
+    "os.type": "linux",
+    "process.runtime.name": "nodejs",
+    "process.runtime.version": "24.11.0",
+    "telemetry.sdk.language": "nodejs",
+    "telemetry.sdk.name": "opentelemetry",
+    "telemetry.sdk.version": "2.2.0",
+  };
+};
+
+/** The scope of the sample log records */
+const LOG_SCOPE: Scope = { name: "@mark1russell7/otel-ts", version: "0.16.5" };
+
+/** The records from this age on are as a sink before 0.4.10 gives them */
+const OLD_MS = 50 * 60_000;
 
 const BODIES: readonly (readonly [number, string])[] = [
   [9, "GET /api/cart 200"],
@@ -36,6 +66,8 @@ export const sampleLogs = (nowMs: number): LogRow[] =>
       // A span of sample trace i / 2: cart.load for an even record, stock.read for an odd one.
       spanId: traced ? hex(0xabc00000 + Math.floor(i / 2) * 16 + (i % 2 === 0 ? 1 : 3), 16) : null,
       attributes: { "code.function": `handler${i % 4}` },
+      resource: i * 9_000 >= OLD_MS ? null : sampleResource(SERVICES[i % SERVICES.length] ?? "checkout"),
+      scope: i * 9_000 >= OLD_MS ? null : LOG_SCOPE,
     };
   });
 
@@ -48,6 +80,32 @@ const TRACES = 200;
 /** The trace id of sample trace `k`: the trace id of the sample log records `2k` and `2k + 1` */
 const traceIdOf = (k: number): string => hex(0x5eed0000 + k, 32);
 
+/** The span id of span `n` of sample trace `k` */
+const spanIdOf = (k: number, n: number): string => hex(0xabc00000 + k * 16 + n, 16);
+
+/** The scope of each span of a sample trace, by its number: HTTP for the servers, a database and a cache client */
+const SPAN_SCOPES: readonly Scope[] = [
+  { name: "@opentelemetry/instrumentation-http", version: "0.205.0" },
+  { name: "@opentelemetry/instrumentation-http", version: "0.205.0" },
+  { name: "@opentelemetry/instrumentation-pg", version: "0.57.0" },
+  { name: "@opentelemetry/instrumentation-http", version: "0.205.0" },
+  { name: "@opentelemetry/instrumentation-ioredis", version: "0.53.0" },
+  { name: "gateway", version: null },
+];
+
+/**
+ * This function gives the links of span `n` of sample trace `k`. The trace after a failed trace retries it: its root
+ * links to the root of the failed trace. The failed span links to the same span of the trace before it, which the
+ * store has, and to a job trace that the store does not have.
+ */
+const sampleLinks = (k: number, n: number): SpanLink[] => {
+  if (n === 0 && (k + 1) % 11 === 0 && k + 1 < TRACES) return [{ traceId: traceIdOf(k + 1), spanId: spanIdOf(k + 1, 0), attributes: { "link.reason": "retry of a failed request" } }];
+  if (n !== 3 || k % 11 !== 0) return [];
+  return [
+    ...(k + 1 < TRACES ? [{ traceId: traceIdOf(k + 1), spanId: spanIdOf(k + 1, 3), attributes: { "link.reason": "same cart, the request before" } }] : []),
+    { traceId: hex(0x0dd00000 + k, 32), spanId: hex(0x0dd00000 + k, 16), attributes: { "link.reason": "the stock refresh job" } },
+  ];
+};
 /**
  * This function gives the spans of sample trace `k`: the gateway, then checkout with a database call, then inventory
  * with a cache call. Each eleventh trace fails in inventory.
@@ -58,10 +116,12 @@ export const sampleSpans = (nowMs: number, k: number): SpanRow[] => {
   const total = 40 + ((k * 37) % 260);
   const inner = total - 8;
   const failed = k % 11 === 0;
+  // The oldest traces are as a sink before 0.4.10 gives them.
+  const old = k * 18_000 >= OLD_MS;
   const span = (n: number, parent: number | null, service: string, name: string, kind: number, start: number, duration: number, status = 0): SpanRow => ({
     traceId,
-    spanId: hex(0xabc00000 + k * 16 + n, 16),
-    parentId: parent === null ? null : hex(0xabc00000 + k * 16 + parent, 16),
+    spanId: spanIdOf(k, n),
+    parentId: parent === null ? null : spanIdOf(k, parent),
     service,
     name,
     kind,
@@ -69,6 +129,11 @@ export const sampleSpans = (nowMs: number, k: number): SpanRow[] => {
     durationMs: duration,
     status,
     attributes: n === 0 ? { "http.request.method": ROOTS[k % 3]?.split(" ")[0] ?? "GET", "http.response.status_code": failed ? 503 : 200 } : {},
+    statusMessage: status === 2 ? (n === 0 ? "upstream answered 503" : "stock service answered 503") : null,
+    resource: old ? null : sampleResource(service),
+    scope: old ? null : (SPAN_SCOPES[n] ?? null),
+    events: old ? [] : sampleEvents(n, t0 + start, duration, status === 2),
+    links: old ? [] : sampleLinks(k, n),
   });
   return [
     span(0, null, "gateway", ROOTS[k % 3] ?? "GET /api/cart", 2, 0, total, failed ? 2 : 0),
@@ -78,6 +143,26 @@ export const sampleSpans = (nowMs: number, k: number): SpanRow[] => {
     span(4, 3, "inventory", "redis GET", 3, 6 + inner * 0.45, 2),
     span(5, 0, "gateway", "render", 1, total - 4, 3),
   ];
+};
+
+/**
+ * This function gives the events of span `n` of a sample trace: a cache miss in each stock read, and an exception near
+ * the end of a failed child span.
+ */
+const sampleEvents = (n: number, startMs: number, durationMs: number, failed: boolean): SpanRow["events"] => [
+  ...(n === 3 ? [{ timeMs: startMs + durationMs * 0.1, name: "cache miss", attributes: { "cache.key": "stock:sku-list" } }] : []),
+  ...(failed && n !== 0
+    ? [{ timeMs: startMs + durationMs * 0.9, name: "exception", attributes: { "exception.type": "UpstreamError", "exception.message": "stock service answered 503" } }]
+    : []),
+];
+
+/** This function gives the links into sample trace `k` from the spans of the sample traces, as the route `trace` gives them. */
+const sampleLinkedBy = (nowMs: number, k: number): LinkedBy[] => {
+  const id = traceIdOf(k);
+  // A link of the sample goes at most one trace back: only traces k - 1 and k can link into trace k.
+  return [k - 1, k]
+    .filter((j) => j >= 0 && j < TRACES)
+    .flatMap((j) => sampleSpans(nowMs, j).flatMap((s) => s.links.filter((l) => l.traceId === id).map((l) => ({ traceId: s.traceId, spanId: s.spanId, linkedSpanId: l.spanId, attributes: l.attributes }))));
 };
 
 /** This function gives the sample traces of the hour before `nowMs`, newest first, as the route `traces` gives them. */
@@ -122,7 +207,11 @@ export const sampleQuery = (nowMs: number): SinkQuery => {
     if (route === "trace") {
       const id = String(params["id"] ?? "").toLowerCase();
       const k = traces.findIndex((t) => t.traceId === id);
-      return { spans: k < 0 ? [] : sampleSpans(nowMs, k), logs: logs.filter((r) => r.traceId === id).sort((a, b) => a.timeMs - b.timeMs) };
+      return {
+        spans: k < 0 ? [] : sampleSpans(nowMs, k),
+        logs: logs.filter((r) => r.traceId === id).sort((a, b) => a.timeMs - b.timeMs),
+        linkedBy: k < 0 ? [] : sampleLinkedBy(nowMs, k),
+      } satisfies TraceDetail;
     }
     if (route === "logql") return sampleLogql(nowMs, logs, params);
     if (route !== "logs") return [];
