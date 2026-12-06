@@ -9,13 +9,27 @@ The views have the page frame, the logs view and the traces view:
 
 - the frame: the time range, the service, the light or dark theme, and the tabs Logs, Traces, Metrics and Profiles.
 - the logs view: a filter by least severity, the log volume by severity as stacked bars, and the records with the newest
-  first. Each record with a trace has a link to its trace. The LogQL mode of the view has one query box for the route
-  `logql` of the sink, and example queries. A log query shows in the log list. A metric query shows as lines on one
+  first. Each record with a trace has a link to its trace. The body of a record opens its details: its trace id and
+  span id (each opens the trace), its scope, its attributes and its resource.
+- the LogQL mode of the logs view: one query box for the route `logql` of the sink, and example queries. A log query shows in the log list. A metric query shows as lines on one
   chart, with the labels of each series. The view shows the problem of a refused query, and marks its position in the
   query.
 - the traces view: a search by span name (one name, or a prefix with a last `*`), by least duration and by status, with
   a bar of the duration of each trace. One trace shows as a waterfall of its spans under their parents, on one time
-  axis. A span opens its details: its times, its ids, its attributes and its log records.
+  axis. Each event of a span has a mark on its bar. A pointer or the focus on a mark shows the name and
+  the time of the event. A span opens its details: its times, its ids, its status message and its scope. The details also show its
+  attributes, its resource, its events, its links and its log records.
+
+The details show the full record of otel-sink 0.4.10 and later:
+
+- the resource: `service.version`, `host.name`, `process.pid` and `deployment.environment.name` first, then the other
+  keys by name. The details show 8 keys, and a button shows the others.
+- the links: each link of a span opens the trace and the span that it names. The view asks the sink for each linked
+  trace first. A link to a trace that the sink does not have is plain text, with no button.
+- linked by: the trace view lists the spans of other traces that link to it, and each one opens its trace.
+
+A record from a sink before 0.4.10 has no resource, no scope, no events and no links. The views do not show these
+parts for such a record.
 
 The views of metrics (a metric picker, the chart, the traces of a point) and profiles (a flame graph) come in the next
 versions. Their tabs say so.
@@ -80,7 +94,8 @@ are in the bundle.
 The CI opens the demo in headless Chrome on screens of 1280 and 390 px, in dark and light (`scripts/shots.ts`). The
 page has the policy of a site page. The CI fails in these conditions:
 
-- a view does not render.
+- a view does not render. In the trace view, the open span must show its event marks, its resource and its links. The
+  trace must also show the spans that link to it.
 - the page is wider than its screen, or a form control is wider than its box.
 - the page asks for a file that the bundle does not have.
 - the page makes a request to another origin.

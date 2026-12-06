@@ -1,12 +1,34 @@
 /**
  * The traces view. It searches the traces by span name, least duration and status, and shows a bar of each duration.
- * One trace shows as a waterfall of its spans. A span opens its details: its times, its attributes and its log records.
+ * One trace shows as a waterfall of its spans, with a mark at each event of a span. A span opens its details: its times,
+ * its attributes, its resource, its events, its links and its log records. A link opens the trace that it names, and the
+ * trace view lists the spans of other traces that link to it.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
-import { Alert, Badge, type BadgeColor, Button, EmptyState, Input, RadioButtonGroup } from "@grafana/ui";
+import { Alert, Badge, type BadgeColor, Button, EmptyState, Input, RadioButtonGroup, Tooltip } from "@grafana/ui";
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { readTrace, readTraces, SPAN_KINDS, SPAN_STATUS, TRACE_LIMIT, traceParams, waterfall, durationText, type SpanRow, type TraceRow, type WaterfallRow } from "./traces.ts";
-import { severityName, type LogRow, type SinkQuery, type TimeRange } from "./model.ts";
+import {
+  durationText,
+  eventPlace,
+  linkedTraces,
+  linkTarget,
+  readTrace,
+  readTraces,
+  shortId,
+  SPAN_KINDS,
+  SPAN_STATUS,
+  TRACE_LIMIT,
+  traceParams,
+  waterfall,
+  type LinkedBy,
+  type OpenTrace,
+  type SpanEvent,
+  type SpanRow,
+  type TraceRow,
+  type WaterfallRow,
+} from "./traces.ts";
+import { attributeEntries, scopeText, severityName, type LogRow, type SinkQuery, type TimeRange } from "./model.ts";
+import { DetailHeading, LinkTo, Pairs, ResourceBlock, type Pair } from "./details.tsx";
 import { colorsOf, timeText, useLoad, useWidth } from "./shared.ts";
 
 /** The status filters of the search */
@@ -31,14 +53,15 @@ interface TracesProps {
   readonly reload: number;
   /** The open trace, or undefined for the search */
   readonly traceId: string | undefined;
-  readonly onTrace: (traceId: string | undefined) => void;
+  /** This function opens a trace, with the details of one of its spans when `spanId` is given, or the search for undefined. */
+  readonly onTrace: (traceId: string | undefined, spanId?: string) => void;
   /** The span whose details are open first */
   readonly span?: string | undefined;
 }
 
 /** The traces view: the search, or the open trace */
 export const TracesView = (props: TracesProps): ReactNode =>
-  props.traceId === undefined ? <TraceSearch {...props} /> : <TraceDetailView {...props} traceId={props.traceId} />;
+  props.traceId === undefined ? <TraceSearch {...props} /> : <TraceDetailView key={props.traceId} {...props} traceId={props.traceId} />;
 
 /** The search: the filters and the traces, newest first */
 const TraceSearch = ({ query, range, service, theme, reload, onTrace }: TracesProps): ReactNode => {
@@ -144,7 +167,10 @@ const TraceLine = ({ row, longest, theme, narrow, color, onOpen }: TraceLineProp
   );
 };
 
-/** One trace: its header, its waterfall and the details of the open span */
+/** No answer of the store yet: no trace is known */
+const NO_CHECKS: ReadonlyMap<string, boolean> = new Map();
+
+/** One trace: its header, its waterfall, the details of the open span and the links into the trace */
 const TraceDetailView = ({ query, theme, reload, traceId, onTrace, span: firstSpan }: TracesProps & { readonly traceId: string }): ReactNode => {
   const load = useLoad(async () => readTrace(await query("trace", { id: traceId })), [query, traceId, reload]);
   const [open, setOpen] = useState<string | undefined>(firstSpan);
@@ -152,11 +178,30 @@ const TraceDetailView = ({ query, theme, reload, traceId, onTrace, span: firstSp
   const narrow = width > 0 && width < 640;
   const spans = load.state === "done" ? load.data.spans : [];
   const logs = load.state === "done" ? load.data.logs : [];
+  const linkedBy = load.state === "done" ? load.data.linkedBy : [];
   const fall = useMemo(() => waterfall(spans), [spans]);
   const colors = useMemo(() => serviceColors(spans.map((s) => s.service), theme), [spans, theme]);
+  const here: OpenTrace = useMemo(() => ({ traceId, spanIds: new Set(spans.map((s) => s.spanId)) }), [traceId, spans]);
+  // The view asks the store for each other trace that a link names, so a link to a trace that it does not have is text.
+  const others = useMemo(() => linkedTraces(spans, traceId), [spans, traceId]);
+  const checks = useLoad(async () => {
+    const answers = await Promise.all(others.map(async (id) => [id, await query("trace", { id }).then((a) => readTrace(a).spans.length > 0, () => undefined)] as const));
+    return new Map(answers.flatMap(([id, known]) => (known === undefined ? [] : [[id, known] as const])));
+  }, [query, others.join(","), reload]);
+  const stored = checks.state === "done" ? checks.data : NO_CHECKS;
   const c = colorsOf(theme);
   const root = fall.rows[0]?.span;
   const failed = spans.filter((s) => s.status === SPAN_STATUS.error).length;
+  /** This function opens the target of a link: a span of this trace in place, or another trace with its span open. */
+  const follow = (toTrace: string, toSpan: string): void => {
+    if (toTrace.toLowerCase() !== traceId.toLowerCase()) return onTrace(toTrace.toLowerCase(), toSpan);
+    setOpen(toSpan);
+    requestAnimationFrame(() => {
+      const line = ref.current?.querySelector<HTMLElement>(`[data-span="${CSS.escape(toSpan)}"]`);
+      line?.scrollIntoView({ block: "nearest" });
+      line?.querySelector<HTMLElement>("button")?.focus();
+    });
+  };
   return (
     <div ref={ref} data-view="trace">
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", margin: "12px 0" }}>
@@ -168,6 +213,7 @@ const TraceDetailView = ({ query, theme, reload, traceId, onTrace, span: firstSp
         {load.state === "done" ? (
           <span style={{ color: c.muted }} data-testid="trace-summary">
             {durationText(fall.durationMs)} · {spans.length} spans · {colors.size} services{failed > 0 ? ` · ${failed} failed` : ""}
+            {linkedBy.length > 0 ? ` · linked by ${linkedBy.length}` : ""}
           </span>
         ) : null}
       </div>
@@ -190,11 +236,16 @@ const TraceDetailView = ({ query, theme, reload, traceId, onTrace, span: firstSp
               color={colors.get(row.span.service) ?? c.muted}
               open={open === row.span.spanId}
               onToggle={() => setOpen(open === row.span.spanId ? undefined : row.span.spanId)}
+              onShow={() => setOpen(row.span.spanId)}
               logs={logs.filter((l) => l.spanId === row.span.spanId)}
+              here={here}
+              stored={stored}
+              onFollow={follow}
             />
           ))}
         </div>
       ) : null}
+      {linkedBy.length > 0 ? <LinkedByList linkedBy={linkedBy} spans={spans} here={here} theme={theme} onFollow={follow} /> : null}
     </div>
   );
 };
@@ -214,42 +265,59 @@ const Ruler = ({ durationMs, theme, narrow }: { readonly durationMs: number; rea
   );
 };
 
-interface SpanLineProps {
+/** The links of the details: the open trace, the answers of the store, and the function that opens a target */
+interface LinkProps {
+  readonly here: OpenTrace;
+  readonly stored: ReadonlyMap<string, boolean>;
+  readonly onFollow: (traceId: string, spanId: string) => void;
+}
+
+interface SpanLineProps extends LinkProps {
   readonly row: WaterfallRow;
   readonly theme: GrafanaTheme2;
   readonly narrow: boolean;
   readonly color: string;
   readonly open: boolean;
   readonly onToggle: () => void;
+  /** This function opens the details of the span, and does not close them */
+  readonly onShow: () => void;
   readonly logs: readonly LogRow[];
 }
 
-/** One span of the waterfall: its name under its parent, its bar on the time axis, and its details when it is open */
-const SpanLine = ({ row, theme, narrow, color, open, onToggle, logs }: SpanLineProps): ReactNode => {
+/** The most event marks on the bar of one span. The details list each event. */
+const MARK_LIMIT = 20;
+
+/** The text of an event: its name and its time from the start of its span */
+const eventText = (event: SpanEvent, span: SpanRow): string => `${event.name || "event"} at +${durationText(Math.max(0, event.timeMs - span.startMs))}`;
+
+/**
+ * One span of the waterfall: its name under its parent, its bar on the time axis with a mark at each event, and its
+ * details when it is open. The name is the button that opens the details. Each mark is a button too: a pointer or the
+ * focus shows its name and time, and a press opens the details with the list of the events.
+ */
+const SpanLine = ({ row, theme, narrow, color, open, onToggle, onShow, logs, here, stored, onFollow }: SpanLineProps): ReactNode => {
   const c = colorsOf(theme);
   const { span } = row;
   const failed = span.status === SPAN_STATUS.error;
   const indent = Math.min(row.depth, 12) * (narrow ? 8 : 14);
   return (
     <div role="treeitem" aria-level={row.depth + 1} aria-expanded={open} aria-selected={open} data-span={span.spanId} style={{ borderBottom: `1px solid ${c.border}` }}>
-      <button
-        type="button"
-        onClick={onToggle}
+      <div
         style={{
           display: "grid",
           gridTemplateColumns: narrow ? "1fr" : "minmax(0, 2fr) minmax(0, 3fr)",
           gap: narrow ? 2 : 8,
           alignItems: "center",
-          width: "100%",
           padding: "4px 8px",
           lineHeight: ROW_LINE,
           background: open ? c.border : "none",
-          border: 0,
-          cursor: "pointer",
-          textAlign: "left",
         }}
       >
-        <span style={{ paddingLeft: indent, display: "flex", gap: 6, alignItems: "center", overflow: "hidden", whiteSpace: "nowrap" }}>
+        <button
+          type="button"
+          onClick={onToggle}
+          style={{ paddingLeft: indent, display: "flex", gap: 6, alignItems: "center", overflow: "hidden", whiteSpace: "nowrap", minWidth: 0, width: "100%", paddingTop: 0, paddingBottom: 0, paddingRight: 0, background: "none", border: 0, cursor: "pointer", textAlign: "left", lineHeight: ROW_LINE }}
+        >
           <span style={{ width: 8, height: 8, borderRadius: 4, background: color, flex: "0 0 auto" }} />
           <span style={{ color: c.muted }}>{span.service}</span>
           <span style={{ fontFamily: theme.typography.fontFamilyMonospace, overflow: "hidden", textOverflow: "ellipsis" }}>{span.name}</span>
@@ -257,8 +325,9 @@ const SpanLine = ({ row, theme, narrow, color, open, onToggle, logs }: SpanLineP
           {failed ? <Badge color={"red" as BadgeColor} text="error" style={BADGE} /> : null}
           {/* The duration stays in the name column, so no label of a bar can go past an edge of the screen. */}
           <span style={{ marginLeft: "auto", paddingLeft: 8, flex: "0 0 auto", color: c.muted, fontFamily: theme.typography.fontFamilyMonospace }}>{durationText(span.durationMs)}</span>
-        </span>
-        <span style={{ position: "relative", height: 14 }}>
+        </button>
+        {/* A press on the bar also opens the details. The keyboard uses the button of the name. */}
+        <span style={{ position: "relative", height: 14, cursor: "pointer" }} onClick={onToggle}>
           <span
             style={{
               position: "absolute",
@@ -270,38 +339,123 @@ const SpanLine = ({ row, theme, narrow, color, open, onToggle, logs }: SpanLineP
               background: failed ? theme.visualization.getColorByName("red") : color,
             }}
           />
+          {span.events.slice(0, MARK_LIMIT).map((event, i) => (
+            <Tooltip key={`${event.timeMs}-${i}`} content={eventText(event, span)} placement="top">
+              <button
+                type="button"
+                data-event-mark=""
+                aria-label={`Event ${eventText(event, span)}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onShow();
+                }}
+                style={{
+                  position: "absolute",
+                  left: `calc(${(row.left + eventPlace(span, event.timeMs) * row.width) * 100}% - 5px)`,
+                  top: 0,
+                  width: 10,
+                  height: 14,
+                  padding: 0,
+                  border: 0,
+                  background: "none",
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <span aria-hidden="true" style={{ width: 7, height: 7, transform: "rotate(45deg)", background: c.text, border: `1px solid ${c.canvas}` }} />
+              </button>
+            </Tooltip>
+          ))}
         </span>
-      </button>
-      {open ? <SpanDetails span={span} offsetMs={row.offsetMs} theme={theme} narrow={narrow} logs={logs} /> : null}
+      </div>
+      {open ? <SpanDetails span={span} offsetMs={row.offsetMs} theme={theme} narrow={narrow} logs={logs} here={here} stored={stored} onFollow={onFollow} /> : null}
     </div>
   );
 };
 
-/** The details of one span: its times and ids, its attributes and its log records */
-const SpanDetails = ({ span, offsetMs, theme, narrow, logs }: { readonly span: SpanRow; readonly offsetMs: number; readonly theme: GrafanaTheme2; readonly narrow: boolean; readonly logs: readonly LogRow[] }): ReactNode => {
+/** The text of a list of attributes in one line: each key and its value */
+const AttributeLine = ({ attributes, theme }: { readonly attributes: Readonly<Record<string, unknown>>; readonly theme: GrafanaTheme2 }): ReactNode => {
+  const entries = attributeEntries(attributes);
+  if (entries.length === 0) return null;
+  return (
+    <span style={{ display: "flex", flexWrap: "wrap", gap: "0 12px", color: colorsOf(theme).muted, fontFamily: theme.typography.fontFamilyMonospace, minWidth: 0 }}>
+      {entries.map(([k, v]) => (
+        <span key={k} style={{ overflowWrap: "anywhere", minWidth: 0 }}>
+          {k}={v}
+        </span>
+      ))}
+    </span>
+  );
+};
+
+interface DetailsProps extends LinkProps {
+  readonly span: SpanRow;
+  readonly offsetMs: number;
+  readonly theme: GrafanaTheme2;
+  readonly narrow: boolean;
+  readonly logs: readonly LogRow[];
+}
+
+/** The style of a list of the details: one item for each row, with no marks */
+const LIST: CSSProperties = { listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 4 };
+
+/**
+ * The details of one span: its times, ids, status message and scope, its attributes, its resource, its events, its
+ * links and its log records. A span from a sink before 0.4.10 has no resource, no scope, no events and no links: these
+ * parts do not show.
+ */
+const SpanDetails = ({ span, offsetMs, theme, narrow, logs, here, stored, onFollow }: DetailsProps): ReactNode => {
   const c = colorsOf(theme);
-  const facts: readonly (readonly [string, string])[] = [
+  const facts: Pair[] = [
     ["Service", span.service],
     ["Kind", span.kind === null ? "?" : (SPAN_KINDS[span.kind] ?? String(span.kind))],
     ["Status", span.status === SPAN_STATUS.error ? "error" : span.status === SPAN_STATUS.ok ? "ok" : "unset"],
+    ...(span.statusMessage === null || span.statusMessage === "" ? [] : [["Status message", span.statusMessage] as const]),
     ["Start", `${timeText(span.startMs)} (+${durationText(offsetMs)})`],
     ["Duration", durationText(span.durationMs)],
     ["Span id", span.spanId],
     ["Parent id", span.parentId ?? "none"],
+    ...(span.scope === null ? [] : [["Scope", scopeText(span.scope)] as const]),
   ];
-  const attributes = Object.entries(span.attributes).sort(([a], [b]) => a.localeCompare(b));
-  // A narrow screen puts each key over its value, so a long key such as http.response.status_code is not cut in a word.
-  const pairs = [...facts, ...attributes.map(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v)] as const)];
   return (
     <div data-testid="span-details" style={{ padding: "8px 8px 12px", display: "grid", gap: 8 }}>
-      <dl style={{ display: "grid", gridTemplateColumns: narrow ? "minmax(0, 1fr)" : "minmax(0, 35%) minmax(0, 1fr)", gap: narrow ? "0 8px" : "2px 8px", margin: 0 }}>
-        {pairs.map(([k, v]) => (
-          <div key={k} style={{ display: "contents" }}>
-            <dt style={{ color: c.muted, overflowWrap: "break-word", paddingTop: narrow ? 4 : 0 }}>{k}</dt>
-            <dd style={{ margin: 0, fontFamily: theme.typography.fontFamilyMonospace, overflowWrap: "anywhere" }}>{v}</dd>
-          </div>
-        ))}
-      </dl>
+      <Pairs pairs={[...facts, ...attributeEntries(span.attributes)]} theme={theme} narrow={narrow} />
+      <ResourceBlock resource={span.resource} theme={theme} narrow={narrow} />
+      {span.events.length > 0 ? (
+        <section data-testid="span-events" style={{ display: "grid", gap: 4 }}>
+          <DetailHeading theme={theme}>Events ({span.events.length})</DetailHeading>
+          <ol aria-label="Events of the span" style={LIST}>
+            {span.events.map((event, i) => (
+              <li key={`${event.timeMs}-${i}`} style={{ display: "flex", flexWrap: "wrap", gap: "0 8px", padding: "0 8px" }}>
+                <span style={{ color: c.muted, fontFamily: theme.typography.fontFamilyMonospace }}>+{durationText(Math.max(0, event.timeMs - span.startMs))}</span>
+                <strong style={{ fontFamily: theme.typography.fontFamilyMonospace, overflowWrap: "anywhere" }}>{event.name || "event"}</strong>
+                <AttributeLine attributes={event.attributes} theme={theme} />
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
+      {span.links.length > 0 ? (
+        <section data-testid="span-links" style={{ display: "grid", gap: 4 }}>
+          <DetailHeading theme={theme}>Links ({span.links.length})</DetailHeading>
+          <ol aria-label="Links of the span" style={LIST}>
+            {span.links.map((link, i) => {
+              const target = linkTarget(link.traceId, link.spanId, here, stored);
+              return (
+                <li key={`${link.traceId}-${link.spanId}-${i}`} data-link={target} style={{ display: "flex", flexWrap: "wrap", gap: "0 8px", padding: "0 8px", fontFamily: theme.typography.fontFamilyMonospace }}>
+                  <LinkTo target={target} theme={theme} onOpen={() => onFollow(link.traceId, link.spanId)} title={targetTitle(link.traceId, link.spanId, here)}>
+                    {targetText(link.traceId, link.spanId, here)}
+                  </LinkTo>
+                  {target === "missing" ? <span style={{ color: c.muted }}>(not in the store)</span> : null}
+                  <AttributeLine attributes={link.attributes} theme={theme} />
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      ) : null}
       {logs.length > 0 ? (
         <ol aria-label="Log records of the span" style={{ listStyle: "none", margin: 0, padding: 0 }}>
           {logs.map((log, i) => (
@@ -316,5 +470,50 @@ const SpanDetails = ({ span, offsetMs, theme, narrow, logs }: { readonly span: S
         <span style={{ color: c.muted }}>No log records of this span.</span>
       )}
     </div>
+  );
+};
+
+/** The text of the target of a link: a span of the open trace, or a span of another trace */
+const targetText = (traceId: string, spanId: string, here: OpenTrace): string =>
+  traceId.toLowerCase() === here.traceId.toLowerCase() ? `span ${spanId} of this trace` : `trace ${shortId(traceId)} span ${shortId(spanId)}`;
+
+/** The full text of the target of a link, for its title */
+const targetTitle = (traceId: string, spanId: string, here: OpenTrace): string =>
+  traceId.toLowerCase() === here.traceId.toLowerCase() ? `Span ${spanId} of this trace` : `Trace ${traceId}, span ${spanId}`;
+
+interface LinkedByProps {
+  readonly linkedBy: readonly LinkedBy[];
+  readonly spans: readonly SpanRow[];
+  readonly here: OpenTrace;
+  readonly theme: GrafanaTheme2;
+  readonly onFollow: (traceId: string, spanId: string) => void;
+}
+
+/**
+ * The spans that link to this trace. Each one opens its trace with its span open. The store has each of these traces:
+ * it keeps the links of a span with that span.
+ */
+const LinkedByList = ({ linkedBy, spans, here, theme, onFollow }: LinkedByProps): ReactNode => {
+  const c = colorsOf(theme);
+  const names = new Map(spans.map((s) => [s.spanId, s.name]));
+  const stored = new Map(linkedBy.map((l) => [l.traceId.toLowerCase(), true]));
+  return (
+    <section data-testid="linked-by" style={{ display: "grid", gap: 4, marginTop: 12, fontSize: theme.typography.bodySmall.fontSize }}>
+      <h3 style={{ margin: 0, fontSize: theme.typography.h5.fontSize }}>Linked by ({linkedBy.length})</h3>
+      <ol aria-label="Spans that link to this trace" style={LIST}>
+        {linkedBy.map((l, i) => {
+          const target = linkTarget(l.traceId, l.spanId, here, stored);
+          return (
+            <li key={`${l.traceId}-${l.spanId}-${i}`} data-link={target} style={{ display: "flex", flexWrap: "wrap", gap: "0 8px", padding: "2px 8px", borderBottom: `1px solid ${c.border}`, fontFamily: theme.typography.fontFamilyMonospace }}>
+              <LinkTo target={target} theme={theme} onOpen={() => onFollow(l.traceId, l.spanId)} title={targetTitle(l.traceId, l.spanId, here)}>
+                {targetText(l.traceId, l.spanId, here)}
+              </LinkTo>
+              <span style={{ color: c.muted, overflowWrap: "anywhere" }}>to {names.get(l.linkedSpanId) ?? `span ${l.linkedSpanId}`}</span>
+              <AttributeLine attributes={l.attributes} theme={theme} />
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 };

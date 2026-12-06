@@ -102,6 +102,16 @@ export const logParams = (filter: LogFilter): SinkParams => ({
 /** This function gives the parameters of the services route for a time range. */
 export const serviceParams = (range: TimeRange): SinkParams => ({ since: Math.floor(range.fromMs), until: Math.ceil(range.toMs), limit: 1000 });
 
+/** The attributes of the resource of a record, for example `service.version` and `host.name` */
+export type Resource = Readonly<Record<string, unknown>>;
+
+/** The instrumentation scope of a record: the name and the version of the library that made it */
+export interface Scope {
+  readonly name: string;
+  /** The version, or null when the scope has none */
+  readonly version: string | null;
+}
+
 /** A log record as the logs view shows it */
 export interface LogRow {
   readonly timeMs: number;
@@ -111,7 +121,52 @@ export interface LogRow {
   readonly traceId: string | null;
   readonly spanId: string | null;
   readonly attributes: Readonly<Record<string, unknown>>;
+  /** The resource of the record, or null for a record from a sink before 0.4.10 */
+  readonly resource: Resource | null;
+  /** The instrumentation scope of the record, or null when it has none */
+  readonly scope: Scope | null;
 }
+
+/** This function decodes the field `resource` of a record: an object, else null. */
+export const readResource = (value: unknown): Resource | null => recordOf(value, "resource") ?? null;
+
+/** This function decodes the field `scope` of a record: an object with a name, else null. An empty name is no scope. */
+export const readScope = (value: unknown): Scope | null => {
+  const scope = fieldOf(value, "scope");
+  const name = textOf(scope, "name");
+  return name === undefined || name === "" ? null : { name, version: textOf(scope, "version") ?? null };
+};
+
+/** This function gives the text of a scope: its name, and its version when it has one. */
+export const scopeText = (scope: Scope): string => (scope.version === null || scope.version === "" ? scope.name : `${scope.name} ${scope.version}`);
+
+/** This function gives the text of an attribute value: a string as it is, any other value as JSON. */
+export const attributeText = (value: unknown): string => (typeof value === "string" ? value : (JSON.stringify(value) ?? String(value)));
+
+/** The resource attributes that the details show first, in this order. They tell which process made a record. */
+export const RESOURCE_FIRST: readonly string[] = ["service.version", "host.name", "process.pid", "deployment.environment.name"];
+
+/** The count of the resource attributes that the details show before a "show more" button */
+export const RESOURCE_FOLD = 8;
+
+/**
+ * This function gives the attributes of a resource in the order of the details: the keys of `RESOURCE_FIRST` that the
+ * resource has, in that order, then the other keys in the order of their names. Each value is a text.
+ */
+export const resourceEntries = (resource: Resource | null): (readonly [string, string])[] => {
+  if (resource === null) return [];
+  const first = RESOURCE_FIRST.filter((key) => Object.hasOwn(resource, key));
+  const rest = Object.keys(resource)
+    .filter((key) => !RESOURCE_FIRST.includes(key))
+    .sort((a, b) => a.localeCompare(b));
+  return [...first, ...rest].map((key) => [key, attributeText(resource[key])] as const);
+};
+
+/** This function gives the attributes of a record sorted by their names, each value as a text. */
+export const attributeEntries = (attributes: Readonly<Record<string, unknown>>): (readonly [string, string])[] =>
+  Object.entries(attributes)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, value]) => [key, attributeText(value)] as const);
 
 /** The counts of the spans of one service */
 export interface ServiceRow {
@@ -141,6 +196,8 @@ const readLog = (value: unknown): LogRow | undefined => {
     traceId: nullableText(value, "traceId"),
     spanId: nullableText(value, "spanId"),
     attributes: recordOf(value, "attributes") ?? {},
+    resource: readResource(value),
+    scope: readScope(value),
   };
 };
 

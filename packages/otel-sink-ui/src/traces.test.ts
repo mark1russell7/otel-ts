@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { rangeOf } from "./model.ts";
 import { sampleQuery, sampleSpans, sampleTraces } from "./sample.ts";
-import { durationText, readTrace, readTraces, traceParams, waterfall, type SpanRow } from "./traces.ts";
+import { durationText, eventPlace, linkedTraces, linkTarget, readTrace, readTraces, shortId, traceParams, waterfall, type SpanLink, type SpanRow } from "./traces.ts";
 
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
 
@@ -16,6 +16,11 @@ const span = (spanId: string, parentId: string | null, startMs: number, duration
   durationMs,
   status: 0,
   attributes: {},
+  statusMessage: null,
+  resource: null,
+  scope: null,
+  events: [],
+  links: [],
 });
 
 describe("trace search parameters", () => {
@@ -48,9 +53,87 @@ describe("the decoders of the trace routes", () => {
       spans: [{ traceId: "t", spanId: "a", parentId: "", service: "s", name: "root", kind: 2, startMs: 1, durationMs: 4, status: 2, attributes: { k: 1 } }, { spanId: "bad" }],
       logs: [{ timeMs: 2, service: "s", severity: 17, body: "boom", traceId: "t", spanId: "a", attributes: {} }],
     });
-    expect(detail.spans).toEqual([{ traceId: "t", spanId: "a", parentId: null, service: "s", name: "root", kind: 2, startMs: 1, durationMs: 4, status: 2, attributes: { k: 1 } }]);
+    expect(detail.spans).toEqual([
+      { traceId: "t", spanId: "a", parentId: null, service: "s", name: "root", kind: 2, startMs: 1, durationMs: 4, status: 2, attributes: { k: 1 }, statusMessage: null, resource: null, scope: null, events: [], links: [] },
+    ]);
     expect(detail.logs.map((l) => l.body)).toEqual(["boom"]);
-    expect(readTrace(null)).toEqual({ spans: [], logs: [] });
+    expect(readTrace(null)).toEqual({ spans: [], logs: [], linkedBy: [] });
+  });
+
+  it("reads the full span of otel-sink 0.4.10: status message, resource, scope, events, links, and the links into the trace", () => {
+    const detail = readTrace({
+      spans: [
+        {
+          traceId: "t",
+          spanId: "a",
+          parentId: null,
+          service: "s",
+          name: "root",
+          startMs: 1,
+          durationMs: 4,
+          status: 2,
+          attributes: {},
+          statusMessage: "boom",
+          resource: { "host.name": "h1" },
+          scope: { name: "lib", version: null },
+          events: [{ timeMs: 2.5, name: "exception", attributes: { "exception.type": "E" } }, { name: "no time" }],
+          links: [{ traceId: "u", spanId: "b", attributes: { r: 1 } }, { spanId: "no trace" }],
+        },
+      ],
+      logs: [],
+      linkedBy: [{ traceId: "v", spanId: "c", linkedSpanId: "a", attributes: {} }, { traceId: "v", spanId: "d" }],
+    });
+    expect(detail.spans[0]).toMatchObject({
+      statusMessage: "boom",
+      resource: { "host.name": "h1" },
+      scope: { name: "lib", version: null },
+      events: [{ timeMs: 2.5, name: "exception", attributes: { "exception.type": "E" } }],
+      links: [{ traceId: "u", spanId: "b", attributes: { r: 1 } }],
+    });
+    expect(detail.linkedBy).toEqual([{ traceId: "v", spanId: "c", linkedSpanId: "a", attributes: {} }]);
+  });
+});
+
+describe("the events and the links of a span", () => {
+  it("places an event on the bar of its span, from 0 at its start to 1 at its end", () => {
+    const bar = { startMs: 100, durationMs: 40 };
+    expect(eventPlace(bar, 100)).toBe(0);
+    expect(eventPlace(bar, 110)).toBe(0.25);
+    expect(eventPlace(bar, 140)).toBe(1);
+  });
+
+  it("puts an event out of its span at the nearest end, and each event of a span of no duration at 0", () => {
+    expect(eventPlace({ startMs: 100, durationMs: 40 }, 90)).toBe(0);
+    expect(eventPlace({ startMs: 100, durationMs: 40 }, 500)).toBe(1);
+    expect(eventPlace({ startMs: 100, durationMs: 0 }, 100)).toBe(0);
+    expect(eventPlace({ startMs: 100, durationMs: 40 }, Number.NaN)).toBe(0);
+  });
+
+  it("gives each other trace that the links name one time, in order, up to a most", () => {
+    const linked = (spanId: string, links: readonly SpanLink[]): SpanRow => ({ ...span(spanId, null, 0, 1), traceId: "T", links });
+    const to = (traceId: string): SpanLink => ({ traceId, spanId: "x", attributes: {} });
+    const spans = [linked("a", [to("B"), to("t"), to("c")]), linked("b", [to("b"), to("d")])];
+    expect(linkedTraces(spans, "T")).toEqual(["b", "c", "d"]);
+    expect(linkedTraces(spans, "T", 2)).toEqual(["b", "c"]);
+    expect(linkedTraces([], "T")).toEqual([]);
+  });
+
+  it("opens a span of the open trace, a trace that the store has, and nothing for a missing or unchecked target", () => {
+    const here = { traceId: "aa", spanIds: new Set(["s1"]) };
+    const stored = new Map([
+      ["bb", true],
+      ["cc", false],
+    ]);
+    expect(linkTarget("AA", "s1", here, stored)).toBe("span");
+    expect(linkTarget("aa", "gone", here, stored)).toBe("missing");
+    expect(linkTarget("BB", "s9", here, stored)).toBe("trace");
+    expect(linkTarget("cc", "s9", here, stored)).toBe("missing");
+    expect(linkTarget("dd", "s9", here, stored)).toBe("unknown");
+  });
+
+  it("gives a short form of a long id", () => {
+    expect(shortId("5eed000b5eed000b5eed000b5eed000b")).toBe("5eed000b…");
+    expect(shortId("abc")).toBe("abc");
   });
 });
 
@@ -110,6 +193,22 @@ describe("the sample traces", () => {
     const spanIds = new Set(detail.spans.map((s) => s.spanId));
     expect(detail.logs.length).toBeGreaterThan(0);
     expect(detail.logs.every((l) => l.spanId !== null && spanIds.has(l.spanId))).toBe(true);
+  });
+
+  it("have the full record: a failed trace links out and is linked by its retry, and the oldest records have no context", async () => {
+    const query = sampleQuery(NOW);
+    const traces = sampleTraces(NOW);
+    const failed = readTrace(await query("trace", { id: traces[11]?.traceId ?? "" }));
+    const span = failed.spans.find((s) => s.status === 2 && s.parentId !== null);
+    expect(span).toMatchObject({ statusMessage: "stock service answered 503", scope: { name: "@opentelemetry/instrumentation-http" } });
+    expect(Object.keys(span?.resource ?? {})).toHaveLength(12);
+    expect(span?.events.map((e) => e.name)).toEqual(["cache miss", "exception"]);
+    // One link goes to a trace that the store has, and one to a trace that it does not have.
+    const answers = await Promise.all((span?.links ?? []).map(async (l) => readTrace(await query("trace", { id: l.traceId })).spans.length));
+    expect(answers).toEqual([6, 0]);
+    expect(failed.linkedBy).toEqual([{ traceId: traces[10]?.traceId, spanId: sampleSpans(NOW, 10)[0]?.spanId, linkedSpanId: failed.spans[0]?.spanId, attributes: { "link.reason": "retry of a failed request" } }]);
+    const old = sampleSpans(NOW, 190);
+    expect(old.every((s) => s.resource === null && s.scope === null && s.events.length === 0 && s.links.length === 0)).toBe(true);
   });
 });
 

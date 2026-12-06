@@ -3,8 +3,8 @@
  * It also has the decoders of the answers of the routes `traces` and `trace` of otel-sink.
  */
 import { arrayOf, numberOf, readArray, readText, recordOf, textOf } from "@mark1russell7/optional/read";
-import type { LogRow, SinkParams, TimeRange } from "./model.ts";
-import { readLogs } from "./model.ts";
+import type { LogRow, Resource, Scope, SinkParams, TimeRange } from "./model.ts";
+import { readLogs, readResource, readScope } from "./model.ts";
 
 /** The most traces of one search */
 export const TRACE_LIMIT = 100;
@@ -57,6 +57,32 @@ export interface TraceRow {
   readonly services: readonly string[];
 }
 
+/** An event of a span at one time, for example an exception */
+export interface SpanEvent {
+  /** The time of the event, in milliseconds since the epoch */
+  readonly timeMs: number;
+  readonly name: string;
+  readonly attributes: Readonly<Record<string, unknown>>;
+}
+
+/** A link of a span to a span of a trace: the same trace or another one */
+export interface SpanLink {
+  readonly traceId: string;
+  readonly spanId: string;
+  readonly attributes: Readonly<Record<string, unknown>>;
+}
+
+/** A link into a trace: the span with the link, and the span of this trace that it goes to */
+export interface LinkedBy {
+  /** The trace of the span with the link */
+  readonly traceId: string;
+  /** The span with the link */
+  readonly spanId: string;
+  /** The span of this trace that the link goes to */
+  readonly linkedSpanId: string;
+  readonly attributes: Readonly<Record<string, unknown>>;
+}
+
 /** A span of one trace */
 export interface SpanRow {
   readonly traceId: string;
@@ -69,12 +95,24 @@ export interface SpanRow {
   readonly durationMs: number;
   readonly status: number;
   readonly attributes: Readonly<Record<string, unknown>>;
+  /** The message of the status, or null when the span has none */
+  readonly statusMessage: string | null;
+  /** The resource of the span, or null for a span from a sink before 0.4.10 */
+  readonly resource: Resource | null;
+  /** The instrumentation scope of the span, or null when it has none */
+  readonly scope: Scope | null;
+  /** The events of the span. A span from a sink before 0.4.10 has none. */
+  readonly events: readonly SpanEvent[];
+  /** The links of the span to other spans. A span from a sink before 0.4.10 has none. */
+  readonly links: readonly SpanLink[];
 }
 
-/** One trace: its spans and its log records */
+/** One trace: its spans, its log records and the links into it from other spans */
 export interface TraceDetail {
   readonly spans: readonly SpanRow[];
   readonly logs: readonly LogRow[];
+  /** The links to the spans of this trace, from spans of this trace and of other traces */
+  readonly linkedBy: readonly LinkedBy[];
 }
 
 const readTraceRow = (value: unknown): TraceRow | undefined => {
@@ -110,14 +148,88 @@ const readSpan = (value: unknown): SpanRow | undefined => {
     durationMs: Math.max(0, numberOf(value, "durationMs") ?? 0),
     status: numberOf(value, "status") ?? 0,
     attributes: recordOf(value, "attributes") ?? {},
+    statusMessage: textOf(value, "statusMessage") ?? null,
+    resource: readResource(value),
+    scope: readScope(value),
+    events: arrayOf(value, "events", readEvent) ?? [],
+    links: arrayOf(value, "links", readLink) ?? [],
   };
+};
+
+const readEvent = (value: unknown): SpanEvent | undefined => {
+  const timeMs = numberOf(value, "timeMs");
+  if (timeMs === undefined || !Number.isFinite(timeMs)) return undefined;
+  return { timeMs, name: textOf(value, "name") ?? "", attributes: recordOf(value, "attributes") ?? {} };
+};
+
+const readLink = (value: unknown): SpanLink | undefined => {
+  const traceId = textOf(value, "traceId");
+  const spanId = textOf(value, "spanId");
+  if (traceId === undefined || traceId === "" || spanId === undefined) return undefined;
+  return { traceId, spanId, attributes: recordOf(value, "attributes") ?? {} };
+};
+
+const readLinkedBy = (value: unknown): LinkedBy | undefined => {
+  const link = readLink(value);
+  const linkedSpanId = textOf(value, "linkedSpanId");
+  return link === undefined || linkedSpanId === undefined ? undefined : { ...link, linkedSpanId };
 };
 
 /** This function decodes the answer of the route `traces`: an array, or the field `traces`. It skips a row that is not a trace. */
 export const readTraces = (answer: unknown): readonly TraceRow[] => readArray(answer, readTraceRow) ?? arrayOf(answer, "traces", readTraceRow) ?? [];
 
-/** This function decodes the answer of the route `trace`: its spans and its logs. It skips a row that is not a span. */
-export const readTrace = (answer: unknown): TraceDetail => ({ spans: arrayOf(answer, "spans", readSpan) ?? [], logs: readLogs(arrayOf(answer, "logs", (v) => v) ?? []) });
+/**
+ * This function decodes the answer of the route `trace`: its spans, its logs and the links into it. It skips a row
+ * that is not a span, an event with no time and a link with no trace id. An answer of a sink before 0.4.10 has no
+ * field `linkedBy`: it gives no links.
+ */
+export const readTrace = (answer: unknown): TraceDetail => ({
+  spans: arrayOf(answer, "spans", readSpan) ?? [],
+  logs: readLogs(arrayOf(answer, "logs", (v) => v) ?? []),
+  linkedBy: arrayOf(answer, "linkedBy", readLinkedBy) ?? [],
+});
+
+/**
+ * This function gives the place of an event on the bar of its span: 0 at the start of the span, 1 at its end. An event
+ * out of the span goes to the nearest end, and each event of a span of no duration goes to 0.
+ */
+export const eventPlace = (span: Pick<SpanRow, "startMs" | "durationMs">, timeMs: number): number => {
+  if (!(span.durationMs > 0) || !Number.isFinite(timeMs)) return 0;
+  return Math.min(1, Math.max(0, (timeMs - span.startMs) / span.durationMs));
+};
+
+/** The most other traces that a trace view asks the store for, to know if it has them */
+export const LINK_CHECKS = 20;
+
+/**
+ * This function gives the other traces that the links of the spans name, each one time, in the order of the spans and
+ * their links. The view asks the store for at most `max` of them.
+ */
+export const linkedTraces = (spans: readonly SpanRow[], traceId: string, max: number = LINK_CHECKS): string[] =>
+  [...new Set(spans.flatMap((s) => s.links.map((l) => l.traceId.toLowerCase())).filter((id) => id !== traceId.toLowerCase()))].slice(0, Math.max(0, max));
+
+/**
+ * Where a link goes: `span`, a span of the open trace; `trace`, a trace that the store has; `missing`, a trace or a span
+ * that the store does not have; `unknown`, a trace that the view did not check (yet). Only `span` and `trace` open.
+ */
+export type LinkTarget = "span" | "trace" | "missing" | "unknown";
+
+/** The open trace of a view: its id and the ids of its spans */
+export interface OpenTrace {
+  readonly traceId: string;
+  readonly spanIds: ReadonlySet<string>;
+}
+
+/**
+ * This function gives the target of a link to `traceId` and `spanId`. A link into the open trace goes to its span, when
+ * the trace has that span. `stored` tells which other traces the store has: true, false, or no entry for no answer.
+ */
+export const linkTarget = (traceId: string, spanId: string, open: OpenTrace, stored: ReadonlyMap<string, boolean>): LinkTarget => {
+  const id = traceId.toLowerCase();
+  if (id === open.traceId.toLowerCase()) return open.spanIds.has(spanId) ? "span" : "missing";
+  const known = stored.get(id);
+  return known === undefined ? "unknown" : known ? "trace" : "missing";
+};
 
 /** One row of the waterfall: a span, its depth in the tree and its place on the time axis of the trace */
 export interface WaterfallRow {
@@ -186,6 +298,9 @@ export const waterfall = (spans: readonly SpanRow[]): Waterfall => {
   for (const span of [...spans].sort(byStart)) if (!seen.has(span.spanId)) place(span, 0, span.parentId !== null);
   return { rows, startMs, durationMs };
 };
+
+/** This function gives a short form of the id of a trace or a span: its first 8 digits and an ellipsis. A short id stays. */
+export const shortId = (id: string): string => (id.length > 10 ? `${id.slice(0, 8)}…` : id);
 
 /** This function gives the text of a duration: microseconds under 1 ms, milliseconds under 1 s, else seconds. */
 export const durationText = (ms: number): string => {

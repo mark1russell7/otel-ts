@@ -54,14 +54,25 @@ describe("readGate", () => {
   it("counts the traces of the trace search, and the spans and open details of one trace", () => {
     const search = readGate(frame(FIT, [], 'role="tab" role="tab" role="tab" role="tab" data-view="traces" <li style="x" data-trace="a"> <li style="x" data-trace="b">'), "traces-390-dark", 390, "traces");
     expect(search).toMatchObject({ records: 2, charts: 1, problems: [] });
-    const trace = readGate(frame(FIT, [], 'role="tab" role="tab" role="tab" role="tab" role="treeitem" role="treeitem" data-testid="span-details"'), "trace-390-dark", 390, "trace");
+    const full = 'data-event-mark="" data-testid="resource" data-testid="span-links" data-testid="linked-by"';
+    const trace = readGate(frame(FIT, [], `role="tab" role="tab" role="tab" role="tab" role="treeitem" role="treeitem" data-testid="span-details" ${full}`), "trace-390-dark", 390, "trace");
     expect(trace).toMatchObject({ records: 2, charts: 1, problems: [] });
+  });
+
+  it("fails a trace whose open span shows no event mark, no resource, no links and no spans that link to it", () => {
+    const problems = readGate(frame(FIT, [], 'role="tab" role="tab" role="tab" role="tab" role="treeitem" data-testid="span-details"'), "x", 390, "trace").problems;
+    expect(problems).toEqual([
+      "x: the waterfall shows no event mark",
+      "x: the span details show no resource",
+      "x: the span details show no links",
+      "x: the trace shows no spans that link to it",
+    ]);
   });
 
   it("fails a trace search with no trace, and a trace with no span and no open details", () => {
     const tabs = 'role="tab" role="tab" role="tab" role="tab"';
     expect(readGate(frame(FIT, [], `${tabs} data-view="traces"`), "x", 390, "traces").problems).toEqual(["x: the trace search shows no trace"]);
-    expect(readGate(frame(FIT, [], tabs), "x", 390, "trace").problems).toEqual(["x: the waterfall shows no span", "x: the span details are not open"]);
+    expect(readGate(frame(FIT, [], tabs), "x", 390, "trace").problems.slice(0, 2)).toEqual(["x: the waterfall shows no span", "x: the span details are not open"]);
   });
 
   it("counts the series of a LogQL metric query, and the mark and problem of a refused LogQL query", () => {
