@@ -32,6 +32,7 @@ import {
 import { LINKS } from "./links.ts";
 import { budget, type Slo } from "./slo.ts";
 import { logql, LogqlError, logqlWindowProblems, type LogqlWindow } from "./logql.ts";
+import { QUERY_ROUTES } from "./routes.ts";
 import type { Rows, Store } from "./store.ts";
 
 const unzip = promisify(gunzip);
@@ -63,23 +64,7 @@ export const DEFAULT_WINDOW_MS: number = 60 * 60 * 1000;
 /** The most rows of a query without `limit` */
 export const DEFAULT_LIMIT = 50;
 
-/** The routes of the queries. Each one is idempotent. */
-export const QUERY_ROUTES = [
-  "GET /api/slowest",
-  "GET /api/errors",
-  "GET /api/services",
-  "GET /api/trace",
-  "GET /api/events",
-  "GET /api/points",
-  "GET /api/stats",
-  "GET /api/metrics",
-  "GET /api/slo",
-  "GET /api/logs",
-  "GET /api/links",
-  "GET /api/traces",
-  "GET /api/names",
-  "GET /api/logql",
-] as const;
+export { QUERY_ROUTES };
 
 const s = (value: number) => ({ value, unit: "s" });
 
