@@ -180,17 +180,17 @@ const childrenOf = (node: Node): Node[] => {
   return list;
 };
 
-const textOf = (c: Compile, node: Node): string => c.text.slice(node.from, node.to);
+const sourceText = (c: Compile, node: Node): string => c.text.slice(node.from, node.to);
 
 /** The error of a node that the grammar accepts and the sink cannot run */
 const unsupported = (c: Compile, node: Node): LogqlError => {
-  const word = textOf(c, node).trim().split(/[\s(]/)[0] ?? "";
+  const word = sourceText(c, node).trim().split(/[\s(]/)[0] ?? "";
   return new LogqlError(`the sink does not support "${word.slice(0, 40)}"`, node.from);
 };
 
 /** The text of a string of LogQL: a raw string in back quotes, or a string in double quotes with the escapes of JSON */
 const stringOf = (c: Compile, node: Node): string => {
-  const raw = textOf(c, node);
+  const raw = sourceText(c, node);
   if (raw.startsWith("`")) return raw.slice(1, -1);
   try {
     const value: unknown = JSON.parse(raw);
@@ -229,7 +229,7 @@ const patternOf = (pattern: string, position: number): RE2JS => {
 const matcherOf = (c: Compile, node: Node, labelOf: (name: string, position: number) => SqlPart): SqlPart => {
   const [nameNode, opNode, valueNode] = childrenOf(node);
   if (nameNode?.name !== "Identifier" || opNode === undefined || valueNode?.name !== "String") throw unsupported(c, node);
-  const label = labelOf(textOf(c, nameNode), nameNode.from);
+  const label = labelOf(sourceText(c, nameNode), nameNode.from);
   const value = stringOf(c, valueNode);
   const text = `COALESCE(${label.sql}, '')`;
   switch (opNode.name) {
@@ -299,9 +299,9 @@ const numberFilterOf = (c: Compile, node: Node): SqlPart => {
   const [nameNode, opNode, valueNode] = childrenOf(node);
   const op = opNode === undefined ? undefined : NUMBER_OPS[opNode.name];
   if (nameNode?.name !== "Identifier" || op === undefined || valueNode?.name !== "LiteralExpr") throw unsupported(c, node);
-  const value = Number(textOf(c, valueNode).replace(/\s+/g, ""));
+  const value = Number(sourceText(c, valueNode).replace(/\s+/g, ""));
   if (!Number.isFinite(value)) throw unsupported(c, valueNode);
-  const label = pipelineLabel(c.parsers, textOf(c, nameNode), nameNode.from);
+  const label = pipelineLabel(c.parsers, sourceText(c, nameNode), nameNode.from);
   return part(`logql_number(${label.sql}) ${op} ?`, ...label.params, value);
 };
 
@@ -346,7 +346,7 @@ const DURATION_UNITS: Readonly<Record<string, number>> = { ms: 1, s: 1000, m: 60
 
 /** The milliseconds of a duration of LogQL, for example `5m` or `1h30m` */
 const durationOf = (c: Compile, node: Node): number => {
-  const text = textOf(c, node);
+  const text = sourceText(c, node);
   let ms = 0;
   let read = 0;
   for (const match of text.matchAll(/(\d+)(ms|s|m|h|d|w|y)/g)) {
@@ -405,7 +405,7 @@ const metricOf = (c: Compile, node: Node): LogqlMetric => {
         }
       };
       collect(child);
-      by = names.map((n) => ({ name: textOf(c, n), position: n.from }));
+      by = names.map((n) => ({ name: sourceText(c, n), position: n.from }));
     } else if (child.name === "MetricExpr") {
       const inner = child.firstChild;
       if (inner?.name !== "RangeAggregationExpr" || inner.nextSibling !== null) throw unsupported(c, inner ?? child);
@@ -488,7 +488,7 @@ export const logfmtValue = (line: string, key: string): string | null => {
 };
 
 /** The number of a label value, or null when the value is not a number */
-const numberOf = (value: SQLOutputValue): number | null => {
+const sqlNumber = (value: SQLOutputValue): number | null => {
   if (typeof value === "number") return value;
   if (typeof value === "bigint") return Number(value);
   if (typeof value !== "string" || value.trim() === "") return null;
@@ -510,7 +510,7 @@ const addFunctions = (db: DatabaseSync): void => {
     const re = patternOf(pattern, 0);
     return (whole === 1 ? re.matches(text) : re.test(text)) ? 1 : 0;
   });
-  db.function("logql_number", options, (value) => numberOf(value));
+  db.function("logql_number", options, (value) => sqlNumber(value));
   db.function("logql_logfmt", options, (line, key) => (typeof line === "string" && typeof key === "string" ? logfmtValue(line, key) : null));
   withFunctions.add(db);
 };
