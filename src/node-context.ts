@@ -52,6 +52,14 @@ export interface NodeContextOptions {
   loggerProvider?: NodeLoggerProviderFactory;
   /** The environment of the service name and of `OTEL_NODE_RESOURCE_DETECTORS`. Default: `process.env`. */
   env?: NodeJS.ProcessEnv;
+  /**
+   * Copy the context keys to each span and each log record. Default: true. The common keys (`enduser.id`,
+   * `session.id`, `request.id`, `record.id`) and the keys of `defineContextKeys` that `withContext` put in the active
+   * context become attributes. The context processor goes first in the span processors, unless the list has one. The
+   * log records of the logger provider get the keys before its processors see them. When false, this start adds
+   * nothing. The processors of `exportSpanProcessors()` and `exportLoggerProvider()` have their own option.
+   */
+  contextAttributes?: boolean;
 }
 
 /** The result of `startNodeContext()` */

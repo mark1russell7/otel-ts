@@ -61,6 +61,7 @@ function resolveConfig(
     faroCollectorUrl: config.faroCollectorUrl,
     faroAppName: config.faroAppName,
     sessionTracking: config.sessionTracking ?? true,
+    contextAttributes: config.contextAttributes ?? true,
     debug: config.debug ?? false,
   };
 }

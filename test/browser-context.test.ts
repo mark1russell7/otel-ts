@@ -113,6 +113,41 @@ describe("the context of init() (C6)", () => {
     expect(internal["baggage"]).toBe("b.tenant=acme");
   });
 
+  it("adds the common keys with no defineContextKeys, and writes session.id one time", async () => {
+    const ids = { "enduser.id": "u-1", "request.id": "r-1", "record.id": "n-1" };
+    otel = init({ ...QUIET, metrics: false });
+    const logger = otel.getLogger("otel-ts-browser-context");
+
+    withContext(ids, () => {
+      trace.getTracer("otel-ts-browser-context").startSpan("keys").end();
+      logger.emit({ body: "keys" });
+    });
+    // A session.id of withContext wins over the session of the page, as an attribute of the caller does
+    withContext({ "session.id": "s-other" }, () => logger.emit({ body: "other" }));
+    await otel.forceFlush();
+
+    const [span] = exportedTo<ReadableSpan>("/v1/traces");
+    expect(span!.attributes).toEqual({ ...ids, "session.id": otel.getSessionId() });
+    const records = exportedTo<ReadableLogRecord>("/v1/logs");
+    expect(records.map((record) => record.attributes)).toEqual([
+      { ...ids, "session.id": otel.getSessionId() },
+      { "session.id": "s-other" },
+    ]);
+  });
+
+  it("installs no processor of the context keys with contextAttributes false, and keeps session.id", async () => {
+    otel = init({ ...QUIET, metrics: false, contextAttributes: false });
+
+    withContext({ "enduser.id": "u-1", "b.tenant": "acme" }, () => {
+      trace.getTracer("otel-ts-browser-context").startSpan("keys").end();
+      otel!.getLogger("otel-ts-browser-context").emit({ body: "keys" });
+    });
+    await otel.forceFlush();
+
+    expect(exportedTo<ReadableSpan>("/v1/traces")[0]!.attributes).toEqual({ "session.id": otel.getSessionId() });
+    expect(exportedTo<ReadableLogRecord>("/v1/logs")[0]!.attributes).toEqual({ "session.id": otel.getSessionId() });
+  });
+
   it("refuses a second init() before the shutdown() of the first, and accepts it after", async () => {
     otel = init({ ...QUIET, metrics: false, logs: false });
     expect(() => init({ ...QUIET, metrics: false, logs: false })).toThrow(/registered already by init\(\)/);

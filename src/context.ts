@@ -9,6 +9,9 @@
  *
  * - The keys are data: `defineContextKeys` names each key, its cardinality and
  *   where it may go. A key that no call defined is refused.
+ * - The common keys (`COMMON_CONTEXT_KEYS`: `enduser.id`, `session.id`,
+ *   `request.id`, `record.id`) are always defined. `extendContextKeys` adds
+ *   the keys of a program part to them.
  * - A key with `propagate: "internal"` goes in the W3C baggage, so the
  *   propagator of otel-ts can send it on an internal call.
  * - A key with `propagate: "none"` stays in a context entry of its own. No
@@ -93,15 +96,46 @@ export const DEFAULT_MAX_LENGTH = 256;
  */
 const KEY_PATTERN = /^[A-Za-z0-9!#$%&'*+\-.^_`|~]+$/;
 
+/**
+ * The rules of the common context keys: the ids that each program part shares. Each key has high cardinality, so
+ * no metric gets it, and goes in the baggage of internal calls only (docs/CONTEXT-DESIGN.md, sections 3 and 4).
+ *
+ * - `enduser.id`: the person. The name is `ATTR_ENDUSER_ID` of the semantic conventions of OpenTelemetry.
+ * - `session.id`: the session. The name is `ATTR_SESSION_ID` of the semantic conventions of OpenTelemetry.
+ * - `request.id`: one call of a procedure.
+ * - `record.id`: the record or the node that the signal is about.
+ *
+ * This entry depends on `@opentelemetry/api` only, so the names are text here. A test holds them equal to the
+ * constants of `@opentelemetry/semantic-conventions/incubating`.
+ */
+export const COMMON_CONTEXT_KEY_SPECS = {
+  "enduser.id": { cardinality: "high", propagate: "internal" },
+  "session.id": { cardinality: "high", propagate: "internal" },
+  "request.id": { cardinality: "high", propagate: "internal" },
+  "record.id": { cardinality: "high", propagate: "internal" },
+} as const satisfies Readonly<Record<string, ContextKeySpec>>;
+
+/** A name of a common context key */
+export type CommonContextKey = keyof typeof COMMON_CONTEXT_KEY_SPECS;
+
 /*
  * The registry is on globalThis, so two copies of this package in one program
  * share their keys, as the copies of @opentelemetry/api share their globals.
  */
 const REGISTRY = Symbol.for("@mark1russell7/otel-ts/context-keys");
 type Registry = Map<string, ContextKeyRule>;
+/** The registry that this copy added the common keys to */
+let seeded: Registry | undefined;
 function registry(): Registry {
   const holder = globalThis as { [REGISTRY]?: Registry };
-  return (holder[REGISTRY] ??= new Map());
+  const known = (holder[REGISTRY] ??= new Map());
+  // The common keys are always defined. The first read adds them, so an import of this entry changes no global.
+  // A rule that an earlier copy of this package defined stays.
+  if (seeded !== known) {
+    for (const rule of COMMON_RULES) if (!known.has(rule.key)) known.set(rule.key, rule);
+    seeded = known;
+  }
+  return known;
 }
 
 /** The context entry of the keys with `propagate: "none"` */
@@ -139,11 +173,48 @@ export function defineContextKeys<K extends string>(specs: { readonly [P in K]: 
     }
   }
   for (const rule of rules.values()) known.set(rule.key, rule);
+  return keySet(rules);
+}
+
+/** The typed calls of a set of rules */
+function keySet<K extends string>(rules: ReadonlyMap<K, ContextKeyRule>): ContextKeys<K> {
   return {
     rules,
     with: (values, fn) => withContext(values, fn),
     get: (key, from) => contextValue(key, from),
   };
+}
+
+/** The rules of the common keys, with each default filled in */
+const COMMON_RULES: readonly ContextKeyRule[] = Object.entries(COMMON_CONTEXT_KEY_SPECS).map(([key, spec]) => ruleOf(key, spec));
+
+/**
+ * The common context keys, with typed calls. They are always defined: `withContext` takes them with no call of
+ * `defineContextKeys`. The starts of otel-ts copy them to each span and each log record.
+ */
+export const COMMON_CONTEXT_KEYS: ContextKeys<CommonContextKey> = keySet(
+  new Map(COMMON_RULES.map((rule) => [rule.key as CommonContextKey, rule])),
+);
+
+/**
+ * Add the keys of a program part to a set of keys, for example to `COMMON_CONTEXT_KEYS`. A key of `specs` that the
+ * set has already is an error, also with the same rules, so each name has one home. The keys of `specs` are defined
+ * as `defineContextKeys` defines them.
+ *
+ * ```ts no-run
+ * export const keys = extendContextKeys(COMMON_CONTEXT_KEYS, { "tenant.id": { cardinality: "low", propagate: "internal" } });
+ * keys.with({ "enduser.id": user.id, "tenant.id": tenant.id }, () => handle(request));
+ * ```
+ */
+export function extendContextKeys<K extends string, E extends string>(
+  base: ContextKeys<K>,
+  specs: { readonly [P in E]: ContextKeySpec },
+): ContextKeys<K | E> {
+  for (const key of Object.keys(specs)) {
+    if (base.rules.has(key as K)) throw new Error(`The context key "${key}" is in the set already: give it one home, and remove it from the new keys`);
+  }
+  const added = defineContextKeys(specs);
+  return keySet(new Map<K | E, ContextKeyRule>([...base.rules, ...added.rules]));
 }
 
 function describe(rule: ContextKeyRule): string {

@@ -63,6 +63,9 @@ runInRemoteTrace: dist/trace-echo.d.ts#runInRemoteTrace
 
 ## ./context (dist/context.d.ts): names
 
+COMMON_CONTEXT_KEYS: dist/context.d.ts#COMMON_CONTEXT_KEYS
+COMMON_CONTEXT_KEY_SPECS: dist/context.d.ts#COMMON_CONTEXT_KEY_SPECS
+CommonContextKey: dist/context.d.ts#CommonContextKey
 ContextKeyCardinality: dist/context.d.ts#ContextKeyCardinality
 ContextKeyPropagation: dist/context.d.ts#ContextKeyPropagation
 ContextKeyRule: dist/context.d.ts#ContextKeyRule
@@ -82,6 +85,7 @@ contextValue: dist/context.d.ts#contextValue
 contextValues: dist/context.d.ts#contextValues
 contextWith: dist/context.d.ts#contextWith
 defineContextKeys: dist/context.d.ts#defineContextKeys
+extendContextKeys: dist/context.d.ts#extendContextKeys
 incomingContext: dist/context.d.ts#incomingContext
 isInternalCall: dist/context.d.ts#isInternalCall
 withContext: dist/context.d.ts#withContext
@@ -303,6 +307,32 @@ export declare const DEFAULT_SERVICE_NAME = "frontend-app";
 ### dist/constants.d.ts#DEFAULT_SERVICE_VERSION
 export declare const DEFAULT_SERVICE_VERSION = "0.0.0";
 
+### dist/context.d.ts#COMMON_CONTEXT_KEYS
+export declare const COMMON_CONTEXT_KEYS: ContextKeys<CommonContextKey>;
+
+### dist/context.d.ts#COMMON_CONTEXT_KEY_SPECS
+export declare const COMMON_CONTEXT_KEY_SPECS: {
+    readonly "enduser.id": {
+        readonly cardinality: "high";
+        readonly propagate: "internal";
+    };
+    readonly "session.id": {
+        readonly cardinality: "high";
+        readonly propagate: "internal";
+    };
+    readonly "request.id": {
+        readonly cardinality: "high";
+        readonly propagate: "internal";
+    };
+    readonly "record.id": {
+        readonly cardinality: "high";
+        readonly propagate: "internal";
+    };
+};
+
+### dist/context.d.ts#CommonContextKey
+export type CommonContextKey = keyof typeof COMMON_CONTEXT_KEY_SPECS;
+
 ### dist/context.d.ts#ContextKeyCardinality
 export type ContextKeyCardinality = "low" | "high";
 
@@ -378,6 +408,11 @@ export declare function contextWith(values: ContextValues, from?: Context): Cont
 export declare function defineContextKeys<K extends string>(specs: {
     readonly [P in K]: ContextKeySpec;
 }): ContextKeys<K>;
+
+### dist/context.d.ts#extendContextKeys
+export declare function extendContextKeys<K extends string, E extends string>(base: ContextKeys<K>, specs: {
+    readonly [P in E]: ContextKeySpec;
+}): ContextKeys<K | E>;
 
 ### dist/context.d.ts#incomingContext
 export declare function incomingContext(headers: IncomingHeaders, options?: IncomingContextOptions): Context;
@@ -623,6 +658,7 @@ export interface NodeContextOptions {
     meterProvider?: NodeMeterProviderFactory;
     loggerProvider?: NodeLoggerProviderFactory;
     env?: NodeJS.ProcessEnv;
+    contextAttributes?: boolean;
 }
 
 ### dist/node-context.d.ts#startNodeContext
@@ -670,6 +706,7 @@ export declare function withRuntimeMetrics(context: StoppableTelemetry): Stoppab
 export interface ExportLogOptions {
     env?: NodeJS.ProcessEnv;
     exporter?: LogRecordExporter;
+    contextAttributes?: boolean;
 }
 
 ### dist/node-export.d.ts#ExportMetricOptions
@@ -682,6 +719,7 @@ export interface ExportMetricOptions {
 export interface ExportSpanOptions {
     env?: NodeJS.ProcessEnv;
     exporter?: SpanExporter;
+    contextAttributes?: boolean;
 }
 
 ### dist/node-export.d.ts#exportLoggerProvider
@@ -769,6 +807,7 @@ export interface NodeTelemetryOptions {
     enabled?: boolean;
     stopOnSignals?: boolean;
     env?: NodeJS.ProcessEnv;
+    contextAttributes?: boolean;
 }
 
 ### dist/node.d.ts#startNodeTelemetry

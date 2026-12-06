@@ -109,6 +109,7 @@ meter.createHistogram("checkout.duration", { unit: "ms" }).record(120);
 | `faroCollectorUrl` | `string` | Not set | The Faro collector URL. Without this URL, Faro does not start. |
 | `faroAppName` | `string` | The `serviceName` value | The Faro app name. |
 | `sessionTracking` | `boolean` | `true` | Keeps the session ID in `sessionStorage`. Refer to [Sessions](#sessions). |
+| `contextAttributes` | `boolean` | `true` | Copies the [context keys](#context-ids) of the active context to each span and each log record. With `false`, only `session.id` of the session goes on them. |
 | `debug` | `boolean` | `false` | Emits the configuration as a debug log record of the scope `@mark1russell7/otel-ts` when `init()` runs. |
 
 ### Trace headers to other origins
@@ -236,28 +237,42 @@ The core entry imports no context library, and it patches nothing. Its default i
 
 The entry `@mark1russell7/otel-ts/context` adds context ids, for example a user id or a request id, in one call. It depends on `@opentelemetry/api` only, so a library and a browser bundle can import it. It registers nothing: `init()` or `startNodeTelemetry()` registers the context manager. The design is in [docs/CONTEXT-DESIGN.md](docs/CONTEXT-DESIGN.md).
 
-1. Define the keys one time, as data:
+The common keys are always defined. `COMMON_CONTEXT_KEYS` holds them, and each program part uses these names:
 
-   ```ts
-   import { defineContextKeys } from "@mark1russell7/otel-ts/context";
+| Key | What it identifies |
+| --- | --- |
+| `enduser.id` | The person (`ATTR_ENDUSER_ID` of the semantic conventions). |
+| `session.id` | The session (`ATTR_SESSION_ID` of the semantic conventions). |
+| `request.id` | One call of a procedure. |
+| `record.id` | The record or the node that the signal is about. |
 
-   export const keys = defineContextKeys({
-     "tenant.id": { cardinality: "low", propagate: "internal" },
-     "user.id": { cardinality: "high", propagate: "internal" },
-     "feature.flag": { cardinality: "low", propagate: "none", maxLength: 32 },
-   });
-   ```
+Each common key has `cardinality: "high"` and `propagate: "internal"`. Thus a span and a log record get it, a metric does not, and only an internal call sends it.
 
-2. Run the code that knows the id in a context with it:
+1. Run the code that knows the id in a context with it:
 
    ```ts
    import { withContext, contextValue } from "@mark1russell7/otel-ts/context";
 
-   await withContext({ "user.id": user.id }, () => handle(request));
+   await withContext({ "enduser.id": user.id, "request.id": call.id }, () => handle(request));
 
    // Anywhere below, also after await:
-   contextValue("user.id");
+   contextValue("enduser.id");
    ```
+
+2. For a key of your program part, add it to the common keys one time, as data. A key that the set has already is an error, so each name has one home:
+
+   ```ts
+   import { COMMON_CONTEXT_KEYS, extendContextKeys } from "@mark1russell7/otel-ts/context";
+
+   export const keys = extendContextKeys(COMMON_CONTEXT_KEYS, {
+     "tenant.id": { cardinality: "low", propagate: "internal" },
+     "feature.flag": { cardinality: "low", propagate: "none", maxLength: 32 },
+   });
+
+   await keys.with({ "enduser.id": user.id, "tenant.id": tenant.id }, () => handle(request));
+   ```
+
+   `defineContextKeys()` defines keys with no base set.
 
 The rules:
 
@@ -278,7 +293,7 @@ In the browser, `init()` registers the context when `tracing` is on (the default
 
 - The context manager of the entry, so a value of `withContext()` stays after `await` (refer to [Context manager](#context-manager)).
 - The propagator of otel-ts. The fetch and XHR instrumentations add `traceparent` to each request that [`propagateTraceHeaderCorsUrls`](#trace-headers-to-other-origins) permits. They add `baggage` only to an internal call: start the calls to your own API in `withInternalCall()`.
-- Processors that add the value of each context key to each span and each log record. An attribute that the caller sets stays.
+- Processors that add the value of each context key to each span and each log record. An attribute that the caller sets stays. One processor writes `session.id`: a `session.id` of `withContext()` wins over the session of the page. The option `contextAttributes: false` removes the context keys, and `session.id` of the session stays.
 - Metric views that remove each key with `cardinality: "high"` from each metric.
 
 Only one part of a program registers the context. A second `init()` before the `shutdown()` of the first is an error. `shutdown()` removes the registration. With `tracing: false`, `init()` registers no context manager and no propagator.
@@ -647,7 +662,7 @@ The instrumentations patch a module when it loads, so this module must load befo
 - AsyncLocalStorage as the context manager, so a value of `withContext()` stays after `await`.
 - The propagator of otel-ts: `traceparent` and `tracestate` go on each call, and the context keys go in `baggage` only on an internal call (`withInternalCall()`).
 - A metric view that removes each key with `cardinality: "high"` from each metric.
-- With export on: a processor that adds the value of each context key to each span and each log record. An attribute that the caller sets stays.
+- A processor that adds the value of each context key to each span and each log record. An attribute that the caller sets stays. The option `contextAttributes: false` installs no such processor.
 
 Only one part of a program registers the context. A second `startNodeTelemetry()` before the `shutdown()` of the first is an error. `shutdown()` removes the registration.
 
@@ -673,6 +688,7 @@ export const telemetry = startNodeContext({
 - Each span gets a trace id, and a value of `withContext()` stays after `await`.
 - The propagator is the propagator of `/node`: `traceparent` on each call, the context keys in `baggage` only on an internal call.
 - No span leaves the process. A test gives `spanProcessors` with the exporter of its capture.
+- The context keys go on each span and on each log record of `loggerProvider`. The context processor goes first in the span processors, unless the list has one. The option `contextAttributes: false` adds nothing.
 - It adds no listener for a signal. Call `telemetry.shutdown()` in the last stage of the service.
 
 `startNodeContext()` and `startNodeTelemetry()` refuse each other: only one part of a program registers the context.

@@ -21,6 +21,7 @@ import {
 } from "@opentelemetry/resources";
 import { TracerProvider, type SpanProcessor } from "@opentelemetry/sdk-trace";
 import { ATTR_SERVICE_NAME } from "@opentelemetry/semantic-conventions";
+import { createContextSpanProcessor, isContextSpanProcessor, withContextAttributes } from "./context-attributes.js";
 import { ContextPropagator, claimContextRegistration } from "./context-propagator.js";
 import type { NodeLoggerProvider, NodeLoggerProviderFactory } from "./node-logger.js";
 import type { NodeMeterProvider, NodeMeterProviderFactory } from "./node-meter.js";
@@ -66,6 +67,17 @@ export interface NodeContextRegistrationOptions {
   readonly meterProvider?: NodeMeterProviderFactory | undefined;
   readonly loggerProvider?: NodeLoggerProviderFactory | undefined;
   readonly env?: Env | undefined;
+  /** Copy the context keys to each span and each log record. Default: true. */
+  readonly contextAttributes?: boolean | undefined;
+}
+
+/**
+ * The span processors of a registration: the context processor first when `contextAttributes` is on and the list
+ * has none (`exportSpanProcessors()` gives one), then the processors of the program.
+ */
+function registrationSpanProcessors(processors: readonly SpanProcessor[], contextAttributes: boolean): SpanProcessor[] {
+  const own = contextAttributes && !processors.some(isContextSpanProcessor) ? [createContextSpanProcessor()] : [];
+  return [...own, ...processors];
 }
 
 /** A registration of the context */
@@ -97,9 +109,12 @@ export function registerNodeContext(caller: string, options: NodeContextRegistra
     const resource = defaultResource()
       .merge(detectResources({ detectors: nodeResourceDetectors(env, options.resourceAttributes ?? {}) }))
       .merge(resourceFromAttributes({ [ATTR_SERVICE_NAME]: nodeServiceName(options.serviceName, env) }));
-    tracerProvider = new TracerProvider({ resource, spanProcessors: [...(options.spanProcessors ?? [])] });
+    const contextAttributes = options.contextAttributes ?? true;
+    tracerProvider = new TracerProvider({ resource, spanProcessors: registrationSpanProcessors(options.spanProcessors ?? [], contextAttributes) });
     meterProvider = options.meterProvider?.(resource);
-    loggerProvider = options.loggerProvider?.(resource);
+    const made = options.loggerProvider?.(resource);
+    // A factory makes the provider with its processors, so the context keys go in before the record reaches them
+    loggerProvider = made !== undefined && contextAttributes ? withContextAttributes(made) : made;
   } catch (error) {
     // A later factory threw. Stop the meter provider of an earlier factory, else its reader goes on to export on its timer.
     void stopProvider(meterProvider);

@@ -16,9 +16,10 @@
  * It registers the one context (docs/CONTEXT-DESIGN.md) also with export
  * off: AsyncLocalStorage, the propagator of otel-ts (the trace context on each
  * call, the baggage on internal calls only), and the metric view that removes
- * the keys of high cardinality. With export on, the context processors add the
- * context keys to each span and each log record. Only one part of a program
- * registers it.
+ * the keys of high cardinality. The context processors add the context keys
+ * (the common keys and the keys of the program) to each span and each log
+ * record; the option `contextAttributes` turns them off. Only one part of a
+ * program registers it.
  *
  * This entry loads the SDK and each exporter also with export off. A service
  * that exports nothing imports the entry `/node/context`, which loads none of them.
@@ -95,6 +96,13 @@ export interface NodeTelemetryOptions {
    * to an endpoint of this object, give `traceExporter` and `logExporter`.
    */
   env?: NodeJS.ProcessEnv;
+  /**
+   * Copy the context keys to each span and each log record. Default: true. The common keys (`enduser.id`,
+   * `session.id`, `request.id`, `record.id`) and the keys of `defineContextKeys` that `withContext` put in the active
+   * context become attributes. When false, this start installs no processor of the context keys. The metric view that
+   * removes each key of high cardinality stays.
+   */
+  contextAttributes?: boolean;
 }
 
 /** The signals that stop the SDK when `stopOnSignals` is true */
@@ -132,7 +140,7 @@ export function startNodeTelemetry(options: NodeTelemetryOptions = {}): NodeTele
   // same context, and nothing leaves the process. The instrumentations get the global tracer provider, as in the SDK.
   const stop = enabled
     ? startSdk(options, env, registerHook)
-    : registerNodeContext("startNodeTelemetry()", { serviceName: options.serviceName, resourceAttributes: options.resourceAttributes, env }, () => {
+    : registerNodeContext("startNodeTelemetry()", { serviceName: options.serviceName, resourceAttributes: options.resourceAttributes, env, contextAttributes: options.contextAttributes }, () => {
         registerHook();
         if (options.instrumentations) registerInstrumentations({ instrumentations: options.instrumentations });
       }).stop;
@@ -182,7 +190,8 @@ function startSdk(options: NodeTelemetryOptions, env: NodeJS.ProcessEnv, registe
     // The SDK registers its tracer provider only for a list of span processors that is not empty. Without the
     // provider, each span is the span of the API with the trace id zero. A processor that does nothing keeps the
     // provider, so each span gets a trace id, also with the traces exporter "none".
-    const exporting = nodeSpanProcessors(env, options.traceExporter);
+    const contextAttributes = options.contextAttributes ?? true;
+    const exporting = nodeSpanProcessors(env, options.traceExporter, contextAttributes);
     sdk = new NodeSDK({
       serviceName: nodeServiceName(options.serviceName, env),
       textMapPropagator: new ContextPropagator(),
@@ -190,7 +199,7 @@ function startSdk(options: NodeTelemetryOptions, env: NodeJS.ProcessEnv, registe
       // the views replace the preference of each reader
       views: contextMetricViews(histogramAggregation(env)),
       spanProcessors: exporting.length > 0 ? exporting : [new NoopSpanProcessor()],
-      logRecordProcessors: nodeLogRecordProcessors(env, options.logExporter),
+      logRecordProcessors: nodeLogRecordProcessors(env, options.logExporter, contextAttributes),
       ...(options.metricReaders ? { metricReaders: options.metricReaders } : {}),
       ...(options.resourceAttributes ? { resourceDetectors: nodeResourceDetectors(env, options.resourceAttributes) } : {}),
       ...(options.instrumentations ? { instrumentations: options.instrumentations } : {}),

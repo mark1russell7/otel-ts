@@ -6,10 +6,10 @@ import {
 import { OTLPLogExporter } from "@opentelemetry/exporter-logs-otlp-http";
 import type { ResolvedConfig } from "./types.js";
 import {
+  createSessionContextLogRecordProcessor,
   createSessionLogRecordProcessor,
   type SessionIdReader,
 } from "./session-processors.js";
-import { createContextLogRecordProcessor } from "./context-processors.js";
 
 export function setupLogs(
   resource: Resource,
@@ -24,8 +24,10 @@ export function setupLogs(
     resource,
     processors: [
       // Before the exporting processor, so every exported record has it
-      createSessionLogRecordProcessor(getSessionId),
-      createContextLogRecordProcessor(),
+      // session.id and the context keys in one processor. With contextAttributes off, session.id only.
+      config.contextAttributes
+        ? createSessionContextLogRecordProcessor(getSessionId)
+        : createSessionLogRecordProcessor(getSessionId),
       new BatchLogRecordProcessor({ exporter }),
     ],
   });

@@ -127,11 +127,12 @@ function otlpLogExporter(protocol: OtlpProtocol): LogRecordExporter {
 }
 
 /**
- * The span processors: the context processor, then a processor for `exporter`,
- * or for each exporter of the variables. No exporter gives no processor.
+ * The span processors: the context processor (when `contextAttributes` is
+ * true), then a processor for `exporter`, or for each exporter of the
+ * variables. No exporter gives no processor.
  * An OTLP exporter reads its endpoint, headers and timeout from `process.env`.
  */
-export function nodeSpanProcessors(env: Env, exporter?: SpanExporter): SpanProcessor[] {
+export function nodeSpanProcessors(env: Env, exporter?: SpanExporter, contextAttributes = true): SpanProcessor[] {
   const exporting: SpanProcessor[] = exporter
     ? [new BatchSpanProcessor({ exporter })]
     : exporterNames("traces", env).map((name) =>
@@ -139,15 +140,17 @@ export function nodeSpanProcessors(env: Env, exporter?: SpanExporter): SpanProce
           ? new SimpleSpanProcessor({ exporter: new ConsoleSpanExporter() })
           : new BatchSpanProcessor({ exporter: otlpTraceExporter(otlpProtocol("traces", env)) }),
       );
-  return exporting.length > 0 ? [createContextSpanProcessor(), ...exporting] : [];
+  if (exporting.length === 0) return [];
+  return contextAttributes ? [createContextSpanProcessor(), ...exporting] : exporting;
 }
 
 /**
- * The log record processors: the context processor, then a processor for
- * `exporter`, or for each exporter of the variables. No exporter gives no processor.
+ * The log record processors: the context processor (when `contextAttributes`
+ * is true), then a processor for `exporter`, or for each exporter of the
+ * variables. No exporter gives no processor.
  * An OTLP exporter reads its endpoint, headers and timeout from `process.env`.
  */
-export function nodeLogRecordProcessors(env: Env, exporter?: LogRecordExporter): LogRecordProcessor[] {
+export function nodeLogRecordProcessors(env: Env, exporter?: LogRecordExporter, contextAttributes = true): LogRecordProcessor[] {
   const exporting: LogRecordProcessor[] = exporter
     ? [new BatchLogRecordProcessor({ exporter })]
     : exporterNames("logs", env).map((name) =>
@@ -155,5 +158,6 @@ export function nodeLogRecordProcessors(env: Env, exporter?: LogRecordExporter):
           ? new SimpleLogRecordProcessor({ exporter: new ConsoleLogRecordExporter() })
           : new BatchLogRecordProcessor({ exporter: otlpLogExporter(otlpProtocol("logs", env)) }),
       );
-  return exporting.length > 0 ? [createContextLogRecordProcessor(), ...exporting] : [];
+  if (exporting.length === 0) return [];
+  return contextAttributes ? [createContextLogRecordProcessor(), ...exporting] : exporting;
 }

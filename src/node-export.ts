@@ -48,6 +48,11 @@ export interface ExportSpanOptions {
   env?: NodeJS.ProcessEnv;
   /** The trace exporter. With it, the processors export to it, also with no endpoint. Default: the exporters of the variables. */
   exporter?: SpanExporter;
+  /**
+   * Put the context processor first: it copies the context keys to each span. Default: true.
+   * `startNodeContext()` installs one context processor only, also when the list has one.
+   */
+  contextAttributes?: boolean;
 }
 
 /**
@@ -58,7 +63,7 @@ export interface ExportSpanOptions {
 export function exportSpanProcessors(options: ExportSpanOptions = {}): SpanProcessor[] {
   const env = options.env ?? process.env;
   if (options.exporter === undefined && !env["OTEL_EXPORTER_OTLP_ENDPOINT"]) return [];
-  return nodeSpanProcessors(env, options.exporter);
+  return nodeSpanProcessors(env, options.exporter, options.contextAttributes ?? true);
 }
 
 /** The options of `exportMeterProvider()` */
@@ -101,6 +106,8 @@ export interface ExportLogOptions {
   env?: NodeJS.ProcessEnv;
   /** The log record exporter. With it, the logger provider exports to it, also with no endpoint. Default: the exporters of the variables. */
   exporter?: LogRecordExporter;
+  /** Put the context processor first: it copies the context keys to each log record. Default: true. */
+  contextAttributes?: boolean;
 }
 
 /**
@@ -116,7 +123,7 @@ export interface ExportLogOptions {
 export function exportLoggerProvider(options: ExportLogOptions = {}): NodeLoggerProviderFactory | undefined {
   const env = options.env ?? process.env;
   if (options.exporter === undefined && !env["OTEL_EXPORTER_OTLP_ENDPOINT"]) return undefined;
-  const processors = nodeLogRecordProcessors(env, options.exporter);
+  const processors = nodeLogRecordProcessors(env, options.exporter, options.contextAttributes ?? true);
   if (processors.length === 0) return undefined;
   return (resource) => new LoggerProvider({ resource, processors });
 }
