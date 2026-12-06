@@ -41,6 +41,19 @@ describe("readGate", () => {
     expect(readGate(frame(FIT, lines), "x", 390).problems).toEqual(lines.map((l) => `x: ${l}`));
   });
 
+  it("counts the traces of the trace search, and the spans and open details of one trace", () => {
+    const search = readGate(frame(FIT, [], 'role="tab" role="tab" role="tab" role="tab" data-view="traces" <li style="x" data-trace="a"> <li style="x" data-trace="b">'), "traces-390-dark", 390, "traces");
+    expect(search).toMatchObject({ records: 2, charts: 1, problems: [] });
+    const trace = readGate(frame(FIT, [], 'role="tab" role="tab" role="tab" role="tab" role="treeitem" role="treeitem" data-testid="span-details"'), "trace-390-dark", 390, "trace");
+    expect(trace).toMatchObject({ records: 2, charts: 1, problems: [] });
+  });
+
+  it("fails a trace search with no trace, and a trace with no span and no open details", () => {
+    const tabs = 'role="tab" role="tab" role="tab" role="tab"';
+    expect(readGate(frame(FIT, [], `${tabs} data-view="traces"`), "x", 390, "traces").problems).toEqual(["x: the trace search shows no trace"]);
+    expect(readGate(frame(FIT, [], tabs), "x", 390, "trace").problems).toEqual(["x: the waterfall shows no span", "x: the span details are not open"]);
+  });
+
   it("fails a demo that did not render, and a page with no report", () => {
     expect(readGate(frame(FIT, [], ""), "x", 390).problems).toEqual(["x: the logs view shows no record", "x: the log volume chart did not render", "x: the tabs did not render"]);
     expect(readGate("<html></html>", "x", 390).problems[0]).toBe("x: the demo has no report of the catcher");

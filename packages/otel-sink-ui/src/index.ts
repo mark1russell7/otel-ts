@@ -4,4 +4,5 @@
  * browser bundle in the entry `./bundle`.
  */
 export * from "./model.ts";
-export { sampleLogs, sampleQuery, sampleServices } from "./sample.ts";
+export * from "./traces.ts";
+export { sampleLogs, sampleQuery, sampleServices, sampleSpans, sampleTraces } from "./sample.ts";

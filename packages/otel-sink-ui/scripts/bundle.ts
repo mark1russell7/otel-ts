@@ -68,7 +68,8 @@ if (gzip > GZIP_LIMIT) {
   process.exitCode = 1;
 }
 
-// The demo: the views on the sample data. ?mode=light|dark, ?tab=logs|traces|metrics|profiles, ?now=<ms> for a fixed clock.
+// The demo: the views on the sample data. ?mode=light|dark, ?tab=logs|traces|metrics|profiles, ?now=<ms> for a fixed clock,
+// ?trace=<trace id> and ?span=<span id> to open one trace and the details of one of its spans.
 writeFileSync(
   join(out, "demo.html"),
   `<!doctype html>
@@ -86,7 +87,7 @@ writeFileSync(
 import { mount, sampleQuery } from "./otel-sink-ui.js";
 const p = new URLSearchParams(location.search);
 const now = Number(p.get("now")) || Date.now();
-mount(document.getElementById("root"), { query: sampleQuery(now), mode: p.get("mode") === "light" ? "light" : "dark", tab: p.get("tab") ?? "logs", now: () => now });
+mount(document.getElementById("root"), { query: sampleQuery(now), mode: p.get("mode") === "light" ? "light" : "dark", tab: p.get("tab") ?? "logs", trace: p.get("trace") ?? undefined, span: p.get("span") ?? undefined, now: () => now });
 </script>
 </body>
 </html>

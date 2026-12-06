@@ -1,6 +1,7 @@
 // The screenshot gate of the views: it serves dist/bundle with the content security policy of a page of the site
 // (no eval, connect-src 'self'), opens the demo in headless Chrome at 1280 and 390 wide, in dark and light, and writes
-// a PNG of each to the folder of its argument. It fails in these conditions:
+// a PNG of each view (the logs, the trace search, one failed trace with its span details) to the folder of its
+// argument. It fails in these conditions:
 //
 // - a view does not render;
 // - the page is wider than its screen, or a form control is wider than its box;
@@ -20,7 +21,8 @@ import { tmpdir } from "node:os";
 import { dirname, extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { readGate } from "./gate.ts";
+import { sampleSpans } from "../src/sample.ts";
+import { readGate, type GateView } from "./gate.ts";
 
 // Chrome runs async: the server of this process answers its requests while it runs.
 const run = promisify(execFile);
@@ -107,6 +109,17 @@ const framePage = (src: string, width: number, height: number): string => `<!doc
 /** The fixed clock of the demo, so each run shows the same records */
 const NOW = Date.UTC(2026, 11, 5, 15, 0, 0);
 
+/** A failed sample trace at the fixed clock, and its span that failed: the trace view opens it with its details. */
+const FAILED = sampleSpans(NOW, 11);
+const failedSpan = FAILED.find((s) => s.status === 2);
+
+/** The views of the gate, each with the search of its demo page. The search has only ids of the sample. */
+const VIEWS: readonly { readonly name: GateView; readonly search: string }[] = [
+  { name: "logs", search: "" },
+  { name: "traces", search: "&tab=traces" },
+  { name: "trace", search: `&tab=traces&trace=${failedSpan?.traceId ?? ""}&span=${failedSpan?.spanId ?? ""}` },
+];
+
 /** The paths that the page asked for and the server did not have */
 const missing = new Set<string>();
 
@@ -117,9 +130,10 @@ const server = createServer((req, res) => {
     const width = Number(url.searchParams.get("w"));
     const height = Number(url.searchParams.get("h"));
     const mode = url.searchParams.get("mode") === "light" ? "light" : "dark";
+    const view = VIEWS.find((v) => v.name === url.searchParams.get("view")) ?? VIEWS[0];
     if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) return void res.writeHead(400).end();
     res.writeHead(200, { "content-type": "text/html", "content-security-policy": POLICY });
-    return void res.end(framePage(`/demo.html?mode=${mode}&now=${NOW}`, width, height));
+    return void res.end(framePage(`/demo.html?mode=${mode}&now=${NOW}${view?.search ?? ""}`, width, height));
   }
   const path = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, "");
   const file = join(root, path === "" ? "demo.html" : path);
@@ -145,15 +159,15 @@ try {
     [1280, 1200],
     [390, 1500],
   ] as const) {
-    for (const mode of ["dark", "light"]) {
-      const url = `http://127.0.0.1:${port}/gate-frame.html?w=${width}&h=${height}&mode=${mode}`;
+    for (const [mode, view] of ["dark", "light"].flatMap((m) => VIEWS.map((v) => [m, v.name] as const))) {
+      const url = `http://127.0.0.1:${port}/gate-frame.html?w=${width}&h=${height}&mode=${mode}&view=${view}`;
       const profile = mkdtempSync(join(tmpdir(), "sink-ui-shot-"));
       const flags = ["--headless=new", "--disable-gpu", "--no-first-run", "--no-sandbox", "--hide-scrollbars", `--user-data-dir=${profile}`, `--window-size=${width},${height}`, "--virtual-time-budget=10000"];
-      const name = `logs-${width}-${mode}`;
+      const name = `${view}-${width}-${mode}`;
       try {
         await run(chrome, [...flags, `--screenshot=${join(out, `${name}.png`)}`, url], { timeout: 90_000 });
         const top = (await run(chrome, [...flags, "--dump-dom", url], { timeout: 90_000, maxBuffer: 64 << 20 })).stdout;
-        const read = readGate(top, name, width);
+        const read = readGate(top, name, width, view);
         const { records, charts, tabs, viewport, page } = read;
         report.push(`${name}: ${JSON.stringify({ records, charts, tabs, viewport, page })}`, ...read.lines.map((l) => `  ${l}`));
         problems.push(...read.problems);
