@@ -33,4 +33,4 @@ overrides:
   # i18next-pseudo 2.2.1, the newest, comes with @grafana/i18n and asks for i18next ^19.1.0. That range has the
   # advisory GHSA-6jcc-5g8w-32mx, which 26.3.4 fixes. The code of i18next-pseudo takes only types from i18next, thus
   # the 26 line serves it. The test and the end are in packages/otel-sink-ui/scripts/i18next.test.ts.
-  "i18next-pseudo>i18next": ^26.3.4
+  "i18next-pseudo>i18next": ^27.0.0
