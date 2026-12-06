@@ -186,7 +186,7 @@ const durationOf = (c: Compile, node: Node, signed: boolean): number => {
 };
 
 /** The value of a number literal: a decimal or hexadecimal number, `Inf`, `NaN`, or a duration in seconds */
-const numberOf = (c: Compile, node: Node): number => {
+const numberLiteralOf = (c: Compile, node: Node): number => {
   const text = sourceText(c, node).trim();
   const sign = text.startsWith("-") ? -1 : 1;
   const unsigned = text.replace(/^[+-]/, "");
@@ -540,7 +540,7 @@ const binaryOf = (c: Compile, node: Node): Expr => {
 const exprOf = (c: Compile, node: Node): Expr => {
   switch (node.name) {
     case "NumberDurationLiteral":
-      return { kind: "scalar", value: numberOf(c, node) };
+      return { kind: "scalar", value: numberLiteralOf(c, node) };
     case "ParenExpr": {
       const inner = childrenOf(node);
       if (inner.length !== 1) throw unsupported(c, node);
