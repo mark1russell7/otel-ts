@@ -1,6 +1,19 @@
 # The attributes that otel-ts and otel-sink define. The names outside the namespaces otel_ts. and otel_sink. have an
 # exception in ../exceptions.json, with the reason and the roadmap item that ends it.
 groups:
+  # The resource of a page (browserAttributes of the entry /browser, and service.name). The conventions define each
+  # attribute. Weaver resolves an attribute of a dependency only when a group of this registry refers to it.
+  - id: otel_ts.page.resource
+    type: attribute_group
+    display_name: Page resource attributes
+    brief: The resource attributes of a page that otel-ts sends.
+    attributes:
+      - ref: service.name
+      - ref: browser.brands
+      - ref: browser.platform
+      - ref: browser.mobile
+      - ref: browser.language
+      - ref: user_agent.original
   - id: registry.otel_ts.page
     type: attribute_group
     display_name: Page health attributes

@@ -68,7 +68,7 @@ export type OtlpExport = LogsExport | TracesExport | MetricsExport;
 const SPAN_KINDS: readonly WeaverSpanKind[] = ["internal", "server", "client", "producer", "consumer"];
 
 /** This function gives a numeric value of OTLP JSON (a number, or an int64 as a string) as a number. */
-const numberOf = (value: string | number | undefined): number | undefined => (value === undefined ? undefined : Number(value));
+const otlpNumeric = (value: string | number | undefined): number | undefined => (value === undefined ? undefined : Number(value));
 
 /** This function gives a primitive of an OTLP value. A list of keys and values and bytes become JSON or text. */
 function primitiveOf(value: AnyValue | undefined): string | number | boolean | undefined {
@@ -104,14 +104,14 @@ function instrumentOf(metric: OtlpMetric): WeaverInstrument {
 }
 
 const numberPoint = (point: OtlpNumberPoint): WeaverDataPoint => {
-  const value = point.asDouble ?? numberOf(point.asInt);
+  const value = point.asDouble ?? otlpNumeric(point.asInt);
   return { attributes: attributesOf(point.attributes), ...(value === undefined ? {} : { value }) };
 };
 
 /** This function gives the sample of an OTLP metric. */
 function metricSample(metric: OtlpMetric): WeaverMetricSample {
   const histogram = (metric.histogram?.dataPoints ?? []).map((point): WeaverDataPoint => {
-    const count = numberOf(point.count);
+    const count = otlpNumeric(point.count);
     return { attributes: attributesOf(point.attributes), ...(count === undefined ? {} : { count }), ...(point.sum === undefined ? {} : { sum: point.sum }) };
   });
   const numbers = (metric.gauge?.dataPoints ?? metric.sum?.dataPoints ?? []).map(numberPoint);
