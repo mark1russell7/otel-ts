@@ -710,14 +710,16 @@ A service can keep its export settings in a file in its own folder, in the forma
 ```ts
 import { join } from "node:path";
 import { startNodeContext } from "@mark1russell7/otel-ts/node/context";
-import { loadOtelEnv, meterProviderFromEnv, spanProcessorsFromEnv, withRuntimeMetrics } from "@mark1russell7/otel-ts/node/env";
+import { loadOtelEnv, loggerProviderFromEnv, meterProviderFromEnv, spanProcessorsFromEnv, withRuntimeMetrics } from "@mark1russell7/otel-ts/node/env";
 
 loadOtelEnv(join(serviceHome, "otel.env"));
 const meterProvider = await meterProviderFromEnv();
+const loggerProvider = await loggerProviderFromEnv();
 const context = startNodeContext({
   serviceName: "my-service",
   spanProcessors: await spanProcessorsFromEnv(),
   ...(meterProvider === undefined ? {} : { meterProvider }),
+  ...(loggerProvider === undefined ? {} : { loggerProvider }),
 });
 // The delay of the event loop and the other metrics of the Node runtime
 export const telemetry = meterProvider === undefined ? context : withRuntimeMetrics(context);
@@ -726,6 +728,7 @@ export const telemetry = meterProvider === undefined ? context : withRuntimeMetr
 - `loadOtelEnv(file)` sets only the `OTEL_*` variables of the file that the environment does not have. It gives the names that it set, kept and ignored. A missing file sets nothing.
 - `spanProcessorsFromEnv()` gives no processor with no value in `OTEL_EXPORTER_OTLP_ENDPOINT`, and then it does not load `/node/export`. With an endpoint, install the packages of `./node/export`. Of the exporters, install only the exporter of each signal and protocol that the variables name.
 - `meterProviderFromEnv()` gives the meter provider of `exportMeterProvider()` in the same way: `undefined` with no endpoint or with `OTEL_METRICS_EXPORTER=none`.
+- `loggerProviderFromEnv()` gives the logger provider of `exportLoggerProvider()` in the same way: `undefined` with no endpoint or with `OTEL_LOGS_EXPORTER=none`. Each record of `logs.getLogger(name).emit()` then goes to the endpoint with its severity and the ids of the trace of its call.
 - `startRuntimeMetrics()` records the metrics of the Node runtime on the global meter provider, with the optional peer `@opentelemetry/instrumentation-runtime-node`. The metrics are the delay and the use of the event loop (`nodejs.eventloop.delay.p99`, `nodejs.eventloop.utilization`), the collections of the heap (`v8js.gc.duration`) and the memory of the heap. With no package, it gives `undefined`. Call `runtime.stop()` before `telemetry.shutdown()`.
 - `withRuntimeMetrics(context)` starts these metrics for a started context, and gives a context. Its `shutdown()` stops the metrics, then `context`. It is for a host that takes its context synchronously. When the start of the metrics fails, the service goes on, and `shutdown()` gives that error after it stops `context`.
 - A file in the folder of the service keeps the endpoint in that service. A global variable also reaches the other programs of the computer, for example a local collector at that endpoint.
