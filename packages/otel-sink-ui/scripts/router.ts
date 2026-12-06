@@ -2,6 +2,7 @@
 import { createReadStream } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
+import { escapeRegExp } from "@mark1russell7/text";
 
 /** The name of the package that the stub replaces. */
 export const COMPAT = "react-router-dom-v5-compat";
@@ -21,7 +22,7 @@ export async function* linesOf(chunks: AsyncIterable<string | Uint8Array>): Asyn
 }
 
 /** This function gives the regular expression of a module specifier in quotes. */
-const quoted = (module: string): string => `['"]${module.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}['"]`;
+const quoted = (module: string): string => `['"]${escapeRegExp(module)}['"]`;
 
 /**
  * This function gives the names that a file takes from a module. These are the names of `import { ... } from` and
@@ -61,7 +62,7 @@ export async function importedNames(chunks: AsyncIterable<string | Uint8Array>, 
     for (const m of text.matchAll(required)) objects.add(m[1] as string);
     for (const m of text.matchAll(direct)) names.add(m[1] as string);
     for (const object of objects) {
-      const use = new RegExp(`(?<![\\w$.])${object.replace(/\$/g, "\\$")}\\.([\\w$]+)`, "g");
+      const use = new RegExp(`(?<![\\w$.])${escapeRegExp(object)}\\.([\\w$]+)`, "g");
       for (const m of text.matchAll(use)) names.add(m[1] as string);
     }
   }

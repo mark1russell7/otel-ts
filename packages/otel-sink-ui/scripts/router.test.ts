@@ -70,6 +70,16 @@ describe("importedNames", () => {
     expect([...names].sort()).toEqual(["Link", "NavLink", "Outlet", "Route", "Routes", "default", "Location", "useLocation", "useNavigate"].sort());
   });
 
+  it("reads a module name and a variable name with special characters as literal text", async () => {
+    const odd = "we\\ird$.(mod)";
+    const text = [
+      `var $c = require('${odd}'); $c.Link; x$c.NotThis; $cc.NotThat;`,
+      "import { Wrong } from 'weXird$Z(mod)';",
+      "import { Also } from 'we\\\\ird$.(mod)x';",
+    ].join("\n");
+    expect([...(await importedNames(chunks(text, 4), odd))]).toEqual(["Link"]);
+  });
+
   it("reads bytes, with a character of two bytes across two chunks", async () => {
     const bytes = new TextEncoder().encode("// é\nimport { Link } from 'react-router-dom-v5-compat';\n");
     async function* split(): AsyncGenerator<Uint8Array> {

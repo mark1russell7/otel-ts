@@ -395,6 +395,9 @@ importers:
       '@mark1russell7/cue':
         specifier: ^2.0.0
         version: 2.1.5
+      '@mark1russell7/text':
+        specifier: ^0.0.30
+        version: 0.0.30
       '@types/react':
         specifier: ^19.2.0
         version: 19.3.3

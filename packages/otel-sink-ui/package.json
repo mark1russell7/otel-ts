@@ -72,6 +72,7 @@
     "@grafana/schema": "13.3.2",
     "@grafana/ui": "13.3.2",
     "@mark1russell7/cue": "^2.0.0",
+    "@mark1russell7/text": "^0.0.30",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "esbuild": "^0.28.2",
