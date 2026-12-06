@@ -207,7 +207,7 @@ importers:
         version: 0.5.35
       '@mark1russell7/conventions':
         specifier: ^0.65.0
-        version: 0.65.1
+        version: 0.65.2
       '@mark1russell7/grafana-infra':
         specifier: github:mark1russell7/grafana-infra#618d1ab7042455f81a81e219af6d33022551305e
         version: https://codeload.github.com/mark1russell7/grafana-infra/tar.gz/618d1ab7042455f81a81e219af6d33022551305e
@@ -1221,8 +1221,8 @@ packages:
     resolution: {integrity: sha512-7vYnlTkNTuPia5GXimxVildlFreRrbpZBqNEq92sNzd9e4pNRQ1r+BbAAH8x/uLzBLA3nr5oNJNp64tDs5zA8A==}
     engines: {node: '>=22.12'}
 
-  '@mark1russell7/conventions@0.65.1':
-    resolution: {integrity: sha512-lfDEInEOsuH0Lsd6VrP0sQDITqlhdXOKX7gp2fV75j+LMyRZq6ZRWEjRRlG/gRaSW8YSTvLQ03X8M8kEFsAsVg==}
+  '@mark1russell7/conventions@0.65.2':
+    resolution: {integrity: sha512-43V2xzx0l3aDVjl+DRt7KwQhjsTxR5k/hx+vT+bcO2flebWSmEfqlh6dZRHJPONrPKC8wFFm64OzhoDGSE7AZQ==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -4919,7 +4919,7 @@ snapshots:
 
   '@mark1russell7/api-report@0.5.35':
     dependencies:
-      '@mark1russell7/conventions': 0.65.1
+      '@mark1russell7/conventions': 0.65.2
 
   '@mark1russell7/code-shape@0.0.2': {}
 
@@ -4931,7 +4931,7 @@ snapshots:
     transitivePeerDependencies:
       - zod
 
-  '@mark1russell7/conventions@0.65.1':
+  '@mark1russell7/conventions@0.65.2':
     dependencies:
       '@mark1russell7/code-shape': 0.0.2
       '@mark1russell7/text': 0.0.33
