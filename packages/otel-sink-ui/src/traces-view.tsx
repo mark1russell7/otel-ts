@@ -1,6 +1,6 @@
 /**
- * The traces view: a search of the traces (span name, least duration, status), the result with a bar of each duration,
- * and one trace as a waterfall of its spans. A span opens its details: its times, its attributes and its log records.
+ * The traces view. It searches the traces by span name, least duration and status, and shows a bar of each duration.
+ * One trace shows as a waterfall of its spans. A span opens its details: its times, its attributes and its log records.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
 import { Alert, Badge, type BadgeColor, Button, EmptyState, Input, RadioButtonGroup } from "@grafana/ui";

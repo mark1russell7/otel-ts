@@ -5,14 +5,17 @@ The views of traces, logs, metrics and profiles of an [otel-sink](../otel-sink),
 through one query function that the page gives. Thus they make no request of their own, and they need no Grafana
 server.
 
-Version 0.1 has the page frame and the logs view:
+The views have the page frame, the logs view and the traces view:
 
 - the frame: the time range, the service, the light or dark theme, and the tabs Logs, Traces, Metrics and Profiles.
 - the logs view: a filter by least severity, the log volume by severity as stacked bars, and the records with the newest
   first. Each record with a trace has a link to its trace.
+- the traces view: a search by span name (one name, or a prefix with a last `*`), by least duration and by status, with
+  a bar of the duration of each trace. One trace shows as a waterfall of its spans under their parents, on one time
+  axis. A span opens its details: its times, its ids, its attributes and its log records.
 
-The views of traces (search, the span waterfall, span details), metrics (a metric picker, the chart, the traces of a
-point) and profiles (a flame graph) come in the next versions. Their tabs say so.
+The views of metrics (a metric picker, the chart, the traces of a point) and profiles (a flame graph) come in the next
+versions. Their tabs say so.
 
 ## Use in a page with no bundler
 
@@ -40,7 +43,8 @@ route as an object. It resolves to the JSON body of the answer. A 400 answer of 
 it as the error, and the view shows the problems.
 
 The bundle needs no `unsafe-eval` in the content security policy of the page. The demo page `dist/bundle/demo.html`
-shows the views on sample data: `?mode=light`, `?tab=traces` and `?now=<ms>` change it.
+shows the views on sample data: `?mode=light`, `?tab=traces` and `?now=<ms>` change it. `?trace=<trace id>` opens one
+trace, and `?span=<span id>` opens the details of one of its spans. The options `trace` and `span` of `mount` do the same.
 
 ## Use with a bundler
 

@@ -1,6 +1,6 @@
 /**
- * The hooks and helpers that each view uses: the colors of a theme, the width of an element, the load of a query and
- * the text of a time.
+ * The hooks and helpers that each view uses. They give the colors of a theme, the width of an element, the load of a
+ * query and the text of a time.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
 import { useEffect, useRef, useState, type RefObject } from "react";

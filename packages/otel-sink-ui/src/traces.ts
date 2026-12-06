@@ -1,6 +1,6 @@
 /**
- * The model of the traces view, with no React: the parameters of a trace search, the decoders of the answers of the
- * routes `traces` and `trace` of otel-sink, and the waterfall of one trace.
+ * The model of the traces view, with no React. It has the parameters of a trace search and the waterfall of one trace.
+ * It also has the decoders of the answers of the routes `traces` and `trace` of otel-sink.
  */
 import { arrayOf, numberOf, readArray, readText, recordOf, textOf } from "@mark1russell7/optional/read";
 import type { LogRow, SinkParams, TimeRange } from "./model.ts";
