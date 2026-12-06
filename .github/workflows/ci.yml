@@ -36,12 +36,44 @@ jobs:
     permissions:
       contents: read
 
+  # The views of packages/otel-sink-ui: the browser bundle with its gzip size limit, and the screenshots of the demo at
+  # 1280 and 390 wide, in dark and light, under the content security policy of a site page. The job fails when a view
+  # does not render, when the page is wider than its screen, when the page asks for a file that the bundle does not
+  # have, when the page makes a request to another origin, or when the policy refuses a script. The screenshots are
+  # an artifact of the run.
+  sink-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@6377ef32cac725389d29637ed872a61dbff38152 # main
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: mark1russell7/template/.github/actions/pnpm-install@6377ef32cac725389d29637ed872a61dbff38152 # main
+      - run: pnpm --filter @mark1russell7/otel-sink-ui run build
+      - run: pnpm --filter @mark1russell7/otel-sink-ui run shots "$RUNNER_TEMP/sink-ui-shots"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sink-ui-screenshots
+          path: ${{ runner.temp }}/sink-ui-shots
+          if-no-files-found: warn
+
   # The summary check of the ruleset of main: each job passed (CI.md of the template, "The check of the
   # ruleset").
   ci-ok:
     name: CI OK
     if: ${{ !cancelled() }}
-    needs: [ci, site]
+    needs: [ci, site, sink-ui]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions: {}

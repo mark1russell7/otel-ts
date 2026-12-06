@@ -21,3 +21,5 @@ trustPolicyExclude:
 allowBuilds:
   # Its install script only prints a note about the versions of its command-line tools.
   protobufjs: false
+  # Its install script only checks the binary; the binary comes from its optional package of the platform.
+  esbuild: false
