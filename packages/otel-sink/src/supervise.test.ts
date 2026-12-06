@@ -2,7 +2,8 @@ import { superviseGroup } from "@mark1russell7/service/host";
 import { fakeHost } from "@mark1russell7/service/testing";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_SINK_PORT, sinkPortOf } from "./service.ts";
-import { SINK_PROGRAM, SUPERVISED_ENV, sinkGroupSpec } from "./supervise.ts";
+import { PROFILES } from "./index.ts";
+import { SINK_PROGRAM, SUPERVISED_ENV, declareSupervisor, sinkGroupSpec } from "./supervise.ts";
 
 const PROGRAM = { program: "Z:\\node\\node.exe", entry: "Z:\\npm\\otel-sink\\dist\\main.js" };
 const ENV = "Z:\\home\\.otel-sink\\sink.env";
@@ -37,6 +38,17 @@ describe("sinkGroupSpec", () => {
     expect(child?.sent).toContain("shutdown");
     expect(child?.ended).toBe(true);
   });
+});
+
+describe("declareSupervisor", () => {
+  // A bug class (0.4.8): the declaration had no policies, so run() threw at the start and the user service stopped at once.
+  // describe() is the check of run(): it throws when a policy, the startup budget, the phases or the effect of a second signal is missing.
+  for (const [name, profile] of Object.entries(PROFILES)) {
+    it(`passes describe() with the profile ${name}`, () => {
+      const description = declareSupervisor({ ...PROGRAM, envFile: ENV, port: 4328, profile }, windows().ports).describe();
+      expect(description.name).toBe("otel-sink-supervisor");
+    });
+  }
 });
 
 describe("sinkPortOf", () => {

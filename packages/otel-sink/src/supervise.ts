@@ -16,7 +16,7 @@
  *   and the sink. The group writes `sink.json` for the child.
  */
 import { service } from "@mark1russell7/service";
-import type { ServiceBuilder } from "@mark1russell7/service";
+import type { Profile, ServiceBuilder } from "@mark1russell7/service";
 import type { GroupSpec, HostPorts } from "@mark1russell7/service/host";
 import { superviseGroup } from "@mark1russell7/service/host";
 import { SERVICE_NAME, discoveryHandle, sinkStateDir, type SinkServiceOptions } from "./service.ts";
@@ -26,6 +26,16 @@ export const SINK_PROGRAM = "sink";
 
 /** This variable tells the sink that a supervisor started it. Then the sink writes no discovery file, and it obeys its IPC channel. */
 export const SUPERVISED_ENV = "OTEL_SINK_SUPERVISED";
+
+/** These are the options of the supervisor: the program of the sink, the port of its API, and the profile of the shutdown. */
+export interface SupervisorOptions extends SinkServiceOptions {
+  /** This number is the port of the API of the sink. The discovery file names it. */
+  readonly port: number;
+  /** This profile gives the phases of the shutdown and the effect of a second signal, as for the sink. */
+  readonly profile: Profile;
+}
+
+const s = (value: number) => ({ value, unit: "s" as const });
 
 /**
  * This function gives the group of the supervisor: one program, the sink. The env file goes to the sink at each start,
@@ -57,14 +67,19 @@ export const sinkGroupSpec = (options: SinkServiceOptions, ports: Pick<HostPorts
  * @param ports - The host: `nodeHostPorts()` in the program, `fakeHost().ports` in a test.
  * @returns The declaration.
  */
-export const declareSupervisor = (options: SinkServiceOptions & { readonly port: number }, ports: HostPorts): ServiceBuilder => {
+export const declareSupervisor = (options: SupervisorOptions, ports: HostPorts): ServiceBuilder => {
   const group = superviseGroup(sinkGroupSpec(options, ports), ports, { notesInLog: true });
   const none = { system: null, knobs: {}, operations: {} };
+  // The runtime has no defaults: a declaration with no policies fails in run(). The policies are those of the sink.
   return service(`${SERVICE_NAME}-supervisor`)
     .trigger("parent-exit")
     .dependency("discovery", none, discoveryHandle(options.port, ports))
     .dependency("group", none, {
       connect: () => group.start(),
       close: () => group.stop(),
-    });
+    })
+    .readiness({ type: "debounce", interval: s(5), failAfter: 3, recoverAfter: 1 })
+    .liveness({ type: "window", failAfter: s(45) })
+    .startup(s(30))
+    .profile(options.profile);
 };
