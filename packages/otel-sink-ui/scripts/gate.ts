@@ -1,8 +1,23 @@
 // The reader of the screenshot gate: from the DOM of the frame page, the facts of the demo and the problems. It has no
 // browser and no file, so a test can give it a DOM.
 
-/** The views that the gate shows: the logs, the trace search, and one trace with the details of one span */
-export type GateView = "logs" | "traces" | "trace";
+/**
+ * The views that the gate shows. They are the logs, the trace search and one trace with the details of one span. They
+ * are also the series of a LogQL metric query and the problem of a refused LogQL query.
+ */
+export type GateView = "logs" | "traces" | "trace" | "logql" | "logql-problem";
+
+/**
+ * The facts that the gate counts in each view. `records` counts the rows of the view, and `charts` counts its chart or
+ * its open details. Each text is the problem when a count is 0.
+ */
+const COUNTS: Readonly<Record<GateView, { readonly records: RegExp; readonly charts: RegExp; readonly noRecords: string; readonly noCharts: string }>> = {
+  logs: { records: /<li data-severity=/g, charts: /class="u-over"/g, noRecords: "the logs view shows no record", noCharts: "the log volume chart did not render" },
+  traces: { records: /<li [^>]*data-trace=/g, charts: /data-view="traces"/g, noRecords: "the trace search shows no trace", noCharts: "the traces view did not render" },
+  trace: { records: /role="treeitem"/g, charts: /data-testid="span-details"/g, noRecords: "the waterfall shows no span", noCharts: "the span details are not open" },
+  logql: { records: /<li [^>]*data-series=/g, charts: /class="u-over"/g, noRecords: "the LogQL view shows no series", noCharts: "the LogQL series chart did not render" },
+  "logql-problem": { records: /<mark[ >]/g, charts: /data-testid="logql-problem"/g, noRecords: "the LogQL problem has no mark at its position", noCharts: "the LogQL view shows no problem" },
+};
 
 /** The facts of one screenshot of the demo, and the GATE lines of its catcher */
 export interface GateRead {
@@ -29,8 +44,9 @@ export function readGate(top: string, name: string, width: number, view: GateVie
   // Only the copy of the demo DOM in the template.
   const dom = /<template id="demo-dom">([\s\S]*)<\/template>/.exec(top)?.[1] ?? "";
   const count = (re: RegExp): number => (dom.match(re) ?? []).length;
-  const records = count(view === "logs" ? /<li data-severity=/g : view === "traces" ? /<li [^>]*data-trace=/g : /role="treeitem"/g);
-  const charts = count(view === "trace" ? /data-testid="span-details"/g : view === "logs" ? /class="u-over"/g : /data-view="traces"/g);
+  const expect = COUNTS[view];
+  const records = count(expect.records);
+  const charts = count(expect.charts);
   const tabs = count(/role="tab"/g);
   // Only the report element: the source of the catcher has the word GATE too.
   const reportTag = /<pre id="gate-report"([^>]*)>([^<]*)<\/pre>/.exec(dom);
@@ -47,8 +63,8 @@ export function readGate(top: string, name: string, width: number, view: GateVie
   if (attr("under") !== "") problems.push(`${name}: text starts past the left edge of the screen: ${attr("under")}`);
   if (attr("overlap") !== "") problems.push(`${name}: two boxes of text overlap: ${attr("overlap")}`);
   if (attr("wide") !== "") problems.push(`${name}: a form control is wider than its box: ${attr("wide")}`);
-  if (records === 0) problems.push(`${name}: ${view === "logs" ? "the logs view shows no record" : view === "traces" ? "the trace search shows no trace" : "the waterfall shows no span"}`);
-  if (charts === 0) problems.push(`${name}: ${view === "logs" ? "the log volume chart did not render" : view === "traces" ? "the traces view did not render" : "the span details are not open"}`);
+  if (records === 0) problems.push(`${name}: ${expect.noRecords}`);
+  if (charts === 0) problems.push(`${name}: ${expect.noCharts}`);
   if (tabs < 4) problems.push(`${name}: the tabs did not render`);
   for (const line of lines) if (!ACCEPTED.test(line)) problems.push(`${name}: ${line}`);
   return { records, charts, tabs, viewport, page, lines, problems };

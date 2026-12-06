@@ -21,6 +21,8 @@ export interface MountOptions {
   readonly span?: string | undefined;
   /** The clock of the time ranges. The default is `Date.now`. */
   readonly now?: (() => number) | undefined;
+  /** The LogQL query that the logs view runs first. When it is given, the logs view opens in its LogQL mode. */
+  readonly logql?: string | undefined;
 }
 
 /** This function renders the views into `element` and gives the function that removes them. */
@@ -28,7 +30,7 @@ export const mount = (element: Element, options: MountOptions): (() => void) => 
   const root = createRoot(element);
   root.render(
     <StrictMode>
-      <App query={options.query} mode={options.mode} tab={options.tab} trace={options.trace} span={options.span} now={options.now} />
+      <App query={options.query} mode={options.mode} tab={options.tab} trace={options.trace} span={options.span} now={options.now} logql={options.logql} />
     </StrictMode>,
   );
   return () => root.unmount();

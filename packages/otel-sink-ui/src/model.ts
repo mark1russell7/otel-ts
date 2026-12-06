@@ -11,7 +11,7 @@ export type TabId = "logs" | "traces" | "metrics" | "profiles";
 export type ThemeMode = "light" | "dark";
 
 /** The query routes of an otel-sink that the views read */
-export type SinkRoute = "logs" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names";
+export type SinkRoute = "logs" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql";
 
 /** The parameters of one query: the query string of the route */
 export type SinkParams = Readonly<Record<string, string | number>>;
@@ -193,3 +193,141 @@ export const problemOf = (error: unknown): string => {
   if (problems !== undefined && problems.length > 0) return problems.join("; ");
   return error instanceof Error ? error.message : String(error);
 };
+
+/**
+ * This function gives the position of the problem in a failed LogQL query: the field `position` of a 400 answer of the
+ * route `logql`. It is the index of a character of the query, from 0. Other errors give `undefined`.
+ */
+export const positionOf = (error: unknown): number | undefined => {
+  const position = isRecord(error) ? numberOf(error, "position") : undefined;
+  return position !== undefined && Number.isSafeInteger(position) && position >= 0 ? position : undefined;
+};
+
+/** The inputs of a LogQL query */
+export interface LogqlFilter {
+  readonly range: TimeRange;
+  /** The LogQL query */
+  readonly query: string;
+  /** Only the records of this service, when it is given */
+  readonly service?: string | undefined;
+  /** The most log records of a log query, or the most series of a metric query */
+  readonly limit?: number | undefined;
+  /** The time between two points of a metric query, in milliseconds. The sink default gives approximately 100 points. */
+  readonly stepMs?: number | undefined;
+}
+
+/** This function gives the parameters of the route `logql` for a query. It leaves out each empty filter. */
+export const logqlParams = (filter: LogqlFilter): SinkParams => ({
+  query: filter.query.trim(),
+  since: Math.floor(filter.range.fromMs),
+  until: Math.ceil(filter.range.toMs),
+  limit: filter.limit ?? LOG_LIMIT,
+  ...(filter.service === undefined || filter.service === "" ? {} : { service: filter.service }),
+  ...(filter.stepMs === undefined ? {} : { step: Math.max(1, Math.round(filter.stepMs)) }),
+});
+
+/** One point of a series of a metric query */
+export interface SeriesPoint {
+  readonly timeMs: number;
+  readonly value: number;
+}
+
+/** One series of a metric query: its labels and its points, in the order of their times */
+export interface SeriesRow {
+  readonly labels: Readonly<Record<string, string>>;
+  readonly points: readonly SeriesPoint[];
+}
+
+/** The answer of a LogQL log query: the log records, the newest first */
+export interface LogqlLogsResult {
+  readonly kind: "logs";
+  readonly rows: readonly LogRow[];
+}
+
+/** The answer of a LogQL metric query: the series on one step */
+export interface LogqlSeriesResult {
+  readonly kind: "series";
+  readonly stepMs: number;
+  readonly series: readonly SeriesRow[];
+  /** True when the query gave more series than the limit. The answer has the first series. */
+  readonly truncated: boolean;
+}
+
+/** The answer of a LogQL query, as the logs view shows it */
+export type LogqlResult = LogqlLogsResult | LogqlSeriesResult;
+
+/** This function decodes the answer of a LogQL log query. It skips a record that is not a log record. */
+export const readLogqlLogs = (answer: unknown): LogqlLogsResult => ({ kind: "logs", rows: readLogs(fieldOf(answer, "records")) });
+
+const readPoint = (value: unknown): SeriesPoint | undefined => {
+  const timeMs = numberOf(value, "timeMs");
+  const point = numberOf(value, "value");
+  return timeMs === undefined || point === undefined || !Number.isFinite(timeMs) || !Number.isFinite(point) ? undefined : { timeMs, value: point };
+};
+
+const readSeriesRow = (value: unknown): SeriesRow | undefined => {
+  const labels = recordOf(value, "labels");
+  if (labels === undefined) return undefined;
+  const text = Object.entries(labels).flatMap(([name, label]) => (typeof label === "string" ? [[name, label] as const] : []));
+  const points = rowsOf(fieldOf(value, "points"), readPoint).sort((a, b) => a.timeMs - b.timeMs);
+  return { labels: Object.fromEntries(text), points };
+};
+
+/**
+ * This function decodes the answer of a LogQL metric query. It skips a series with no labels and a point with no time
+ * or no number. A label that is not text is not kept.
+ */
+export const readLogqlSeries = (answer: unknown): LogqlSeriesResult => ({
+  kind: "series",
+  stepMs: numberOf(answer, "stepMs") ?? 0,
+  series: rowsOf(fieldOf(answer, "series"), readSeriesRow),
+  truncated: fieldOf(answer, "truncated") === true,
+});
+
+/** This function decodes the answer of the route `logql` by its `kind`. It gives `undefined` for an answer of another kind. */
+export const readLogql = (answer: unknown): LogqlResult | undefined => {
+  const kind = textOf(answer, "kind");
+  if (kind === "logs") return readLogqlLogs(answer);
+  if (kind === "series") return readLogqlSeries(answer);
+  return undefined;
+};
+
+/** This function gives the name of a series in the form of LogQL, for example `{service="api"}`. The labels are sorted. */
+export const seriesName = (labels: Readonly<Record<string, string>>): string =>
+  `{${Object.keys(labels)
+    .sort()
+    .map((name) => `${name}=${JSON.stringify(labels[name])}`)
+    .join(", ")}}`;
+
+/** The points of some series on one time axis: the times of all points, sorted, and a value or null for each series */
+export interface SeriesTable {
+  readonly times: readonly number[];
+  /** One list for each series, in the order of the series, with one value for each time */
+  readonly values: readonly (readonly (number | null)[])[];
+}
+
+/** This function puts the points of the series on one time axis. A series with no point at a time gets null there. */
+export const seriesTable = (series: readonly SeriesRow[]): SeriesTable => {
+  const times = [...new Set(series.flatMap((s) => s.points.map((p) => p.timeMs)))].sort((a, b) => a - b);
+  const index = new Map(times.map((t, i) => [t, i]));
+  const values = series.map((s) => {
+    const row: (number | null)[] = times.map(() => null);
+    for (const p of s.points) row[index.get(p.timeMs) ?? 0] = p.value;
+    return row;
+  });
+  return { times, values };
+};
+
+/** An example LogQL query that the view offers */
+export interface LogqlExample {
+  /** What the query gives, in a few words */
+  readonly label: string;
+  readonly query: string;
+}
+
+/** The example queries of the LogQL box. Each one runs on a sink and on the sample data. */
+export const LOGQL_EXAMPLES: readonly LogqlExample[] = [
+  { label: "Lines with 503 in checkout", query: '{service="checkout"} |= "503"' },
+  { label: "Lines without GET", query: '{service=~".+"} != "GET"' },
+  { label: "Records each 5 min, by service", query: 'sum by (service) (count_over_time({service=~".+"}[5m]))' },
+];
