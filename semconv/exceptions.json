@@ -1,0 +1,26 @@
+[
+  {
+    "names": ["page.health.basis", "page.health.probe", "page.health.age_ms", "page.load.id", "page.load.start_ms", "page.state", "page.actions", "page.sample"],
+    "rule": "A custom attribute has a namespace of its owner, so a later convention cannot take its name.",
+    "reason": "The records of page health shipped with these names in 0.14.0, and the sink and its queries read them. A rename is a break for each reader.",
+    "end": "S2"
+  },
+  {
+    "names": ["error.record.id", "error.code", "error.causes", "error.procedure", "error.input_digest"],
+    "rule": "A custom attribute is not in a namespace of the conventions. The namespace error belongs to the conventions (error.type).",
+    "reason": "The error records shipped with these names in 0.8.6, and the error view and the sink read them. A rename is a break for each reader.",
+    "end": "S2"
+  },
+  {
+    "names": ["browser.page.error", "browser.page.crash", "browser.page.hang", "browser.page.discard", "browser.page.crash.retracted"],
+    "rule": "A custom event is not in a namespace of the conventions. The namespace browser belongs to the conventions (browser.web_vital).",
+    "reason": "The events of page health shipped with these names in 0.14.0, and the retention rules and the queries of the sink select browser.page.*. A rename is a break for each reader.",
+    "end": "S2"
+  },
+  {
+    "names": ["signal", "rule", "reason"],
+    "rule": "An attribute has a namespace.",
+    "reason": "The metrics of the store shipped with these attributes. The readings of /pull and the dashboards key on them.",
+    "end": "S2"
+  }
+]

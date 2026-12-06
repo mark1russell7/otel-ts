@@ -248,6 +248,21 @@ Diagnostics: dist/log.d.ts#Diagnostics
 DiagnosticsOptions: dist/log.d.ts#DiagnosticsOptions
 diagnostics: dist/log.d.ts#diagnostics
 
+## ./weaver (dist/weaver.d.ts): names
+
+OtlpExport: dist/weaver.d.ts#OtlpExport
+WeaverAttribute: dist/weaver.d.ts#WeaverAttribute
+WeaverDataPoint: dist/weaver.d.ts#WeaverDataPoint
+WeaverInstrument: dist/weaver.d.ts#WeaverInstrument
+WeaverLogSample: dist/weaver.d.ts#WeaverLogSample
+WeaverMetricSample: dist/weaver.d.ts#WeaverMetricSample
+WeaverResourceSample: dist/weaver.d.ts#WeaverResourceSample
+WeaverSample: dist/weaver.d.ts#WeaverSample
+WeaverSpanKind: dist/weaver.d.ts#WeaverSpanKind
+WeaverSpanSample: dist/weaver.d.ts#WeaverSpanSample
+WeaverValue: dist/weaver.d.ts#WeaverValue
+weaverSamples: dist/weaver.d.ts#weaverSamples
+
 ## Declarations
 
 ### dist/call-trace.d.ts#CallTrace
@@ -823,8 +838,12 @@ export interface OtlpLogRecord {
 ### dist/otlp-json.d.ts#OtlpMetric
 export interface OtlpMetric {
     readonly name: string;
+    readonly unit?: string;
+    readonly description?: string;
     readonly sum?: {
         readonly dataPoints?: readonly OtlpNumberPoint[];
+        readonly isMonotonic?: boolean;
+        readonly aggregationTemporality?: number;
     };
     readonly gauge?: {
         readonly dataPoints?: readonly OtlpNumberPoint[];
@@ -1071,6 +1090,75 @@ export interface OtelTsInstance {
     getMeter(name: string): import("@opentelemetry/api").Meter;
     getLogger(name: string): import("@opentelemetry/api").Logger;
 }
+
+### dist/weaver.d.ts#OtlpExport
+export type OtlpExport = LogsExport | TracesExport | MetricsExport;
+
+### dist/weaver.d.ts#WeaverAttribute
+export interface WeaverAttribute {
+    readonly name: string;
+    readonly value: WeaverValue;
+}
+
+### dist/weaver.d.ts#WeaverDataPoint
+export interface WeaverDataPoint {
+    readonly attributes: readonly WeaverAttribute[];
+    readonly value?: number;
+    readonly count?: number;
+    readonly sum?: number;
+}
+
+### dist/weaver.d.ts#WeaverInstrument
+export type WeaverInstrument = "counter" | "updowncounter" | "gauge" | "histogram";
+
+### dist/weaver.d.ts#WeaverLogSample
+export interface WeaverLogSample {
+    readonly log: {
+        readonly event_name: string;
+        readonly severity_number: number;
+        readonly severity_text: string;
+        readonly body: string;
+        readonly attributes: readonly WeaverAttribute[];
+    };
+}
+
+### dist/weaver.d.ts#WeaverMetricSample
+export interface WeaverMetricSample {
+    readonly metric: {
+        readonly name: string;
+        readonly instrument: WeaverInstrument;
+        readonly unit: string;
+        readonly data_points: readonly WeaverDataPoint[];
+    };
+}
+
+### dist/weaver.d.ts#WeaverResourceSample
+export interface WeaverResourceSample {
+    readonly resource: {
+        readonly attributes: readonly WeaverAttribute[];
+    };
+}
+
+### dist/weaver.d.ts#WeaverSample
+export type WeaverSample = WeaverResourceSample | WeaverLogSample | WeaverSpanSample | WeaverMetricSample;
+
+### dist/weaver.d.ts#WeaverSpanKind
+export type WeaverSpanKind = "internal" | "server" | "client" | "producer" | "consumer";
+
+### dist/weaver.d.ts#WeaverSpanSample
+export interface WeaverSpanSample {
+    readonly span: {
+        readonly name: string;
+        readonly kind: WeaverSpanKind;
+        readonly attributes: readonly WeaverAttribute[];
+    };
+}
+
+### dist/weaver.d.ts#WeaverValue
+export type WeaverValue = string | number | boolean | readonly (string | number | boolean)[];
+
+### dist/weaver.d.ts#weaverSamples
+export declare function weaverSamples(exports: readonly OtlpExport[]): WeaverSample[];
 
 ### dist/zone.d.ts#ContextManagerOption
 export type ContextManagerOption = Types.ContextManagerOption<"zone" | "stack">;

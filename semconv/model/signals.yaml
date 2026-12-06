@@ -1,0 +1,126 @@
+# The events and metrics that otel-ts and otel-sink emit.
+groups:
+  - id: event.browser.page.error
+    type: event
+    name: browser.page.error
+    stability: development
+    brief: An uncaught error or an unhandled rejection of a page.
+    attributes:
+      - ref: page.health.basis
+        requirement_level: required
+      - ref: url.path
+        requirement_level: required
+      - ref: page.load.id
+        requirement_level: recommended
+      - ref: exception.type
+        requirement_level: required
+      - ref: exception.message
+        requirement_level: required
+      - ref: error.record.id
+        requirement_level: required
+      - ref: error.code
+        requirement_level: recommended
+      - ref: error.causes
+        requirement_level: recommended
+      - ref: error.procedure
+        requirement_level: recommended
+      - ref: error.input_digest
+        requirement_level: recommended
+
+  - id: event.browser.page.crash
+    type: event
+    name: browser.page.crash
+    stability: development
+    brief: A load of a page that stopped with no exit, found by a later load.
+    attributes: &stale
+      - ref: page.health.basis
+        requirement_level: required
+      - ref: url.path
+        requirement_level: required
+      - ref: page.load.id
+        requirement_level: required
+      - ref: page.health.probe
+        requirement_level: recommended
+      - ref: page.health.age_ms
+        requirement_level: recommended
+      - ref: page.load.start_ms
+        requirement_level: recommended
+      - ref: page.state
+        requirement_level: recommended
+      - ref: page.actions
+        requirement_level: recommended
+      - ref: page.sample
+        requirement_level: recommended
+
+  - id: event.browser.page.hang
+    type: event
+    name: browser.page.hang
+    stability: development
+    brief: A load of a page whose main thread stopped its beats, found by another tab.
+    attributes: *stale
+
+  - id: event.browser.page.discard
+    type: event
+    name: browser.page.discard
+    stability: development
+    brief: A load of a page that the browser discarded.
+    attributes: *stale
+
+  - id: event.browser.page.crash.retracted
+    type: event
+    name: browser.page.crash.retracted
+    stability: development
+    brief: A load that a report called crashed came back, so the report was wrong.
+    attributes: *stale
+
+  - id: metric.otel_sink.store.rows
+    type: metric
+    metric_name: otel_sink.store.rows
+    stability: development
+    brief: The rows of each signal, and of the events of each rule, at the time of the reading.
+    instrument: gauge
+    unit: "{row}"
+    attributes:
+      - ref: signal
+        requirement_level: required
+      - ref: rule
+        requirement_level:
+          conditionally_required: When the signal is events.
+
+  - id: metric.otel_sink.store.bytes
+    type: metric
+    metric_name: otel_sink.store.bytes
+    stability: development
+    brief: The bytes of the rows of each signal, and of the events of each rule.
+    instrument: gauge
+    unit: By
+    attributes:
+      - ref: signal
+        requirement_level: required
+      - ref: rule
+        requirement_level:
+          conditionally_required: When the signal is events.
+
+  - id: metric.otel_sink.store.file.size
+    type: metric
+    metric_name: otel_sink.store.file.size
+    stability: development
+    brief: The size of the SQLite file of the store.
+    instrument: gauge
+    unit: By
+
+  - id: metric.otel_sink.store.deleted
+    type: metric
+    metric_name: otel_sink.store.deleted
+    stability: development
+    brief: The rows that the store deleted after it opened, by signal and by reason.
+    instrument: counter
+    unit: "{row}"
+    attributes:
+      - ref: signal
+        requirement_level: required
+      - ref: rule
+        requirement_level:
+          conditionally_required: When the signal is events.
+      - ref: reason
+        requirement_level: required
