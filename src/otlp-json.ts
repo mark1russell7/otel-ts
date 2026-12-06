@@ -59,6 +59,20 @@ export interface LogsExport {
   }[];
 }
 
+/** An event of a span at one time, in the JSON of OTLP, for example an exception */
+export interface OtlpSpanEvent {
+  readonly timeUnixNano?: Nanos;
+  readonly name?: string;
+  readonly attributes?: readonly KeyValue[];
+}
+
+/** A link from a span to a span of the same trace or of another trace, in the JSON of OTLP */
+export interface OtlpSpanLink {
+  readonly traceId?: string;
+  readonly spanId?: string;
+  readonly attributes?: readonly KeyValue[];
+}
+
 /**
  * A span, in the JSON of OTLP. The field `kind` is 1 (internal), 2 (server), 3 (client), 4 (producer) or 5 (consumer).
  * The code of the status is 0 (unset), 1 (ok) or 2 (error).
@@ -73,6 +87,10 @@ export interface OtlpSpan {
   readonly endTimeUnixNano?: Nanos;
   readonly attributes?: readonly KeyValue[];
   readonly status?: { readonly code?: number; readonly message?: string };
+  /** The events of the span, in the order of their times */
+  readonly events?: readonly OtlpSpanEvent[];
+  /** The links of the span to other spans */
+  readonly links?: readonly OtlpSpanLink[];
 }
 
 /** The body of an export of traces, in the JSON of OTLP */

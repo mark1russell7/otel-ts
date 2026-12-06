@@ -28,6 +28,7 @@ LINK_WINDOW_MS: dist/links.d.ts#LINK_WINDOW_MS
 Link: dist/links.d.ts#Link
 LinkKey: dist/links.d.ts#LinkKey
 LinkSignal: dist/links.d.ts#LinkSignal
+LinkedByView: dist/query.d.ts#LinkedByView
 LogRow: dist/otlp.d.ts#LogRow
 LogView: dist/query.d.ts#LogView
 LogWindow: dist/query.d.ts#LogWindow
@@ -64,6 +65,8 @@ type OtlpResource: @mark1russell7/otel-ts/otlp#OtlpResource (external)
 type OtlpScope: @mark1russell7/otel-ts/otlp#OtlpScope (external)
 OtlpShapeError: dist/otlp.d.ts#OtlpShapeError
 type OtlpSpan: @mark1russell7/otel-ts/otlp#OtlpSpan (external)
+type OtlpSpanEvent: @mark1russell7/otel-ts/otlp#OtlpSpanEvent (external)
+type OtlpSpanLink: @mark1russell7/otel-ts/otlp#OtlpSpanLink (external)
 PROFILES: dist/index.d.ts#PROFILES
 PROMQL_LOOKBACK_MS: dist/promql.d.ts#PROMQL_LOOKBACK_MS
 PRUNE_BATCHES: dist/index.d.ts#PRUNE_BATCHES
@@ -80,12 +83,17 @@ RECEIVER_ROUTES: dist/api.d.ts#RECEIVER_ROUTES
 ROW_OVERHEAD: dist/store.d.ts#ROW_OVERHEAD
 RangeFunction: dist/logql.d.ts#RangeFunction
 RecordOf: dist/links.d.ts#RecordOf
+ResourceRow: dist/otlp.d.ts#ResourceRow
+ResourceView: dist/query.d.ts#ResourceView
 RetentionRules: dist/retention.d.ts#RetentionRules
+RowContext: dist/otlp.d.ts#RowContext
 Rows: dist/store.d.ts#Rows
 SIGNALS: dist/retention.d.ts#SIGNALS
 SINK_METRICS: dist/metrics.d.ts#SINK_METRICS
 SLOW_BURN: dist/slo.d.ts#SLOW_BURN
 SampleView: dist/logql.d.ts#SampleView
+ScopeRow: dist/otlp.d.ts#ScopeRow
+ScopeView: dist/query.d.ts#ScopeView
 SeriesView: dist/logql.d.ts#SeriesView
 ServiceView: dist/query.d.ts#ServiceView
 Signal: dist/retention.d.ts#Signal
@@ -95,7 +103,10 @@ SignalSize: dist/store.d.ts#SignalSize
 type SinkIdentity: dist/api.d.ts#SinkIdentity
 SinkMetrics: dist/metrics.d.ts#SinkMetrics
 Slo: dist/slo.d.ts#Slo
+SpanEventView: dist/query.d.ts#SpanEventView
 SpanIndicator: dist/slo.d.ts#SpanIndicator
+SpanLinkRow: dist/otlp.d.ts#SpanLinkRow
+SpanLinkView: dist/query.d.ts#SpanLinkView
 SpanRow: dist/otlp.d.ts#SpanRow
 SpanView: dist/query.d.ts#SpanView
 SqlPart: dist/logql.d.ts#SqlPart
@@ -104,6 +115,7 @@ Store: dist/store.d.ts#Store
 StoreOptions: dist/store.d.ts#StoreOptions
 TIME_COLUMN: dist/store.d.ts#TIME_COLUMN
 TRACE_ID: dist/query.d.ts#TRACE_ID
+TraceDetail: dist/query.d.ts#TraceDetail
 TraceView: dist/query.d.ts#TraceView
 TraceWindow: dist/query.d.ts#TraceWindow
 type TracesExport: @mark1russell7/otel-ts/otlp#TracesExport (external)
@@ -415,7 +427,7 @@ export interface SinkMetrics {
 export declare function sinkMetrics(store: () => Store): SinkMetrics;
 
 ### dist/otlp.d.ts#LogRow
-export interface LogRow {
+export interface LogRow extends RowContext {
     readonly timeNs: bigint;
     readonly service: string;
     readonly severity: number | null;
@@ -432,7 +444,7 @@ export declare class OtlpShapeError extends Error {
 }
 
 ### dist/otlp.d.ts#PointRow
-export interface PointRow {
+export interface PointRow extends RowContext {
     readonly timeNs: bigint;
     readonly service: string;
     readonly metric: string;
@@ -441,8 +453,33 @@ export interface PointRow {
     readonly histogram: string | null;
 }
 
+### dist/otlp.d.ts#ResourceRow
+export interface ResourceRow {
+    readonly hash: string;
+    readonly attributes: string;
+}
+
+### dist/otlp.d.ts#RowContext
+export interface RowContext {
+    readonly resource?: ResourceRow | null | undefined;
+    readonly scope?: ScopeRow | null | undefined;
+}
+
+### dist/otlp.d.ts#ScopeRow
+export interface ScopeRow {
+    readonly name: string;
+    readonly version: string;
+}
+
+### dist/otlp.d.ts#SpanLinkRow
+export interface SpanLinkRow {
+    readonly traceId: string;
+    readonly spanId: string;
+    readonly attributes: string;
+}
+
 ### dist/otlp.d.ts#SpanRow
-export interface SpanRow {
+export interface SpanRow extends RowContext {
     readonly traceId: string;
     readonly spanId: string;
     readonly parentId: string | null;
@@ -453,6 +490,9 @@ export interface SpanRow {
     readonly endNs: bigint;
     readonly status: number;
     readonly attributes: string;
+    readonly statusMessage?: string | null | undefined;
+    readonly events?: string | null | undefined;
+    readonly links?: readonly SpanLinkRow[] | undefined;
 }
 
 ### dist/otlp.d.ts#UNKNOWN_SERVICE
@@ -533,6 +573,16 @@ export interface HistogramView {
     readonly bucketCounts: readonly number[];
 }
 
+### dist/query.d.ts#LinkedByView
+export interface LinkedByView {
+    readonly traceId: string;
+    readonly spanId: string;
+    readonly linkedSpanId: string;
+    readonly attributes: {
+        readonly [key: string]: Value;
+    };
+}
+
 ### dist/query.d.ts#LogView
 export interface LogView {
     readonly timeMs: number;
@@ -545,6 +595,8 @@ export interface LogView {
         readonly [key: string]: Value;
     };
     readonly eventName: string | null;
+    readonly resource: ResourceView | null;
+    readonly scope: ScopeView | null;
 }
 
 ### dist/query.d.ts#LogWindow
@@ -588,11 +640,24 @@ export interface PointView {
     };
     readonly value: number | null;
     readonly histogram: HistogramView | null;
+    readonly resource: ResourceView | null;
+    readonly scope: ScopeView | null;
 }
 
 ### dist/query.d.ts#PointWindow
 export interface PointWindow extends Window {
     readonly name: string;
+}
+
+### dist/query.d.ts#ResourceView
+export type ResourceView = {
+    readonly [key: string]: Value;
+};
+
+### dist/query.d.ts#ScopeView
+export interface ScopeView {
+    readonly name: string;
+    readonly version: string | null;
 }
 
 ### dist/query.d.ts#ServiceView
@@ -602,6 +667,24 @@ export interface ServiceView {
     readonly failed: number;
     readonly errorRate: number;
     readonly slowestMs: number;
+}
+
+### dist/query.d.ts#SpanEventView
+export interface SpanEventView {
+    readonly timeMs: number;
+    readonly name: string;
+    readonly attributes: {
+        readonly [key: string]: Value;
+    };
+}
+
+### dist/query.d.ts#SpanLinkView
+export interface SpanLinkView {
+    readonly traceId: string;
+    readonly spanId: string;
+    readonly attributes: {
+        readonly [key: string]: Value;
+    };
 }
 
 ### dist/query.d.ts#SpanView
@@ -618,10 +701,22 @@ export interface SpanView {
     readonly attributes: {
         readonly [key: string]: Value;
     };
+    readonly statusMessage: string | null;
+    readonly resource: ResourceView | null;
+    readonly scope: ScopeView | null;
+    readonly events: readonly SpanEventView[];
+    readonly links: readonly SpanLinkView[];
 }
 
 ### dist/query.d.ts#TRACE_ID
 export declare const TRACE_ID: RegExp;
+
+### dist/query.d.ts#TraceDetail
+export interface TraceDetail {
+    readonly spans: SpanView[];
+    readonly logs: LogView[];
+    readonly linkedBy: LinkedByView[];
+}
 
 ### dist/query.d.ts#TraceView
 export interface TraceView {
@@ -687,10 +782,7 @@ export declare const services: (db: DatabaseSync, window: Window) => ServiceView
 export declare const slowest: (db: DatabaseSync, window: Window) => SpanView[];
 
 ### dist/query.d.ts#trace
-export declare const trace: (db: DatabaseSync, traceId: string) => {
-    readonly spans: SpanView[];
-    readonly logs: LogView[];
-};
+export declare const trace: (db: DatabaseSync, traceId: string) => TraceDetail;
 
 ### dist/query.d.ts#traceSearch
 export declare const traceSearch: (db: DatabaseSync, window: TraceWindow) => TraceView[];
