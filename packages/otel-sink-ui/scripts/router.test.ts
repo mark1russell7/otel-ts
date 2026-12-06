@@ -136,7 +136,7 @@ describe("the gates of the stub", () => {
       expect(spawnSync("tar", ["-xzf", name, "package/package.json", ...bundle], { cwd: out }).status).toBe(0);
       const manifest = JSON.parse(readFileSync(join(out, "package", "package.json"), "utf8")) as Record<string, Record<string, string> | undefined>;
       const runtime = ["dependencies", "peerDependencies", "optionalDependencies"].flatMap((field) => Object.keys(manifest[field] ?? {}));
-      expect(runtime.filter((dep) => /^(?:@grafana\/|react-router|@remix-run\/)/.test(dep))).toEqual([]);
+      expect(runtime.filter((dep) => /^(?:@grafana\/|react-router|@remix-run\/|i18next)/.test(dep))).toEqual([]);
       for (const file of bundle) expect(readFileSync(join(out, file), "utf8"), file).not.toMatch(/@remix-run\/router|react-router@?6|react-router-dom-v5-compat/);
     } finally {
       rmSync(out, { recursive: true, force: true });
