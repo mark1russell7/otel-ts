@@ -1,0 +1,274 @@
+[
+  {
+    "resource": {
+      "attributes": [
+        {
+          "name": "service.name",
+          "value": "web"
+        },
+        {
+          "name": "browser.brands",
+          "value": [
+            "Chromium 140"
+          ]
+        },
+        {
+          "name": "browser.platform",
+          "value": "Linux"
+        },
+        {
+          "name": "browser.mobile",
+          "value": false
+        },
+        {
+          "name": "browser.language",
+          "value": "en-US"
+        },
+        {
+          "name": "user_agent.original",
+          "value": "Mozilla/5.0 (X11; Linux x86_64) Chrome/140.0.0.0"
+        }
+      ]
+    }
+  },
+  {
+    "log": {
+      "event_name": "browser.page.error",
+      "severity_number": 17,
+      "severity_text": "ERROR",
+      "body": "TypeError: tiles is undefined",
+      "attributes": [
+        {
+          "name": "page.health.basis",
+          "value": "unhandledrejection"
+        },
+        {
+          "name": "url.path",
+          "value": "/map"
+        },
+        {
+          "name": "page.load.id",
+          "value": "load-2"
+        },
+        {
+          "name": "exception.type",
+          "value": "TypeError"
+        },
+        {
+          "name": "exception.message",
+          "value": "tiles is undefined"
+        },
+        {
+          "name": "error.record.id",
+          "value": "rec-1"
+        },
+        {
+          "name": "error.code",
+          "value": "TILES_MISSING"
+        },
+        {
+          "name": "error.causes",
+          "value": [
+            "Error: the tile server answered 503"
+          ]
+        },
+        {
+          "name": "error.procedure",
+          "value": "map.tiles"
+        },
+        {
+          "name": "error.input_digest",
+          "value": "sha256:9f2c"
+        }
+      ]
+    }
+  },
+  {
+    "log": {
+      "event_name": "browser.page.crash",
+      "severity_number": 17,
+      "severity_text": "ERROR",
+      "body": "browser.page.crash /map",
+      "attributes": [
+        {
+          "name": "page.health.basis",
+          "value": "same-tab"
+        },
+        {
+          "name": "url.path",
+          "value": "/map"
+        },
+        {
+          "name": "page.load.id",
+          "value": "load-1"
+        },
+        {
+          "name": "page.health.probe",
+          "value": "lock"
+        },
+        {
+          "name": "page.health.age_ms",
+          "value": 30000
+        },
+        {
+          "name": "page.load.start_ms",
+          "value": 1796201940000
+        },
+        {
+          "name": "page.state",
+          "value": "visible"
+        },
+        {
+          "name": "page.actions",
+          "value": [
+            "zoom",
+            "pan"
+          ]
+        },
+        {
+          "name": "page.sample.domNodes",
+          "value": 1200
+        }
+      ]
+    }
+  },
+  {
+    "log": {
+      "event_name": "browser.page.hang",
+      "severity_number": 13,
+      "severity_text": "WARN",
+      "body": "browser.page.hang /map",
+      "attributes": [
+        {
+          "name": "page.health.basis",
+          "value": "other-tab"
+        },
+        {
+          "name": "url.path",
+          "value": "/map"
+        },
+        {
+          "name": "page.load.id",
+          "value": "load-0"
+        },
+        {
+          "name": "page.health.probe",
+          "value": "ping"
+        },
+        {
+          "name": "page.health.age_ms",
+          "value": 18000
+        },
+        {
+          "name": "page.load.start_ms",
+          "value": 1796201940000
+        },
+        {
+          "name": "page.state",
+          "value": "visible"
+        },
+        {
+          "name": "page.actions",
+          "value": [
+            "zoom",
+            "pan"
+          ]
+        },
+        {
+          "name": "page.sample.domNodes",
+          "value": 1200
+        }
+      ]
+    }
+  },
+  {
+    "log": {
+      "event_name": "browser.page.discard",
+      "severity_number": 13,
+      "severity_text": "WARN",
+      "body": "browser.page.discard /map",
+      "attributes": [
+        {
+          "name": "page.health.basis",
+          "value": "wasDiscarded"
+        },
+        {
+          "name": "url.path",
+          "value": "/map"
+        },
+        {
+          "name": "page.load.id",
+          "value": "load-3"
+        },
+        {
+          "name": "page.health.probe",
+          "value": "lock"
+        },
+        {
+          "name": "page.health.age_ms",
+          "value": 48500
+        },
+        {
+          "name": "page.load.start_ms",
+          "value": 1796201940000
+        },
+        {
+          "name": "page.state",
+          "value": "hidden"
+        },
+        {
+          "name": "page.actions",
+          "value": [
+            "zoom",
+            "pan"
+          ]
+        },
+        {
+          "name": "page.sample.domNodes",
+          "value": 1200
+        }
+      ]
+    }
+  },
+  {
+    "log": {
+      "event_name": "browser.page.crash.retracted",
+      "severity_number": 9,
+      "severity_text": "INFO",
+      "body": "browser.page.crash.retracted /map",
+      "attributes": [
+        {
+          "name": "page.health.basis",
+          "value": "revived"
+        },
+        {
+          "name": "url.path",
+          "value": "/map"
+        },
+        {
+          "name": "page.load.id",
+          "value": "load-1"
+        },
+        {
+          "name": "page.load.start_ms",
+          "value": 1796201940000
+        },
+        {
+          "name": "page.state",
+          "value": "visible"
+        },
+        {
+          "name": "page.actions",
+          "value": [
+            "zoom",
+            "pan"
+          ]
+        },
+        {
+          "name": "page.sample.domNodes",
+          "value": 1200
+        }
+      ]
+    }
+  }
+]

@@ -104,7 +104,11 @@ export interface OtlpHistogramPoint {
 /** A metric, in the JSON of OTLP: a sum, a gauge or a histogram */
 export interface OtlpMetric {
   readonly name: string;
-  readonly sum?: { readonly dataPoints?: readonly OtlpNumberPoint[] };
+  /** The unit, for example `By` or `{row}` */
+  readonly unit?: string;
+  readonly description?: string;
+  /** A sum. A monotonic sum is a counter, and a sum that is not monotonic is an up-down counter. */
+  readonly sum?: { readonly dataPoints?: readonly OtlpNumberPoint[]; readonly isMonotonic?: boolean; readonly aggregationTemporality?: number };
   readonly gauge?: { readonly dataPoints?: readonly OtlpNumberPoint[] };
   readonly histogram?: { readonly dataPoints?: readonly OtlpHistogramPoint[] };
 }

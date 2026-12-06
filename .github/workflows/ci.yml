@@ -36,12 +36,37 @@ jobs:
     permissions:
       contents: read
 
+  # The semantic conventions (README, "Semantic conventions"): OpenTelemetry Weaver checks the registry of
+  # semconv/model, then compares each file of pinned samples in semconv/samples with it. A violation fails the job.
+  semconv:
+    name: Semantic conventions
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: open-telemetry/weaver/.github/actions/setup-weaver@b53b64a67a6e6f452046471ccfc117d8f6db416b # v0.29.0
+        with:
+          version: v0.29.0
+      - name: Check the registry
+        run: weaver registry check -r semconv/model --diagnostic-format gh_workflow_command
+      - name: Check the samples against the registry
+        run: |
+          for samples in semconv/samples/*.json; do
+            echo "::group::$samples"
+            weaver registry live-check -r semconv/model --input-source "$samples" --input-format json --fail-on violation --format ansi
+            echo "::endgroup::"
+          done
+
   # The summary check of the ruleset of main: each job passed (CI.md of the template, "The check of the
   # ruleset").
   ci-ok:
     name: CI OK
     if: ${{ !cancelled() }}
-    needs: [ci, site]
+    needs: [ci, site, semconv]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions: {}

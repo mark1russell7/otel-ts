@@ -110,6 +110,11 @@
       "types": "./dist/log.d.ts",
       "import": "./dist/log.js",
       "default": "./dist/log.js"
+    },
+    "./weaver": {
+      "types": "./dist/weaver.d.ts",
+      "import": "./dist/weaver.js",
+      "default": "./dist/weaver.js"
     }
   },
   "files": [

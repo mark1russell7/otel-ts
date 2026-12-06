@@ -185,6 +185,11 @@ describe("the module graph of each entry", () => {
     expect(runtimePackages("src/otlp-json.ts")).toEqual([]);
   });
 
+  it("@mark1russell7/otel-ts/weaver imports no package", () => {
+    // A test of a page makes the samples of Weaver with no SDK
+    expect(runtimePackages("src/weaver.ts")).toEqual([]);
+  });
+
   it("@mark1russell7/otel-ts/page-health imports the live mark, the API and the plain-text helpers only", () => {
     // A page reports its errors and crashes with no SDK, so it must not bring an SDK or Faro
     expect(runtimePackages("src/page-health.ts")).toEqual([
@@ -222,6 +227,7 @@ describe("the module graph of each entry", () => {
       "./otlp": { types: "./dist/otlp-json.d.ts", import: "./dist/otlp-json.js", default: "./dist/otlp-json.js" },
       "./page-health": { types: "./dist/page-health.d.ts", import: "./dist/page-health.js", default: "./dist/page-health.js" },
       "./log": { types: "./dist/log.d.ts", import: "./dist/log.js", default: "./dist/log.js" },
+      "./weaver": { types: "./dist/weaver.d.ts", import: "./dist/weaver.js", default: "./dist/weaver.js" },
     });
   });
 });

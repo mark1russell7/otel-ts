@@ -39,6 +39,7 @@ The package depends only on `@opentelemetry/api` and `@mark1russell7/text`. Each
 | `./otlp` | none |
 | `./page-health` | `page-lifecycle-tracker` |
 | `./log` | none |
+| `./weaver` | none |
 <!-- entry-peers:end -->
 
 An entry loads a package marked (on demand) only when the variables name its signal and its protocol.
@@ -417,6 +418,21 @@ health.liveMark?.action("zoom"); // a short token, never typed text
 - `toOtlpLogs(records, resource)` gives the body of `POST /v1/logs` in OTLP/HTTP JSON. `@mark1russell7/otel-sink` stores it, and `GET /api/events?name=browser.page.*` finds it.
 - `capturePageErrors()` captures the errors only. Where there is no `document`, the entry registers nothing.
 - The entry `@mark1russell7/otel-ts/otlp` has the types of the OTLP JSON body of logs. The sink uses the same types.
+
+## Semantic conventions
+
+The folder `semconv/model` is the registry of the telemetry of otel-ts and otel-sink, over the semantic conventions of OpenTelemetry 1.45.0. It defines our own attributes, events and metrics. CI checks the registry with OpenTelemetry Weaver (`weaver registry check`). CI also compares the samples of `semconv/samples` with the registry (`weaver registry live-check`), and a violation stops the check.
+
+- The tests make the samples from the real record builders and pin them. `UPDATE_SEMCONV_SAMPLES=1` writes them again after a change of the telemetry.
+- `semconv/exceptions.json` lists each name that is outside the namespaces `otel_ts.` and `otel_sink.`. Each exception has the rule that it breaks, the reason and the roadmap item that ends it. A test refuses a name with no exception.
+- The entry `@mark1russell7/otel-ts/weaver` gives the samples of Weaver from OTLP JSON bodies of logs, traces and metrics. Thus an app can check its own telemetry in the same way:
+
+```ts
+import { weaverSamples } from "@mark1russell7/otel-ts/weaver";
+
+writeFileSync("samples.json", JSON.stringify(weaverSamples([logsBody, tracesBody, metricsBody])));
+// weaver registry live-check -r <registry> --input-source samples.json --input-format json
+```
 
 ## Writer identity
 
