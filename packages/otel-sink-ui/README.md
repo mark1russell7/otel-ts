@@ -63,7 +63,7 @@ has the decoders of the answers and the sample data.
 - moment-timezone has the data of 10 years, not all of it.
 - The Grafana packages are pinned to one version, because the build depends on how they are made.
 
-The CI opens the demo in headless Chrome on screens of 1280 and 390 px, in dark and light (`scripts/shots.mjs`). The
+The CI opens the demo in headless Chrome on screens of 1280 and 390 px, in dark and light (`scripts/shots.ts`). The
 page has the policy of a site page. The CI fails in these conditions:
 
 - a view does not render.

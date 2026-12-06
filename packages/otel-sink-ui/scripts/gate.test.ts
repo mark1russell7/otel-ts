@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import { readGate } from "./gate.ts";
+
+/** A frame page with a demo DOM: a report element with its data fields and lines, and the given parts. */
+function frame(fields: Record<string, string | number>, lines: readonly string[], parts = 'role="tab" role="tab" role="tab" role="tab" class="u-over" <li data-severity=1>'): string {
+  const data = Object.entries(fields)
+    .map(([k, v]) => ` data-${k}="${v}"`)
+    .join("");
+  return `<html><body><iframe></iframe><template id="demo-dom"><pre id="gate-report" hidden${data}>${lines.join("\n")}</pre><div ${parts}></div></template></body></html>`;
+}
+
+const FIT = { viewport: 390, client: 390, page: 390, wide: "", over: "" };
+
+describe("readGate", () => {
+  it("passes a demo that fits its screen, with the accepted refusal of zod", () => {
+    const read = readGate(frame(FIT, ["GATE csp script-src eval"]), "logs-390-dark", 390);
+    expect(read.problems).toEqual([]);
+    expect(read).toMatchObject({ records: 1, charts: 1, tabs: 4, viewport: 390, page: 390 });
+  });
+
+  it("accepts the refusal of zod when its line ends in a carriage return", () => {
+    expect(readGate(frame(FIT, ["GATE csp script-src eval\r"]), "x", 390).problems).toEqual([]);
+  });
+
+  it("fails a screen of another width: headless Chrome keeps a window at least 500 px wide", () => {
+    expect(readGate(frame({ ...FIT, viewport: 500, client: 500, page: 500 }, []), "x", 390).problems).toEqual(["x: the screen is 500 px wide, not 390 px"]);
+  });
+
+  it("fails a page wider than its screen, and names the elements past the edge", () => {
+    const problems = readGate(frame({ ...FIT, page: 450, over: "div.bar to 450" }, []), "x", 390).problems;
+    expect(problems).toEqual(["x: the page is 450 px wide, wider than its screen of 390 px (div.bar to 450)"]);
+  });
+
+  it("fails a form control wider than its box", () => {
+    const problems = readGate(frame({ ...FIT, wide: "input#service 250 px in 200 px" }, []), "x", 390).problems;
+    expect(problems).toEqual(["x: a form control is wider than its box: input#service 250 px in 200 px"]);
+  });
+
+  it("fails each other GATE line: an error, a request to another origin, another refusal", () => {
+    const lines = ["GATE error boom @a.js:1", "GATE request https://example.com/x", "GATE csp img-src https://example.com/i.png"];
+    expect(readGate(frame(FIT, lines), "x", 390).problems).toEqual(lines.map((l) => `x: ${l}`));
+  });
+
+  it("fails a demo that did not render, and a page with no report", () => {
+    expect(readGate(frame(FIT, [], ""), "x", 390).problems).toEqual(["x: the logs view shows no record", "x: the log volume chart did not render", "x: the tabs did not render"]);
+    expect(readGate("<html></html>", "x", 390).problems[0]).toBe("x: the demo has no report of the catcher");
+  });
+});

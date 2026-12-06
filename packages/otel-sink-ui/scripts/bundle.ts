@@ -1,7 +1,7 @@
 // The browser bundle of the views, for a page with no bundler: one ES module (dist/bundle/otel-sink-ui.js), its CSS,
 // the icons of Grafana (dist/bundle/img/icons) and a demo page on the sample data (dist/bundle/demo.html). It prints
 // the size, raw and gzip, and fails above the size limit.
-import { build } from "esbuild";
+import { build, type Plugin } from "esbuild";
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -18,11 +18,11 @@ const GZIP_LIMIT = 1_000_000;
 const ui = createRequire(join(root, "package.json")).resolve("@grafana/ui");
 const icons = join(ui.slice(0, ui.lastIndexOf("dist")), "dist", "public", "img", "icons");
 
-const trim = {
+const trim: Plugin = {
   name: "trim",
   setup(b) {
     // No view uses a code editor, so Monaco (3.3 MB) becomes a module of empty parts.
-    b.onResolve({ filter: /^(monaco-editor|@monaco-editor\/react)(\/.*)?$/ }, () => ({ path: join(shims, "monaco.js") }));
+    b.onResolve({ filter: /^(monaco-editor|@monaco-editor\/react)(\/.*)?$/ }, () => ({ path: join(shims, "monaco.ts") }));
     // Ten years of time zone data, not all of it.
     b.onResolve({ filter: /^moment-timezone$/ }, (a) =>
       b.resolve("moment-timezone/builds/moment-timezone-with-data-10-year-range.js", { resolveDir: a.resolveDir, kind: a.kind }),

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/package",
   "name": "@mark1russell7/otel-sink-ui",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "description": "The views of traces, logs, metrics and profiles of an otel-sink on @grafana/ui, mounted by any page with one query function.",
   "keywords": [
     "opentelemetry",
@@ -59,9 +59,9 @@
     "url": "https://github.com/mark1russell7/otel-ts/issues"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/bundle.mjs",
+    "build": "tsc -p tsconfig.json && node scripts/bundle.ts",
     "test": "vitest run",
-    "shots": "node scripts/shots.mjs",
+    "shots": "node scripts/shots.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {

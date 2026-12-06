@@ -1,4 +1,4 @@
-// An empty Monaco for the bundle: no view of otel-sink-ui uses a code editor (scripts/bundle.mjs).
+// An empty Monaco for the bundle: no view of otel-sink-ui uses a code editor (scripts/bundle.ts).
 const None = () => null;
 export default None;
 export const Editor = None;
