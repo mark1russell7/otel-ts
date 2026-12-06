@@ -129,6 +129,7 @@ RUNTIME_METRICS_PACKAGE: dist/node-env.d.ts#RUNTIME_METRICS_PACKAGE
 RuntimeMetrics: dist/node-env.d.ts#RuntimeMetrics
 StoppableTelemetry: dist/node-env.d.ts#StoppableTelemetry
 loadOtelEnv: dist/node-env.d.ts#loadOtelEnv
+loggerProviderFromEnv: dist/node-env.d.ts#loggerProviderFromEnv
 meterProviderFromEnv: dist/node-env.d.ts#meterProviderFromEnv
 spanProcessorsFromEnv: dist/node-env.d.ts#spanProcessorsFromEnv
 startRuntimeMetrics: dist/node-env.d.ts#startRuntimeMetrics
@@ -645,6 +646,9 @@ export interface StoppableTelemetry {
 
 ### dist/node-env.d.ts#loadOtelEnv
 export declare function loadOtelEnv(file: string, env?: NodeJS.ProcessEnv): OtelEnvLoad;
+
+### dist/node-env.d.ts#loggerProviderFromEnv
+export declare function loggerProviderFromEnv(env?: NodeJS.ProcessEnv): Promise<NodeLoggerProviderFactory | undefined>;
 
 ### dist/node-env.d.ts#meterProviderFromEnv
 export declare function meterProviderFromEnv(env?: NodeJS.ProcessEnv): Promise<NodeMeterProviderFactory | undefined>;

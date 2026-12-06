@@ -4,22 +4,24 @@
  * A service that exports only when its settings name an endpoint uses these functions:
  *
  * - `loadOtelEnv()` reads the `OTEL_*` variables of a file in the folder of the service.
- * - `spanProcessorsFromEnv()` and `meterProviderFromEnv()` load the exporters of the entry `/node/export` only when
- *   `OTEL_EXPORTER_OTLP_ENDPOINT` has a value.
+ * - `spanProcessorsFromEnv()`, `meterProviderFromEnv()` and `loggerProviderFromEnv()` load the exporters of the entry
+ *   `/node/export` only when `OTEL_EXPORTER_OTLP_ENDPOINT` has a value.
  * - `startRuntimeMetrics()` records the metrics of the Node runtime, for example the delay of the event loop.
  *   `withRuntimeMetrics()` starts them for a started context, and its `shutdown()` stops the two.
  *
  * ```ts no-run
  * import { join } from "node:path";
  * import { startNodeContext } from "@mark1russell7/otel-ts/node/context";
- * import { loadOtelEnv, meterProviderFromEnv, spanProcessorsFromEnv, withRuntimeMetrics } from "@mark1russell7/otel-ts/node/env";
+ * import { loadOtelEnv, loggerProviderFromEnv, meterProviderFromEnv, spanProcessorsFromEnv, withRuntimeMetrics } from "@mark1russell7/otel-ts/node/env";
  *
  * loadOtelEnv(join(serviceHome, "otel.env"));
  * const meterProvider = await meterProviderFromEnv();
+ * const loggerProvider = await loggerProviderFromEnv();
  * const context = startNodeContext({
  *   serviceName: "my-service",
  *   spanProcessors: await spanProcessorsFromEnv(),
  *   ...(meterProvider === undefined ? {} : { meterProvider }),
+ *   ...(loggerProvider === undefined ? {} : { loggerProvider }),
  * });
  * const telemetry = meterProvider === undefined ? context : withRuntimeMetrics(context);
  * // At the stop of the service:
@@ -34,6 +36,7 @@ import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import type { MeterProvider } from "@opentelemetry/api";
 import type { SpanProcessor } from "@opentelemetry/sdk-trace";
+import type { NodeLoggerProviderFactory } from "./node-logger.js";
 import type { NodeMeterProviderFactory } from "./node-meter.js";
 
 /** The optional peer package of the metrics of the Node runtime */
@@ -103,6 +106,22 @@ export async function meterProviderFromEnv(env: NodeJS.ProcessEnv = process.env)
   const { exportMeterProvider, preloadOtlpExporters } = await import("./node-export.js");
   await preloadOtlpExporters(env, ["metrics"]);
   return exportMeterProvider({ env });
+}
+
+/**
+ * The logger provider that exports the log records, for the option `loggerProvider` of `startNodeContext()`. With no
+ * value in `OTEL_EXPORTER_OTLP_ENDPOINT`, it gives `undefined` and it does not load the entry `/node/export`. Else it
+ * gives `exportLoggerProvider({ env })` of that entry, thus `undefined` with `OTEL_LOGS_EXPORTER=none`. It loads the log
+ * exporter with `import()` first, so an ES module program loads no CommonJS copy of it.
+ *
+ * A log record of the API then gets its severity, the trace context and the context values of its call. The
+ * `shutdown()` of the context exports the last records.
+ */
+export async function loggerProviderFromEnv(env: NodeJS.ProcessEnv = process.env): Promise<NodeLoggerProviderFactory | undefined> {
+  if (!env["OTEL_EXPORTER_OTLP_ENDPOINT"]) return undefined;
+  const { exportLoggerProvider, preloadOtlpExporters } = await import("./node-export.js");
+  await preloadOtlpExporters(env, ["logs"]);
+  return exportLoggerProvider({ env });
 }
 
 /** The recording of the metrics of the Node runtime, from `startRuntimeMetrics()` */

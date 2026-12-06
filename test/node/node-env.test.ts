@@ -1,7 +1,9 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { metrics } from "@opentelemetry/api";
+import { context, metrics, SeverityNumber, trace, TraceFlags } from "@opentelemetry/api";
 import { resourceFromAttributes } from "@opentelemetry/resources";
 import {
   AggregationTemporality,
@@ -13,6 +15,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   loadOtelEnv,
+  loggerProviderFromEnv,
   meterProviderFromEnv,
   RUNTIME_METRICS_PACKAGE,
   spanProcessorsFromEnv,
@@ -108,6 +111,75 @@ describe("meterProviderFromEnv", () => {
     await provider?.shutdown();
 
     expect(await meterProviderFromEnv({ ...env, OTEL_METRICS_EXPORTER: "none" })).toBeUndefined();
+  });
+});
+
+/** The fields of a log record of OTLP/JSON that the test reads. */
+interface WireRecord {
+  severityNumber?: number;
+  severityText?: string;
+  body?: { stringValue?: string };
+  traceId?: string;
+  spanId?: string;
+}
+interface WireLogs {
+  resourceLogs?: { resource?: { attributes?: { key: string; value: { stringValue?: string } }[] }; scopeLogs?: { logRecords?: WireRecord[] }[] }[];
+}
+
+describe("loggerProviderFromEnv", () => {
+  it("gives no logger provider with no endpoint, and none with OTEL_LOGS_EXPORTER=none", async () => {
+    expect(await loggerProviderFromEnv({})).toBeUndefined();
+    expect(await loggerProviderFromEnv({ OTEL_EXPORTER_OTLP_ENDPOINT: "" })).toBeUndefined();
+    expect(await loggerProviderFromEnv({ OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9", OTEL_LOGS_EXPORTER: "none" })).toBeUndefined();
+  });
+
+  it("sends each record to the endpoint with its severity, its body, the resource and the ids of the trace of its call", async () => {
+    const bodies: WireLogs[] = [];
+    const server = createServer((req, res) => {
+      let body = "";
+      req.setEncoding("utf8");
+      req.on("data", (chunk: string) => {
+        body += chunk;
+      });
+      req.on("end", () => {
+        if (req.url === "/v1/logs") bodies.push(JSON.parse(body) as WireLogs);
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end("{}");
+      });
+    });
+    await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
+    try {
+      const { port } = server.address() as AddressInfo;
+      // The OTLP exporter reads its endpoint from process.env, so the test sets the two variables there too.
+      const env = { OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${port}`, OTEL_EXPORTER_OTLP_PROTOCOL: "http/json" };
+      for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+      const factory = await loggerProviderFromEnv(env);
+      const provider = factory?.(resourceFromAttributes({ "service.name": "env-logs-test" }));
+      if (provider === undefined) throw new Error("no logger provider with an endpoint");
+      const traceId = "0af7651916cd43dd8448eb211c80319c";
+      const spanId = "b7ad6b7169203331";
+      const call = trace.setSpanContext(context.active(), { traceId, spanId, traceFlags: TraceFlags.SAMPLED });
+      const logger = provider.getLogger("env-logs-test");
+      logger.emit({ severityNumber: SeverityNumber.WARN, severityText: "WARN", body: "the disk is low", context: call });
+      logger.emit({ severityNumber: SeverityNumber.ERROR, severityText: "ERROR", body: "the write failed" });
+      await provider.shutdown(); // the stop exports the last records
+
+      const resources = bodies.flatMap((b) => b.resourceLogs ?? []);
+      expect(resources.flatMap((r) => r.resource?.attributes ?? []).find((a) => a.key === "service.name")?.value.stringValue).toBe("env-logs-test");
+      const records = resources.flatMap((r) => r.scopeLogs ?? []).flatMap((scope) => scope.logRecords ?? []);
+      expect(records.map((r) => [r.body?.stringValue, r.severityNumber, r.severityText])).toEqual([
+        ["the disk is low", SeverityNumber.WARN, "WARN"],
+        ["the write failed", SeverityNumber.ERROR, "ERROR"],
+      ]);
+      expect(records[0]).toMatchObject({ traceId, spanId });
+      // A record outside a trace has no trace id.
+      expect(records[1]?.traceId ?? "").toBe("");
+    } finally {
+      // The exporter keeps its connection open, so the close ends each connection first.
+      vi.unstubAllEnvs();
+      server.closeAllConnections();
+      await new Promise<void>((closed) => server.close(() => closed()));
+    }
   });
 });
 
