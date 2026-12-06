@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/package",
   "name": "@mark1russell7/otel-sink-ui",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The views of traces, logs, metrics and profiles of an otel-sink on @grafana/ui, mounted by any page with one query function.",
   "keywords": [
     "opentelemetry",
