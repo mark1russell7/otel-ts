@@ -31,6 +31,7 @@ import {
 } from "./query.ts";
 import { LINKS } from "./links.ts";
 import { budget, type Slo } from "./slo.ts";
+import { logql, LogqlError, logqlWindowProblems, type LogqlWindow } from "./logql.ts";
 import type { Rows, Store } from "./store.ts";
 
 const unzip = promisify(gunzip);
@@ -77,6 +78,7 @@ export const QUERY_ROUTES = [
   "GET /api/links",
   "GET /api/traces",
   "GET /api/names",
+  "GET /api/logql",
 ] as const;
 
 const s = (value: number) => ({ value, unit: "s" });
@@ -244,6 +246,13 @@ export const traceWindowOf = (url: string | undefined, nowMs: number): TraceWind
   };
 };
 
+/** This function gives the window of a LogQL query: the window, `query` and `step` (in milliseconds) of the query string. */
+export const logqlWindowOf = (url: string | undefined, nowMs: number): LogqlWindow => {
+  const query = new URL(url ?? "/", "http://sink").searchParams;
+  const step = query.get("step");
+  return { ...windowOf(url, nowMs), query: query.get("query") ?? "", ...(step === null || step === "" ? {} : { stepMs: Number(step) }) };
+};
+
 /** This function gives the window of a query of names: the window and `of` of the query string. */
 export const nameWindowOf = (url: string | undefined, nowMs: number): NameWindow => ({
   ...windowOf(url, nowMs),
@@ -258,6 +267,7 @@ const problemsOf = (route: (typeof QUERY_ROUTES)[number], url: string | undefine
   if (route === "GET /api/logs") return logWindowProblems(logWindowOf(url, nowMs));
   if (route === "GET /api/traces") return traceWindowProblems(traceWindowOf(url, nowMs));
   if (route === "GET /api/names") return nameWindowProblems(nameWindowOf(url, nowMs));
+  if (route === "GET /api/logql") return logqlWindowProblems(logqlWindowOf(url, nowMs), nowMs);
   return windowProblems(window);
 };
 
@@ -266,9 +276,13 @@ const traceIdOf = (url: string | undefined): string => new URL(url ?? "/", "http
 /**
  * This function gives the handler of one query route. It answers 400 with the problems of bad parameters, and else
  * 200 with the answer as JSON. The answer can be a promise. Each query goes through the service. Thus the drain waits for it, and the shutdown can
- * cut it.
+ * cut it. A LogQL query that the sink cannot run also gets 400, with the position of the problem in the query.
  */
-const query = (route: (typeof QUERY_ROUTES)[number], answer: (window: Window, req: IncomingMessage) => unknown, now: () => number): RequestHandler =>
+const query = (
+  route: (typeof QUERY_ROUTES)[number],
+  answer: (window: Window, req: IncomingMessage, nowMs: number) => unknown,
+  now: () => number,
+): RequestHandler =>
   handle<JsonReply>(
     "api",
     route,
@@ -276,7 +290,13 @@ const query = (route: (typeof QUERY_ROUTES)[number], answer: (window: Window, re
       const nowMs = now();
       const window = windowOf(req.url, nowMs);
       const problems = problemsOf(route, req.url, window, nowMs);
-      return problems.length === 0 ? { status: 200, body: await answer(window, req) } : { status: 400, body: { problems } };
+      if (problems.length > 0) return { status: 400, body: { problems } };
+      try {
+        return { status: 200, body: await answer(window, req, nowMs) };
+      } catch (error) {
+        if (error instanceof LogqlError) return { status: 400, body: { problems: [error.message], position: error.position } };
+        throw error;
+      }
     },
     asJson,
   );
@@ -322,6 +342,8 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   // The search of traces by their spans, and the names of each signal for the pickers of a page
   http.mount(query("GET /api/traces", (window, req) => traceSearch(store().db, { ...traceWindowOf(req.url, 0), ...window }), now));
   http.mount(query("GET /api/names", (window, req) => names(store().db, { ...nameWindowOf(req.url, 0), ...window }), now));
+  // A LogQL query: log records, or series on a step. Each query compiles to one SQLite query.
+  http.mount(query("GET /api/logql", (window, req, nowMs) => logql(store().db, { ...logqlWindowOf(req.url, 0), ...window }, nowMs), now));
   // The 12 links between the signals, with the state of each one
   http.mount(query("GET /api/links", () => LINKS, now));
   const received = svc.controller("receiver").requires("store");

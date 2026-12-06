@@ -6,7 +6,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { readTransaction } from "@mark1russell7/sqlite";
 import type { Value } from "./otlp.ts";
-import { ALL_LOGS } from "./tables.ts";
+import { ALL_LOGS, LOG_COLUMNS, logOf } from "./tables.ts";
 
 /** A span in a result */
 export interface SpanView {
@@ -65,8 +65,6 @@ export const ERROR_SEVERITY = 17;
 
 const SPAN_COLUMNS = `trace_id AS traceId, span_id AS spanId, parent_id AS parentId, service, name, kind,
   start_ns / 1000000 AS startMs, (end_ns - start_ns) / 1e6 AS durationMs, status, attributes`;
-const LOG_COLUMNS = "time_ns / 1000000 AS timeMs, service, severity, body, trace_id AS traceId, span_id AS spanId, attributes, event_name AS eventName";
-
 type Row = Record<string, unknown>;
 
 const spanOf = (row: Row): SpanView => ({
@@ -80,17 +78,6 @@ const spanOf = (row: Row): SpanView => ({
   durationMs: Number(row["durationMs"]),
   status: Number(row["status"]),
   attributes: JSON.parse(String(row["attributes"])) as SpanView["attributes"],
-});
-
-const logOf = (row: Row): LogView => ({
-  timeMs: Number(row["timeMs"]),
-  service: String(row["service"]),
-  severity: row["severity"] === null ? null : Number(row["severity"]),
-  body: row["body"] === null ? null : String(row["body"]),
-  traceId: row["traceId"] === null ? null : String(row["traceId"]),
-  spanId: row["spanId"] === null ? null : String(row["spanId"]),
-  attributes: JSON.parse(String(row["attributes"])) as LogView["attributes"],
-  eventName: row["eventName"] === null ? null : String(row["eventName"]),
 });
 
 /** This function gives the problems of a window. The receiver answers a window with problems with 400. */

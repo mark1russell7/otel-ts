@@ -70,6 +70,7 @@
     "start": "node src/main.ts"
   },
   "dependencies": {
+    "@grafana/lezer-logql": "^0.4.2",
     "@mark1russell7/otel-ts": "workspace:^",
     "@mark1russell7/service": "^0.13.0",
     "@mark1russell7/sqlite": "^0.7.1",
@@ -87,7 +88,8 @@
     "@opentelemetry/sdk-logs": "^3.1.1",
     "@opentelemetry/sdk-metrics": "^3.1.1",
     "@opentelemetry/sdk-trace": "^3.1.1",
-    "@opentelemetry/semantic-conventions": "^1.40.0"
+    "@opentelemetry/semantic-conventions": "^1.40.0",
+    "re2js": "^2.10.0"
   },
   "devDependencies": {
     "@mark1russell7/cue": "^2.0.0",

@@ -304,6 +304,9 @@ importers:
 
   packages/otel-sink:
     dependencies:
+      '@grafana/lezer-logql':
+        specifier: ^0.4.2
+        version: 0.4.2(@lezer/lr@1.4.10)
       '@mark1russell7/otel-ts':
         specifier: workspace:^
         version: link:../..
@@ -358,6 +361,9 @@ importers:
       '@opentelemetry/semantic-conventions':
         specifier: ^1.40.0
         version: 1.45.0
+      re2js:
+        specifier: ^2.10.0
+        version: 2.10.0
     devDependencies:
       '@mark1russell7/cue':
         specifier: ^2.0.0
@@ -1049,6 +1055,12 @@ packages:
     peerDependencies:
       react: '>=19'
 
+  '@grafana/lezer-logql@0.4.2':
+    resolution: {integrity: sha512-oFL37nFgQq3xWN8A7rIKQ2nrftq8l3i0U6TcbtLNlrzn7aVxmPCYaibRjnYDXZQ64QhFkcWVhspXWwSguZsyzQ==}
+    engines: {node: '>=24', npm: '>=11.12.1'}
+    peerDependencies:
+      '@lezer/lr': 1.4.10
+
   '@grafana/react-data-grid@7.0.0-beta.60':
     resolution: {integrity: sha512-i/IyHgORMLJHwA7KeqhB0zOzIOFyfltoycNDzdG9089SKH62A1hTQyLl7Vxd68nWzsBbu+suB9SWwKCsomHEjg==}
     peerDependencies:
@@ -1162,6 +1174,9 @@ packages:
 
   '@lezer/json@1.0.3':
     resolution: {integrity: sha512-BP9KzdF9Y35PDpv04r0VeSTKDeox5vVr3efE7eBbx3r4s3oNLfunchejZhjArmeieBH+nVOpgIiBJpEAv8ilqQ==}
+
+  '@lezer/lr@1.4.10':
+    resolution: {integrity: sha512-rnCpTIBafOx4mRp43xOxDJbFipJm/c0cia/V5TiGlhmMa+wsSdoGmUN3w5Bqrks/09Q/D4tNAmWaT8p6NRi77A==}
 
   '@lezer/lr@1.4.13':
     resolution: {integrity: sha512-Ez6qF9rXdnR/7hTcA6kHq1uTcPV+17hyUFjiHBVYNi0a81TgbkC0SwiNvxcuUMkvX7phuhTHo+QAXh9L2kjGdg==}
@@ -3225,6 +3240,10 @@ packages:
   rbush@4.0.1:
     resolution: {integrity: sha512-IP0UpfeWQujYC8Jg162rMNc01Rf0gWMMAb2Uxus/Q0qOFw4lCcq6ZnQEZwUoJqWyUGJ9th7JjwI4yIWo+uvoAQ==}
 
+  re2js@2.10.0:
+    resolution: {integrity: sha512-/P6FNnLbHjXJMRF1dPoZoVTyHvFcuVhbDpzml9DPMlbeErYlZ18GueAaG9GhYhAm/9AN7i7Y6crmDrLX0DeJ4Q==}
+    engines: {node: '>=20.0.0'}
+
   react-aria@3.54.0:
     resolution: {integrity: sha512-i87UGNJbmto2Zz2ZNxWqnU1ajuR33K4FixxaYGl/BbkluBlllj0xRhz4S6F0+N5846NTbONquF0OytIaBeGQJA==}
     peerDependencies:
@@ -4646,6 +4665,10 @@ snapshots:
       - supports-color
       - typescript
 
+  '@grafana/lezer-logql@0.4.2(@lezer/lr@1.4.10)':
+    dependencies:
+      '@lezer/lr': 1.4.10
+
   '@grafana/react-data-grid@7.0.0-beta.60(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       react: 19.3.1
@@ -4865,6 +4888,10 @@ snapshots:
       '@lezer/common': 1.5.7
       '@lezer/highlight': 1.2.5
       '@lezer/lr': 1.4.13
+
+  '@lezer/lr@1.4.10':
+    dependencies:
+      '@lezer/common': 1.5.7
 
   '@lezer/lr@1.4.13':
     dependencies:
@@ -6772,6 +6799,8 @@ snapshots:
   rbush@4.0.1:
     dependencies:
       quickselect: 3.0.0
+
+  re2js@2.10.0: {}
 
   react-aria@3.54.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
