@@ -31,6 +31,11 @@ describe("readGate", () => {
     expect(problems).toEqual(["x: the page is 450 px wide, wider than its screen of 390 px (div.bar to 450)"]);
   });
 
+  it("fails text that starts past the left edge of the screen", () => {
+    const problems = readGate(frame({ ...FIT, under: "span from -14" }, []), "x", 390).problems;
+    expect(problems).toEqual(["x: text starts past the left edge of the screen: span from -14"]);
+  });
+
   it("fails a form control wider than its box", () => {
     const problems = readGate(frame({ ...FIT, wide: "input#service 250 px in 200 px" }, []), "x", 390).problems;
     expect(problems).toEqual(["x: a form control is wider than its box: input#service 250 px in 200 px"]);

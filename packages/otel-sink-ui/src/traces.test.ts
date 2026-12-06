@@ -107,6 +107,9 @@ describe("the sample traces", () => {
     const detail = readTrace(await query("trace", { id: all[0]?.traceId ?? "" }));
     expect(detail.spans).toHaveLength(6);
     expect(detail.logs.every((l) => l.traceId === all[0]?.traceId)).toBe(true);
+    const spanIds = new Set(detail.spans.map((s) => s.spanId));
+    expect(detail.logs.length).toBeGreaterThan(0);
+    expect(detail.logs.every((l) => l.spanId !== null && spanIds.has(l.spanId))).toBe(true);
   });
 });
 

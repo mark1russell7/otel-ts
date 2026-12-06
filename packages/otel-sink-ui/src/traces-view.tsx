@@ -128,9 +128,9 @@ const TraceLine = ({ row, longest, theme, narrow, color, onOpen }: TraceLineProp
           </span>
           <span style={{ fontFamily: theme.typography.fontFamilyMonospace, minWidth: 64, textAlign: "right" }}>{durationText(row.durationMs)}</span>
         </span>
-        <span style={{ display: "flex", gap: 4, justifyContent: "flex-end" }}>
+        <span style={{ display: "flex", gap: 6, alignItems: "center", justifyContent: "flex-end", whiteSpace: "nowrap" }}>
           {failed ? <Badge color={"red" as BadgeColor} text={`${row.failed} failed`} /> : null}
-          <span style={{ color: c.muted }}>{row.spans} spans</span>
+          <span style={{ color: c.muted, flex: "0 0 auto" }}>{row.spans} spans</span>
         </span>
       </button>
     </li>
@@ -247,6 +247,8 @@ const SpanLine = ({ row, theme, narrow, color, open, onToggle, logs }: SpanLineP
           <span style={{ fontFamily: theme.typography.fontFamilyMonospace, overflow: "hidden", textOverflow: "ellipsis" }}>{span.name}</span>
           {row.orphan ? <span style={{ color: c.muted }}>(no parent)</span> : null}
           {failed ? <Badge color={"red" as BadgeColor} text="error" /> : null}
+          {/* The duration stays in the name column, so no label of a bar can go past an edge of the screen. */}
+          <span style={{ marginLeft: "auto", paddingLeft: 8, flex: "0 0 auto", color: c.muted, fontFamily: theme.typography.fontFamilyMonospace }}>{durationText(span.durationMs)}</span>
         </span>
         <span style={{ position: "relative", height: 14 }}>
           <span
@@ -260,26 +262,15 @@ const SpanLine = ({ row, theme, narrow, color, open, onToggle, logs }: SpanLineP
               background: failed ? theme.visualization.getColorByName("red") : color,
             }}
           />
-          <span
-            style={{
-              position: "absolute",
-              top: -1,
-              fontFamily: theme.typography.fontFamilyMonospace,
-              color: c.muted,
-              ...(row.left + row.width > 0.75 ? { right: `${(1 - row.left) * 100 + 0.5}%` } : { left: `calc(${(row.left + row.width) * 100}% + 4px)` }),
-            }}
-          >
-            {durationText(span.durationMs)}
-          </span>
         </span>
       </button>
-      {open ? <SpanDetails span={span} offsetMs={row.offsetMs} theme={theme} logs={logs} /> : null}
+      {open ? <SpanDetails span={span} offsetMs={row.offsetMs} theme={theme} narrow={narrow} logs={logs} /> : null}
     </div>
   );
 };
 
 /** The details of one span: its times and ids, its attributes and its log records */
-const SpanDetails = ({ span, offsetMs, theme, logs }: { readonly span: SpanRow; readonly offsetMs: number; readonly theme: GrafanaTheme2; readonly logs: readonly LogRow[] }): ReactNode => {
+const SpanDetails = ({ span, offsetMs, theme, narrow, logs }: { readonly span: SpanRow; readonly offsetMs: number; readonly theme: GrafanaTheme2; readonly narrow: boolean; readonly logs: readonly LogRow[] }): ReactNode => {
   const c = colorsOf(theme);
   const facts: readonly (readonly [string, string])[] = [
     ["Service", span.service],
@@ -291,22 +282,18 @@ const SpanDetails = ({ span, offsetMs, theme, logs }: { readonly span: SpanRow; 
     ["Parent id", span.parentId ?? "none"],
   ];
   const attributes = Object.entries(span.attributes).sort(([a], [b]) => a.localeCompare(b));
-  const cell: CSSProperties = { padding: "2px 8px", verticalAlign: "top", overflowWrap: "anywhere" };
-  const mono: CSSProperties = { ...cell, fontFamily: theme.typography.fontFamilyMonospace };
+  // A narrow screen puts each key over its value, so a long key such as http.response.status_code is not cut in a word.
+  const pairs = [...facts, ...attributes.map(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v)] as const)];
   return (
     <div data-testid="span-details" style={{ padding: "8px 8px 12px", display: "grid", gap: 8 }}>
-      <table style={{ borderCollapse: "collapse", width: "100%" }}>
-        <tbody>
-          {[...facts, ...attributes.map(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v)] as const)].map(([k, v]) => (
-            <tr key={k}>
-              <th scope="row" style={{ ...cell, color: c.muted, fontWeight: "normal", textAlign: "left", width: "35%" }}>
-                {k}
-              </th>
-              <td style={mono}>{v}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <dl style={{ display: "grid", gridTemplateColumns: narrow ? "minmax(0, 1fr)" : "minmax(0, 35%) minmax(0, 1fr)", gap: narrow ? "0 8px" : "2px 8px", margin: 0 }}>
+        {pairs.map(([k, v]) => (
+          <div key={k} style={{ display: "contents" }}>
+            <dt style={{ color: c.muted, overflowWrap: "break-word", paddingTop: narrow ? 4 : 0 }}>{k}</dt>
+            <dd style={{ margin: 0, fontFamily: theme.typography.fontFamilyMonospace, overflowWrap: "anywhere" }}>{v}</dd>
+          </div>
+        ))}
+      </dl>
       {logs.length > 0 ? (
         <ol aria-label="Log records of the span" style={{ listStyle: "none", margin: 0, padding: 0 }}>
           {logs.map((log, i) => (

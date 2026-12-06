@@ -33,7 +33,8 @@ export const sampleLogs = (nowMs: number): LogRow[] =>
       severity,
       body,
       traceId: traced ? hex(0x5eed0000 + Math.floor(i / 2), 32) : null,
-      spanId: traced ? hex(0xabc00000 + i, 16) : null,
+      // A span of sample trace i / 2: cart.load for an even record, stock.read for an odd one.
+      spanId: traced ? hex(0xabc00000 + Math.floor(i / 2) * 16 + (i % 2 === 0 ? 1 : 3), 16) : null,
       attributes: { "code.function": `handler${i % 4}` },
     };
   });

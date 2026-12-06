@@ -87,6 +87,15 @@ setInterval(() => {
     if (wide.length >= 5) break;
   }
   r.dataset.wide = wide.join(", ");
+  // Text past the left edge of the screen: the scroll width does not show it, because a page does not scroll to the left.
+  const under = [];
+  for (const e of document.body.querySelectorAll("*")) {
+    const own = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() !== "");
+    const box = e.getBoundingClientRect();
+    if (own && box.width > 0 && box.height > 0 && box.left < -1) under.push(gateName(e) + " from " + Math.round(box.left));
+    if (under.length >= 5) break;
+  }
+  r.dataset.under = under.join(", ");
   if (document.documentElement.scrollWidth <= client) return r.dataset.over = "";
   const over = [];
   for (const e of document.body.querySelectorAll("*")) {
@@ -109,9 +118,9 @@ const framePage = (src: string, width: number, height: number): string => `<!doc
 /** The fixed clock of the demo, so each run shows the same records */
 const NOW = Date.UTC(2026, 11, 5, 15, 0, 0);
 
-/** A failed sample trace at the fixed clock, and its span that failed: the trace view opens it with its details. */
+/** A failed sample trace at the fixed clock, and its child span that failed: the trace view opens it with its details. */
 const FAILED = sampleSpans(NOW, 11);
-const failedSpan = FAILED.find((s) => s.status === 2);
+const failedSpan = FAILED.find((s) => s.status === 2 && s.parentId !== null);
 
 /** The views of the gate, each with the search of its demo page. The search has only ids of the sample. */
 const VIEWS: readonly { readonly name: GateView; readonly search: string }[] = [
