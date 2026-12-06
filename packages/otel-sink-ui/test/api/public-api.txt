@@ -1,0 +1,173 @@
+# The public API of @mark1russell7/otel-sink-ui
+#
+# The names of each entry of the exports field, and the declaration of each name, without comments
+# and private members. The command `api-report check` compares this file with the built .d.ts files.
+# To accept a change of the API, start the build, then `api-report update`, and review the diff.
+
+## . (dist/index.d.ts): names
+
+LOG_LIMIT: dist/model.d.ts#LOG_LIMIT
+LogFilter: dist/model.d.ts#LogFilter
+LogRow: dist/model.d.ts#LogRow
+RANGE_PRESETS: dist/model.d.ts#RANGE_PRESETS
+RangePreset: dist/model.d.ts#RangePreset
+SEVERITY_LEVELS: dist/model.d.ts#SEVERITY_LEVELS
+ServiceRow: dist/model.d.ts#ServiceRow
+SeverityLevel: dist/model.d.ts#SeverityLevel
+SinkParams: dist/model.d.ts#SinkParams
+SinkQuery: dist/model.d.ts#SinkQuery
+SinkRoute: dist/model.d.ts#SinkRoute
+TabId: dist/model.d.ts#TabId
+ThemeMode: dist/model.d.ts#ThemeMode
+TimeRange: dist/model.d.ts#TimeRange
+VolumeBucket: dist/model.d.ts#VolumeBucket
+levelOf: dist/model.d.ts#levelOf
+logParams: dist/model.d.ts#logParams
+logVolume: dist/model.d.ts#logVolume
+problemOf: dist/model.d.ts#problemOf
+rangeOf: dist/model.d.ts#rangeOf
+readLogs: dist/model.d.ts#readLogs
+readServices: dist/model.d.ts#readServices
+sampleLogs: dist/sample.d.ts#sampleLogs
+sampleQuery: dist/sample.d.ts#sampleQuery
+sampleServices: dist/sample.d.ts#sampleServices
+serviceParams: dist/model.d.ts#serviceParams
+severityName: dist/model.d.ts#severityName
+
+## ./mount (dist/mount.d.ts): names
+
+MountOptions: dist/mount.d.ts#MountOptions
+type SinkParams: dist/model.d.ts#SinkParams
+type SinkQuery: dist/model.d.ts#SinkQuery
+type SinkRoute: dist/model.d.ts#SinkRoute
+type TabId: dist/model.d.ts#TabId
+type ThemeMode: dist/model.d.ts#ThemeMode
+mount: dist/mount.d.ts#mount
+
+## ./bundle: no declaration file for ./dist/bundle/otel-sink-ui.js
+
+file ./bundle: dist/bundle/otel-sink-ui.js
+
+## Declarations
+
+### dist/model.d.ts#LOG_LIMIT
+export declare const LOG_LIMIT = 500;
+
+### dist/model.d.ts#LogFilter
+export interface LogFilter {
+    readonly range: TimeRange;
+    readonly service?: string | undefined;
+    readonly severity?: number | undefined;
+    readonly limit?: number | undefined;
+}
+
+### dist/model.d.ts#LogRow
+export interface LogRow {
+    readonly timeMs: number;
+    readonly service: string;
+    readonly severity: number | null;
+    readonly body: string;
+    readonly traceId: string | null;
+    readonly spanId: string | null;
+    readonly attributes: Readonly<Record<string, unknown>>;
+}
+
+### dist/model.d.ts#RANGE_PRESETS
+export declare const RANGE_PRESETS: readonly RangePreset[];
+
+### dist/model.d.ts#RangePreset
+export interface RangePreset {
+    readonly id: string;
+    readonly label: string;
+    readonly ms: number;
+}
+
+### dist/model.d.ts#SEVERITY_LEVELS
+export declare const SEVERITY_LEVELS: readonly SeverityLevel[];
+
+### dist/model.d.ts#ServiceRow
+export interface ServiceRow {
+    readonly service: string;
+    readonly spans: number;
+    readonly failed: number;
+}
+
+### dist/model.d.ts#SeverityLevel
+export interface SeverityLevel {
+    readonly name: "TRACE" | "DEBUG" | "INFO" | "WARN" | "ERROR" | "FATAL";
+    readonly from: number;
+}
+
+### dist/model.d.ts#SinkParams
+export type SinkParams = Readonly<Record<string, string | number>>;
+
+### dist/model.d.ts#SinkQuery
+export type SinkQuery = (route: SinkRoute, params: SinkParams) => Promise<unknown>;
+
+### dist/model.d.ts#SinkRoute
+export type SinkRoute = "logs" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo";
+
+### dist/model.d.ts#TabId
+export type TabId = "logs" | "traces" | "metrics" | "profiles";
+
+### dist/model.d.ts#ThemeMode
+export type ThemeMode = "light" | "dark";
+
+### dist/model.d.ts#TimeRange
+export interface TimeRange {
+    readonly fromMs: number;
+    readonly toMs: number;
+}
+
+### dist/model.d.ts#VolumeBucket
+export interface VolumeBucket {
+    readonly startMs: number;
+    readonly counts: Readonly<Record<SeverityLevel["name"] | "UNSET", number>>;
+}
+
+### dist/model.d.ts#levelOf
+export declare const levelOf: (severity: number | null) => SeverityLevel | undefined;
+
+### dist/model.d.ts#logParams
+export declare const logParams: (filter: LogFilter) => SinkParams;
+
+### dist/model.d.ts#logVolume
+export declare const logVolume: (rows: readonly LogRow[], range: TimeRange, buckets: number) => VolumeBucket[];
+
+### dist/model.d.ts#problemOf
+export declare const problemOf: (error: unknown) => string;
+
+### dist/model.d.ts#rangeOf
+export declare const rangeOf: (presetId: string, nowMs: number) => TimeRange;
+
+### dist/model.d.ts#readLogs
+export declare const readLogs: (answer: unknown) => LogRow[];
+
+### dist/model.d.ts#readServices
+export declare const readServices: (answer: unknown) => ServiceRow[];
+
+### dist/model.d.ts#serviceParams
+export declare const serviceParams: (range: TimeRange) => SinkParams;
+
+### dist/model.d.ts#severityName
+export declare const severityName: (severity: number | null) => string;
+
+### dist/mount.d.ts#MountOptions
+export interface MountOptions {
+    readonly query: SinkQuery;
+    readonly mode?: ThemeMode | undefined;
+    readonly tab?: TabId | undefined;
+    readonly now?: (() => number) | undefined;
+}
+
+### dist/mount.d.ts#mount
+export declare const mount: (element: Element, options: MountOptions) => (() => void);
+
+### dist/sample.d.ts#sampleLogs
+export declare const sampleLogs: (nowMs: number) => LogRow[];
+
+### dist/sample.d.ts#sampleQuery
+export declare const sampleQuery: (nowMs: number) => SinkQuery;
+
+### dist/sample.d.ts#sampleServices
+export declare const sampleServices: () => ServiceRow[];

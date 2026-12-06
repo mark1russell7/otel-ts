@@ -33,9 +33,14 @@ LogWindow: dist/query.d.ts#LogWindow
 type LogsExport: @mark1russell7/otel-ts/otlp#LogsExport (external)
 MAX_BODY_BYTES: dist/api.d.ts#MAX_BODY_BYTES
 MAX_LIMIT: dist/query.d.ts#MAX_LIMIT
+MAX_TEXT: dist/query.d.ts#MAX_TEXT
 MIGRATIONS: dist/store.d.ts#MIGRATIONS
 Measure: dist/slo.d.ts#Measure
 type MetricsExport: @mark1russell7/otel-ts/otlp#MetricsExport (external)
+NAME_SIGNALS: dist/query.d.ts#NAME_SIGNALS
+NameSignal: dist/query.d.ts#NameSignal
+NameView: dist/query.d.ts#NameView
+NameWindow: dist/query.d.ts#NameWindow
 type Nanos: @mark1russell7/otel-ts/otlp#Nanos (external)
 Options: dist/index.d.ts#Options
 type OtlpHistogramPoint: @mark1russell7/otel-ts/otlp#OtlpHistogramPoint (external)
@@ -75,6 +80,8 @@ Store: dist/store.d.ts#Store
 StoreOptions: dist/store.d.ts#StoreOptions
 TIME_COLUMN: dist/store.d.ts#TIME_COLUMN
 TRACE_ID: dist/query.d.ts#TRACE_ID
+TraceView: dist/query.d.ts#TraceView
+TraceWindow: dist/query.d.ts#TraceWindow
 type TracesExport: @mark1russell7/otel-ts/otlp#TracesExport (external)
 UNKNOWN_SERVICE: dist/otlp.d.ts#UNKNOWN_SERVICE
 Value: dist/otlp.d.ts#Value
@@ -95,6 +102,10 @@ linkTarget: dist/links.d.ts#linkTarget
 logRows: dist/otlp.d.ts#logRows
 logWindowProblems: dist/query.d.ts#logWindowProblems
 logs: dist/query.d.ts#logs
+measureStates: dist/slo.d.ts#measureStates
+nameWindowOf: dist/api.d.ts#nameWindowOf
+nameWindowProblems: dist/query.d.ts#nameWindowProblems
+names: dist/query.d.ts#names
 openStore: dist/store.d.ts#openStore
 pointRows: dist/otlp.d.ts#pointRows
 pointWindowOf: dist/api.d.ts#pointWindowOf
@@ -110,6 +121,9 @@ sloProblems: dist/slo.d.ts#sloProblems
 slowest: dist/query.d.ts#slowest
 spanRows: dist/otlp.d.ts#spanRows
 trace: dist/query.d.ts#trace
+traceSearch: dist/query.d.ts#traceSearch
+traceWindowOf: dist/api.d.ts#traceWindowOf
+traceWindowProblems: dist/query.d.ts#traceWindowProblems
 valueOf: dist/otlp.d.ts#valueOf
 windowOf: dist/api.d.ts#windowOf
 windowProblems: dist/query.d.ts#windowProblems
@@ -132,7 +146,7 @@ export interface ApiOptions {
 export declare const MAX_BODY_BYTES: number;
 
 ### dist/api.d.ts#QUERY_ROUTES
-export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links"];
+export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/names"];
 
 ### dist/api.d.ts#RECEIVER_ROUTES
 export declare const RECEIVER_ROUTES: readonly ["POST /v1/traces", "POST /v1/logs", "POST /v1/metrics"];
@@ -143,11 +157,17 @@ export declare const attachApi: (svc: ServiceBuilder, options: ApiOptions) => Se
 ### dist/api.d.ts#eventWindowOf
 export declare const eventWindowOf: (url: string | undefined, nowMs: number) => EventWindow;
 
+### dist/api.d.ts#nameWindowOf
+export declare const nameWindowOf: (url: string | undefined, nowMs: number) => NameWindow;
+
 ### dist/api.d.ts#pointWindowOf
 export declare const pointWindowOf: (url: string | undefined, nowMs: number) => PointWindow;
 
 ### dist/api.d.ts#receiver
 export declare const receiver: (store: () => Store) => RequestHandler;
+
+### dist/api.d.ts#traceWindowOf
+export declare const traceWindowOf: (url: string | undefined, nowMs: number) => TraceWindow;
 
 ### dist/api.d.ts#windowOf
 export declare const windowOf: (url: string | undefined, nowMs: number) => Window;
@@ -332,10 +352,33 @@ export interface LogView {
 ### dist/query.d.ts#LogWindow
 export interface LogWindow extends Window {
     readonly severity?: number | undefined;
+    readonly text?: string | undefined;
 }
 
 ### dist/query.d.ts#MAX_LIMIT
 export declare const MAX_LIMIT = 1000;
+
+### dist/query.d.ts#MAX_TEXT
+export declare const MAX_TEXT = 200;
+
+### dist/query.d.ts#NAME_SIGNALS
+export declare const NAME_SIGNALS: readonly ["metrics", "spans", "events"];
+
+### dist/query.d.ts#NameSignal
+export type NameSignal = (typeof NAME_SIGNALS)[number];
+
+### dist/query.d.ts#NameView
+export interface NameView {
+    readonly name: string;
+    readonly count: number;
+    readonly lastMs: number;
+    readonly services: readonly string[];
+}
+
+### dist/query.d.ts#NameWindow
+export interface NameWindow extends Window {
+    readonly signal: string;
+}
 
 ### dist/query.d.ts#PointView
 export interface PointView {
@@ -382,6 +425,25 @@ export interface SpanView {
 ### dist/query.d.ts#TRACE_ID
 export declare const TRACE_ID: RegExp;
 
+### dist/query.d.ts#TraceView
+export interface TraceView {
+    readonly traceId: string;
+    readonly service: string;
+    readonly name: string;
+    readonly startMs: number;
+    readonly durationMs: number;
+    readonly spans: number;
+    readonly failed: number;
+    readonly services: readonly string[];
+}
+
+### dist/query.d.ts#TraceWindow
+export interface TraceWindow extends Window {
+    readonly name?: string | undefined;
+    readonly minMs?: number | undefined;
+    readonly status?: number | undefined;
+}
+
 ### dist/query.d.ts#Window
 export interface Window {
     readonly sinceMs: number;
@@ -408,6 +470,12 @@ export declare const logWindowProblems: (window: LogWindow) => string[];
 ### dist/query.d.ts#logs
 export declare const logs: (db: DatabaseSync, window: LogWindow) => LogView[];
 
+### dist/query.d.ts#nameWindowProblems
+export declare const nameWindowProblems: (window: NameWindow) => string[];
+
+### dist/query.d.ts#names
+export declare const names: (db: DatabaseSync, window: NameWindow) => NameView[];
+
 ### dist/query.d.ts#pointWindowProblems
 export declare const pointWindowProblems: (window: PointWindow) => string[];
 
@@ -425,6 +493,12 @@ export declare const trace: (db: DatabaseSync, traceId: string) => {
     readonly spans: SpanView[];
     readonly logs: LogView[];
 };
+
+### dist/query.d.ts#traceSearch
+export declare const traceSearch: (db: DatabaseSync, window: TraceWindow) => TraceView[];
+
+### dist/query.d.ts#traceWindowProblems
+export declare const traceWindowProblems: (window: TraceWindow) => string[];
 
 ### dist/query.d.ts#windowProblems
 export declare const windowProblems: (window: Window) => string[];
@@ -511,6 +585,7 @@ export interface FlipIndicator {
         readonly key: string;
         readonly up: string;
     };
+    readonly maxGapMs?: number;
 }
 
 ### dist/slo.d.ts#Indicator
@@ -544,6 +619,9 @@ export declare const budget: (db: DatabaseSync, slo: Slo, nowMs: number) => Budg
 
 ### dist/slo.d.ts#downTime
 export declare const downTime: (before: boolean | undefined, flips: readonly Flip[], startMs: number, endMs: number) => Measure;
+
+### dist/slo.d.ts#measureStates
+export declare const measureStates: (records: readonly Flip[], startMs: number, endMs: number, maxGapMs?: number) => Measure;
 
 ### dist/slo.d.ts#sloOf
 export declare const sloOf: (json: string) => Slo[];

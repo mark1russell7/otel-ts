@@ -25,7 +25,8 @@ jobs:
     with:
       # build: tsc -b type-checks src and writes dist, as release.yml builds it.
       # test: the "browser runtime" project (happy-dom) and the "node" project.
-      scripts: build typecheck test check:conventions
+      # check:api: the API report against the .d.ts files of the build. It runs after build.
+      scripts: build typecheck test check:conventions check:api
       # The maintained LTS lines and the current line
       node-versions: '["22", "24", "26"]'
 

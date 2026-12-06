@@ -9,6 +9,8 @@
  *
  * The events of the records:
  * - `browser.page.error`: an uncaught error or an unhandled rejection of the page. Severity `ERROR`.
+ * - `browser.page.notice`: a notice of the browser on the `error` event, with no error object, for example the
+ *   ResizeObserver loop notice (`BROWSER_NOTICES`). It is not an error of the page. Severity `WARN`, with a count.
  * - `browser.page.crash`: a load that ended with no clean end. Severity `ERROR`.
  * - `browser.page.discard`: a load that the browser discarded. Severity `WARN`.
  * - `browser.page.hang`: a visible load that holds its Web Lock but does not answer. Severity `WARN`.
@@ -24,6 +26,7 @@ import type { AnyValue, KeyValue, LogsExport, OtlpLogRecord } from "./otlp-json.
 /** The event names of the records */
 export const PAGE_HEALTH_EVENTS = {
   error: "browser.page.error",
+  notice: "browser.page.notice",
   crash: "browser.page.crash",
   discard: "browser.page.discard",
   hang: "browser.page.hang",
@@ -59,6 +62,10 @@ export interface PageHealthRecord {
   readonly loadId?: string;
   /** The error record of a `browser.page.error` */
   readonly error?: ErrorRecord;
+  /** The text of a `browser.page.notice` */
+  readonly notice?: string;
+  /** The number of times that this load saw the notice, at the time of the record: 1, 10, 100 and so on */
+  readonly count?: number;
   /** The probe that found the end of the load */
   readonly probe?: StaleProbe;
   /** The time from the last write of the mark to the report, in milliseconds */
@@ -105,8 +112,10 @@ export interface PageErrorCaptureOptions {
 
 /** The capture of the errors of a page, from `capturePageErrors()` */
 export interface PageErrorCapture {
-  /** The number of records of this load */
+  /** The number of error records of this load. A notice record is not in it. */
   readonly count: number;
+  /** The number of browser notices of this load, each repeat too */
+  readonly notices: number;
   /** The number of errors after the limit `maxPerLoad`, and the repeats of an error */
   readonly dropped: number;
   /** This method removes the listeners. */
@@ -122,6 +131,33 @@ type Globals = {
   addEventListener?: PageErrorTarget["addEventListener"];
   removeEventListener?: PageErrorTarget["removeEventListener"];
 };
+
+/**
+ * The texts of the notices of the browsers on the `error` event. Such an event has no error object. Its text is not an
+ * error of the page. For example, the ResizeObserver notice tells that the browser delivers some resize events in
+ * the next frame. A page that loops gives the notice in most frames, so the count of the notice tells a loop.
+ * Chrome and Edge give the first text. Older versions of Chrome give the second.
+ */
+export const BROWSER_NOTICES: readonly RegExp[] = [/^ResizeObserver loop completed with undelivered notifications\.?$/, /^ResizeObserver loop limit exceeded\.?$/];
+
+/** This function gives the text of an `error` event that is a notice of the browser (`BROWSER_NOTICES`), or undefined. */
+export function browserNotice(event: unknown): string | undefined {
+  try {
+    const e = event as Record<string, unknown> | null | undefined;
+    if (e?.["error"] !== undefined && e?.["error"] !== null) return undefined;
+    const message = e?.["message"];
+    return typeof message === "string" && BROWSER_NOTICES.some((notice) => notice.test(message)) ? message : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** This function tells if a count is 1, 10, 100 or another power of ten. A notice gets a record only at these counts. */
+function powerOfTen(n: number): boolean {
+  let x = n;
+  while (x >= 10 && x % 10 === 0) x /= 10;
+  return x === 1;
+}
 
 /** This function gives `text` with at most `max` characters. A longer text ends with `…`. */
 function cap(text: string, max: number): string {
@@ -172,6 +208,10 @@ function defaultTarget(): PageErrorTarget | undefined {
  * Each record holds the error record of `errorRecord()`: the trace id and the span id of the active context, and
  * the cause chain with no secret. The function limits the length of each message and the number of records of
  * one load. It gives one record for each distinct error.
+ *
+ * A notice of the browser (`browserNotice`) is not an error. It gives a `browser.page.notice` record at the counts
+ * 1, 10, 100 and so on of each text in the load. Thus a loop shows as a count that grows. The notices do not use
+ * the limit `maxPerLoad` of the errors.
  */
 export function capturePageErrors(options: PageErrorCaptureOptions): PageErrorCapture | undefined {
   const target = options.target ?? defaultTarget();
@@ -181,11 +221,37 @@ export function capturePageErrors(options: PageErrorCaptureOptions): PageErrorCa
   const now = options.now ?? (() => Date.now());
   const readPath = options.path ?? defaultPath;
   const seen = new Set<string>();
+  const noticeCounts = new Map<string, number>();
   let count = 0;
   let dropped = 0;
+  let notices = 0;
+
+  const handleNotice = (notice: string): void => {
+    notices++;
+    const seenBefore = noticeCounts.get(notice) ?? 0;
+    const n = seenBefore + 1;
+    noticeCounts.set(notice, n);
+    if (!powerOfTen(n)) return;
+    const timeMs = now();
+    const loadId = options.loadId?.();
+    options.onRecord({
+      event: PAGE_HEALTH_EVENTS.notice,
+      timeMs,
+      basis: "error",
+      path: safePath(readPath),
+      ...(loadId === undefined ? {} : { loadId }),
+      notice: cap(notice, maxMessageLength),
+      count: n,
+    });
+  };
 
   const handle = (basis: PageErrorBasis, event: unknown): void => {
     try {
+      const notice = basis === "error" ? browserNotice(event) : undefined;
+      if (notice !== undefined) {
+        handleNotice(notice);
+        return;
+      }
       if (count >= maxPerLoad) {
         dropped++;
         return;
@@ -230,6 +296,9 @@ export function capturePageErrors(options: PageErrorCaptureOptions): PageErrorCa
     },
     get dropped() {
       return dropped;
+    },
+    get notices() {
+      return notices;
     },
     stop() {
       if (stopped) return;
@@ -282,6 +351,7 @@ export function revivedRecord(mark: LiveMark, timeMs: number): PageHealthRecord 
 /** The severity of each event, as the number and the text of OTLP */
 const SEVERITY: Readonly<Record<PageHealthEvent, readonly [number, string]>> = {
   "browser.page.error": [17, "ERROR"],
+  "browser.page.notice": [13, "WARN"],
   "browser.page.crash": [17, "ERROR"],
   "browser.page.discard": [13, "WARN"],
   "browser.page.hang": [13, "WARN"],
@@ -312,6 +382,7 @@ function nanos(ms: number | undefined): string | undefined {
 
 function bodyOf(record: PageHealthRecord): string {
   if (record.error) return `${record.error.name}: ${record.error.message}`;
+  if (record.notice !== undefined) return record.notice;
   return `${record.event} ${record.path}`;
 }
 
@@ -338,6 +409,7 @@ export function toOtlpLogRecord(record: PageHealthRecord): OtlpLogRecord {
     ["page.load.start_ms", record.loadStartMs],
     ["page.state", record.state],
     ["page.actions", record.actions],
+    ["page.notice.count", record.count],
     ...Object.entries(record.sample ?? {}).map(([key, value]): [string, AttributeValue] => [`page.sample.${key}`, value]),
     ...errorPairs(record.error),
   ];

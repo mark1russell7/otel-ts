@@ -222,6 +222,7 @@ TracesExport: dist/otlp-json.d.ts#TracesExport
 
 ## ./page-health (dist/page-health.d.ts): names
 
+BROWSER_NOTICES: dist/page-health.d.ts#BROWSER_NOTICES
 PAGE_HEALTH_EVENTS: dist/page-health.d.ts#PAGE_HEALTH_EVENTS
 PAGE_HEALTH_SCOPE: dist/page-health.d.ts#PAGE_HEALTH_SCOPE
 PageErrorBasis: dist/page-health.d.ts#PageErrorBasis
@@ -233,6 +234,7 @@ PageHealthEvent: dist/page-health.d.ts#PageHealthEvent
 PageHealthRecord: dist/page-health.d.ts#PageHealthRecord
 PageHealthWatch: dist/page-health.d.ts#PageHealthWatch
 WatchPageHealthOptions: dist/page-health.d.ts#WatchPageHealthOptions
+browserNotice: dist/page-health.d.ts#browserNotice
 capturePageErrors: dist/page-health.d.ts#capturePageErrors
 revivedRecord: dist/page-health.d.ts#revivedRecord
 staleMarkRecord: dist/page-health.d.ts#staleMarkRecord
@@ -903,9 +905,13 @@ export interface TracesExport {
     }[];
 }
 
+### dist/page-health.d.ts#BROWSER_NOTICES
+export declare const BROWSER_NOTICES: readonly RegExp[];
+
 ### dist/page-health.d.ts#PAGE_HEALTH_EVENTS
 export declare const PAGE_HEALTH_EVENTS: {
     readonly error: "browser.page.error";
+    readonly notice: "browser.page.notice";
     readonly crash: "browser.page.crash";
     readonly discard: "browser.page.discard";
     readonly hang: "browser.page.hang";
@@ -921,6 +927,7 @@ export type PageErrorBasis = "error" | "unhandledrejection";
 ### dist/page-health.d.ts#PageErrorCapture
 export interface PageErrorCapture {
     readonly count: number;
+    readonly notices: number;
     readonly dropped: number;
     stop(): void;
 }
@@ -958,6 +965,8 @@ export interface PageHealthRecord {
     readonly path: string;
     readonly loadId?: string;
     readonly error?: ErrorRecord;
+    readonly notice?: string;
+    readonly count?: number;
     readonly probe?: StaleProbe;
     readonly ageMs?: number;
     readonly loadStartMs?: number;
@@ -983,6 +992,9 @@ export interface WatchPageHealthOptions {
     readonly errors?: false | Omit<PageErrorCaptureOptions, "onRecord" | "loadId">;
     readonly now?: () => number;
 }
+
+### dist/page-health.d.ts#browserNotice
+export declare function browserNotice(event: unknown): string | undefined;
 
 ### dist/page-health.d.ts#capturePageErrors
 export declare function capturePageErrors(options: PageErrorCaptureOptions): PageErrorCapture | undefined;
