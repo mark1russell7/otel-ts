@@ -44,27 +44,36 @@ A second registration is refused with an error that names the first caller. The 
 
 The entry `@mark1russell7/otel-ts/context` is light: it depends on `@opentelemetry/api` only, so application code and tests can import it in the browser and on Node.
 
-```ts
-import { defineContextKeys, withContext, contextValue } from "@mark1russell7/otel-ts/context";
+The common keys are always defined, in `COMMON_CONTEXT_KEYS` of this entry. Each program part uses these names, so a query of one id finds the signals of each part:
 
-// One time, in the app: the keys, as data
-export const keys = defineContextKeys({
+| Key | What it identifies | Cardinality | Propagate |
+| --- | --- | --- | --- |
+| `enduser.id` | The person. The name of the semantic conventions (`ATTR_ENDUSER_ID`). | high | internal |
+| `session.id` | The session. The name of the semantic conventions (`ATTR_SESSION_ID`). | high | internal |
+| `request.id` | One call of a procedure. | high | internal |
+| `record.id` | The record or the node that the signal is about. | high | internal |
+
+```ts
+import { COMMON_CONTEXT_KEYS, extendContextKeys, withContext, contextValue } from "@mark1russell7/otel-ts/context";
+
+// One time, in the app: its own keys, as data, added to the common keys
+export const keys = extendContextKeys(COMMON_CONTEXT_KEYS, {
   "tenant.id": { cardinality: "low", propagate: "internal" },
-  "user.id": { cardinality: "high", propagate: "internal" },
-  "request.id": { cardinality: "high", propagate: "internal" },
   "feature.flag": { cardinality: "low", propagate: "none" },
 });
 
 // Where the id is known
-await withContext({ "user.id": user.id }, () => handle(request));
+await withContext({ "enduser.id": user.id, "request.id": call.id }, () => handle(request));
 
 // Anywhere below, in the same async flow
-contextValue("user.id");
+contextValue("enduser.id");
 ```
 
 - `withContext` puts the values in the baggage of a new context and runs the function in it. The async storage keeps the context through `await`, timers and callbacks.
-- A key that `defineContextKeys` does not name is refused with an error. Thus a typing error does not become a silent new key.
+- A key that no call defined is refused with an error. Thus a typing error does not become a silent new key.
+- `extendContextKeys` refuses a key that the base set has already, also with the same rules. Thus each name has one home. `defineContextKeys` defines keys with no base set, and it refuses a common key with other rules.
 - The keys are data. The processors (section 4), the propagator (section 5) and the gate (section 6) read the same data.
+- The registry adds the common keys at its first read. An import of the entry changes no global.
 
 ### 4. Where an id goes
 
@@ -75,7 +84,10 @@ contextValue("user.id");
 | Metric attributes | Yes | **No** |
 | Metric exemplars | (none) | (none: see below) |
 
-- A span processor copies each named key of the baggage to each new span. A log record processor does the same for each log record. These are the same processors as the `session.id` processors of today (`session-processors.ts`), made general.
+- A span processor copies each named key of the baggage to each new span. A log record processor does the same for each log record. These are the same processors as the `session.id` processors (`session-processors.ts`), made general.
+- Each start installs them by default: `init()`, `startNodeTelemetry()` (with export on or off) and `startNodeContext()`. The option `contextAttributes: false` installs none. `startNodeContext()` puts the span processor first, unless the processors of the program have one. A logger provider of the program gets the keys on each record before its processors see the record.
+- In the browser, one processor writes `session.id` and the context keys. A `session.id` of `withContext` wins over the session of the page. An attribute that the caller set wins over both.
+- A log record keeps its context, so it gets the trace id and the span id of the active span with the keys.
 - A metric attribute of high cardinality makes one time series for each value. Mimir then stores one series for each user. So a view of the meter provider removes each high cardinality key from the metric attributes, and a test holds it.
 - **Exemplars: none in the SDK.** `@opentelemetry/sdk-metrics` 2.6.1 and 2.12.0 have the reservoir classes (`build/src/exemplar/`), but no aggregator or exporter uses them (read on 2026-11-08). 3.1.1 has no exemplar code (read on 2026-11-18). So no metric point carries a trace id. The link from a metric to a trace comes from the storage: the metrics generator of Tempo makes the request rate, error and duration metrics from the spans, with exemplars. This is the link of a metric to its trace, and a part of item C9. Item C16 stays open: when an aggregator of the SDK records exemplars, the meter provider turns them on, and the gate reads one.
 

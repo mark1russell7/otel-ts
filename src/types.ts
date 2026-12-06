@@ -170,6 +170,17 @@ export interface OtelTsConfig<Name extends ContextManagerName = ContextManagerNa
    */
   sessionTracking?: boolean;
 
+  // --- Context keys ---
+
+  /**
+   * Copy the context keys to each span and each log record. Default: true.
+   * The common keys (`enduser.id`, `session.id`, `request.id`, `record.id`)
+   * and the keys of `defineContextKeys` that `withContext` put in the active
+   * context become attributes. When false, otel-ts installs no processor of
+   * the context keys, and only the session processor sets `session.id`.
+   */
+  contextAttributes?: boolean;
+
   // --- Debug ---
 
   /** Emit the configuration as a debug log record of otel-ts when `init()` runs. Default: false */
@@ -200,6 +211,7 @@ export interface ResolvedConfig {
   faroCollectorUrl: string | undefined;
   faroAppName: string | undefined;
   sessionTracking: boolean;
+  contextAttributes: boolean;
   debug: boolean;
 }
 

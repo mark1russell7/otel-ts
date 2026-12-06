@@ -1,7 +1,9 @@
 import type { LogRecordProcessor } from "@opentelemetry/sdk-logs";
 import type { SpanProcessor } from "@opentelemetry/sdk-trace";
+import type { Context } from "@opentelemetry/api";
 import { ATTR_SESSION_ID } from "./constants.js";
-import { createAttributesLogRecordProcessor, createAttributesSpanProcessor } from "./context-processors.js";
+import { contextValues } from "./context.js";
+import { createAttributesLogRecordProcessor, createAttributesSpanProcessor, type ContextAttributesReader } from "./context-processors.js";
 
 /** Returns the current session ID; called once per log record or span */
 export type SessionIdReader = () => string;
@@ -32,4 +34,26 @@ export function createSessionSpanProcessor(
   getSessionId: SessionIdReader,
 ): SpanProcessor {
   return createAttributesSpanProcessor(() => ({ [ATTR_SESSION_ID]: getSessionId() }));
+}
+
+/*
+ * The session and the context keys in one processor, so `session.id` has one
+ * writer. A `session.id` that the program put in the context with
+ * `withContext` wins over the session of the reader, as an attribute of the
+ * caller does.
+ */
+
+/** The `session.id` of the reader, then the value of each defined context key of `from` */
+export function sessionContextReader(getSessionId: SessionIdReader): ContextAttributesReader {
+  return (from: Context) => ({ [ATTR_SESSION_ID]: getSessionId(), ...contextValues(from) });
+}
+
+/** Sets `session.id` and each defined context key on each log record as it is emitted */
+export function createSessionContextLogRecordProcessor(getSessionId: SessionIdReader): LogRecordProcessor {
+  return createAttributesLogRecordProcessor(sessionContextReader(getSessionId));
+}
+
+/** Sets `session.id` and each defined context key on each span as it starts */
+export function createSessionContextSpanProcessor(getSessionId: SessionIdReader): SpanProcessor {
+  return createAttributesSpanProcessor(sessionContextReader(getSessionId));
 }

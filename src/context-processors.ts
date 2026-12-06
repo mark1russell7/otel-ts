@@ -2,7 +2,7 @@
  * The processors of the context keys (docs/CONTEXT-DESIGN.md, section 4).
  *
  * - Each span and each log record gets the value of each defined context key
- *   of its context, as an attribute.
+ *   of its context, as an attribute (context-attributes.ts).
  * - A metric gets no attribute of a key with `cardinality: "high"`: one time
  *   series for each user id would fill the store.
  *
@@ -10,7 +10,7 @@
  * two processors. Of the SDK packages, this file loads only sdk-metrics, which
  * each entry that uses it loads already.
  */
-import { context, type Attributes, type Context } from "@opentelemetry/api";
+import { context, type Attributes } from "@opentelemetry/api";
 import type { LogRecordProcessor } from "@opentelemetry/sdk-logs";
 import {
   AggregationType,
@@ -19,25 +19,15 @@ import {
   type IAttributesProcessor,
   type ViewOptions,
 } from "@opentelemetry/sdk-metrics";
-import type { SpanProcessor } from "@opentelemetry/sdk-trace";
 import { contextKeyRule, contextValues } from "./context.js";
+import type { ContextAttributesReader } from "./context-attributes.js";
 
-/** The attributes to add to a record that starts in the context `from` */
-export type ContextAttributesReader = (from: Context) => Readonly<Record<string, string>>;
-
-/** Sets the attributes of `read` on each span as it starts. An attribute that the caller set is kept. */
-export function createAttributesSpanProcessor(read: ContextAttributesReader): SpanProcessor {
-  return {
-    onStart(span, parentContext) {
-      for (const [key, value] of Object.entries(read(parentContext))) {
-        if (span.attributes[key] === undefined) span.setAttribute(key, value);
-      }
-    },
-    onEnd() {},
-    forceFlush: () => Promise.resolve(),
-    shutdown: () => Promise.resolve(),
-  };
-}
+export {
+  createAttributesSpanProcessor,
+  createContextSpanProcessor,
+  isContextSpanProcessor,
+  type ContextAttributesReader,
+} from "./context-attributes.js";
 
 /** Sets the attributes of `read` on each log record as it is emitted. An attribute that the caller set is kept. */
 export function createAttributesLogRecordProcessor(read: ContextAttributesReader): LogRecordProcessor {
@@ -50,11 +40,6 @@ export function createAttributesLogRecordProcessor(read: ContextAttributesReader
     forceFlush: () => Promise.resolve(),
     shutdown: () => Promise.resolve(),
   };
-}
-
-/** Sets the value of each defined context key on each span */
-export function createContextSpanProcessor(): SpanProcessor {
-  return createAttributesSpanProcessor(contextValues);
 }
 
 /** Sets the value of each defined context key on each log record */

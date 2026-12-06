@@ -7,9 +7,9 @@ import { LongTaskInstrumentation } from "@opentelemetry/instrumentation-long-tas
 import { registerInstrumentations } from "@opentelemetry/instrumentation";
 import type { ResolvedConfig } from "./types.js";
 import { hasDom } from "./env.js";
-import { createContextSpanProcessor } from "./context-processors.js";
 import { ContextPropagator } from "./context-propagator.js";
 import {
+  createSessionContextSpanProcessor,
   createSessionSpanProcessor,
   type SessionIdReader,
 } from "./session-processors.js";
@@ -32,9 +32,11 @@ export function setupTracing(
   const provider = new TracerProvider({
     resource,
     spanProcessors: [
-      createSessionSpanProcessor(getSessionId),
-      // The context keys (docs/CONTEXT-DESIGN.md), before the export too
-      createContextSpanProcessor(),
+      // session.id and the context keys (docs/CONTEXT-DESIGN.md) in one processor, before the export.
+      // With contextAttributes off, session.id only.
+      config.contextAttributes
+        ? createSessionContextSpanProcessor(getSessionId)
+        : createSessionSpanProcessor(getSessionId),
       new BatchSpanProcessor({ exporter }),
     ],
   });
