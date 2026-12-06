@@ -73,6 +73,7 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/names?of=<signal>` | The names of the `metrics`, the `spans` or the `events` of the window, in the order of the names, each with its count, its newest time and its services |
 | `GET /api/links` | The 12 links between the signals, with the state of each one. Refer to [Links between the signals](#links-between-the-signals). |
 | `GET /api/logql?query=<LogQL>` | The log records or the series of a LogQL query. Refer to [LogQL](#logql). |
+| `GET /api/promql?query=<PromQL>` | The series of a PromQL query over the metric points. Refer to [PromQL](#promql). |
 
 ## The metrics of the sink
 
@@ -120,6 +121,33 @@ The sink refuses other parts of LogQL with 400. For example, it refuses `line_fo
 A regular expression uses the syntax of RE2, as in Loki. The sink runs it with the RE2 engine of `re2js`, in linear time, thus a hostile pattern cannot stop the process. A pattern has at most 256 characters.
 
 For example, `GET /api/logql?query=sum by (level) (count_over_time({service="api"} | json | status >= 500 [5m]))` gives the count of failed requests of each level in each 5 minutes.
+
+## PromQL
+
+`GET /api/promql?query=<PromQL>` runs a query in a subset of [PromQL](https://prometheus.io/docs/prometheus/latest/querying/basics/), the language of Prometheus. The sink compiles each query to one SQLite query over the metric points. The parameters `since`, `until`, `limit`, `service` and `step` are the same as in a LogQL metric query. With `time=<milliseconds>`, the query is an instant query: each series has one point at that time, and `stepMs` is 0.
+
+The answer has the shape of a LogQL metric query: `{ kind: "series", stepMs, truncated, series }`. The series are in the order of the text of their labels. A point that is not a finite number is not in the answer. For example, a division by 0 gives no point.
+
+The sink reads the points as series of Prometheus:
+
+- **The labels.** Each series has the labels `__name__` and `service`, and a label for each attribute. In a label name, each character that is not a letter, a digit or `_` becomes `_`. For example, the attribute `http.route` gives the label `http_route`.
+- **The metric name.** In a name of a query, `_` also matches `.`. Thus `http_server_duration` reads the metric `http.server.duration`. The label `__name__` has the name of the store.
+- **A histogram.** A histogram point gives three series: `<name>_count`, `<name>_sum` and `<name>_bucket`. A bucket series has the label `le` with its upper bound, and its value is the count of the values up to that bound. The last bucket has `le="+Inf"`.
+
+The sink supports these parts of PromQL:
+
+- **Selectors** with `=`, `!=`, `=~` and `!~` on the metric name, the service and the attributes. An instant selector gives the newest point of each series in the last 5 minutes before each step.
+- **Range functions** `rate`, `irate` and `increase`, with a range from 1 ms to 30 days. The range is the time after `t - range`, up to `t`. A drop of a value is a reset of the counter. `rate` and `increase` extrapolate to the ends of the range, as Prometheus does.
+- **Aggregations** `sum`, `avg`, `min`, `max` and `count`, with an optional `by (...)` or `without (...)`.
+- **`histogram_quantile(q, buckets)`** over the bucket series, for example `histogram_quantile(0.9, sum by (le) (rate(latency_bucket[5m])))`. `q` is a number from 0 to 1.
+- **Operators** between a series and a number, or between two numbers: `+`, `-`, `*`, `/`, `%`, `^`, and the comparisons. A comparison keeps the points that it is true for. With `bool`, it gives 1 or 0. A comparison of two numbers needs `bool`.
+- **`offset`** on a selector, for example `rate(requests[5m] offset 1h)`.
+
+The sink refuses other parts of PromQL with 400. For example, it refuses operators between two series, `on`, `ignoring`, `and`, `or`, `topk`, `quantile`, `@`, subqueries and other functions. A query that is not valid PromQL also gets 400. The answer has the `problems` and the `position` of the problem in the query, from 0. A regular expression uses the syntax of RE2, as in Prometheus, and the sink runs it with `re2js`.
+
+The store does not keep the temporality of a sum. Thus `rate`, `irate` and `increase` think that each sum is cumulative. When a service sends deltas, use the values of the points.
+
+The route has no cut for guests. Each series of each service is in the answer. A consumer that shows the answer to a guest must remove the series of hidden services.
 
 ## SLOs and error budgets
 
@@ -186,7 +214,7 @@ The file of `SINK_RETENTION` gives the rules as JSON. Each signal that the file 
 
 ## As a library
 
-`openStore`, the decoders (`spanRows`, `logRows`, `pointRows`) and the queries (`slowest`, `errors`, `trace`, `services`, `events`) are plain functions. `retentionOf(json)` reads the rules of a JSON text. `budget`, `downTime`, `sloProblems` and `sloOf(json)` are the functions of the SLOs. `LINKS` and `linkTarget` give the links between the signals. `compileLogql(query)` gives the plan of a LogQL query, and `logql(db, window, nowMs)` runs it. `declare(options)` gives the service with its receiver, its queries and its retention worker, and it starts nothing.
+`openStore`, the decoders (`spanRows`, `logRows`, `pointRows`) and the queries (`slowest`, `errors`, `trace`, `services`, `events`) are plain functions. `retentionOf(json)` reads the rules of a JSON text. `budget`, `downTime`, `sloProblems` and `sloOf(json)` are the functions of the SLOs. `LINKS` and `linkTarget` give the links between the signals. `compileLogql(query)` gives the plan of a LogQL query, and `logql(db, window, nowMs)` runs it. `compilePromql(query)` and `promql(db, window, nowMs)` do the same for PromQL. `declare(options)` gives the service with its receiver, its queries and its retention worker, and it starts nothing.
 
 ```ts
 import { declare, PROFILES } from "@mark1russell7/otel-sink";

@@ -148,6 +148,20 @@ describe("the lifecycle of the service", () => {
       const refused = await logql('{service="api"} | line_format "x"');
       expect([refused.status, ((await refused.json()) as { position: number }).position]).toEqual([400, 18]);
       expect((await logql("")).status).toBe(400);
+      // PromQL: a query gives series of the points, and a query that the sink cannot run gets 400 with its position
+      const promql = (query: string, more = "") => fetch(url(`/api/promql?query=${encodeURIComponent(query)}${more}`));
+      const summed = (await (await promql('sum by (route) (requests{service="api"}) * 2', `&since=${now - 1000}&step=1000`)).json()) as {
+        kind: string;
+        series: { labels: object; points: { timeMs: number; value: number }[] }[];
+      };
+      expect([summed.kind, summed.series]).toEqual(["series", [{ labels: { route: "/" }, points: [{ timeMs: now, value: 14 }] }]]);
+      const instant = (await (await promql("histogram_quantile(0.5, duration_bucket)", `&time=${now}`)).json()) as { stepMs: number; series: { points: { value: number }[] }[] };
+      expect([instant.stepMs, instant.series.length, instant.series[0]?.points.length]).toEqual([0, 1, 1]);
+      expect(instant.series[0]?.points[0]?.value).toBeCloseTo(0.1 + 0.9 * (0.5 / 2), 12);
+      const unsupported = await promql("topk(1, requests)");
+      expect([unsupported.status, ((await unsupported.json()) as { position: number }).position]).toEqual([400, 0]);
+      expect((await promql("")).status).toBe(400);
+      expect((await promql("requests", "&step=0")).status).toBe(400);
 
       // the refusals: a type that is not JSON, a body past the limit, a body that is not OTLP, and bad parameters
       const proto = await post("/v1/traces", new Uint8Array([1, 2, 3]), { "content-type": "application/x-protobuf" });

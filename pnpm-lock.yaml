@@ -361,6 +361,9 @@ importers:
       '@opentelemetry/semantic-conventions':
         specifier: ^1.40.0
         version: 1.45.0
+      '@prometheus-io/lezer-promql':
+        specifier: ^0.313.6
+        version: 0.313.6(@lezer/highlight@1.2.5)(@lezer/lr@1.4.10)
       re2js:
         specifier: ^2.10.0
         version: 2.10.0
@@ -1736,6 +1739,12 @@ packages:
 
   '@popperjs/core@2.11.8':
     resolution: {integrity: sha512-P1st0aksCrn9sGZhp8GMYwBnQsbvAWsZAX44oXNNvLHGqAOcoVxmjZiohstwQ7SqKnbR47akdNi+uleWD8+g6A==}
+
+  '@prometheus-io/lezer-promql@0.313.6':
+    resolution: {integrity: sha512-654Q80Rnkt8qiLB9G/hDQwP6GhpnS5jx3a+iG2TxFMjLpLX6fO8XBa2/Y5cxSMwZIwE8gzPlOHEPSNghnkPEqA==}
+    peerDependencies:
+      '@lezer/highlight': ^1.1.2
+      '@lezer/lr': ^1.2.3
 
   '@protobufjs/aspromise@1.1.2':
     resolution: {integrity: sha512-j+gKExEuLmKwvz3OgROXtrJ2UG2x8Ch2YZUxahh+s1F2HZ+wAceUNLkvy6zKCPVRkU++ZWQrdxsUeQXmcg4uoQ==}
@@ -5433,6 +5442,11 @@ snapshots:
   '@pnpm/deps.graph-sequencer@1100.0.1': {}
 
   '@popperjs/core@2.11.8': {}
+
+  '@prometheus-io/lezer-promql@0.313.6(@lezer/highlight@1.2.5)(@lezer/lr@1.4.10)':
+    dependencies:
+      '@lezer/highlight': 1.2.5
+      '@lezer/lr': 1.4.10
 
   '@protobufjs/aspromise@1.1.2': {}
 

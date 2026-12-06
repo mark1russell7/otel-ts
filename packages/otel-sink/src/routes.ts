@@ -18,4 +18,5 @@ export const QUERY_ROUTES = [
   "GET /api/traces",
   "GET /api/names",
   "GET /api/logql",
+  "GET /api/promql",
 ] as const;
