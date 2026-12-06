@@ -1,0 +1,33 @@
+/**
+ * The mount of the views into an element of any page. The page gives one query function. The views read all their
+ * data through it, so they make no request of their own.
+ */
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { App } from "./app.tsx";
+import type { SinkQuery, TabId, ThemeMode } from "./model.ts";
+
+/** The options of a mount */
+export interface MountOptions {
+  /** The function that answers each query of the views */
+  readonly query: SinkQuery;
+  /** The first theme. The default is dark. */
+  readonly mode?: ThemeMode | undefined;
+  /** The first tab. The default is the logs. */
+  readonly tab?: TabId | undefined;
+  /** The clock of the time ranges. The default is `Date.now`. */
+  readonly now?: (() => number) | undefined;
+}
+
+/** This function renders the views into `element` and gives the function that removes them. */
+export const mount = (element: Element, options: MountOptions): (() => void) => {
+  const root = createRoot(element);
+  root.render(
+    <StrictMode>
+      <App query={options.query} mode={options.mode} tab={options.tab} now={options.now} />
+    </StrictMode>,
+  );
+  return () => root.unmount();
+};
+
+export type { SinkParams, SinkQuery, SinkRoute, TabId, ThemeMode } from "./model.ts";

@@ -1,0 +1,17 @@
+{
+  "name": "react-router-dom-v5-compat",
+  "version": "0.0.0-stub",
+  "private": true,
+  "description": "The stub of react-router-dom-v5-compat for otel-sink-ui: Link as an anchor, and no router. The override of pnpm-workspace.yaml puts it in place of the package under @grafana/ui.",
+  "type": "module",
+  "main": "./index.ts",
+  "types": "./index.ts",
+  "exports": {
+    ".": "./index.ts",
+    "./package.json": "./package.json"
+  },
+  "license": "MIT",
+  "peerDependencies": {
+    "react": ">=18"
+  }
+}

@@ -21,3 +21,12 @@ trustPolicyExclude:
 allowBuilds:
   # Its install script only prints a note about the versions of its command-line tools.
   protobufjs: false
+  # Its install script only checks the binary; the binary comes from its optional package of the platform.
+  esbuild: false
+
+# @grafana/ui 13.3.2, the newest, takes only Link from react-router-dom-v5-compat, and that package pins react-router
+# 6.30.6 with the advisory GHSA-x8j4-g9rr-8j87. No 6.x release has the fix. The stub of otel-sink-ui gives Link as an
+# anchor, thus react-router 6 is not in the install or in the bundle. Its gates and its end are in
+# packages/otel-sink-ui/scripts/router.test.ts: the stub goes when @grafana/ui does not depend on the package.
+overrides:
+  "@grafana/ui>react-router-dom-v5-compat": link:./packages/otel-sink-ui/scripts/shims/router-compat

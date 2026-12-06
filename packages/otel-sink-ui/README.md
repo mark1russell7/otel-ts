@@ -1,0 +1,85 @@
+# @mark1russell7/otel-sink-ui
+
+The views of traces, logs, metrics and profiles of an [otel-sink](../otel-sink), on
+[@grafana/ui](https://www.npmjs.com/package/@grafana/ui). Any page can mount them. The views get all their data
+through one query function that the page gives. Thus they make no request of their own, and they need no Grafana
+server.
+
+Version 0.1 has the page frame and the logs view:
+
+- the frame: the time range, the service, the light or dark theme, and the tabs Logs, Traces, Metrics and Profiles.
+- the logs view: a filter by least severity, the log volume by severity as stacked bars, and the records with the newest
+  first. Each record with a trace has a link to its trace.
+
+The views of traces (search, the span waterfall, span details), metrics (a metric picker, the chart, the traces of a
+point) and profiles (a flame graph) come in the next versions. Their tabs say so.
+
+## Use in a page with no bundler
+
+The entry `./bundle` is one ES module with React, @grafana/ui and the views (`dist/bundle/otel-sink-ui.js`).
+
+```html
+<div id="views"></div>
+<script type="module">
+  import { mount } from "./otel-sink-ui.js";
+
+  // The query function: here a fetch of the query routes of a sink on this computer.
+  const query = async (route, params) => {
+    const search = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]));
+    const answer = await fetch(`http://127.0.0.1:4318/api/${route}?${search}`);
+    if (!answer.ok) throw await answer.json();
+    return answer.json();
+  };
+
+  const unmount = mount(document.getElementById("views"), { query, mode: "dark" });
+</script>
+```
+
+The query function gets a route of the sink (`logs`, `services`, `trace` and the others) and the query string of the
+route as an object. It resolves to the JSON body of the answer. A 400 answer of the sink has the field `problems`: give
+it as the error, and the view shows the problems.
+
+The bundle needs no `unsafe-eval` in the content security policy of the page. The demo page `dist/bundle/demo.html`
+shows the views on sample data: `?mode=light`, `?tab=traces` and `?now=<ms>` change it.
+
+## Use with a bundler
+
+```ts
+import { mount } from "@mark1russell7/otel-sink-ui/mount";
+import { sampleQuery } from "@mark1russell7/otel-sink-ui";
+
+mount(element, { query: sampleQuery(Date.now()) });
+```
+
+The root entry has no React. It has the query function type, the time ranges and the severity levels of OTLP. It also
+has the decoders of the answers and the sample data.
+
+The entry `./mount` is the bundle, so the page and the bundle each have their own React. The package depends only on
+@mark1russell7/optional: a page that installs it does not install @grafana/ui and its dependencies. @grafana/ui and React
+are in the bundle.
+
+## The bundle
+
+- Approximately 1.7 MB of JavaScript, 0.6 MB with gzip. The build fails above 1 MB with gzip.
+- Monaco is not in the bundle: no view uses a code editor.
+- The icons of @grafana/ui are in `dist/bundle/img/icons`. The bundle sets the Grafana build path to its own folder, so
+  each icon loads from there. To use other icons, set `window.__grafana_build_path__` before the import.
+- moment-timezone has the data of 10 years, not all of it.
+- The Grafana packages are pinned to one version, because the build depends on how they are made.
+
+The CI opens the demo in headless Chrome on screens of 1280 and 390 px, in dark and light (`scripts/shots.ts`). The
+page has the policy of a site page. The CI fails in these conditions:
+
+- a view does not render.
+- the page is wider than its screen, or a form control is wider than its box.
+- the page asks for a file that the bundle does not have.
+- the page makes a request to another origin.
+- the policy refuses a script.
+
+The eval probe of zod is the one refusal that it accepts: zod catches it. Headless Chrome keeps a window at least 500 px
+wide. Thus the gate opens the demo in an iframe of the width of the screen.
+
+## License
+
+MIT. The bundle has the code of its dependencies, each under its own license (MIT, Apache-2.0, ISC, BSD, 0BSD, CC0
+or Unlicense). The file `dist/bundle/otel-sink-ui.js.LEGAL.txt` has their license comments.
