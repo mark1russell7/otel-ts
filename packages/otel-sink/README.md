@@ -72,6 +72,7 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/traces` | The traces with a span in the window that matches each filter, the newest first: `name` (a span name, or a prefix with a last `*`), `minMs` (the least duration of the span), `status` (0, 1 or 2) and `service`. Each trace has its root span, its time, its counts and its services. |
 | `GET /api/names?of=<signal>` | The names of the `metrics`, the `spans` or the `events` of the window, in the order of the names, each with its count, its newest time and its services |
 | `GET /api/links` | The 12 links between the signals, with the state of each one. Refer to [Links between the signals](#links-between-the-signals). |
+| `GET /api/logql?query=<LogQL>` | The log records or the series of a LogQL query. Refer to [LogQL](#logql). |
 
 ## The metrics of the sink
 
@@ -93,6 +94,32 @@ An event is a log record with an event name (the field `eventName` of OTLP), for
 - **The name.** The parameter `name` is one event name, or a prefix with a last `*`, for example `alerts.uptime.*`. A query without `name` gets 400.
 - **The last value of each key.** With `distinct=<attribute key>`, the result has only the newest event of each event name and each value of that attribute. For example, `GET /api/events?name=alerts.uptime.flip&distinct=alerts.check` gives the last state of each check.
 - **In the other queries.** The errors and the logs of a trace include the events. Each log record of a result has its `eventName`, or `null`.
+
+## LogQL
+
+`GET /api/logql?query=<LogQL>` runs a query in a subset of [LogQL](https://grafana.com/docs/loki/latest/query/), the language of Loki. The sink compiles each query to one SQLite query over the logs and the events. The parameters `since`, `until`, `limit` and `service` are the same as in the other queries. `step` gives the time between two points of a metric query, in milliseconds. The default step gives approximately 100 points in the window.
+
+A log query gives the records of the window, the newest first, in the shape of `GET /api/logs`. A metric query gives at most `limit` series, with a point at each step.
+
+```ts
+type LogqlAnswer =
+  | { kind: "logs"; records: LogView[] }
+  | { kind: "series"; stepMs: number; truncated: boolean; series: { labels: Record<string, string>; points: { timeMs: number; value: number }[] }[] };
+```
+
+The sink supports these parts of LogQL:
+
+- **Stream selectors** with `=`, `!=`, `=~` and `!~`. The label `service` (or `service_name`) reads the service. Each other label reads an attribute of the record. A label name cannot contain `.`, thus `http_route` also reads the attribute `http.route`.
+- **Line filters** on the body: `|=`, `!=`, `|~` and `!~`.
+- **Parsers** `| json` (the keys at the top level of a JSON body) and `| logfmt`, then **label filters** on the labels. A filter compares text (`=`, `!=`, `=~`, `!~`) or numbers (`==`, `!=`, `>`, `>=`, `<`, `<=`). Use `and`, `or`, `,` and parentheses to join filters.
+- **Range functions** `count_over_time`, `rate` and `bytes_over_time`, with a range from 1 ms to 30 days.
+- **Aggregations** `sum`, `avg` and `max`, with an optional `by (...)`.
+
+The sink refuses other parts of LogQL with 400. For example, it refuses `line_format`, `unwrap`, `offset`, `without`, `topk` and operators between two queries. A query that is not valid LogQL also gets 400. The answer has the `problems` and the `position` of the problem in the query, from 0.
+
+A regular expression uses the syntax of RE2, as in Loki. The sink runs it with the RE2 engine of `re2js`, in linear time, thus a hostile pattern cannot stop the process. A pattern has at most 256 characters.
+
+For example, `GET /api/logql?query=sum by (level) (count_over_time({service="api"} | json | status >= 500 [5m]))` gives the count of failed requests of each level in each 5 minutes.
 
 ## SLOs and error budgets
 
@@ -159,7 +186,7 @@ The file of `SINK_RETENTION` gives the rules as JSON. Each signal that the file 
 
 ## As a library
 
-`openStore`, the decoders (`spanRows`, `logRows`, `pointRows`) and the queries (`slowest`, `errors`, `trace`, `services`, `events`) are plain functions. `retentionOf(json)` reads the rules of a JSON text. `budget`, `downTime`, `sloProblems` and `sloOf(json)` are the functions of the SLOs. `LINKS` and `linkTarget` give the links between the signals. `declare(options)` gives the service with its receiver, its queries and its retention worker, and it starts nothing.
+`openStore`, the decoders (`spanRows`, `logRows`, `pointRows`) and the queries (`slowest`, `errors`, `trace`, `services`, `events`) are plain functions. `retentionOf(json)` reads the rules of a JSON text. `budget`, `downTime`, `sloProblems` and `sloOf(json)` are the functions of the SLOs. `LINKS` and `linkTarget` give the links between the signals. `compileLogql(query)` gives the plan of a LogQL query, and `logql(db, window, nowMs)` runs it. `declare(options)` gives the service with its receiver, its queries and its retention worker, and it starts nothing.
 
 ```ts
 import { declare, PROFILES } from "@mark1russell7/otel-sink";

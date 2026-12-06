@@ -6,6 +6,7 @@
 
 ## . (dist/index.d.ts): names
 
+Aggregation: dist/logql.d.ts#Aggregation
 type AnyValue: @mark1russell7/otel-ts/otlp#AnyValue (external)
 type ApiOptions: dist/api.d.ts#ApiOptions
 BURN_WINDOWS: dist/slo.d.ts#BURN_WINDOWS
@@ -30,9 +31,21 @@ LinkSignal: dist/links.d.ts#LinkSignal
 LogRow: dist/otlp.d.ts#LogRow
 LogView: dist/query.d.ts#LogView
 LogWindow: dist/query.d.ts#LogWindow
+LogqlAnswer: dist/logql.d.ts#LogqlAnswer
+LogqlError: dist/logql.d.ts#LogqlError
+LogqlLogs: dist/logql.d.ts#LogqlLogs
+LogqlMetric: dist/logql.d.ts#LogqlMetric
+LogqlPlan: dist/logql.d.ts#LogqlPlan
+LogqlSeries: dist/logql.d.ts#LogqlSeries
+LogqlWindow: dist/logql.d.ts#LogqlWindow
 type LogsExport: @mark1russell7/otel-ts/otlp#LogsExport (external)
 MAX_BODY_BYTES: dist/api.d.ts#MAX_BODY_BYTES
 MAX_LIMIT: dist/query.d.ts#MAX_LIMIT
+MAX_PATTERN: dist/logql.d.ts#MAX_PATTERN
+MAX_POINTS: dist/logql.d.ts#MAX_POINTS
+MAX_PROGRAM: dist/logql.d.ts#MAX_PROGRAM
+MAX_QUERY: dist/logql.d.ts#MAX_QUERY
+MAX_RANGE_MS: dist/logql.d.ts#MAX_RANGE_MS
 MAX_TEXT: dist/query.d.ts#MAX_TEXT
 MIGRATIONS: dist/store.d.ts#MIGRATIONS
 Measure: dist/slo.d.ts#Measure
@@ -60,12 +73,15 @@ Pruned: dist/store.d.ts#Pruned
 QUERY_ROUTES: dist/api.d.ts#QUERY_ROUTES
 RECEIVER_ROUTES: dist/api.d.ts#RECEIVER_ROUTES
 ROW_OVERHEAD: dist/store.d.ts#ROW_OVERHEAD
+RangeFunction: dist/logql.d.ts#RangeFunction
 RecordOf: dist/links.d.ts#RecordOf
 RetentionRules: dist/retention.d.ts#RetentionRules
 Rows: dist/store.d.ts#Rows
 SIGNALS: dist/retention.d.ts#SIGNALS
 SINK_METRICS: dist/metrics.d.ts#SINK_METRICS
 SLOW_BURN: dist/slo.d.ts#SLOW_BURN
+SampleView: dist/logql.d.ts#SampleView
+SeriesView: dist/logql.d.ts#SeriesView
 ServiceView: dist/query.d.ts#ServiceView
 Signal: dist/retention.d.ts#Signal
 SignalPrune: dist/store.d.ts#SignalPrune
@@ -76,6 +92,8 @@ Slo: dist/slo.d.ts#Slo
 SpanIndicator: dist/slo.d.ts#SpanIndicator
 SpanRow: dist/otlp.d.ts#SpanRow
 SpanView: dist/query.d.ts#SpanView
+SqlPart: dist/logql.d.ts#SqlPart
+SqlValue: dist/logql.d.ts#SqlValue
 Store: dist/store.d.ts#Store
 StoreOptions: dist/store.d.ts#StoreOptions
 TIME_COLUMN: dist/store.d.ts#TIME_COLUMN
@@ -89,6 +107,7 @@ Window: dist/query.d.ts#Window
 attachApi: dist/api.d.ts#attachApi
 attributesOf: dist/otlp.d.ts#attributesOf
 budget: dist/slo.d.ts#budget
+compileLogql: dist/logql.d.ts#compileLogql
 declare: dist/index.d.ts#declare
 downTime: dist/slo.d.ts#downTime
 errors: dist/query.d.ts#errors
@@ -98,10 +117,16 @@ eventWindowOf: dist/api.d.ts#eventWindowOf
 eventWindowProblems: dist/query.d.ts#eventWindowProblems
 events: dist/query.d.ts#events
 isOwnEndpoint: dist/index.d.ts#isOwnEndpoint
+labelPaths: dist/logql.d.ts#labelPaths
 linkTarget: dist/links.d.ts#linkTarget
 logRows: dist/otlp.d.ts#logRows
 logWindowProblems: dist/query.d.ts#logWindowProblems
+logfmtValue: dist/logql.d.ts#logfmtValue
+logql: dist/logql.d.ts#logql
+logqlWindowOf: dist/api.d.ts#logqlWindowOf
+logqlWindowProblems: dist/logql.d.ts#logqlWindowProblems
 logs: dist/query.d.ts#logs
+logsSql: dist/logql.d.ts#logsSql
 measureStates: dist/slo.d.ts#measureStates
 nameWindowOf: dist/api.d.ts#nameWindowOf
 nameWindowProblems: dist/query.d.ts#nameWindowProblems
@@ -114,6 +139,7 @@ points: dist/query.d.ts#points
 receiver: dist/api.d.ts#receiver
 retentionOf: dist/retention.d.ts#retentionOf
 retentionProblems: dist/retention.d.ts#retentionProblems
+seriesSql: dist/logql.d.ts#seriesSql
 services: dist/query.d.ts#services
 sinkMetrics: dist/metrics.d.ts#sinkMetrics
 sloOf: dist/slo.d.ts#sloOf
@@ -146,7 +172,7 @@ export interface ApiOptions {
 export declare const MAX_BODY_BYTES: number;
 
 ### dist/api.d.ts#QUERY_ROUTES
-export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/names"];
+export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/names", "GET /api/logql"];
 
 ### dist/api.d.ts#RECEIVER_ROUTES
 export declare const RECEIVER_ROUTES: readonly ["POST /v1/traces", "POST /v1/logs", "POST /v1/metrics"];
@@ -156,6 +182,9 @@ export declare const attachApi: (svc: ServiceBuilder, options: ApiOptions) => Se
 
 ### dist/api.d.ts#eventWindowOf
 export declare const eventWindowOf: (url: string | undefined, nowMs: number) => EventWindow;
+
+### dist/api.d.ts#logqlWindowOf
+export declare const logqlWindowOf: (url: string | undefined, nowMs: number) => LogqlWindow;
 
 ### dist/api.d.ts#nameWindowOf
 export declare const nameWindowOf: (url: string | undefined, nowMs: number) => NameWindow;
@@ -235,6 +264,118 @@ export interface RecordOf {
 export declare const linkTarget: <F extends LinkSignal>(link: Link & {
     readonly from: F;
 }, record: RecordOf[F]) => string | null;
+
+### dist/logql.d.ts#Aggregation
+export type Aggregation = "sum" | "avg" | "max";
+
+### dist/logql.d.ts#LogqlAnswer
+export type LogqlAnswer = LogqlLogs | LogqlSeries;
+
+### dist/logql.d.ts#LogqlError
+export declare class LogqlError extends Error {
+    readonly position: number;
+    constructor(message: string, position: number);
+}
+
+### dist/logql.d.ts#LogqlLogs
+export interface LogqlLogs {
+    readonly kind: "logs";
+    readonly records: readonly LogView[];
+}
+
+### dist/logql.d.ts#LogqlMetric
+export interface LogqlMetric {
+    readonly function: RangeFunction;
+    readonly rangeMs: number;
+    readonly aggregation: {
+        readonly op: Aggregation;
+        readonly by: readonly string[];
+        readonly groups: readonly SqlPart[];
+    } | null;
+}
+
+### dist/logql.d.ts#LogqlPlan
+export interface LogqlPlan {
+    readonly kind: "logs" | "series";
+    readonly where: readonly SqlPart[];
+    readonly metric: LogqlMetric | null;
+}
+
+### dist/logql.d.ts#LogqlSeries
+export interface LogqlSeries {
+    readonly kind: "series";
+    readonly stepMs: number;
+    readonly series: readonly SeriesView[];
+    readonly truncated: boolean;
+}
+
+### dist/logql.d.ts#LogqlWindow
+export interface LogqlWindow extends Window {
+    readonly query: string;
+    readonly stepMs?: number | undefined;
+}
+
+### dist/logql.d.ts#MAX_PATTERN
+export declare const MAX_PATTERN = 256;
+
+### dist/logql.d.ts#MAX_POINTS
+export declare const MAX_POINTS = 1000;
+
+### dist/logql.d.ts#MAX_PROGRAM
+export declare const MAX_PROGRAM = 1000;
+
+### dist/logql.d.ts#MAX_QUERY
+export declare const MAX_QUERY = 4096;
+
+### dist/logql.d.ts#MAX_RANGE_MS
+export declare const MAX_RANGE_MS: number;
+
+### dist/logql.d.ts#RangeFunction
+export type RangeFunction = "count_over_time" | "rate" | "bytes_over_time";
+
+### dist/logql.d.ts#SampleView
+export interface SampleView {
+    readonly timeMs: number;
+    readonly value: number;
+}
+
+### dist/logql.d.ts#SeriesView
+export interface SeriesView {
+    readonly labels: {
+        readonly [name: string]: string;
+    };
+    readonly points: readonly SampleView[];
+}
+
+### dist/logql.d.ts#SqlPart
+export interface SqlPart {
+    readonly sql: string;
+    readonly params: readonly SqlValue[];
+}
+
+### dist/logql.d.ts#SqlValue
+export type SqlValue = string | number | bigint;
+
+### dist/logql.d.ts#compileLogql
+export declare const compileLogql: (query: string) => LogqlPlan;
+
+### dist/logql.d.ts#labelPaths
+export declare const labelPaths: (name: string, position?: number) => readonly string[];
+
+### dist/logql.d.ts#logfmtValue
+export declare const logfmtValue: (line: string, key: string) => string | null;
+
+### dist/logql.d.ts#logql
+export declare const logql: (db: DatabaseSync, window: LogqlWindow, nowMs: number) => LogqlAnswer;
+
+### dist/logql.d.ts#logqlWindowProblems
+export declare const logqlWindowProblems: (window: LogqlWindow, nowMs: number) => string[];
+
+### dist/logql.d.ts#logsSql
+export declare const logsSql: (plan: LogqlPlan, window: Window) => SqlPart;
+
+### dist/logql.d.ts#seriesSql
+export declare const seriesSql: (plan: LogqlPlan, window: Window, nowMs: number, stepMs: number) => SqlPart;
 
 ### dist/metrics.d.ts#SINK_METRICS
 export declare const SINK_METRICS: {

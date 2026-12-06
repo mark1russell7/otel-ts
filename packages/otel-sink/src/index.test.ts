@@ -136,6 +136,18 @@ describe("the lifecycle of the service", () => {
       const sums = (await (await fetch(url("/api/points?name=requests"))).json()) as { metric: string; service: string; value: number }[];
       expect(sums.map((point) => [point.metric, point.service, point.value])).toEqual([["requests", "api", 7]]);
       expect((await fetch(url("/api/points"))).status).toBe(400);
+      // LogQL: a log query gives records, a metric query gives series, and a query that the sink cannot run gets 400 with its position
+      const logql = (query: string, more = "") => fetch(url(`/api/logql?query=${encodeURIComponent(query)}${more}`));
+      const found = (await (await logql('{service="api"} |= "query"')).json()) as { kind: string; records: { body: string }[] };
+      expect([found.kind, found.records.map((record) => record.body)]).toEqual(["logs", ["the query failed"]]);
+      const counted = (await (await logql('sum(count_over_time({service="api"}[1h]))', `&since=${now - 1000}&step=1000`)).json()) as {
+        kind: string;
+        series: { labels: object; points: { timeMs: number; value: number }[] }[];
+      };
+      expect([counted.kind, counted.series]).toEqual(["series", [{ labels: {}, points: [{ timeMs: now, value: 3 }] }]]);
+      const refused = await logql('{service="api"} | line_format "x"');
+      expect([refused.status, ((await refused.json()) as { position: number }).position]).toEqual([400, 18]);
+      expect((await logql("")).status).toBe(400);
 
       // the refusals: a type that is not JSON, a body past the limit, a body that is not OTLP, and bad parameters
       const proto = await post("/v1/traces", new Uint8Array([1, 2, 3]), { "content-type": "application/x-protobuf" });
