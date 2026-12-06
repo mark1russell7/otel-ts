@@ -32,6 +32,7 @@ import {
 import { LINKS } from "./links.ts";
 import { budget, type Slo } from "./slo.ts";
 import { logql, LogqlError, logqlWindowProblems, type LogqlWindow } from "./logql.ts";
+import { promql, PromqlError, promqlWindowProblems, type PromqlWindow } from "./promql.ts";
 import { QUERY_ROUTES } from "./routes.ts";
 import type { Rows, Store } from "./store.ts";
 
@@ -238,6 +239,22 @@ export const logqlWindowOf = (url: string | undefined, nowMs: number): LogqlWind
   return { ...windowOf(url, nowMs), query: query.get("query") ?? "", ...(step === null || step === "" ? {} : { stepMs: Number(step) }) };
 };
 
+/**
+ * This function gives the window of a PromQL query: the window, `query`, `step` (in milliseconds) and `time` (an
+ * instant query, in milliseconds since the epoch) of the query string.
+ */
+export const promqlWindowOf = (url: string | undefined, nowMs: number): PromqlWindow => {
+  const query = new URL(url ?? "/", "http://sink").searchParams;
+  const step = query.get("step");
+  const time = query.get("time");
+  return {
+    ...windowOf(url, nowMs),
+    query: query.get("query") ?? "",
+    ...(step === null || step === "" ? {} : { stepMs: Number(step) }),
+    ...(time === null || time === "" ? {} : { timeMs: Number(time) }),
+  };
+};
+
 /** This function gives the window of a query of names: the window and `of` of the query string. */
 export const nameWindowOf = (url: string | undefined, nowMs: number): NameWindow => ({
   ...windowOf(url, nowMs),
@@ -253,6 +270,7 @@ const problemsOf = (route: (typeof QUERY_ROUTES)[number], url: string | undefine
   if (route === "GET /api/traces") return traceWindowProblems(traceWindowOf(url, nowMs));
   if (route === "GET /api/names") return nameWindowProblems(nameWindowOf(url, nowMs));
   if (route === "GET /api/logql") return logqlWindowProblems(logqlWindowOf(url, nowMs), nowMs);
+  if (route === "GET /api/promql") return promqlWindowProblems(promqlWindowOf(url, nowMs), nowMs);
   return windowProblems(window);
 };
 
@@ -261,7 +279,7 @@ const traceIdOf = (url: string | undefined): string => new URL(url ?? "/", "http
 /**
  * This function gives the handler of one query route. It answers 400 with the problems of bad parameters, and else
  * 200 with the answer as JSON. The answer can be a promise. Each query goes through the service. Thus the drain waits for it, and the shutdown can
- * cut it. A LogQL query that the sink cannot run also gets 400, with the position of the problem in the query.
+ * cut it. A LogQL or PromQL query that the sink cannot run also gets 400, with the position of the problem in the query.
  */
 const query = (
   route: (typeof QUERY_ROUTES)[number],
@@ -279,7 +297,7 @@ const query = (
       try {
         return { status: 200, body: await answer(window, req, nowMs) };
       } catch (error) {
-        if (error instanceof LogqlError) return { status: 400, body: { problems: [error.message], position: error.position } };
+        if (error instanceof LogqlError || error instanceof PromqlError) return { status: 400, body: { problems: [error.message], position: error.position } };
         throw error;
       }
     },
@@ -329,6 +347,8 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   http.mount(query("GET /api/names", (window, req) => names(store().db, { ...nameWindowOf(req.url, 0), ...window }), now));
   // A LogQL query: log records, or series on a step. Each query compiles to one SQLite query.
   http.mount(query("GET /api/logql", (window, req, nowMs) => logql(store().db, { ...logqlWindowOf(req.url, 0), ...window }, nowMs), now));
+  // A PromQL query: series on a step, or one point of each series at a time. Each query compiles to one SQLite query.
+  http.mount(query("GET /api/promql", (window, req, nowMs) => promql(store().db, { ...promqlWindowOf(req.url, 0), ...window }, nowMs), now));
   // The 12 links between the signals, with the state of each one
   http.mount(query("GET /api/links", () => LINKS, now));
   const received = svc.controller("receiver").requires("store");

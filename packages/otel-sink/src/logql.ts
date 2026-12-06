@@ -6,10 +6,10 @@
  */
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { parser } from "@grafana/lezer-logql";
-import { RE2JS } from "re2js";
+import type { RE2JS } from "re2js";
 import type { LogView, Window } from "./query.ts";
 import { windowProblems } from "./query.ts";
-import { ALL_LOGS, LOG_COLUMNS, logOf } from "./tables.ts";
+import { ALL_LOGS, defaultStepMs, LOG_COLUMNS, logOf, nanosOf, pointCount, re2Of } from "./tables.ts";
 
 /** The most characters of a LogQL query */
 export const MAX_QUERY = 4096;
@@ -201,27 +201,10 @@ const stringOf = (c: Compile, node: Node): string => {
   throw new LogqlError("the string has an escape that the sink cannot read", node.from);
 };
 
-/**
- * The compiled regular expressions, by pattern. RE2 matches in a time linear in the text, with no backtracking. Thus a
- * hostile pattern, for example `(a+)+$`, cannot stop the process. LogQL also uses the syntax of RE2.
- */
-const compiled = new Map<string, RE2JS>();
-const MAX_COMPILED = 64;
-
-/** This function compiles a pattern of a query, or throws a `LogqlError` at its position. */
+/** This function compiles a pattern of a query in RE2, or throws a `LogqlError` at its position. */
 const patternOf = (pattern: string, position: number): RE2JS => {
-  const known = compiled.get(pattern);
-  if (known !== undefined) return known;
-  if (pattern.length > MAX_PATTERN) throw new LogqlError(`a regular expression must have at most ${MAX_PATTERN} characters`, position);
-  let re: RE2JS;
-  try {
-    re = RE2JS.compile(pattern);
-  } catch (error) {
-    throw new LogqlError(`the regular expression is not valid: ${error instanceof Error ? error.message : String(error)}`, position);
-  }
-  if (re.programSize() > MAX_PROGRAM) throw new LogqlError(`the regular expression is too large: at most ${MAX_PROGRAM} RE2 instructions`, position);
-  if (compiled.size >= MAX_COMPILED) compiled.delete(compiled.keys().next().value!);
-  compiled.set(pattern, re);
+  const re = re2Of(pattern, MAX_PATTERN, MAX_PROGRAM);
+  if (typeof re === "string") throw new LogqlError(re, position);
   return re;
 };
 
@@ -515,16 +498,11 @@ const addFunctions = (db: DatabaseSync): void => {
   withFunctions.add(db);
 };
 
-const nanosOf = (ms: number): bigint => BigInt(Math.floor(ms)) * 1_000_000n;
-
 /** The end of the window of a metric query: `until`, or the time of the request */
 const endOf = (window: Window, nowMs: number): number => window.untilMs ?? nowMs;
 
-/** The count of the points of a series from `since` to the end, at each step */
-const pointCount = (sinceMs: number, endMs: number, stepMs: number): number => (endMs < sinceMs ? 0 : Math.floor((endMs - sinceMs) / stepMs) + 1);
-
 /** The default step: approximately 100 points in the window, and 1 s at least */
-const defaultStep = (window: Window, nowMs: number): number => Math.max(1000, Math.ceil((endOf(window, nowMs) - window.sinceMs) / 100));
+const defaultStep = (window: Window, nowMs: number): number => defaultStepMs(window.sinceMs, endOf(window, nowMs));
 
 /** This function gives the problems of a window of a LogQL query. The receiver answers a window with problems with 400. */
 export const logqlWindowProblems = (window: LogqlWindow, nowMs: number): string[] => {

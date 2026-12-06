@@ -65,10 +65,15 @@ type OtlpScope: @mark1russell7/otel-ts/otlp#OtlpScope (external)
 OtlpShapeError: dist/otlp.d.ts#OtlpShapeError
 type OtlpSpan: @mark1russell7/otel-ts/otlp#OtlpSpan (external)
 PROFILES: dist/index.d.ts#PROFILES
+PROMQL_LOOKBACK_MS: dist/promql.d.ts#PROMQL_LOOKBACK_MS
 PRUNE_BATCHES: dist/index.d.ts#PRUNE_BATCHES
 PointRow: dist/otlp.d.ts#PointRow
 PointView: dist/query.d.ts#PointView
 PointWindow: dist/query.d.ts#PointWindow
+PromqlAnswer: dist/promql.d.ts#PromqlAnswer
+PromqlError: dist/promql.d.ts#PromqlError
+PromqlPlan: dist/promql.d.ts#PromqlPlan
+PromqlWindow: dist/promql.d.ts#PromqlWindow
 Pruned: dist/store.d.ts#Pruned
 QUERY_ROUTES: dist/routes.d.ts#QUERY_ROUTES
 RECEIVER_ROUTES: dist/api.d.ts#RECEIVER_ROUTES
@@ -108,6 +113,7 @@ attachApi: dist/api.d.ts#attachApi
 attributesOf: dist/otlp.d.ts#attributesOf
 budget: dist/slo.d.ts#budget
 compileLogql: dist/logql.d.ts#compileLogql
+compilePromql: dist/promql.d.ts#compilePromql
 declare: dist/index.d.ts#declare
 downTime: dist/slo.d.ts#downTime
 errors: dist/query.d.ts#errors
@@ -136,6 +142,10 @@ pointRows: dist/otlp.d.ts#pointRows
 pointWindowOf: dist/api.d.ts#pointWindowOf
 pointWindowProblems: dist/query.d.ts#pointWindowProblems
 points: dist/query.d.ts#points
+promql: dist/promql.d.ts#promql
+promqlSql: dist/promql.d.ts#promqlSql
+promqlWindowOf: dist/api.d.ts#promqlWindowOf
+promqlWindowProblems: dist/promql.d.ts#promqlWindowProblems
 receiver: dist/api.d.ts#receiver
 retentionOf: dist/retention.d.ts#retentionOf
 retentionProblems: dist/retention.d.ts#retentionProblems
@@ -188,6 +198,9 @@ export declare const nameWindowOf: (url: string | undefined, nowMs: number) => N
 
 ### dist/api.d.ts#pointWindowOf
 export declare const pointWindowOf: (url: string | undefined, nowMs: number) => PointWindow;
+
+### dist/api.d.ts#promqlWindowOf
+export declare const promqlWindowOf: (url: string | undefined, nowMs: number) => PromqlWindow;
 
 ### dist/api.d.ts#receiver
 export declare const receiver: (store: () => Store) => RequestHandler;
@@ -457,6 +470,43 @@ export declare const spanRows: (body: TracesExport) => SpanRow[];
 ### dist/otlp.d.ts#valueOf
 export declare const valueOf: (value: AnyValue | undefined) => Value;
 
+### dist/promql.d.ts#PROMQL_LOOKBACK_MS
+export declare const PROMQL_LOOKBACK_MS = 300000;
+
+### dist/promql.d.ts#PromqlAnswer
+export type PromqlAnswer = LogqlSeries;
+
+### dist/promql.d.ts#PromqlError
+export declare class PromqlError extends Error {
+    readonly position: number;
+    constructor(message: string, position: number);
+}
+
+### dist/promql.d.ts#PromqlPlan
+export interface PromqlPlan {
+    readonly ctes: readonly SqlPart[];
+    readonly result: string;
+}
+
+### dist/promql.d.ts#PromqlWindow
+export interface PromqlWindow extends Window {
+    readonly query: string;
+    readonly stepMs?: number | undefined;
+    readonly timeMs?: number | undefined;
+}
+
+### dist/promql.d.ts#compilePromql
+export declare const compilePromql: (query: string) => PromqlPlan;
+
+### dist/promql.d.ts#promql
+export declare const promql: (db: DatabaseSync, window: PromqlWindow, nowMs: number) => PromqlAnswer;
+
+### dist/promql.d.ts#promqlSql
+export declare const promqlSql: (plan: PromqlPlan, window: PromqlWindow, nowMs: number, stepMs: number) => SqlPart;
+
+### dist/promql.d.ts#promqlWindowProblems
+export declare const promqlWindowProblems: (window: PromqlWindow, nowMs: number) => string[];
+
 ### dist/query.d.ts#ERROR_SEVERITY
 export declare const ERROR_SEVERITY = 17;
 
@@ -681,7 +731,7 @@ export declare const retentionOf: (json: string) => RetentionRules;
 export declare const retentionProblems: (rules: RetentionRules) => string[];
 
 ### dist/routes.d.ts#QUERY_ROUTES
-export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/names", "GET /api/logql"];
+export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/names", "GET /api/logql", "GET /api/promql"];
 
 ### dist/slo.d.ts#BURN_WINDOWS
 export declare const BURN_WINDOWS: Readonly<Record<string, number>>;
