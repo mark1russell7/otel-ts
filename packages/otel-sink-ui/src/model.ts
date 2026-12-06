@@ -4,6 +4,12 @@
  */
 import { arrayOf, fieldOf, isRecord, numberOf, readArray, readText, recordOf, textOf } from "@mark1russell7/optional/read";
 
+/** The tabs of the page */
+export type TabId = "logs" | "traces" | "metrics" | "profiles";
+
+/** The light or dark theme of Grafana */
+export type ThemeMode = "light" | "dark";
+
 /** The query routes of an otel-sink that the views read */
 export type SinkRoute = "logs" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo";
 

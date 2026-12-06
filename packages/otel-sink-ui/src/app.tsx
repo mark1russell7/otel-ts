@@ -21,13 +21,9 @@ import {
   type LogRow,
   type SinkQuery,
   type TimeRange,
+  type TabId,
+  type ThemeMode,
 } from "./model.ts";
-
-/** The tabs of the page */
-export type TabId = "logs" | "traces" | "metrics" | "profiles";
-
-/** The light or dark theme of Grafana */
-export type ThemeMode = "light" | "dark";
 
 /** The properties of the page */
 export interface AppProps {

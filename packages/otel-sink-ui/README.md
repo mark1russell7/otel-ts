@@ -54,6 +54,10 @@ mount(element, { query: sampleQuery(Date.now()) });
 The root entry has no React. It has the query function type, the time ranges and the severity levels of OTLP. It also
 has the decoders of the answers and the sample data.
 
+The entry `./mount` is the bundle, so the page and the bundle each have their own React. The package depends only on
+@mark1russell7/optional: a page that installs it does not install @grafana/ui and its dependencies. @grafana/ui and React
+are in the bundle.
+
 ## The bundle
 
 - Approximately 1.7 MB of JavaScript, 0.6 MB with gzip. The build fails above 1 MB with gzip.

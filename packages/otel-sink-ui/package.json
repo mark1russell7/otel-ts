@@ -41,7 +41,7 @@
       },
       "./mount": {
         "types": "./dist/mount.d.ts",
-        "default": "./dist/mount.js"
+        "default": "./dist/bundle/otel-sink-ui.js"
       },
       "./bundle": "./dist/bundle/otel-sink-ui.js",
       "./package.json": "./package.json"
@@ -65,18 +65,18 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
+    "@mark1russell7/optional": "^1.6.0"
+  },
+  "devDependencies": {
     "@grafana/data": "13.3.2",
     "@grafana/schema": "13.3.2",
     "@grafana/ui": "13.3.2",
-    "@mark1russell7/optional": "^1.6.0",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0"
-  },
-  "devDependencies": {
     "@mark1russell7/cue": "^2.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "esbuild": "^0.28.2",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
     "typescript": "^7.0.0",
     "vitest": "^5.0.0"
   }

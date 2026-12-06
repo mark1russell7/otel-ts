@@ -4,8 +4,8 @@
  */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App, type TabId, type ThemeMode } from "./app.tsx";
-import type { SinkQuery } from "./model.ts";
+import { App } from "./app.tsx";
+import type { SinkQuery, TabId, ThemeMode } from "./model.ts";
 
 /** The options of a mount */
 export interface MountOptions {
@@ -30,5 +30,4 @@ export const mount = (element: Element, options: MountOptions): (() => void) => 
   return () => root.unmount();
 };
 
-export type { TabId, ThemeMode } from "./app.tsx";
-export type { SinkParams, SinkQuery, SinkRoute } from "./model.ts";
+export type { SinkParams, SinkQuery, SinkRoute, TabId, ThemeMode } from "./model.ts";
