@@ -64,6 +64,20 @@ describe("readGate", () => {
     expect(readGate(frame(FIT, [], tabs), "x", 390, "trace").problems).toEqual(["x: the waterfall shows no span", "x: the span details are not open"]);
   });
 
+  it("counts the series of a LogQL metric query, and the mark and problem of a refused LogQL query", () => {
+    const tabs = 'role="tab" role="tab" role="tab" role="tab"';
+    const series = readGate(frame(FIT, [], `${tabs} class="u-over" <li data-series="a" style="x"> <li data-series="b" style="x">`), "logql-390-dark", 390, "logql");
+    expect(series).toMatchObject({ records: 2, charts: 1, problems: [] });
+    const problem = readGate(frame(FIT, [], `${tabs} data-testid="logql-problem" <mark style="x">|</mark>`), "logql-problem-390-dark", 390, "logql-problem");
+    expect(problem).toMatchObject({ records: 1, charts: 1, problems: [] });
+  });
+
+  it("fails a LogQL view with no series or no chart, and a refused query with no problem or no mark", () => {
+    const tabs = 'role="tab" role="tab" role="tab" role="tab"';
+    expect(readGate(frame(FIT, [], tabs), "x", 390, "logql").problems).toEqual(["x: the LogQL view shows no series", "x: the LogQL series chart did not render"]);
+    expect(readGate(frame(FIT, [], tabs), "x", 390, "logql-problem").problems).toEqual(["x: the LogQL problem has no mark at its position", "x: the LogQL view shows no problem"]);
+  });
+
   it("fails a demo that did not render, and a page with no report", () => {
     expect(readGate(frame(FIT, [], ""), "x", 390).problems).toEqual(["x: the logs view shows no record", "x: the log volume chart did not render", "x: the tabs did not render"]);
     expect(readGate("<html></html>", "x", 390).problems[0]).toBe("x: the demo has no report of the catcher");

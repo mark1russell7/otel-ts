@@ -4,7 +4,7 @@
  */
 import type { GrafanaTheme2 } from "@grafana/data";
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { problemOf } from "./model.ts";
+import { positionOf, problemOf } from "./model.ts";
 
 /**
  * The colors that the views read from a theme. The theme types of @grafana/data 13.3.2 come from its zod schemas.
@@ -43,7 +43,11 @@ export const useWidth = (): [RefObject<HTMLDivElement | null>, number] => {
 };
 
 /** The state of one query: loading, its data, or its problem */
-export type Load<T> = { readonly state: "loading" } | { readonly state: "done"; readonly data: T } | { readonly state: "failed"; readonly problem: string };
+export type Load<T> =
+  | { readonly state: "loading" }
+  | { readonly state: "done"; readonly data: T }
+  /** `position` is the position of the problem in a LogQL query, when the answer gives it. */
+  | { readonly state: "failed"; readonly problem: string; readonly position: number | undefined };
 
 /** This hook starts a query again when one of its keys changes. A late answer of an older run is dropped. */
 export const useLoad = <T>(run: () => Promise<T>, keys: readonly unknown[]): Load<T> => {
@@ -53,7 +57,7 @@ export const useLoad = <T>(run: () => Promise<T>, keys: readonly unknown[]): Loa
     setLoad({ state: "loading" });
     run().then(
       (data) => live && setLoad({ state: "done", data }),
-      (error: unknown) => live && setLoad({ state: "failed", problem: problemOf(error) }),
+      (error: unknown) => live && setLoad({ state: "failed", problem: problemOf(error), position: positionOf(error) }),
     );
     return () => {
       live = false;

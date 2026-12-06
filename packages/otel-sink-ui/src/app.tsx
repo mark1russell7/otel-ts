@@ -24,6 +24,7 @@ import {
   type ThemeMode,
 } from "./model.ts";
 import { colorsOf, timeText, useLoad, useWidth } from "./shared.ts";
+import { LogqlView } from "./logql-view.tsx";
 import { TracesView } from "./traces-view.tsx";
 
 /** The properties of the page */
@@ -37,6 +38,8 @@ export interface AppProps {
   readonly trace?: string | undefined;
   /** The span of that trace whose details are open first */
   readonly span?: string | undefined;
+  /** The LogQL query that the logs view runs first, in its LogQL mode */
+  readonly logql?: string | undefined;
 }
 
 const TABS: readonly { readonly id: TabId; readonly label: string }[] = [
@@ -109,29 +112,87 @@ interface LogsProps {
   readonly theme: GrafanaTheme2;
   readonly reload: number;
   readonly onTrace: (traceId: string) => void;
+  /** The LogQL query that runs first. When it is given, the view opens in the LogQL mode. */
+  readonly logql?: string | undefined;
 }
 
-/** The logs view: the severity filter, the log volume and the records, newest first */
-const LogsView = ({ query, range, service, theme, reload, onTrace }: LogsProps): ReactNode => {
-  const [severity, setSeverity] = useState(0);
+/** The modes of the logs view: the filters, or one LogQL query */
+type LogsMode = "filters" | "logql";
+
+const LOG_MODES: readonly { readonly label: string; readonly value: LogsMode }[] = [
+  { label: "Filters", value: "filters" },
+  { label: "LogQL", value: "logql" },
+];
+
+/** The logs view: the filters or a LogQL query, the log volume and the records, newest first */
+const LogsView = (props: LogsProps): ReactNode => {
+  const [mode, setMode] = useState<LogsMode>(props.logql === undefined ? "filters" : "logql");
+  // The last LogQL query stays when the mode changes, and runs again in the LogQL mode.
+  const [logql, setLogql] = useState(props.logql);
   const [ref, width] = useWidth();
+  const narrow = width > 0 && width < 640;
+  const modeSwitch = <RadioButtonGroup aria-label="Query mode" options={[...LOG_MODES]} value={mode} onChange={setMode} size="sm" />;
+  const logList = (rows: readonly LogRow[]): ReactNode => <LogRecords rows={rows} range={props.range} theme={props.theme} width={width} narrow={narrow} onTrace={props.onTrace} />;
+  return (
+    <div ref={ref} data-view="logs">
+      {mode === "filters" ? (
+        <FilterLogs {...props} narrow={narrow} modeSwitch={modeSwitch} logList={logList} />
+      ) : (
+        <LogqlView {...props} width={width} narrow={narrow} first={logql} onRun={setLogql} modeSwitch={modeSwitch} logList={logList} />
+      )}
+    </div>
+  );
+};
+
+interface FilterProps extends LogsProps {
+  readonly narrow: boolean;
+  readonly modeSwitch: ReactNode;
+  readonly logList: (rows: readonly LogRow[]) => ReactNode;
+}
+
+/** The filter mode of the logs view: the severity filter and the records of the service */
+const FilterLogs = ({ query, range, service, theme, reload, narrow, modeSwitch, logList }: FilterProps): ReactNode => {
+  const [severity, setSeverity] = useState(0);
   const load = useLoad(
     async () => readLogs(await query("logs", logParams({ range, service, severity: severity === 0 ? undefined : severity }))),
     [query, range.fromMs, range.toMs, service, severity, reload],
   );
-  const narrow = width > 0 && width < 640;
   const rows = load.state === "done" ? load.data : [];
-  const frames = useMemo(() => volumeFrame(rows, range, theme, narrow ? 24 : 60), [rows, range, theme, narrow]);
   const muted: CSSProperties = { color: colorsOf(theme).muted };
   return (
-    <div ref={ref} data-view="logs">
+    <>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", margin: "12px 0" }}>
+        {modeSwitch}
         <RadioButtonGroup aria-label="Least severity" options={SEVERITY_FILTERS} value={severity} onChange={setSeverity} size="sm" />
         <span style={muted} data-testid="log-count">
           {load.state === "loading" ? "Loading…" : load.state === "done" ? `${rows.length} records${rows.length >= LOG_LIMIT ? ` (the newest ${LOG_LIMIT})` : ""}` : ""}
         </span>
       </div>
       {load.state === "failed" ? <Alert severity="error" title="The logs query failed">{load.problem}</Alert> : null}
+      {load.state === "done" && rows.length === 0 ? (
+        <EmptyState variant="not-found" message="No log records in this range" hideImage={narrow}>
+          Pick a longer range, another service or a lower severity.
+        </EmptyState>
+      ) : null}
+      {logList(rows)}
+    </>
+  );
+};
+
+interface RecordsProps {
+  readonly rows: readonly LogRow[];
+  readonly range: TimeRange;
+  readonly theme: GrafanaTheme2;
+  readonly width: number;
+  readonly narrow: boolean;
+  readonly onTrace: (traceId: string) => void;
+}
+
+/** The log volume and the list of the records. The filter mode and the LogQL mode show their records with it. */
+const LogRecords = ({ rows, range, theme, width, narrow, onTrace }: RecordsProps): ReactNode => {
+  const frames = useMemo(() => volumeFrame(rows, range, theme, narrow ? 24 : 60), [rows, range, theme, narrow]);
+  return (
+    <>
       {width > 0 && rows.length > 0 ? (
         <TimeSeries
           frames={frames}
@@ -142,17 +203,12 @@ const LogsView = ({ query, range, service, theme, reload, onTrace }: LogsProps):
           legend={{ showLegend: !narrow, displayMode: LegendDisplayMode.List, placement: "right", calcs: [] }}
         />
       ) : null}
-      {load.state === "done" && rows.length === 0 ? (
-        <EmptyState variant="not-found" message="No log records in this range" hideImage={narrow}>
-          Pick a longer range, another service or a lower severity.
-        </EmptyState>
-      ) : null}
       <ol style={{ listStyle: "none", margin: "12px 0 0", padding: 0, fontSize: theme.typography.bodySmall.fontSize }} aria-label="Log records">
         {rows.map((row, i) => (
           <LogLine key={`${row.timeMs}-${i}`} row={row} theme={theme} narrow={narrow} onTrace={onTrace} />
         ))}
       </ol>
-    </div>
+    </>
   );
 };
 
@@ -213,7 +269,7 @@ const BOX_SIZING = [
 ].join("\n");
 
 /** The page: the frame and the selected view */
-export const App = ({ query, mode: initialMode = "dark", now = Date.now, tab: initialTab = "logs", trace, span }: AppProps): ReactNode => {
+export const App = ({ query, mode: initialMode = "dark", now = Date.now, tab: initialTab = "logs", trace, span, logql }: AppProps): ReactNode => {
   const [mode, setMode] = useState<ThemeMode>(initialMode);
   const theme = useMemo(() => createTheme({ colors: { mode } }), [mode]);
   const [tab, setTab] = useState<TabId>(initialTab);
@@ -277,7 +333,7 @@ export const App = ({ query, mode: initialMode = "dark", now = Date.now, tab: in
             <Tab key={t.id} label={t.label} active={tab === t.id} onChangeTab={() => setTab(t.id)} />
           ))}
         </TabsBar>
-        {tab === "logs" ? <LogsView query={query} range={range} service={service} theme={theme} reload={reload} onTrace={openTrace} /> : null}
+        {tab === "logs" ? <LogsView query={query} range={range} service={service} theme={theme} reload={reload} onTrace={openTrace} logql={logql} /> : null}
         {tab === "traces" ? (
           <TracesView query={query} range={range} service={service} theme={theme} reload={reload} traceId={traceId} span={traceId === trace ? span : undefined} onTrace={setTraceId} />
         ) : null}

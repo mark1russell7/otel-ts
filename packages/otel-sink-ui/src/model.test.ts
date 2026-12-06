@@ -1,5 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { levelOf, logParams, logVolume, problemOf, rangeOf, readLogs, readServices, severityName, SEVERITY_LEVELS } from "./model.ts";
+import {
+  levelOf,
+  LOGQL_EXAMPLES,
+  logqlParams,
+  logParams,
+  logVolume,
+  positionOf,
+  problemOf,
+  rangeOf,
+  readLogql,
+  readLogqlLogs,
+  readLogqlSeries,
+  readLogs,
+  readServices,
+  seriesName,
+  seriesTable,
+  severityName,
+  SEVERITY_LEVELS,
+} from "./model.ts";
 import { sampleLogs, sampleQuery } from "./sample.ts";
 
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
@@ -74,5 +92,109 @@ describe("sample query", () => {
     expect(rows.length).toBeLessThanOrEqual(10);
     expect(rows.every((r) => r.service === "gateway" && (r.severity ?? 0) >= 13)).toBe(true);
     expect(rows.map((r) => r.timeMs)).toEqual([...rows.map((r) => r.timeMs)].sort((a, b) => b - a));
+  });
+});
+
+describe("LogQL", () => {
+  const range = rangeOf("1h", NOW);
+
+  it("gives the parameters of the route logql, with the query trimmed and the empty filters left out", () => {
+    expect(logqlParams({ range, query: ' {service="api"} ' })).toEqual({ query: '{service="api"}', since: NOW - 3_600_000, until: NOW, limit: 500 });
+    expect(logqlParams({ range, query: "q", service: "api", limit: 20, stepMs: 1500.4 })).toEqual({ query: "q", since: NOW - 3_600_000, until: NOW, limit: 20, service: "api", step: 1500 });
+  });
+
+  it("gives the position of a 400 answer of the route logql, and no position for other errors", () => {
+    expect(positionOf({ problems: ["unknown stage (at position 21)"], position: 21 })).toBe(21);
+    expect(problemOf({ problems: ["unknown stage (at position 21)"], position: 21 })).toBe("unknown stage (at position 21)");
+    for (const error of [{ problems: ["since must be a number"] }, { position: -1 }, { position: 2.5 }, { position: "3" }, new Error("offline"), null]) expect(positionOf(error)).toBeUndefined();
+  });
+
+  it("reads the records of a log query in the shape of the logs route, and skips a record that is not a log record", () => {
+    // An answer as the route logql of the sink gives it (LogqlLogs of @mark1russell7/otel-sink)
+    const view = { timeMs: NOW, service: "api", severity: 17, body: "boom", traceId: null, spanId: null, attributes: {}, eventName: null };
+    const answer = { kind: "logs", records: [view, { body: "no time" }] };
+    expect(readLogqlLogs(answer)).toEqual({ kind: "logs", rows: [{ timeMs: NOW, service: "api", severity: 17, body: "boom", traceId: null, spanId: null, attributes: {} }] });
+    expect(readLogql(answer)).toEqual(readLogqlLogs(answer));
+    expect(readLogqlLogs({ kind: "logs" }).rows).toEqual([]);
+  });
+
+  it("reads the series of a metric query, and skips a series with no labels and a point that is not a point", () => {
+    // An answer as the route logql of the sink gives it (LogqlSeries of @mark1russell7/otel-sink)
+    const answer = {
+      kind: "series",
+      stepMs: 60_000,
+      truncated: true,
+      series: [
+        { labels: { service: "api", level: 3 }, points: [{ timeMs: NOW, value: 2 }, { timeMs: NOW - 60_000, value: 1.5 }, { timeMs: NOW, value: "x" }, 4] },
+        { points: [{ timeMs: NOW, value: 1 }] },
+        { labels: {}, points: "none" },
+        "nope",
+      ],
+    };
+    expect(readLogqlSeries(answer)).toEqual({
+      kind: "series",
+      stepMs: 60_000,
+      truncated: true,
+      series: [
+        { labels: { service: "api" }, points: [{ timeMs: NOW - 60_000, value: 1.5 }, { timeMs: NOW, value: 2 }] },
+        { labels: {}, points: [] },
+      ],
+    });
+    expect(readLogql(answer)).toEqual(readLogqlSeries(answer));
+    expect(readLogqlSeries({ kind: "series" })).toEqual({ kind: "series", stepMs: 0, series: [], truncated: false });
+  });
+
+  it("gives undefined for an answer of another kind", () => {
+    for (const answer of [{ kind: "matrix" }, [], "logs", null, { problems: ["bad"] }]) expect(readLogql(answer)).toBeUndefined();
+  });
+
+  it("names a series with its sorted labels, and puts the points of all series on one time axis", () => {
+    expect(seriesName({ service: "api", level: "error" })).toBe('{level="error", service="api"}');
+    expect(seriesName({})).toBe("{}");
+    const table = seriesTable([
+      { labels: { a: "1" }, points: [{ timeMs: 10, value: 1 }, { timeMs: 30, value: 3 }] },
+      { labels: { a: "2" }, points: [{ timeMs: 20, value: 2 }] },
+    ]);
+    expect(table).toEqual({ times: [10, 20, 30], values: [[1, null, 3], [null, 2, null]] });
+  });
+});
+
+describe("sample LogQL", () => {
+  const range = rangeOf("1h", NOW);
+  const run = async (query: string, service?: string): Promise<unknown> => sampleQuery(NOW)("logql", logqlParams({ range, query, service }));
+
+  it("runs a log query with a selector and line filters", async () => {
+    const result = readLogql(await run('{service="checkout"} |= "503"'));
+    expect(result?.kind).toBe("logs");
+    const rows = result?.kind === "logs" ? result.rows : [];
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((r) => r.service === "checkout" && r.body.includes("503"))).toBe(true);
+    const none = readLogql(await run('{service=~".+"} != "GET" |~ "^GET"'));
+    expect(none?.kind === "logs" ? none.rows : undefined).toEqual([]);
+  });
+
+  it("runs a metric query: one series of each service with sum by (service), and one series with sum", async () => {
+    const by = readLogql(await run('sum by (service) (count_over_time({service=~".+"}[5m]))'));
+    expect(by?.kind).toBe("series");
+    const series = by?.kind === "series" ? by.series : [];
+    expect(series.map((s) => s.labels)).toEqual([{ service: "checkout" }, { service: "gateway" }, { service: "inventory" }]);
+    expect(series.every((s) => s.points.length > 50 && s.points.some((p) => p.value > 0))).toBe(true);
+    const all = readLogql(await run('sum (count_over_time({service="gateway"} |= "slow" [1m]))'));
+    expect(all?.kind === "series" ? all.series.map((s) => s.labels) : undefined).toEqual([{}]);
+  });
+
+  it("runs each example query of the box", async () => {
+    for (const example of LOGQL_EXAMPLES) expect(readLogql(await run(example.query))).toBeDefined();
+  });
+
+  it("refuses a query out of its subset with a 400 answer that gives the position and says that the demo has no sink", async () => {
+    const query = '{service="checkout"} |= "503" | line_format "{{.body}}"';
+    const error: unknown = await run(query).catch((e: unknown) => e);
+    expect(positionOf(error)).toBe(query.indexOf("| line_format"));
+    expect(problemOf(error)).toMatch(/^The demo has no sink\./);
+    expect(positionOf(await run("topk(3, x)").catch((e: unknown) => e))).toBe(0);
+    expect(positionOf(await run('{service=~"("}').catch((e: unknown) => e))).toBe(10);
+    const empty: unknown = await run("  ").catch((e: unknown) => e);
+    expect([problemOf(empty), positionOf(empty)]).toEqual(["query must be a LogQL query of 1 to 4096 characters", undefined]);
   });
 });

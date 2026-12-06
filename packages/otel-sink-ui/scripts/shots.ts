@@ -1,7 +1,8 @@
 // The screenshot gate of the views: it serves dist/bundle with the content security policy of a page of the site
 // (no eval, connect-src 'self'), opens the demo in headless Chrome at 1280 and 390 wide, in dark and light, and writes
 // a PNG of each view (the logs, the trace search, one failed trace with its span details) to the folder of its
-// argument. It fails in these conditions:
+// argument. It also shows the series of a LogQL metric query and the problem of a refused LogQL query. It fails in
+// these conditions:
 //
 // - a view does not render;
 // - the page is wider than its screen, or a form control is wider than its box;
@@ -161,6 +162,9 @@ const VIEWS: readonly { readonly name: GateView; readonly search: string }[] = [
   { name: "logs", search: "" },
   { name: "traces", search: "&tab=traces" },
   { name: "trace", search: `&tab=traces&trace=${failedSpan?.traceId ?? ""}&span=${failedSpan?.spanId ?? ""}` },
+  { name: "logql", search: `&logql=${encodeURIComponent('sum by (service) (count_over_time({service=~".+"}[5m]))')}` },
+  // A sink refuses line_format, and the sample refuses it too: the view shows the problem and marks its position.
+  { name: "logql-problem", search: `&logql=${encodeURIComponent('{service="checkout"} |= "503" | line_format "{{.body}}"')}` },
 ];
 
 /** The paths that the page asked for and the server did not have */
