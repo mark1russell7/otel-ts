@@ -96,6 +96,40 @@ setInterval(() => {
     if (under.length >= 5) break;
   }
   r.dataset.under = under.join(", ");
+  // Two boxes of text that overlap: for example a badge that spills from its column onto the text of the next column.
+  // Each box is cut to the ancestors that clip it, so the hidden part of a cut text does not count.
+  const clips = new Map();
+  const clipOf = (a) => {
+    if (a === null || a === document.body) return { l: -1e9, t: -1e9, r: 1e9, b: 1e9 };
+    if (clips.has(a)) return clips.get(a);
+    const up = clipOf(a.parentElement);
+    const s = getComputedStyle(a);
+    const p = a.getBoundingClientRect();
+    const c = s.overflowX === "visible" && s.overflowY === "visible" ? up : { l: Math.max(up.l, p.left), t: Math.max(up.t, p.top), r: Math.min(up.r, p.right), b: Math.min(up.b, p.bottom) };
+    clips.set(a, c);
+    return c;
+  };
+  const boxes = [];
+  for (const e of document.body.querySelectorAll("*")) {
+    if (![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() !== "")) continue;
+    if (!e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+    const c = clipOf(e.parentElement);
+    for (const q of e.getClientRects()) {
+      const box = { e, l: Math.max(c.l, q.left), t: Math.max(c.t, q.top), r: Math.min(c.r, q.right), b: Math.min(c.b, q.bottom) };
+      if (box.r - box.l > 2 && box.b - box.t > 2) boxes.push(box);
+    }
+  }
+  boxes.sort((x, y) => x.t - y.t);
+  const overlap = [];
+  for (let i = 0; i < boxes.length && overlap.length < 5; i++) {
+    const x = boxes[i];
+    for (let j = i + 1; j < boxes.length && boxes[j].t < x.b - 2 && overlap.length < 5; j++) {
+      const y = boxes[j];
+      if (x.e === y.e || x.e.contains(y.e) || y.e.contains(x.e)) continue;
+      if (Math.min(x.r, y.r) - Math.max(x.l, y.l) > 2 && Math.min(x.b, y.b) - Math.max(x.t, y.t) > 2) overlap.push(gateName(x.e) + " on " + gateName(y.e) + " at " + Math.round(Math.max(x.l, y.l)) + "," + Math.round(y.t));
+    }
+  }
+  r.dataset.overlap = overlap.join(", ");
   if (document.documentElement.scrollWidth <= client) return r.dataset.over = "";
   const over = [];
   for (const e of document.body.querySelectorAll("*")) {

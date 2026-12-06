@@ -45,6 +45,7 @@ export function readGate(top: string, name: string, width: number, view: GateVie
   if (viewport !== width) problems.push(`${name}: the screen is ${viewport} px wide, not ${width} px`);
   if (page > client) problems.push(`${name}: the page is ${page} px wide, wider than its screen of ${client} px (${attr("over").replaceAll("&gt;", ">")})`);
   if (attr("under") !== "") problems.push(`${name}: text starts past the left edge of the screen: ${attr("under")}`);
+  if (attr("overlap") !== "") problems.push(`${name}: two boxes of text overlap: ${attr("overlap")}`);
   if (attr("wide") !== "") problems.push(`${name}: a form control is wider than its box: ${attr("wide")}`);
   if (records === 0) problems.push(`${name}: ${view === "logs" ? "the logs view shows no record" : view === "traces" ? "the trace search shows no trace" : "the waterfall shows no span"}`);
   if (charts === 0) problems.push(`${name}: ${view === "logs" ? "the log volume chart did not render" : view === "traces" ? "the traces view did not render" : "the span details are not open"}`);

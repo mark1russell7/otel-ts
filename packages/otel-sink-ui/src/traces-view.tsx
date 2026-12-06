@@ -104,20 +104,27 @@ interface TraceLineProps {
   readonly onOpen: () => void;
 }
 
+/**
+ * The line box of a row and of its badge. A badge of Grafana is 22 px high and a line of text is less, so a row with a
+ * badge grew 8 px. With these values, the badge (16 px, its padding and its border) fills the 20 px line of its row.
+ */
+const ROW_LINE = "20px";
+const BADGE: CSSProperties = { lineHeight: "16px" };
+
 /** One trace of the search: the time, the root span, a bar of its duration and its counts */
 const TraceLine = ({ row, longest, theme, narrow, color, onOpen }: TraceLineProps): ReactNode => {
   const c = colorsOf(theme);
   const failed = row.failed > 0;
   const grid: CSSProperties = narrow
     ? { display: "grid", gridTemplateColumns: "auto 1fr auto", gap: "2px 8px", alignItems: "center" }
-    : { display: "grid", gridTemplateColumns: "110px 120px minmax(0, 1fr) 200px 90px", gap: 12, alignItems: "center" };
+    : { display: "grid", gridTemplateColumns: "110px 120px minmax(0, 1fr) 200px 150px", gap: 12, alignItems: "center" };
   return (
     <li style={{ borderBottom: `1px solid ${c.border}` }} data-trace={row.traceId} data-failed={failed ? "" : undefined}>
       <button
         type="button"
         onClick={onOpen}
         title={`Trace ${row.traceId}`}
-        style={{ ...grid, width: "100%", padding: "6px 8px", background: "none", border: 0, borderLeft: `3px solid ${failed ? theme.visualization.getColorByName("red") : color}`, cursor: "pointer", textAlign: "left" }}
+        style={{ ...grid, width: "100%", padding: "6px 8px", lineHeight: ROW_LINE, background: "none", border: 0, borderLeft: `3px solid ${failed ? theme.visualization.getColorByName("red") : color}`, cursor: "pointer", textAlign: "left" }}
       >
         <span style={{ fontFamily: theme.typography.fontFamilyMonospace, color: c.muted }}>{timeText(row.startMs)}</span>
         {narrow ? null : <span style={{ color: c.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{row.service}</span>}
@@ -129,7 +136,7 @@ const TraceLine = ({ row, longest, theme, narrow, color, onOpen }: TraceLineProp
           <span style={{ fontFamily: theme.typography.fontFamilyMonospace, minWidth: 64, textAlign: "right" }}>{durationText(row.durationMs)}</span>
         </span>
         <span style={{ display: "flex", gap: 6, alignItems: "center", justifyContent: "flex-end", whiteSpace: "nowrap" }}>
-          {failed ? <Badge color={"red" as BadgeColor} text={`${row.failed} failed`} /> : null}
+          {failed ? <Badge color={"red" as BadgeColor} text={`${row.failed} failed`} style={BADGE} /> : null}
           <span style={{ color: c.muted, flex: "0 0 auto" }}>{row.spans} spans</span>
         </span>
       </button>
@@ -235,6 +242,7 @@ const SpanLine = ({ row, theme, narrow, color, open, onToggle, logs }: SpanLineP
           alignItems: "center",
           width: "100%",
           padding: "4px 8px",
+          lineHeight: ROW_LINE,
           background: open ? c.border : "none",
           border: 0,
           cursor: "pointer",
@@ -246,7 +254,7 @@ const SpanLine = ({ row, theme, narrow, color, open, onToggle, logs }: SpanLineP
           <span style={{ color: c.muted }}>{span.service}</span>
           <span style={{ fontFamily: theme.typography.fontFamilyMonospace, overflow: "hidden", textOverflow: "ellipsis" }}>{span.name}</span>
           {row.orphan ? <span style={{ color: c.muted }}>(no parent)</span> : null}
-          {failed ? <Badge color={"red" as BadgeColor} text="error" /> : null}
+          {failed ? <Badge color={"red" as BadgeColor} text="error" style={BADGE} /> : null}
           {/* The duration stays in the name column, so no label of a bar can go past an edge of the screen. */}
           <span style={{ marginLeft: "auto", paddingLeft: 8, flex: "0 0 auto", color: c.muted, fontFamily: theme.typography.fontFamilyMonospace }}>{durationText(span.durationMs)}</span>
         </span>

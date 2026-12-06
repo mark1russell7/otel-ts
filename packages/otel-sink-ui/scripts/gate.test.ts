@@ -36,6 +36,11 @@ describe("readGate", () => {
     expect(problems).toEqual(["x: text starts past the left edge of the screen: span from -14"]);
   });
 
+  it("fails two boxes of text that overlap", () => {
+    const problems = readGate(frame({ ...FIT, overlap: "div.badge on span at 340,160" }, []), "x", 390).problems;
+    expect(problems).toEqual(["x: two boxes of text overlap: div.badge on span at 340,160"]);
+  });
+
   it("fails a form control wider than its box", () => {
     const problems = readGate(frame({ ...FIT, wide: "input#service 250 px in 200 px" }, []), "x", 390).problems;
     expect(problems).toEqual(["x: a form control is wider than its box: input#service 250 px in 200 px"]);
