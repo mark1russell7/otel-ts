@@ -56,7 +56,7 @@ jobs:
           SITE: ${{ needs.pages.outputs.page-url }}
         run: |
           set -euo pipefail
-          for f in "" data/releases.json data/status.json releases/ status/; do
+          for f in "" data/releases.json data/status.json releases/ status/ kpi.json; do
             # A new deployment can take some seconds to be served, so each file gets 5 tries.
             ok=0
             for i in 1 2 3 4 5; do
@@ -68,3 +68,5 @@ jobs:
           done
           curl -fsS "${SITE%/}/data/status.json" | node -e 'JSON.parse(require("node:fs").readFileSync(0, "utf8")); console.log("data/status.json is JSON.")'
           curl -fsS "${SITE%/}/data/releases.json" | node -e 'JSON.parse(require("node:fs").readFileSync(0, "utf8")); console.log("data/releases.json is JSON.")'
+          # kpi.json holds the measures of the project. A reader outside the site reads it, so it must have its format and a measure.
+          curl -fsS "${SITE%/}/kpi.json" | node -e 'const k = JSON.parse(require("node:fs").readFileSync(0, "utf8")); if (k.format !== "kpi/1" || !Array.isArray(k.measures) || k.measures.length === 0) throw new Error("kpi.json has no kpi/1 measures"); console.log(`kpi.json has ${k.measures.length} measures at ${k.at}.`)'
