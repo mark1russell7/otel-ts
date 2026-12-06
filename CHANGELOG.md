@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.3
+
+### Patch Changes
+
+- 345b903: The entry `/node/env` has `loggerProviderFromEnv()`: the logger provider of `exportLoggerProvider()` when `OTEL_EXPORTER_OTLP_ENDPOINT` has a value, else `undefined`. A Node service then sends its log records to the endpoint with their severity and trace ids.
+
 ## 0.16.2
 
 ### Patch Changes
