@@ -92,6 +92,7 @@ Signal: dist/retention.d.ts#Signal
 SignalPrune: dist/store.d.ts#SignalPrune
 SignalRule: dist/retention.d.ts#SignalRule
 SignalSize: dist/store.d.ts#SignalSize
+type SinkIdentity: dist/api.d.ts#SinkIdentity
 SinkMetrics: dist/metrics.d.ts#SinkMetrics
 Slo: dist/slo.d.ts#Slo
 SpanIndicator: dist/slo.d.ts#SpanIndicator
@@ -176,6 +177,7 @@ export interface ApiOptions {
     readonly store: () => Store;
     readonly now?: (() => number) | undefined;
     readonly slos?: readonly Slo[] | undefined;
+    readonly identity?: SinkIdentity | undefined;
 }
 
 ### dist/api.d.ts#MAX_BODY_BYTES
@@ -183,6 +185,13 @@ export declare const MAX_BODY_BYTES: number;
 
 ### dist/api.d.ts#RECEIVER_ROUTES
 export declare const RECEIVER_ROUTES: readonly ["POST /v1/traces", "POST /v1/logs", "POST /v1/metrics"];
+
+### dist/api.d.ts#SinkIdentity
+export interface SinkIdentity {
+    readonly version: string | null;
+    readonly pid: number;
+    readonly startedAt: string;
+}
 
 ### dist/api.d.ts#attachApi
 export declare const attachApi: (svc: ServiceBuilder, options: ApiOptions) => ServiceBuilder;
@@ -223,6 +232,7 @@ export interface Options {
     readonly now?: (() => number) | undefined;
     readonly onPruneError?: ((error: unknown, failures: number) => void) | undefined;
     readonly discovery?: DependencyHandle | undefined;
+    readonly identity?: SinkIdentity | undefined;
 }
 
 ### dist/index.d.ts#PROFILES
@@ -731,7 +741,7 @@ export declare const retentionOf: (json: string) => RetentionRules;
 export declare const retentionProblems: (rules: RetentionRules) => string[];
 
 ### dist/routes.d.ts#QUERY_ROUTES
-export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/names", "GET /api/logql", "GET /api/promql"];
+export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/health"];
 
 ### dist/slo.d.ts#BURN_WINDOWS
 export declare const BURN_WINDOWS: Readonly<Record<string, number>>;

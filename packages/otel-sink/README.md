@@ -35,6 +35,7 @@ The command `otel-sink service` makes the sink a user service: a task of Task Sc
 ```sh
 otel-sink service install --env-file ~/.otel-sink/sink.env
 otel-sink service status
+otel-sink service restart --env-file ~/.otel-sink/sink.env
 otel-sink service stop       # it stays stopped until the next start
 otel-sink service start
 otel-sink service uninstall
@@ -43,8 +44,13 @@ otel-sink service uninstall
 - The task has no environment of its own. Thus the settings go in an env file, one `NAME=value` on each line, for example `PORT=4318`. Node reads the file before the sink starts.
 - Give the full path of the env file. The command refuses a file that does not exist.
 - The task file and the unit go in the folder `.otel-sink` of the home folder.
-- The sink writes the discovery file `otel-sink.json` in the same folder, with its process ID and its port. `stop` and `uninstall` read it and stop the process of the sink. `status` shows the process ID and the port.
-- An install starts the service at once. After an update of the package, do `stop` and `start` to load the new version.
+- The service runs `otel-sink supervise`, and the supervisor starts the sink as its child, with an IPC channel. The supervisor starts the sink again after an exit, with a delay of 1 s that doubles to 1 minute.
+- The supervisor stops when its parent process stops. On Windows, the end of a task stops only the console host of the task, and the Node process stays alive. Thus a sink with no supervisor kept its port after a stop.
+- The sink stops when its IPC channel closes or gives the message `shutdown`. Thus a stop of the supervisor also stops the sink.
+- The log of the sink goes to `logs/sink.log` in the folder of the service (10 MB, 3 old files).
+- The supervisor writes the discovery file `otel-sink.json` in the same folder, with its process ID and the port of the sink. `stop` and `uninstall` read it and stop the process tree. `status` shows the process ID and the port.
+- An install starts the service at once. After an update of the package, do `restart` with the env file. It stops the process tree, starts the service, and reads `GET /api/health` each second for 90 s at most.
+- `restart` ends when a sink with a new process ID and the installed version answers. Its last line gives the old process ID, the new process ID and the version. Else it gives the exit code 1.
 
 ## The receiver
 
@@ -71,6 +77,7 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/logs` | The log records of the window, the newest first. With `severity=<number>`, only the records from that severity number. With `text=<text>`, only the records whose body contains the text (case is ignored for A to Z). |
 | `GET /api/traces` | The traces with a span in the window that matches each filter, the newest first: `name` (a span name, or a prefix with a last `*`), `minMs` (the least duration of the span), `status` (0, 1 or 2) and `service`. Each trace has its root span, its time, its counts and its services. |
 | `GET /api/names?of=<signal>` | The names of the `metrics`, the `spans` or the `events` of the window, in the order of the names, each with its count, its newest time and its services |
+| `GET /api/health` | The identity of the sink: its version, its process ID and its start time. `otel-sink service restart` reads it. |
 | `GET /api/links` | The 12 links between the signals, with the state of each one. Refer to [Links between the signals](#links-between-the-signals). |
 | `GET /api/logql?query=<LogQL>` | The log records or the series of a LogQL query. Refer to [LogQL](#logql). |
 | `GET /api/promql?query=<PromQL>` | The series of a PromQL query over the metric points. Refer to [PromQL](#promql). |

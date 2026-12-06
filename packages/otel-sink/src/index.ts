@@ -1,12 +1,12 @@
 import { kubernetes, localDev, service, workerLoop } from "@mark1russell7/service";
 import type { DependencyHandle, Profile, ServiceBuilder } from "@mark1russell7/service";
 import { probeServer } from "@mark1russell7/service/http";
-import { attachApi } from "./api.ts";
+import { attachApi, type SinkIdentity } from "./api.ts";
 import { DEFAULT_RETENTION, type RetentionRules } from "./retention.ts";
 import { sloProblems, type Slo } from "./slo.ts";
 import { openStore, type Store } from "./store.ts";
 
-export { attachApi, eventWindowOf, logqlWindowOf, nameWindowOf, pointWindowOf, promqlWindowOf, receiver, traceWindowOf, windowOf, MAX_BODY_BYTES, QUERY_ROUTES, RECEIVER_ROUTES, type ApiOptions } from "./api.ts";
+export { attachApi, eventWindowOf, logqlWindowOf, nameWindowOf, pointWindowOf, promqlWindowOf, receiver, traceWindowOf, windowOf, MAX_BODY_BYTES, QUERY_ROUTES, RECEIVER_ROUTES, type ApiOptions, type SinkIdentity } from "./api.ts";
 export * from "./metrics.ts";
 export * from "./otlp.ts";
 export * from "./query.ts";
@@ -75,6 +75,8 @@ export interface Options {
    * the store opens, and it closes after the store closes. The default is no discovery file.
    */
   readonly discovery?: DependencyHandle | undefined;
+  /** This record is the answer of `GET /api/health`: the version, the process ID and the start time. */
+  readonly identity?: SinkIdentity | undefined;
 }
 
 /**
@@ -121,7 +123,7 @@ export const declare = (options: Options): ServiceBuilder => {
     },
   );
   return (
-    attachApi(svc, { port: options.port, store, now, slos: options.slos })
+    attachApi(svc, { port: options.port, store, now, slos: options.slos, identity: options.identity })
       .worker("retention", retention.knobs, retention)
       // The probes have a port of their own. Thus they answer through the whole shutdown.
       .healthServer(probeServer({ port: options.probePort, server_retry_after: s(1) }))

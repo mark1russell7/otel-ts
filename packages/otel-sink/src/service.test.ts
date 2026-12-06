@@ -2,7 +2,7 @@ import type { FakeHostOptions } from "@mark1russell7/service/testing";
 import { fakeHost } from "@mark1russell7/service/testing";
 import { createPrinter } from "@mark1russell7/text/print";
 import { describe, expect, it } from "vitest";
-import { SERVICE_NAME, discoveryHandle, serviceCommand, sinkDiscoveryPath, sinkServiceSpec } from "./service.ts";
+import { RESTART_POLL_MS, SERVICE_NAME, discoveryHandle, serviceCommand, sinkDiscoveryPath, sinkServiceSpec } from "./service.ts";
 
 const PROGRAM = { program: "Z:\\node\\node.exe", entry: "Z:\\npm\\otel-sink\\dist\\main.js" };
 const ENV = "Z:\\home\\.otel-sink\\sink.env";
@@ -40,16 +40,16 @@ describe("sinkServiceSpec", () => {
     expect(sinkServiceSpec(PROGRAM, host.ports)).toMatchObject({
       name: SERVICE_NAME,
       program: PROGRAM.program,
-      args: [PROGRAM.entry],
+      args: [PROGRAM.entry, "supervise"],
       start: "logon",
       restart: { after: { value: 1, unit: "min" } },
       stateDir: "Z:\\home\\.otel-sink",
     });
   });
 
-  it("gives Node the env file before the entry, because Node reads its own options first", () => {
+  it("starts the supervisor, and gives it the env file for the sink", () => {
     const host = windows();
-    expect(sinkServiceSpec({ ...PROGRAM, envFile: ENV }, host.ports).args).toEqual([`--env-file=${ENV}`, PROGRAM.entry]);
+    expect(sinkServiceSpec({ ...PROGRAM, envFile: ENV }, host.ports).args).toEqual([PROGRAM.entry, "supervise", `--env-file=${ENV}`]);
   });
 
   it("keeps the discovery file in the folder of the files of the service", () => {
@@ -115,7 +115,7 @@ describe("serviceCommand", () => {
   });
 
   it("refuses an unknown action or option, and writes the usage", async () => {
-    for (const args of [[], ["restart"], ["start", "--env-file", ENV], ["install", "--port", "1"]]) {
+    for (const args of [[], ["reload"], ["start", "--env-file", ENV], ["install", "--port", "1"], ["restart", "--port", "1"]]) {
       const host = windows();
       const out = capture();
       expect(await serviceCommand(args, host.ports, PROGRAM, out.printer)).toBe(2);
@@ -183,6 +183,67 @@ describe("serviceCommand", () => {
     const program = { program: "/usr/bin/node", entry: "/usr/lib/node_modules/@mark1russell7/otel-sink/dist/main.js" };
     expect(await serviceCommand(["install"], host.ports, program, out.printer)).toBe(0);
     expect(host.text("/srv/sink/.config/systemd/user/otel-sink.service")).toContain(program.entry);
+  });
+
+  describe("restart", () => {
+    const HEALTH = "http://127.0.0.1:4328/api/health";
+    const health = (pid: number, version: string): string => JSON.stringify({ version, pid, startedAt: "2026-12-06T20:09:01.211Z" });
+
+    /** A host with a running sink 0.4.6 on the port of the env file. The run of the task gives the identity `after`. */
+    const running = (after: { pid: number; version: string } | null) => {
+      const box: { host?: ReturnType<typeof windows> } = {};
+      const host = windows({
+        files: { [ENV]: "PORT=4328\n" },
+        answer: (command) => {
+          if (command.args.includes("/Run") && after !== null) box.host?.bodies.set(HEALTH, health(after.pid, after.version));
+          return undefined;
+        },
+      });
+      box.host = host;
+      host.processes.set(SINK_PID, SINK_START);
+      host.files.set(DISCOVERY, sinkRecord());
+      host.http.set(HEALTH, 200);
+      host.bodies.set(HEALTH, health(SINK_PID, "0.4.6"));
+      return host;
+    };
+
+    /** This function runs a command, and moves the fake clock until the command ends. */
+    const settle = async (host: ReturnType<typeof windows>, run: Promise<number>): Promise<number> => {
+      let code: number | undefined;
+      void run.then((value) => (code = value));
+      for (let step = 0; step < 200 && code === undefined; step += 1) await host.clock.advance(RESTART_POLL_MS);
+      return code ?? -1;
+    };
+
+    it("stops the tree, starts the task, and prints the old pid, the new pid and the version as its last line", async () => {
+      const host = running({ pid: 5151, version: "0.4.8" });
+      const out = capture();
+      expect(await settle(host, serviceCommand(["restart", "--env-file", ENV], host.ports, { ...PROGRAM, version: "0.4.8" }, out.printer))).toBe(0);
+      expect(calls(host)).toContain(`taskkill /T /F /PID ${SINK_PID}`);
+      expect(calls(host)).toContain("schtasks /Run /TN otel-sink");
+      expect(out.text().trim().split("\n").at(-1)).toContain(`otel-sink restart: old pid ${SINK_PID}, new pid 5151, version 0.4.8`);
+    });
+
+    it("fails when the old process still answers: the class of the orphan that keeps the port", async () => {
+      const host = running(null);
+      const out = capture();
+      expect(await settle(host, serviceCommand(["restart", "--env-file", ENV], host.ports, { ...PROGRAM, version: "0.4.8" }, out.printer))).toBe(1);
+      expect(out.text()).toContain(`the sink answers with pid ${SINK_PID} and version 0.4.6`);
+    });
+
+    it("fails when a new process answers with another version than the installed one", async () => {
+      const host = running({ pid: 5151, version: "0.4.6" });
+      const out = capture();
+      expect(await settle(host, serviceCommand(["restart", "--env-file", ENV], host.ports, { ...PROGRAM, version: "0.4.8" }, out.printer))).toBe(1);
+      expect(out.text()).toContain("Expected a pid other than 4242 and version 0.4.8");
+    });
+
+    it("reads the port 4318 with no env file, and tells when no sink answers", async () => {
+      const host = windows();
+      const out = capture();
+      expect(await settle(host, serviceCommand(["restart"], host.ports, PROGRAM, out.printer))).toBe(1);
+      expect(out.text()).toContain("no sink answers on port 4318");
+    });
   });
 
   it("refuses a platform with no user services", async () => {

@@ -14,6 +14,7 @@ import {
   discoveryOf,
   installService,
   joinPath,
+  parseEnvFile,
   removeDiscovery,
   serviceStatus,
   startService,
@@ -27,7 +28,7 @@ import type { Printer } from "@mark1russell7/text/print";
 export const SERVICE_NAME = "otel-sink";
 
 /** This text tells the forms of the command. */
-export const SERVICE_USAGE = "otel-sink service install [--env-file <absolute path>] | uninstall | start | stop | status";
+export const SERVICE_USAGE = "otel-sink service install [--env-file <absolute path>] | uninstall | start | stop | restart [--env-file <absolute path>] | status";
 
 /** These are the parts of the command line of the service. */
 export interface SinkProgram {
@@ -35,7 +36,78 @@ export interface SinkProgram {
   readonly program: string;
   /** This path is the path of the entry of the sink: `main.js` of the package. */
   readonly entry: string;
+  /** This text is the version of the installed package. Restart waits for a sink with this version. */
+  readonly version?: string | undefined;
 }
+
+/** This port is the port of the API of a sink with no `PORT` in its env file. */
+export const DEFAULT_SINK_PORT = 4318;
+
+/**
+ * This function gives the port of the API from an env file: its `PORT`, or `DEFAULT_SINK_PORT`. A file that does not
+ * exist, or a `PORT` that is not a port, gives the default port.
+ * @param envFile - The absolute path of the env file, or undefined.
+ * @param ports - The host: its files.
+ * @returns The port.
+ */
+export const sinkPortOf = async (envFile: string | undefined, ports: HostPorts): Promise<number> => {
+  if (envFile === undefined) return DEFAULT_SINK_PORT;
+  const text = await ports.files.read(envFile);
+  const value = text === null ? undefined : parseEnvFile(text).env["PORT"];
+  const port = value === undefined ? Number.NaN : Number(value);
+  return Number.isInteger(port) && port > 0 && port <= 65535 ? port : DEFAULT_SINK_PORT;
+};
+
+/** The most time that restart waits for a new sink, in milliseconds. The task starts its program within seconds. */
+export const RESTART_LIMIT_MS = 90_000;
+
+/** The time between two reads of `GET /api/health` during a restart, in milliseconds. */
+export const RESTART_POLL_MS = 1000;
+
+/** The identity that `GET /api/health` gives. */
+interface Health {
+  readonly pid: number;
+  readonly version: string | null;
+}
+
+/** This function reads `GET /api/health` of the sink on a port. It gives null when no sink answers with an identity. */
+const healthOf = async (port: number, ports: HostPorts): Promise<Health | null> => {
+  const answer = await ports.net.httpText?.(`http://127.0.0.1:${port}/api/health`, 2000, 4096).catch(() => null);
+  if (answer === null || answer === undefined || answer.status !== 200) return null;
+  try {
+    const body = JSON.parse(answer.body) as { pid?: unknown; version?: unknown };
+    return typeof body.pid === "number" ? { pid: body.pid, version: typeof body.version === "string" ? body.version : null } : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * This function restarts the service, and proves the result. It reads the identity of the sink, stops the service (the
+ * supervisor and the sink), starts it, and reads `GET /api/health` each second. It ends when a sink with a new process
+ * ID and the installed version answers. Its last line gives the old ID, the new ID and the version. Else it gives 1.
+ */
+const restart = async (spec: ServiceSpec, instance: { readonly discovery: string }, port: number, program: SinkProgram, ports: HostPorts, printer: Printer): Promise<number> => {
+  const before = await healthOf(port, ports);
+  const stopped = await stopService(spec, ports, instance);
+  if (stopped.kind !== "done") return report("restart (stop)", stopped, printer);
+  const started = await startService(spec, ports);
+  if (started.kind !== "done") return report("restart (start)", started, printer);
+  const wait = (ms: number): Promise<void> => new Promise((resolve) => void ports.clock.after(ms, resolve));
+  let last: Health | null = null;
+  for (let waited = 0; waited <= RESTART_LIMIT_MS; waited += RESTART_POLL_MS) {
+    last = await healthOf(port, ports);
+    const fresh = last !== null && last.pid !== before?.pid;
+    if (fresh && last !== null && (program.version === undefined || last.version === program.version)) {
+      printer.status("ok", `${SERVICE_NAME} restart: old pid ${before?.pid ?? "none"}, new pid ${last.pid}, version ${last.version ?? "unknown"}`);
+      return 0;
+    }
+    await wait(RESTART_POLL_MS);
+  }
+  const seen = last === null ? `no sink answers on port ${port}` : `the sink answers with pid ${last.pid} and version ${last.version ?? "unknown"}`;
+  printer.status("fail", `${SERVICE_NAME} restart: after ${RESTART_LIMIT_MS / 1000} s, ${seen}. Expected a pid other than ${before?.pid ?? "none"} and version ${program.version ?? "any"}.`);
+  return 1;
+};
 
 /** These options go with the spec of the service. */
 export interface SinkServiceOptions extends SinkProgram {
@@ -53,14 +125,17 @@ const absolute = (platform: string, path: string): boolean =>
  * @param ports - The host. Its platform and its home folder give the folder of the files.
  * @returns The spec of the service.
  */
+/** This function gives the folder of the files of the service: `.otel-sink` in the home folder. */
+export const sinkStateDir = (ports: Pick<HostPorts, "platform" | "homeDir">): string => joinPath(ports.platform, ports.homeDir, ".otel-sink");
+
 export const sinkServiceSpec = (options: SinkServiceOptions, ports: HostPorts): ServiceSpec => ({
   name: SERVICE_NAME,
   description: "otel-sink: an OTLP/HTTP JSON receiver with a SQLite store and queries over HTTP",
   program: options.program,
-  args: options.envFile === undefined ? [options.entry] : [`--env-file=${options.envFile}`, options.entry],
+  args: options.envFile === undefined ? [options.entry, "supervise"] : [options.entry, "supervise", `--env-file=${options.envFile}`],
   start: "logon",
   restart: { after: { value: 1, unit: "min" } },
-  stateDir: joinPath(ports.platform, ports.homeDir, ".otel-sink"),
+  stateDir: sinkStateDir(ports),
 });
 
 /**
@@ -69,7 +144,7 @@ export const sinkServiceSpec = (options: SinkServiceOptions, ports: HostPorts): 
  * @returns The path, for example `C:\Users\me\.otel-sink\otel-sink.json`.
  */
 export const sinkDiscoveryPath = (ports: Pick<HostPorts, "platform" | "homeDir">): string =>
-  joinPath(ports.platform, ports.homeDir, ".otel-sink", `${SERVICE_NAME}.json`);
+  joinPath(ports.platform, sinkStateDir(ports), `${SERVICE_NAME}.json`);
 
 /**
  * This function gives the dependency of the discovery file. Give it to `declare` as `discovery`. Its connect writes the
@@ -104,7 +179,10 @@ const instanceWords = (instance: DiscoveryRead | null): string => {
 /** A parse is the action of the command and its env file, or the problem of the command line. */
 type Parse = { readonly action: string; readonly envFile: string | undefined } | { readonly problem: string };
 
-const ACTIONS = new Set(["install", "uninstall", "start", "stop", "status"]);
+const ACTIONS = new Set(["install", "uninstall", "start", "stop", "restart", "status"]);
+
+/** This function tells if an action takes the option `--env-file`. Restart reads the port of the sink from the file. */
+const takesEnvFile = (action: string): boolean => action === "install" || action === "restart";
 
 /** This function reads the words after `service`. */
 const parse = (args: readonly string[]): Parse => {
@@ -113,10 +191,10 @@ const parse = (args: readonly string[]): Parse => {
   let envFile: string | undefined;
   for (let index = 0; index < rest.length; index += 1) {
     const word = rest[index] ?? "";
-    if (action === "install" && word === "--env-file" && rest[index + 1] !== undefined) {
+    if (takesEnvFile(action) && word === "--env-file" && rest[index + 1] !== undefined) {
       envFile = rest[index + 1];
       index += 1;
-    } else if (action === "install" && word.startsWith("--env-file=")) envFile = word.slice("--env-file=".length);
+    } else if (takesEnvFile(action) && word.startsWith("--env-file=")) envFile = word.slice("--env-file=".length);
     else return { problem: `The word "${word}" is not an option of the action ${action}.` };
   }
   return { action, envFile };
@@ -182,6 +260,7 @@ export const serviceCommand = async (args: readonly string[], ports: HostPorts, 
     );
     return 0;
   }
+  if (action === "restart") return restart(spec, instance, await sinkPortOf(envFile, ports), program, ports, printer);
   const outcome =
     action === "install"
       ? await installService(spec, ports)
