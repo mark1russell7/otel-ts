@@ -4,9 +4,13 @@
  *
  * OTLP JSON gives the ids of a trace and a span in hex, and each time in nanoseconds as a string. A time of today
  * is past 2^53, so each time stays a `bigint`.
+ *
+ * Each row has its resource and its scope. The rows of one resource share one `ResourceRow` object, with the content
+ * hash of its attributes. Thus the store keeps each resource once.
  */
 
-import type { AnyValue, KeyValue, LogsExport, MetricsExport, Nanos, OtlpResource, TracesExport } from "@mark1russell7/otel-ts/otlp";
+import { canonicalJson, sha256Hex } from "@mark1russell7/rigor-generators";
+import type { AnyValue, KeyValue, LogsExport, MetricsExport, Nanos, OtlpResource, OtlpScope, OtlpSpan, TracesExport } from "@mark1russell7/otel-ts/otlp";
 
 // Each sender of OTLP JSON (the browser entry /page-health of otel-ts, a sender with no SDK) shares these types with the sink
 export type {
@@ -22,14 +26,48 @@ export type {
   OtlpResource,
   OtlpScope,
   OtlpSpan,
+  OtlpSpanEvent,
+  OtlpSpanLink,
   TracesExport,
 } from "@mark1russell7/otel-ts/otlp";
 
 /** The value of an attribute in the store */
 export type Value = string | number | boolean | null | readonly Value[] | { readonly [key: string]: Value };
 
+/** The resource of a row: the attributes of the resource as canonical JSON, and their content hash */
+export interface ResourceRow {
+  /** The SHA-256 of `attributes`, as 64 hex digits. The store keeps one resource for each hash. */
+  readonly hash: string;
+  /** The attributes, as canonical JSON text (RFC 8785, with the form of `JSON.stringify` for a lone surrogate) */
+  readonly attributes: string;
+}
+
+/** The instrumentation scope of a row. An empty version is a scope with no version. */
+export interface ScopeRow {
+  readonly name: string;
+  readonly version: string;
+}
+
+/** A link of a span to another span, as a part of the row of the span */
+export interface SpanLinkRow {
+  /** The trace of the linked span */
+  readonly traceId: string;
+  /** The linked span */
+  readonly spanId: string;
+  /** The attributes of the link, as JSON text */
+  readonly attributes: string;
+}
+
+/** The resource and the scope of a row. A row without them (from an older sink) has neither. */
+export interface RowContext {
+  /** The resource, or null when the row has none */
+  readonly resource?: ResourceRow | null | undefined;
+  /** The scope, or null when the row has none */
+  readonly scope?: ScopeRow | null | undefined;
+}
+
 /** A span as a row of the store */
-export interface SpanRow {
+export interface SpanRow extends RowContext {
   readonly traceId: string;
   readonly spanId: string;
   readonly parentId: string | null;
@@ -43,10 +81,16 @@ export interface SpanRow {
   readonly status: number;
   /** The attributes, as JSON text */
   readonly attributes: string;
+  /** The message of the status, or null when it is not given */
+  readonly statusMessage?: string | null | undefined;
+  /** The events of the span as JSON text: a list of `{ timeNs, name, attributes }`, with the time in a string. Null for no events. */
+  readonly events?: string | null | undefined;
+  /** The links of the span to other spans */
+  readonly links?: readonly SpanLinkRow[] | undefined;
 }
 
 /** A log record as a row of the store */
-export interface LogRow {
+export interface LogRow extends RowContext {
   readonly timeNs: bigint;
   readonly service: string;
   readonly severity: number | null;
@@ -59,7 +103,7 @@ export interface LogRow {
 }
 
 /** A metric point as a row of the store */
-export interface PointRow {
+export interface PointRow extends RowContext {
   readonly timeNs: bigint;
   readonly service: string;
   readonly metric: string;
@@ -95,9 +139,22 @@ export const valueOf = (value: AnyValue | undefined): Value => {
 export const attributesOf = (list: readonly KeyValue[] = []): { readonly [key: string]: Value } =>
   Object.fromEntries(list.map(({ key, value }) => [key, valueOf(value)]));
 
-const serviceOf = (resource: OtlpResource | undefined): string => {
-  const name = attributesOf(resource?.attributes)["service.name"];
-  return typeof name === "string" && name !== "" ? name : UNKNOWN_SERVICE;
+/** The service and the row of a resource. A resource with no attributes gives no row. */
+const resourceOf = (resource: OtlpResource | undefined): { readonly service: string; readonly resource: ResourceRow | null } => {
+  const attributes = attributesOf(resource?.attributes);
+  const name = attributes["service.name"];
+  const service = typeof name === "string" && name !== "" ? name : UNKNOWN_SERVICE;
+  if (Object.keys(attributes).length === 0) return { service, resource: null };
+  // The form "json" of a lone surrogate: a resource with one is still a resource, not an error of the export
+  const text = canonicalJson(attributes, { form: "json" });
+  return { service, resource: { hash: sha256Hex(text), attributes: text } };
+};
+
+/** The row of a scope, or null for a scope with no name and no version */
+const scopeOf = (scope: OtlpScope | undefined): ScopeRow | null => {
+  const name = typeof scope?.name === "string" ? scope.name : "";
+  const version = typeof scope?.version === "string" ? scope.version : "";
+  return name === "" && version === "" ? null : { name, version };
 };
 
 const ns = (text: Nanos, what: string): bigint => {
@@ -122,16 +179,42 @@ const list = <T>(value: readonly T[] | undefined, what: string): readonly T[] =>
   return value;
 };
 
-/** This function gives a row for each span of an export of traces. */
+/** The events of a span as JSON text, or null when it has none */
+const spanEventsOf = (span: OtlpSpan): string | null => {
+  const events = list(span.events, "events");
+  if (events.length === 0) return null;
+  return JSON.stringify(
+    events.map((event) => ({
+      timeNs: ns(event.timeUnixNano, "events.timeUnixNano").toString(),
+      name: String(event.name ?? ""),
+      attributes: attributesOf(event.attributes),
+    })),
+  );
+};
+
+/** The links of a span. A link without a trace id or a span id links to nothing, thus it has no row. */
+const spanLinksOf = (span: OtlpSpan): SpanLinkRow[] => {
+  const rows: SpanLinkRow[] = [];
+  for (const link of list(span.links, "links")) {
+    const traceId = id(link.traceId, "links.traceId");
+    const spanId = id(link.spanId, "links.spanId");
+    if (traceId !== null && spanId !== null) rows.push({ traceId, spanId, attributes: JSON.stringify(attributesOf(link.attributes)) });
+  }
+  return rows;
+};
+
+/** This function gives a row for each span of an export of traces, with its resource, its scope, its events and its links. */
 export const spanRows = (body: TracesExport): SpanRow[] => {
   const rows: SpanRow[] = [];
-  for (const { resource, scopeSpans } of list(body.resourceSpans, "resourceSpans")) {
-    const service = serviceOf(resource);
-    for (const { spans } of list(scopeSpans, "scopeSpans"))
+  for (const { resource: given, scopeSpans } of list(body.resourceSpans, "resourceSpans")) {
+    const { service, resource } = resourceOf(given);
+    for (const { scope: givenScope, spans } of list(scopeSpans, "scopeSpans")) {
+      const scope = scopeOf(givenScope);
       for (const span of list(spans, "spans")) {
         const traceId = id(span.traceId, "traceId");
         const spanId = id(span.spanId, "spanId");
         if (traceId === null || spanId === null) throw new OtlpShapeError("a span has no traceId or no spanId");
+        const message = span.status?.message;
         rows.push({
           traceId,
           spanId,
@@ -143,8 +226,14 @@ export const spanRows = (body: TracesExport): SpanRow[] => {
           endNs: ns(span.endTimeUnixNano, "endTimeUnixNano"),
           status: span.status?.code ?? 0,
           attributes: JSON.stringify(attributesOf(span.attributes)),
+          statusMessage: typeof message === "string" && message !== "" ? message : null,
+          events: spanEventsOf(span),
+          links: spanLinksOf(span),
+          resource,
+          scope,
         });
       }
+    }
   }
   return rows;
 };
@@ -159,9 +248,10 @@ const eventNameOf = (value: unknown): string | null => {
 /** This function gives a row for each log record of an export of logs. A record without a time gets its observed time. */
 export const logRows = (body: LogsExport): LogRow[] => {
   const rows: LogRow[] = [];
-  for (const { resource, scopeLogs } of list(body.resourceLogs, "resourceLogs")) {
-    const service = serviceOf(resource);
-    for (const { logRecords } of list(scopeLogs, "scopeLogs"))
+  for (const { resource: given, scopeLogs } of list(body.resourceLogs, "resourceLogs")) {
+    const { service, resource } = resourceOf(given);
+    for (const { scope: givenScope, logRecords } of list(scopeLogs, "scopeLogs")) {
+      const scope = scopeOf(givenScope);
       for (const log of list(logRecords, "logRecords")) {
         const text = valueOf(log.body);
         const time = ns(log.timeUnixNano, "timeUnixNano");
@@ -174,8 +264,11 @@ export const logRows = (body: LogsExport): LogRow[] => {
           spanId: id(log.spanId, "spanId"),
           attributes: JSON.stringify(attributesOf(log.attributes)),
           eventName: eventNameOf(log.eventName),
+          resource,
+          scope,
         });
       }
+    }
   }
   return rows;
 };
@@ -183,9 +276,10 @@ export const logRows = (body: LogsExport): LogRow[] => {
 /** This function gives a row for each point of a sum, a gauge or a histogram of an export of metrics. */
 export const pointRows = (body: MetricsExport): PointRow[] => {
   const rows: PointRow[] = [];
-  for (const { resource, scopeMetrics } of list(body.resourceMetrics, "resourceMetrics")) {
-    const service = serviceOf(resource);
-    for (const { metrics } of list(scopeMetrics, "scopeMetrics"))
+  for (const { resource: given, scopeMetrics } of list(body.resourceMetrics, "resourceMetrics")) {
+    const { service, resource } = resourceOf(given);
+    for (const { scope: givenScope, metrics } of list(scopeMetrics, "scopeMetrics")) {
+      const scope = scopeOf(givenScope);
       for (const metric of list(metrics, "metrics")) {
         const numbers = [...list(metric.sum?.dataPoints, "sum.dataPoints"), ...list(metric.gauge?.dataPoints, "gauge.dataPoints")];
         for (const point of numbers)
@@ -196,6 +290,8 @@ export const pointRows = (body: MetricsExport): PointRow[] => {
             attributes: JSON.stringify(attributesOf(point.attributes)),
             value: point.asDouble ?? (point.asInt === undefined ? null : Number(point.asInt)),
             histogram: null,
+            resource,
+            scope,
           });
         for (const point of list(metric.histogram?.dataPoints, "histogram.dataPoints"))
           rows.push({
@@ -205,8 +301,11 @@ export const pointRows = (body: MetricsExport): PointRow[] => {
             attributes: JSON.stringify(attributesOf(point.attributes)),
             value: point.sum ?? null,
             histogram: JSON.stringify({ count: Number(point.count ?? 0), explicitBounds: point.explicitBounds ?? [], bucketCounts: (point.bucketCounts ?? []).map(Number) }),
+            resource,
+            scope,
           });
       }
+    }
   }
   return rows;
 };

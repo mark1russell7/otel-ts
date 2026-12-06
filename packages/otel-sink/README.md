@@ -67,7 +67,7 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | --- | --- |
 | `GET /api/slowest` | The slowest spans of the window, the slowest first |
 | `GET /api/errors` | The spans with the status error and the logs from the severity ERROR (17), the newest first |
-| `GET /api/trace?id=<trace id>` | The spans and the logs of one trace, in the order of their times |
+| `GET /api/trace?id=<trace id>` | The spans and the logs of one trace, in the order of their times, and `linkedBy`: the spans of other traces with a link into this trace |
 | `GET /api/services` | For each service: the count of spans, the count of failed spans, the error rate and the slowest span |
 | `GET /api/events?name=<name>` | The log records with that event name, the newest first. Refer to [Events](#events). |
 | `GET /api/points?name=<name>` | The metric points with that metric name, the newest first. The name can be a prefix with a last `*`, for example `netdiag.*`. A point of a sum or a gauge has its `value`. A point of a histogram has its sum as `value`, and its `histogram` with the count and the buckets. |
@@ -191,6 +191,17 @@ The window of an SLO must fit in the age of its records in the store. For flips,
 ]
 ```
 
+## The full record
+
+Each span, log record and metric point keeps the full OTLP record, not only the service name.
+
+- **The resource.** Each read gives `resource`: the attributes of the resource of the record, for example `host.name` and `service.version`. The store keeps each resource one time, in the table `resources`, by the SHA-256 hash of its canonical JSON. Each row has the id of its resource.
+- **The scope.** Each read gives `scope`: the name and the version of the instrumentation scope, or null. The table `scopes` keeps each scope one time.
+- **The span.** A span also gives `statusMessage`, `events` (each with its time, its name and its attributes) and `links` (each with its trace id, its span id and its attributes).
+- **The links into a trace.** The table `span_links` has an index on the linked trace id and span id. Thus `GET /api/trace` gives `linkedBy`, the spans that link to the trace.
+- **One read for each page.** A query reads the resources, the scopes and the links of all its rows with one more query for each, not one for each row.
+- **The rows from before 0.4.10.** These rows have no resource and no scope: the reads give null, and no events and no links.
+
 ## Links between the signals
 
 Logs, metrics, traces and profiles give 12 directed links. `LINKS` holds each link as data: its key, its precision and its state. `linkTarget(link, record)` gives the query of the API that gives the linked records of one record.
@@ -206,7 +217,8 @@ The retention rules are data (`RetentionRules`). Each signal has a maximum age a
 
 - **The defaults.** Spans and logs: 3 days and 256 MiB each. Metric points: 7 days and 128 MiB.
 - **The hard limit.** The sum of the sizes must be 1 GiB or less. `openStore` refuses rules with problems, and `retentionProblems` gives those problems.
-- **The size of a row.** The store counts the bytes of the text of each row, 8 bytes for each number and 32 bytes for the row. Triggers keep the sum of each signal in the table `sizes`.
+- **The size of a row.** The store counts the bytes of the text of each row, 8 bytes for each number and 32 bytes for the row. The ids of the resource and the scope are numbers. The events and the links of a span count toward the size of the span. Triggers keep the sum of each signal in the table `sizes`.
+- **The resources and the scopes.** Triggers count the rows of each resource and each scope. Each prune deletes the resources and the scopes with no rows. The links of a span go with the last copy of that span.
 - **The cap at each write.** After each export, the store deletes the oldest rows of a signal that is past its size. Thus a signal goes past its size by one export at most.
 - **The prune.** A worker deletes the rows past their age each minute, and the oldest rows past each size. Each delete is one transaction of at most 5000 rows. Each part of a prune does at most 20 deletes, then the intake continues.
 - **The file.** The file uses `auto_vacuum = INCREMENTAL`, and each prune gives the free pages back to the disk.

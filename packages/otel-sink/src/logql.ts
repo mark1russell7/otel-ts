@@ -9,7 +9,8 @@ import { parser } from "@grafana/lezer-logql";
 import type { RE2JS } from "re2js";
 import type { LogView, Window } from "./query.ts";
 import { windowProblems } from "./query.ts";
-import { ALL_LOGS, defaultStepMs, LOG_COLUMNS, logOf, nanosOf, pointCount, re2Of } from "./tables.ts";
+import { readTransaction } from "@mark1russell7/sqlite";
+import { ALL_LOGS, defaultStepMs, LOG_COLUMNS, logsOf, nanosOf, pointCount, re2Of } from "./tables.ts";
 
 /** The most characters of a LogQL query */
 export const MAX_QUERY = 4096;
@@ -619,7 +620,7 @@ export const logql = (db: DatabaseSync, window: LogqlWindow, nowMs: number): Log
   addFunctions(db);
   if (plan.metric === null) {
     const sql = logsSql(plan, window);
-    return { kind: "logs", records: db.prepare(sql.sql).all(...sql.params).map(logOf) };
+    return { kind: "logs", records: readTransaction(db, () => logsOf(db, db.prepare(sql.sql).all(...sql.params))) };
   }
   const metric = plan.metric;
   const stepMs = window.stepMs ?? defaultStep(window, nowMs);

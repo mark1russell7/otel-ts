@@ -6,7 +6,43 @@
 import type { DatabaseSync } from "node:sqlite";
 import { readTransaction } from "@mark1russell7/sqlite";
 import type { Value } from "./otlp.ts";
-import { ALL_LOGS, LOG_COLUMNS, logOf } from "./tables.ts";
+import { ALL_LOGS, contextsOf, LOG_COLUMNS, logsOf, type Contexts } from "./tables.ts";
+
+/** The attributes of the resource of a record, for example `service.name`, `service.version` and `host.name` */
+export type ResourceView = { readonly [key: string]: Value };
+
+/** The instrumentation scope of a record: the name and the version of the library that made it */
+export interface ScopeView {
+  readonly name: string;
+  /** The version, or null when the scope has none */
+  readonly version: string | null;
+}
+
+/** An event of a span at one time, for example an exception */
+export interface SpanEventView {
+  /** The time of the event, in milliseconds since the epoch, with the fraction of a millisecond */
+  readonly timeMs: number;
+  readonly name: string;
+  readonly attributes: { readonly [key: string]: Value };
+}
+
+/** A link of a span to another span: the trace and the span that it links to */
+export interface SpanLinkView {
+  readonly traceId: string;
+  readonly spanId: string;
+  readonly attributes: { readonly [key: string]: Value };
+}
+
+/** A link to a span of a trace from a span: the trace and the span of the link, and the span of the trace that it links to */
+export interface LinkedByView {
+  /** The trace of the span with the link */
+  readonly traceId: string;
+  /** The span with the link */
+  readonly spanId: string;
+  /** The span of this trace that the link goes to */
+  readonly linkedSpanId: string;
+  readonly attributes: { readonly [key: string]: Value };
+}
 
 /** A span in a result */
 export interface SpanView {
@@ -20,6 +56,16 @@ export interface SpanView {
   readonly durationMs: number;
   readonly status: number;
   readonly attributes: { readonly [key: string]: Value };
+  /** The message of the status, or null when the span has none */
+  readonly statusMessage: string | null;
+  /** The attributes of the resource of the span, or null for a span from a sink before 0.4.10 */
+  readonly resource: ResourceView | null;
+  /** The instrumentation scope of the span, or null when it has none */
+  readonly scope: ScopeView | null;
+  /** The events of the span, in the order of the export */
+  readonly events: readonly SpanEventView[];
+  /** The links of the span to other spans */
+  readonly links: readonly SpanLinkView[];
 }
 
 /** A log record in a result */
@@ -33,6 +79,10 @@ export interface LogView {
   readonly attributes: { readonly [key: string]: Value };
   /** The event name, or null for a plain log record */
   readonly eventName: string | null;
+  /** The attributes of the resource of the record, or null for a record from a sink before 0.4.10 */
+  readonly resource: ResourceView | null;
+  /** The instrumentation scope of the record, or null when it has none */
+  readonly scope: ScopeView | null;
 }
 
 /** The counts of the spans of one service */
@@ -64,10 +114,27 @@ export const MAX_LIMIT = 1000;
 export const ERROR_SEVERITY = 17;
 
 const SPAN_COLUMNS = `trace_id AS traceId, span_id AS spanId, parent_id AS parentId, service, name, kind,
-  start_ns / 1000000 AS startMs, (end_ns - start_ns) / 1e6 AS durationMs, status, attributes`;
+  start_ns / 1000000 AS startMs, (end_ns - start_ns) / 1e6 AS durationMs, status, attributes,
+  status_message AS statusMessage, events, resource_id AS resourceId, scope_id AS scopeId`;
 type Row = Record<string, unknown>;
 
-const spanOf = (row: Row): SpanView => ({
+/** The milliseconds of a time in nanoseconds as text, with the fraction of a millisecond */
+const msOfNanos = (text: string): number => {
+  const nanos = BigInt(text);
+  return Number(nanos / 1_000_000n) + Number(nanos % 1_000_000n) / 1e6;
+};
+
+/** The events of a span, from the JSON text of the column `events` */
+const spanEventsOf = (text: unknown): SpanEventView[] =>
+  text === null || text === undefined
+    ? []
+    : (JSON.parse(String(text)) as { timeNs: string; name: string; attributes: SpanEventView["attributes"] }[]).map((event) => ({
+        timeMs: msOfNanos(event.timeNs),
+        name: event.name,
+        attributes: event.attributes,
+      }));
+
+const spanOf = (row: Row, contexts: Contexts, links: ReadonlyMap<string, SpanLinkView[]>): SpanView => ({
   traceId: String(row["traceId"]),
   spanId: String(row["spanId"]),
   parentId: row["parentId"] === null ? null : String(row["parentId"]),
@@ -78,7 +145,42 @@ const spanOf = (row: Row): SpanView => ({
   durationMs: Number(row["durationMs"]),
   status: Number(row["status"]),
   attributes: JSON.parse(String(row["attributes"])) as SpanView["attributes"],
+  statusMessage: row["statusMessage"] === null || row["statusMessage"] === undefined ? null : String(row["statusMessage"]),
+  resource: contexts.resource(row),
+  scope: contexts.scope(row),
+  events: spanEventsOf(row["events"]),
+  links: links.get(`${String(row["traceId"])}/${String(row["spanId"])}`) ?? [],
 });
+
+/**
+ * This function reads the links of the spans of one result in one query: a join of the keys of the spans with the
+ * index of `span_links`. The CROSS JOIN keeps the keys as the outer loop, so each key is one lookup in the index.
+ */
+const linksOf = (db: DatabaseSync, rows: readonly Row[]): Map<string, SpanLinkView[]> => {
+  const links = new Map<string, SpanLinkView[]>();
+  if (rows.length === 0) return links;
+  const keys = JSON.stringify([...new Set(rows.map((row) => `${String(row["traceId"])}/${String(row["spanId"])}`))].map((key) => key.split("/")));
+  const found = db
+    .prepare(
+      `SELECT l.trace_id AS traceId, l.span_id AS spanId, l.linked_trace_id AS linkedTraceId, l.linked_span_id AS linkedSpanId, l.attributes AS attributes
+       FROM json_each(?) k CROSS JOIN span_links l ON l.trace_id = json_extract(k.value, '$[0]') AND l.span_id = json_extract(k.value, '$[1]')
+       ORDER BY l.rowid`,
+    )
+    .all(keys);
+  for (const row of found) {
+    const key = `${String(row["traceId"])}/${String(row["spanId"])}`;
+    const link = { traceId: String(row["linkedTraceId"]), spanId: String(row["linkedSpanId"]), attributes: JSON.parse(String(row["attributes"])) as SpanLinkView["attributes"] };
+    links.set(key, [...(links.get(key) ?? []), link]);
+  }
+  return links;
+};
+
+/** This function gives the spans of the rows of one result: one batched read of the resources and the scopes, and one of the links. */
+const spansOf = (db: DatabaseSync, rows: readonly Row[]): SpanView[] => {
+  const contexts = contextsOf(db, rows);
+  const links = linksOf(db, rows);
+  return rows.map((row) => spanOf(row, contexts, links));
+};
 
 /** This function gives the problems of a window. The receiver answers a window with problems with 400. */
 export const windowProblems = (window: Window): string[] => {
@@ -101,33 +203,64 @@ const serviceParam = (window: Window): (string | bigint)[] => [
 
 /** This function gives the slowest spans that start in the window, the slowest first. */
 export const slowest = (db: DatabaseSync, window: Window): SpanView[] =>
-  db
-    .prepare(`SELECT ${SPAN_COLUMNS} FROM spans WHERE start_ns >= ?${serviceFilter(window)} ORDER BY end_ns - start_ns DESC LIMIT ?`)
-    .all(sinceNs(window), ...serviceParam(window), window.limit)
-    .map(spanOf);
+  readTransaction(db, () =>
+    spansOf(
+      db,
+      db
+        .prepare(`SELECT ${SPAN_COLUMNS} FROM spans WHERE start_ns >= ?${serviceFilter(window)} ORDER BY end_ns - start_ns DESC LIMIT ?`)
+        .all(sinceNs(window), ...serviceParam(window), window.limit),
+    ),
+  );
 
 /** This function gives the spans with the status error and the error logs of the window, the newest first. */
 export const errors = (db: DatabaseSync, window: Window): { readonly spans: SpanView[]; readonly logs: LogView[] } =>
   readTransaction(db, () => ({
-    spans: db
-      .prepare(`SELECT ${SPAN_COLUMNS} FROM spans WHERE status = 2 AND start_ns >= ?${serviceFilter(window)} ORDER BY start_ns DESC LIMIT ?`)
-      .all(sinceNs(window), ...serviceParam(window), window.limit)
-      .map(spanOf),
-    logs: db
-      .prepare(`SELECT ${LOG_COLUMNS} FROM ${ALL_LOGS} WHERE severity >= ${ERROR_SEVERITY} AND time_ns >= ?${serviceFilter(window, "time_ns")} ORDER BY time_ns DESC LIMIT ?`)
-      .all(sinceNs(window), ...serviceParam(window), window.limit)
-      .map(logOf),
+    spans: spansOf(
+      db,
+      db
+        .prepare(`SELECT ${SPAN_COLUMNS} FROM spans WHERE status = 2 AND start_ns >= ?${serviceFilter(window)} ORDER BY start_ns DESC LIMIT ?`)
+        .all(sinceNs(window), ...serviceParam(window), window.limit),
+    ),
+    logs: logsOf(
+      db,
+      db
+        .prepare(`SELECT ${LOG_COLUMNS} FROM ${ALL_LOGS} WHERE severity >= ${ERROR_SEVERITY} AND time_ns >= ?${serviceFilter(window, "time_ns")} ORDER BY time_ns DESC LIMIT ?`)
+        .all(sinceNs(window), ...serviceParam(window), window.limit),
+    ),
   }));
 
 /** The pattern of a trace id: 32 hex digits */
 export const TRACE_ID: RegExp = /^[0-9a-f]{32}$/;
 
-/** This function gives the spans and the logs of one trace, in the order of their times. */
-export const trace = (db: DatabaseSync, traceId: string): { readonly spans: SpanView[]; readonly logs: LogView[] } => {
+/** One trace in a result: its spans, its logs, and the links to its spans from other spans */
+export interface TraceDetail {
+  readonly spans: SpanView[];
+  readonly logs: LogView[];
+  /** The links to the spans of this trace, from the spans of each trace (also this one), in the order of their arrival */
+  readonly linkedBy: LinkedByView[];
+}
+
+/**
+ * This function gives the spans and the logs of one trace, in the order of their times. It also gives the links to
+ * its spans, from the index of the linked ids. Thus a page can open the traces that link to this one.
+ */
+export const trace = (db: DatabaseSync, traceId: string): TraceDetail => {
   const id = traceId.toLowerCase();
   return readTransaction(db, () => ({
-    spans: db.prepare(`SELECT ${SPAN_COLUMNS} FROM spans WHERE trace_id = ? ORDER BY start_ns LIMIT ${MAX_LIMIT}`).all(id).map(spanOf),
-    logs: db.prepare(`SELECT ${LOG_COLUMNS} FROM ${ALL_LOGS} WHERE trace_id = ? ORDER BY time_ns LIMIT ${MAX_LIMIT}`).all(id).map(logOf),
+    spans: spansOf(db, db.prepare(`SELECT ${SPAN_COLUMNS} FROM spans WHERE trace_id = ? ORDER BY start_ns LIMIT ${MAX_LIMIT}`).all(id)),
+    logs: logsOf(db, db.prepare(`SELECT ${LOG_COLUMNS} FROM ${ALL_LOGS} WHERE trace_id = ? ORDER BY time_ns LIMIT ${MAX_LIMIT}`).all(id)),
+    linkedBy: db
+      .prepare(
+        `SELECT trace_id AS traceId, span_id AS spanId, linked_span_id AS linkedSpanId, attributes FROM span_links
+         WHERE linked_trace_id = ? ORDER BY rowid LIMIT ${MAX_LIMIT}`,
+      )
+      .all(id)
+      .map((row) => ({
+        traceId: String(row["traceId"]),
+        spanId: String(row["spanId"]),
+        linkedSpanId: String(row["linkedSpanId"]),
+        attributes: JSON.parse(String(row["attributes"])) as LinkedByView["attributes"],
+      })),
   }));
 };
 
@@ -183,16 +316,21 @@ export const events = (db: DatabaseSync, window: EventWindow): LogView[] => {
   const where = `event_name GLOB ? AND time_ns >= ?${serviceFilter(window, "time_ns")}`;
   const params = [globOf(window.name), sinceNs(window), ...serviceParam(window)];
   if (window.distinct === undefined)
-    return db.prepare(`SELECT ${LOG_COLUMNS} FROM ${ALL_LOGS} WHERE ${where} ORDER BY time_ns DESC LIMIT ?`).all(...params, window.limit).map(logOf);
+    return readTransaction(db, () => logsOf(db, db.prepare(`SELECT ${LOG_COLUMNS} FROM ${ALL_LOGS} WHERE ${where} ORDER BY time_ns DESC LIMIT ?`).all(...params, window.limit)));
   // With one MAX() in the select, SQLite takes the other columns from the row of the maximum: the newest event of each group.
   // The maximum is in milliseconds, because a time in nanoseconds is past the safe integers of JavaScript.
-  return db
-    .prepare(
-      `SELECT ${LOG_COLUMNS}, MAX(time_ns) / 1000000 AS newest FROM ${ALL_LOGS} WHERE ${where}
-       GROUP BY event_name, json_extract(attributes, ?) ORDER BY newest DESC LIMIT ?`,
-    )
-    .all(...params, `$."${window.distinct}"`, window.limit)
-    .map(logOf);
+  const distinct = window.distinct;
+  return readTransaction(db, () =>
+    logsOf(
+      db,
+      db
+        .prepare(
+          `SELECT ${LOG_COLUMNS}, MAX(time_ns) / 1000000 AS newest FROM ${ALL_LOGS} WHERE ${where}
+           GROUP BY event_name, json_extract(attributes, ?) ORDER BY newest DESC LIMIT ?`,
+        )
+        .all(...params, `$."${distinct}"`, window.limit),
+    ),
+  );
 };
 
 /** The window, the severity and the text of a query of logs */
@@ -226,16 +364,20 @@ export const logWindowProblems = (window: LogWindow): string[] => {
 export const logs = (db: DatabaseSync, window: LogWindow): LogView[] => {
   const severity = window.severity === undefined ? "" : " AND severity >= ?";
   const text = window.text === undefined ? "" : " AND body LIKE ? ESCAPE '\\'";
-  return db
-    .prepare(`SELECT ${LOG_COLUMNS} FROM ${ALL_LOGS} WHERE time_ns >= ?${severity}${text}${serviceFilter(window, "time_ns")} ORDER BY time_ns DESC LIMIT ?`)
-    .all(
-      sinceNs(window),
-      ...(window.severity === undefined ? [] : [window.severity]),
-      ...(window.text === undefined ? [] : [containsOf(window.text)]),
-      ...serviceParam(window),
-      window.limit,
-    )
-    .map(logOf);
+  return readTransaction(db, () =>
+    logsOf(
+      db,
+      db
+        .prepare(`SELECT ${LOG_COLUMNS} FROM ${ALL_LOGS} WHERE time_ns >= ?${severity}${text}${serviceFilter(window, "time_ns")} ORDER BY time_ns DESC LIMIT ?`)
+        .all(
+          sinceNs(window),
+          ...(window.severity === undefined ? [] : [window.severity]),
+          ...(window.text === undefined ? [] : [containsOf(window.text)]),
+          ...serviceParam(window),
+          window.limit,
+        ),
+    ),
+  );
 };
 
 /** The count and the buckets of a histogram point */
@@ -255,6 +397,10 @@ export interface PointView {
   readonly value: number | null;
   /** The count and the buckets of a histogram, or null for a sum or a gauge */
   readonly histogram: HistogramView | null;
+  /** The attributes of the resource of the point, or null for a point from a sink before 0.4.10 */
+  readonly resource: ResourceView | null;
+  /** The instrumentation scope of the point, or null when it has none */
+  readonly scope: ScopeView | null;
 }
 
 /** The window and the names of a query of metric points */
@@ -266,23 +412,28 @@ export interface PointWindow extends Window {
 /** This function gives the problems of a window of metric points. The receiver answers a window with problems with 400. */
 export const pointWindowProblems = (window: PointWindow): string[] => [...windowProblems(window), ...patternProblems(window.name, "a metric name")];
 
-const POINT_COLUMNS = "time_ns / 1000000 AS timeMs, service, metric, attributes, value, histogram";
+const POINT_COLUMNS = "time_ns / 1000000 AS timeMs, service, metric, attributes, value, histogram, resource_id AS resourceId, scope_id AS scopeId";
 
-const pointOf = (row: Row): PointView => ({
+const pointOf = (row: Row, contexts: Contexts): PointView => ({
   timeMs: Number(row["timeMs"]),
   service: String(row["service"]),
   metric: String(row["metric"]),
   attributes: JSON.parse(String(row["attributes"])) as PointView["attributes"],
   value: row["value"] === null ? null : Number(row["value"]),
   histogram: row["histogram"] === null ? null : (JSON.parse(String(row["histogram"])) as HistogramView),
+  resource: contexts.resource(row),
+  scope: contexts.scope(row),
 });
 
 /** This function gives the metric points of the window whose metric name matches the name, the newest first. */
 export const points = (db: DatabaseSync, window: PointWindow): PointView[] =>
-  db
-    .prepare(`SELECT ${POINT_COLUMNS} FROM points WHERE metric GLOB ? AND time_ns >= ?${serviceFilter(window, "time_ns")} ORDER BY time_ns DESC LIMIT ?`)
-    .all(globOf(window.name), sinceNs(window), ...serviceParam(window), window.limit)
-    .map(pointOf);
+  readTransaction(db, () => {
+    const rows = db
+      .prepare(`SELECT ${POINT_COLUMNS} FROM points WHERE metric GLOB ? AND time_ns >= ?${serviceFilter(window, "time_ns")} ORDER BY time_ns DESC LIMIT ?`)
+      .all(globOf(window.name), sinceNs(window), ...serviceParam(window), window.limit);
+    const contexts = contextsOf(db, rows);
+    return rows.map((row) => pointOf(row, contexts));
+  });
 
 /** A trace in the result of a trace search */
 export interface TraceView {

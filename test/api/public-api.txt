@@ -218,6 +218,8 @@ OtlpNumberPoint: dist/otlp-json.d.ts#OtlpNumberPoint
 OtlpResource: dist/otlp-json.d.ts#OtlpResource
 OtlpScope: dist/otlp-json.d.ts#OtlpScope
 OtlpSpan: dist/otlp-json.d.ts#OtlpSpan
+OtlpSpanEvent: dist/otlp-json.d.ts#OtlpSpanEvent
+OtlpSpanLink: dist/otlp-json.d.ts#OtlpSpanLink
 TracesExport: dist/otlp-json.d.ts#TracesExport
 
 ## ./page-health (dist/page-health.d.ts): names
@@ -892,6 +894,22 @@ export interface OtlpSpan {
         readonly code?: number;
         readonly message?: string;
     };
+    readonly events?: readonly OtlpSpanEvent[];
+    readonly links?: readonly OtlpSpanLink[];
+}
+
+### dist/otlp-json.d.ts#OtlpSpanEvent
+export interface OtlpSpanEvent {
+    readonly timeUnixNano?: Nanos;
+    readonly name?: string;
+    readonly attributes?: readonly KeyValue[];
+}
+
+### dist/otlp-json.d.ts#OtlpSpanLink
+export interface OtlpSpanLink {
+    readonly traceId?: string;
+    readonly spanId?: string;
+    readonly attributes?: readonly KeyValue[];
 }
 
 ### dist/otlp-json.d.ts#TracesExport

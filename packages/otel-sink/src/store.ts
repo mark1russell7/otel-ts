@@ -4,10 +4,14 @@
  *
  * A log record whose event name matches an event rule goes to the table `events`, with the pattern of its rule. The
  * table `sizes` has a row for each rule, and the prune of a rule reads that row.
+ *
+ * The tables `resources` and `scopes` keep each resource and each scope once, and each row has their ids. Triggers
+ * count the rows of each one, and the prune deletes a resource or a scope with no rows. The links of a span are in the
+ * table `span_links`, and a trigger deletes them with the last row of their span.
  */
 import { migrate, openDatabase, transaction, type Migration } from "@mark1russell7/sqlite";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
-import type { LogRow, PointRow, SpanRow } from "./otlp.ts";
+import type { LogRow, PointRow, ResourceRow, RowContext, ScopeRow, SpanLinkRow, SpanRow } from "./otlp.ts";
 import { DEFAULT_RETENTION, eventRuleOf, retentionProblems, SIGNALS, type RetentionRules, type Signal } from "./retention.ts";
 
 /** The column of the time of each signal, in nanoseconds since the epoch */
@@ -16,6 +20,24 @@ export const TIME_COLUMN: { readonly [signal in Signal]: string } = { spans: "st
 const sizeTriggers = (signal: Signal): string =>
   `CREATE TRIGGER ${signal}_insert AFTER INSERT ON ${signal} BEGIN UPDATE sizes SET rows = rows + 1, bytes = bytes + NEW.bytes WHERE signal = '${signal}'; END;
    CREATE TRIGGER ${signal}_delete AFTER DELETE ON ${signal} BEGIN UPDATE sizes SET rows = rows - 1, bytes = bytes - OLD.bytes WHERE signal = '${signal}'; END;`;
+
+/** The tables whose rows have a resource and a scope */
+const CONTEXT_TABLES = ["spans", "logs", "events", "points"] as const;
+
+/**
+ * The triggers that count the rows of each resource and each scope. The prune deletes a resource or a scope when no
+ * row uses it. A row with no resource or no scope (null) counts for nothing.
+ */
+const referenceTriggers = (table: string): string =>
+  ["resource", "scope"]
+    .map((kind) => {
+      const target = kind === "resource" ? "resources" : "scopes";
+      return `CREATE TRIGGER ${table}_${kind}_insert AFTER INSERT ON ${table} WHEN NEW.${kind}_id IS NOT NULL BEGIN
+       UPDATE ${target} SET refs = refs + 1 WHERE id = NEW.${kind}_id; END;
+     CREATE TRIGGER ${table}_${kind}_delete AFTER DELETE ON ${table} WHEN OLD.${kind}_id IS NOT NULL BEGIN
+       UPDATE ${target} SET refs = refs - 1 WHERE id = OLD.${kind}_id; END;`;
+    })
+    .join("\n");
 
 /** The steps of the schema. Do not change a step: add a new one. */
 export const MIGRATIONS: readonly Migration[] = [
@@ -54,13 +76,28 @@ export const MIGRATIONS: readonly Migration[] = [
      UPDATE sizes SET rows = rows - 1, bytes = bytes - OLD.bytes WHERE signal = 'event:' || OLD.rule;
      INSERT INTO sizes (signal, rows, bytes) VALUES ('event:' || NEW.rule, 1, NEW.bytes)
        ON CONFLICT (signal) DO UPDATE SET rows = rows + 1, bytes = bytes + excluded.bytes; END;`,
+  // The full record: the resource and the scope of each row, once in their own tables, and the status message, the
+  // events and the links of each span. The rows from before this step have no resource and no scope (null).
+  `CREATE TABLE resources (id INTEGER PRIMARY KEY, hash TEXT NOT NULL UNIQUE, attributes TEXT NOT NULL, refs INTEGER NOT NULL DEFAULT 0);
+   CREATE TABLE scopes (id INTEGER PRIMARY KEY, name TEXT NOT NULL, version TEXT NOT NULL, refs INTEGER NOT NULL DEFAULT 0, UNIQUE (name, version));
+   ${CONTEXT_TABLES.map((table) => `ALTER TABLE ${table} ADD COLUMN resource_id INTEGER; ALTER TABLE ${table} ADD COLUMN scope_id INTEGER;`).join("\n")}
+   ALTER TABLE spans ADD COLUMN status_message TEXT;
+   ALTER TABLE spans ADD COLUMN events TEXT;
+   CREATE TABLE span_links (trace_id TEXT NOT NULL, span_id TEXT NOT NULL, linked_trace_id TEXT NOT NULL, linked_span_id TEXT NOT NULL, attributes TEXT NOT NULL);
+   CREATE UNIQUE INDEX span_links_span ON span_links (trace_id, span_id, linked_trace_id, linked_span_id);
+   CREATE INDEX span_links_linked ON span_links (linked_trace_id, linked_span_id);
+   CREATE TRIGGER spans_links AFTER DELETE ON spans
+     WHEN EXISTS (SELECT 1 FROM span_links WHERE trace_id = OLD.trace_id AND span_id = OLD.span_id) BEGIN
+     DELETE FROM span_links WHERE trace_id = OLD.trace_id AND span_id = OLD.span_id
+       AND NOT EXISTS (SELECT 1 FROM spans WHERE trace_id = OLD.trace_id AND span_id = OLD.span_id); END;
+   ${CONTEXT_TABLES.map(referenceTriggers).join("\n")}`,
 ];
 
 /** The key of the size of the events of a rule in the table `sizes`: `event:` and the pattern of the rule */
 export const eventSizeKey = (pattern: string): string => `event:${pattern}`;
 
 /** The columns of a log record that the tables `logs` and `events` share */
-const LOG_FIELDS = "time_ns, service, severity, body, trace_id, span_id, attributes, event_name";
+const LOG_FIELDS = "time_ns, service, severity, body, trace_id, span_id, attributes, event_name, resource_id, scope_id";
 
 /** The size of a signal in the store */
 export interface SignalSize {
@@ -121,14 +158,40 @@ export interface StoreOptions {
 
 const textBytes = (text: string | null): number => (text === null ? 0 : Buffer.byteLength(text, "utf8"));
 
-/** The size that the store counts for a row: the bytes of its text, 8 bytes for each number, and 32 bytes for the row */
+/**
+ * The size that the store counts for a row: the bytes of its text, 8 bytes for each number, and 32 bytes for the row.
+ * A row counts 8 bytes for the id of its resource and 8 for the id of its scope, not the bytes of the resource: the
+ * table `resources` keeps each resource once. A span also counts its status message, its events and its links.
+ */
 export const ROW_OVERHEAD = 32;
+const contextBytes = (row: RowContext): number => (row.resource == null ? 0 : 8) + (row.scope == null ? 0 : 8);
+const linkBytes = (link: SpanLinkRow, from: SpanRow): number =>
+  ROW_OVERHEAD + textBytes(from.traceId) + textBytes(from.spanId) + textBytes(link.traceId) + textBytes(link.spanId) + textBytes(link.attributes);
 const spanBytes = (row: SpanRow): number =>
-  ROW_OVERHEAD + 8 * 4 + textBytes(row.traceId) + textBytes(row.spanId) + textBytes(row.parentId) + textBytes(row.service) + textBytes(row.name) + textBytes(row.attributes);
+  ROW_OVERHEAD +
+  8 * 4 +
+  textBytes(row.traceId) +
+  textBytes(row.spanId) +
+  textBytes(row.parentId) +
+  textBytes(row.service) +
+  textBytes(row.name) +
+  textBytes(row.attributes) +
+  contextBytes(row) +
+  textBytes(row.statusMessage ?? null) +
+  textBytes(row.events ?? null) +
+  (row.links ?? []).reduce((sum, link) => sum + linkBytes(link, row), 0);
 const logBytes = (row: LogRow): number =>
-  ROW_OVERHEAD + 8 * 2 + textBytes(row.service) + textBytes(row.body) + textBytes(row.traceId) + textBytes(row.spanId) + textBytes(row.attributes) + textBytes(row.eventName);
+  ROW_OVERHEAD +
+  8 * 2 +
+  textBytes(row.service) +
+  textBytes(row.body) +
+  textBytes(row.traceId) +
+  textBytes(row.spanId) +
+  textBytes(row.attributes) +
+  textBytes(row.eventName) +
+  contextBytes(row);
 const pointBytes = (row: PointRow): number =>
-  ROW_OVERHEAD + 8 * 2 + textBytes(row.service) + textBytes(row.metric) + textBytes(row.attributes) + textBytes(row.histogram);
+  ROW_OVERHEAD + 8 * 2 + textBytes(row.service) + textBytes(row.metric) + textBytes(row.attributes) + textBytes(row.histogram) + contextBytes(row);
 
 /**
  * This function opens the store at a path, or in memory at `:memory:`. It makes the folder and the tables when they are
@@ -153,12 +216,55 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
   }
 
   const insertSpan = db.prepare(
-    "INSERT INTO spans (trace_id, span_id, parent_id, service, name, kind, start_ns, end_ns, status, attributes, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    `INSERT INTO spans (trace_id, span_id, parent_id, service, name, kind, start_ns, end_ns, status, attributes, resource_id, scope_id, status_message, events, bytes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
-  const insertLog = db.prepare(`INSERT INTO logs (${LOG_FIELDS}, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-  const insertEvent = db.prepare(`INSERT INTO events (${LOG_FIELDS}, rule, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-  const insertPoint = db.prepare("INSERT INTO points (time_ns, service, metric, attributes, value, histogram, bytes) VALUES (?, ?, ?, ?, ?, ?, ?)");
+  const insertLink = db.prepare("INSERT OR IGNORE INTO span_links (trace_id, span_id, linked_trace_id, linked_span_id, attributes) VALUES (?, ?, ?, ?, ?)");
+  const insertLog = db.prepare(`INSERT INTO logs (${LOG_FIELDS}, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const insertEvent = db.prepare(`INSERT INTO events (${LOG_FIELDS}, rule, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const insertPoint = db.prepare(
+    "INSERT INTO points (time_ns, service, metric, attributes, value, histogram, resource_id, scope_id, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  );
   const readSize = db.prepare("SELECT rows, bytes FROM sizes WHERE signal = ?");
+  const addResource = db.prepare("INSERT INTO resources (hash, attributes) VALUES (?, ?) ON CONFLICT (hash) DO NOTHING");
+  const readResource = db.prepare("SELECT id FROM resources WHERE hash = ?");
+  const addScope = db.prepare("INSERT INTO scopes (name, version) VALUES (?, ?) ON CONFLICT (name, version) DO NOTHING");
+  const readScope = db.prepare("SELECT id FROM scopes WHERE name = ? AND version = ?");
+  const sweepResources = db.prepare("DELETE FROM resources WHERE refs <= 0");
+  const sweepScopes = db.prepare("DELETE FROM scopes WHERE refs <= 0");
+
+  /**
+   * This function gives the ids of the resource and the scope of each row, in the transaction of an insert. It adds a
+   * resource or a scope that the store does not have. The ids of one insert stay in `known`, so each resource and each
+   * scope costs one lookup for each insert, not one for each row.
+   */
+  const contextIds = (known: Map<string, number>) => {
+    const idOf = (key: string, add: () => void, read: () => Record<string, unknown> | undefined): number => {
+      const found = known.get(key);
+      if (found !== undefined) return found;
+      add();
+      const id = Number(read()?.["id"]);
+      known.set(key, id);
+      return id;
+    };
+    const resourceId = (resource: ResourceRow | null | undefined): number | null =>
+      resource == null
+        ? null
+        : idOf(
+            `r:${resource.hash}`,
+            () => addResource.run(resource.hash, resource.attributes),
+            () => readResource.get(resource.hash),
+          );
+    const scopeId = (scope: ScopeRow | null | undefined): number | null =>
+      scope == null
+        ? null
+        : idOf(
+            `s:${scope.name}\u0000${scope.version}`,
+            () => addScope.run(scope.name, scope.version),
+            () => readScope.get(scope.name, scope.version),
+          );
+    return (row: RowContext): [number | null, number | null] => [resourceId(row.resource), scopeId(row.scope)];
+  };
 
   /** A part of the store with its own rule: a signal, or the events of one rule */
   interface Part {
@@ -267,17 +373,41 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     insert(rows) {
       const touched = new Set<string>();
       transaction(db, () => {
-        for (const r of rows.spans ?? [])
-          insertSpan.run(r.traceId, r.spanId, r.parentId, r.service, r.name, r.kind, r.startNs, r.endNs, r.status, r.attributes, spanBytes(r));
+        const ids = contextIds(new Map());
+        for (const r of rows.spans ?? []) {
+          const [resourceId, scopeId] = ids(r);
+          insertSpan.run(
+            r.traceId,
+            r.spanId,
+            r.parentId,
+            r.service,
+            r.name,
+            r.kind,
+            r.startNs,
+            r.endNs,
+            r.status,
+            r.attributes,
+            resourceId,
+            scopeId,
+            r.statusMessage ?? null,
+            r.events ?? null,
+            spanBytes(r),
+          );
+          for (const link of r.links ?? []) insertLink.run(r.traceId, r.spanId, link.traceId, link.spanId, link.attributes);
+        }
         for (const r of rows.logs ?? []) {
           const rule = r.eventName === null ? undefined : eventRuleOf(rules.events ?? [], r.eventName);
-          if (rule === undefined) insertLog.run(r.timeNs, r.service, r.severity, r.body, r.traceId, r.spanId, r.attributes, r.eventName, logBytes(r));
+          const [resourceId, scopeId] = ids(r);
+          if (rule === undefined) insertLog.run(r.timeNs, r.service, r.severity, r.body, r.traceId, r.spanId, r.attributes, r.eventName, resourceId, scopeId, logBytes(r));
           else {
-            insertEvent.run(r.timeNs, r.service, r.severity, r.body, r.traceId, r.spanId, r.attributes, r.eventName, rule.pattern, logBytes(r));
+            insertEvent.run(r.timeNs, r.service, r.severity, r.body, r.traceId, r.spanId, r.attributes, r.eventName, resourceId, scopeId, rule.pattern, logBytes(r));
             touched.add(rule.pattern);
           }
         }
-        for (const r of rows.points ?? []) insertPoint.run(r.timeNs, r.service, r.metric, r.attributes, r.value, r.histogram, pointBytes(r));
+        for (const r of rows.points ?? []) {
+          const [resourceId, scopeId] = ids(r);
+          insertPoint.run(r.timeNs, r.service, r.metric, r.attributes, r.value, r.histogram, resourceId, scopeId, pointBytes(r));
+        }
       });
       for (const signal of SIGNALS) if ((rows[signal]?.length ?? 0) > 0) cap(signalParts[signal], unbounded());
       for (const pattern of touched) {
@@ -304,6 +434,11 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         }
       }
       if (budget.complete) cursor = 0;
+      // The resources and the scopes that no row uses: the triggers count the rows of each one, so this reads two small tables
+      transaction(db, () => {
+        sweepResources.run();
+        sweepScopes.run();
+      });
       db.exec("PRAGMA incremental_vacuum");
       return { ...result, events, done: budget.complete };
     },

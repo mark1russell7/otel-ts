@@ -2,8 +2,9 @@
  * The SQL of the tables that two or more query modules read, and the log record of a row. Also the helpers that the
  * LogQL and PromQL modules share. This module is not part of the public API.
  */
+import type { DatabaseSync } from "node:sqlite";
 import { RE2JS } from "re2js";
-import type { LogView } from "./query.ts";
+import type { LogView, ResourceView, ScopeView } from "./query.ts";
 
 /** This function gives the nanoseconds of a time in milliseconds, as an integer. */
 export const nanosOf = (ms: number): bigint => BigInt(Math.floor(ms)) * 1_000_000n;
@@ -42,13 +43,47 @@ export const re2Of = (pattern: string, maxLength: number, maxProgram: number): R
 };
 
 /** The log records of the two tables: the logs, and the events that an event rule keeps */
-export const ALL_LOGS = "(SELECT time_ns, service, severity, body, trace_id, span_id, attributes, event_name FROM logs UNION ALL SELECT time_ns, service, severity, body, trace_id, span_id, attributes, event_name FROM events)";
+export const ALL_LOGS =
+  "(SELECT time_ns, service, severity, body, trace_id, span_id, attributes, event_name, resource_id, scope_id FROM logs UNION ALL SELECT time_ns, service, severity, body, trace_id, span_id, attributes, event_name, resource_id, scope_id FROM events)";
 
-/** The columns of a log record in a result. `logOf` reads them. */
-export const LOG_COLUMNS = "time_ns / 1000000 AS timeMs, service, severity, body, trace_id AS traceId, span_id AS spanId, attributes, event_name AS eventName";
+/** The columns of a log record in a result. `logsOf` reads them. */
+export const LOG_COLUMNS =
+  "time_ns / 1000000 AS timeMs, service, severity, body, trace_id AS traceId, span_id AS spanId, attributes, event_name AS eventName, resource_id AS resourceId, scope_id AS scopeId";
 
-/** This function gives the log record of a row with the columns `LOG_COLUMNS`. */
-export const logOf = (row: Record<string, unknown>): LogView => ({
+type Row = Record<string, unknown>;
+
+/** The resource and the scope of the rows of one result, by their ids */
+export interface Contexts {
+  /** The attributes of the resource of a row, or null when the row has no resource */
+  resource(row: Row): ResourceView | null;
+  /** The scope of a row, or null when the row has no scope */
+  scope(row: Row): ScopeView | null;
+}
+
+const idsOf = (rows: readonly Row[], column: string): string => JSON.stringify([...new Set(rows.map((row) => row[column]).filter((id) => id !== null && id !== undefined).map(Number))]);
+
+/**
+ * This function reads the resources and the scopes of the rows of one result, with the columns `resourceId` and
+ * `scopeId`. It makes one query for the resources and one for the scopes, not one for each row. Each resource of the
+ * result is one object, parsed once.
+ */
+export const contextsOf = (db: DatabaseSync, rows: readonly Row[]): Contexts => {
+  const resources = new Map<number, ResourceView>();
+  const scopes = new Map<number, ScopeView>();
+  const resourceIds = idsOf(rows, "resourceId");
+  if (resourceIds !== "[]")
+    for (const row of db.prepare("SELECT id, attributes FROM resources WHERE id IN (SELECT value FROM json_each(?))").all(resourceIds))
+      resources.set(Number(row["id"]), JSON.parse(String(row["attributes"])) as ResourceView);
+  const scopeIds = idsOf(rows, "scopeId");
+  if (scopeIds !== "[]")
+    for (const row of db.prepare("SELECT id, name, version FROM scopes WHERE id IN (SELECT value FROM json_each(?))").all(scopeIds))
+      scopes.set(Number(row["id"]), { name: String(row["name"]), version: row["version"] === "" ? null : String(row["version"]) });
+  const of = <T>(map: Map<number, T>, id: unknown): T | null => (id === null || id === undefined ? null : (map.get(Number(id)) ?? null));
+  return { resource: (row) => of(resources, row["resourceId"]), scope: (row) => of(scopes, row["scopeId"]) };
+};
+
+/** This function gives the log record of a row with the columns `LOG_COLUMNS`, with its resource and its scope. */
+export const logOf = (row: Row, contexts: Contexts): LogView => ({
   timeMs: Number(row["timeMs"]),
   service: String(row["service"]),
   severity: row["severity"] === null ? null : Number(row["severity"]),
@@ -57,4 +92,12 @@ export const logOf = (row: Record<string, unknown>): LogView => ({
   spanId: row["spanId"] === null ? null : String(row["spanId"]),
   attributes: JSON.parse(String(row["attributes"])) as LogView["attributes"],
   eventName: row["eventName"] === null ? null : String(row["eventName"]),
+  resource: contexts.resource(row),
+  scope: contexts.scope(row),
 });
+
+/** This function gives the log records of the rows of one result, with the resources and the scopes of one batched read. */
+export const logsOf = (db: DatabaseSync, rows: readonly Row[]): LogView[] => {
+  const contexts = contextsOf(db, rows);
+  return rows.map((row) => logOf(row, contexts));
+};

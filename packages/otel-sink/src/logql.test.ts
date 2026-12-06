@@ -317,7 +317,7 @@ describe("LogQL log queries", () => {
       const answer = logql(store.db, { sinceMs: T0 + 1500, untilMs: T0 + 3000, limit: 1, query: '{service="api"}' }, NOW);
       expect(answer).toEqual({
         kind: "logs",
-        records: [{ timeMs: T0 + 2000, service: "api", severity: 17, body: J2, traceId: null, spanId: null, attributes: { "http.route": "/pay", env: "prod" }, eventName: null }],
+        records: [{ timeMs: T0 + 2000, service: "api", severity: 17, body: J2, traceId: null, spanId: null, attributes: { "http.route": "/pay", env: "prod" }, eventName: null, resource: { "service.name": "api" }, scope: null }],
       });
     } finally {
       store.close();
