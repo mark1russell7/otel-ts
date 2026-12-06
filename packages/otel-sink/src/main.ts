@@ -26,6 +26,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { Profile } from "@mark1russell7/service";
 import { nodeHostPorts } from "@mark1russell7/service/host";
 import { createPrinter } from "@mark1russell7/text/print";
 import { PROFILES, declare, isOwnEndpoint, retentionOf, sloOf } from "./index.ts";
@@ -61,9 +62,7 @@ if (command === "service") {
 
 /** This function starts the sink with the settings of the environment. */
 async function start(): Promise<void> {
-  const name = process.env["SERVICE_PROFILE"] ?? "local";
-  const profile = PROFILES[name];
-  if (profile === undefined) throw new Error(`SERVICE_PROFILE is "${name}". The profiles are: ${Object.keys(PROFILES).join(", ")}.`);
+  const profile = profileOf();
 
   const path = process.env["SINK_DB"] ?? join(homedir(), "otel-sink.db");
 
@@ -96,5 +95,13 @@ async function supervise(words: readonly string[]): Promise<void> {
   }
   const envFile = option?.slice("--env-file=".length);
   const ports = nodeHostPorts();
-  await declareSupervisor({ program: process.execPath, entry: ENTRY, envFile, port: await sinkPortOf(envFile, ports) }, ports).run();
+  await declareSupervisor({ program: process.execPath, entry: ENTRY, envFile, port: await sinkPortOf(envFile, ports), profile: profileOf() }, ports).run();
+}
+
+/** This function gives the profile of the shutdown that `SERVICE_PROFILE` names, `local` by default. */
+function profileOf(): Profile {
+  const name = process.env["SERVICE_PROFILE"] ?? "local";
+  const profile = PROFILES[name];
+  if (profile === undefined) throw new Error(`SERVICE_PROFILE is "${name}". The profiles are: ${Object.keys(PROFILES).join(", ")}.`);
+  return profile;
 }
