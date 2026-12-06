@@ -1,0 +1,234 @@
+[
+  {
+    "metric": {
+      "name": "otel_sink.store.rows",
+      "instrument": "gauge",
+      "unit": "{row}",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "signal",
+              "value": "spans"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "signal",
+              "value": "logs"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "signal",
+              "value": "points"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "rule",
+              "value": "alerts.*"
+            },
+            {
+              "name": "signal",
+              "value": "events"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.store.bytes",
+      "instrument": "gauge",
+      "unit": "By",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "signal",
+              "value": "spans"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "signal",
+              "value": "logs"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "signal",
+              "value": "points"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "rule",
+              "value": "alerts.*"
+            },
+            {
+              "name": "signal",
+              "value": "events"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.store.file.size",
+      "instrument": "gauge",
+      "unit": "By",
+      "data_points": [
+        {
+          "attributes": [],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.store.deleted",
+      "instrument": "counter",
+      "unit": "{row}",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "reason",
+              "value": "age"
+            },
+            {
+              "name": "signal",
+              "value": "spans"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "reason",
+              "value": "size"
+            },
+            {
+              "name": "signal",
+              "value": "spans"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "reason",
+              "value": "age"
+            },
+            {
+              "name": "signal",
+              "value": "logs"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "reason",
+              "value": "size"
+            },
+            {
+              "name": "signal",
+              "value": "logs"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "reason",
+              "value": "age"
+            },
+            {
+              "name": "signal",
+              "value": "points"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "reason",
+              "value": "size"
+            },
+            {
+              "name": "signal",
+              "value": "points"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "reason",
+              "value": "age"
+            },
+            {
+              "name": "rule",
+              "value": "alerts.*"
+            },
+            {
+              "name": "signal",
+              "value": "events"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "reason",
+              "value": "size"
+            },
+            {
+              "name": "rule",
+              "value": "alerts.*"
+            },
+            {
+              "name": "signal",
+              "value": "events"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  }
+]

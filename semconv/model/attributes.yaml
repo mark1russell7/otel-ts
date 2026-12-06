@@ -1,0 +1,113 @@
+# The attributes that otel-ts and otel-sink define. The names outside the namespaces otel_ts. and otel_sink. have an
+# exception in ../exceptions.json, with the reason and the roadmap item that ends it.
+groups:
+  # The resource of a page (browserAttributes of the entry /browser, and service.name). The conventions define each
+  # attribute. Weaver resolves an attribute of a dependency only when a group of this registry refers to it.
+  - id: otel_ts.page.resource
+    type: attribute_group
+    display_name: Page resource attributes
+    brief: The resource attributes of a page that otel-ts sends.
+    attributes:
+      - ref: service.name
+      - ref: browser.brands
+      - ref: browser.platform
+      - ref: browser.mobile
+      - ref: browser.language
+      - ref: user_agent.original
+  - id: registry.otel_ts.page
+    type: attribute_group
+    display_name: Page health attributes
+    brief: The attributes of the records of page health (the entry /page-health of otel-ts).
+    attributes:
+      - id: page.health.basis
+        type: string
+        stability: development
+        brief: The observation that the record comes from.
+        examples: ["unhandledrejection", "error", "same-tab", "other-tab", "wasDiscarded", "revived"]
+      - id: page.health.probe
+        type: string
+        stability: development
+        brief: The probe that found a stale load.
+        examples: ["lock", "ping"]
+      - id: page.health.age_ms
+        type: int
+        stability: development
+        brief: The time from the last beat of the load to the report, in milliseconds.
+        examples: [30000]
+      - id: page.load.id
+        type: string
+        stability: development
+        brief: The id of the page load.
+        examples: ["load-1"]
+      - id: page.load.start_ms
+        type: int
+        stability: development
+        brief: The start of the page load, in milliseconds from the epoch.
+        examples: [1764666000000]
+      - id: page.state
+        type: string
+        stability: development
+        brief: The lifecycle state of the page at its last beat.
+        examples: ["visible", "hidden"]
+      - id: page.actions
+        type: string[]
+        stability: development
+        brief: The last actions of the user on the page.
+        examples: [["zoom", "pan"]]
+      - id: page.sample
+        type: template[int]
+        stability: development
+        brief: A measure of the page at its last beat, for example the count of DOM nodes.
+        examples: [1200]
+
+  - id: registry.otel_ts.error
+    type: attribute_group
+    display_name: Error record attributes
+    brief: The attributes of the log record of an error record (the entry /error of otel-ts).
+    attributes:
+      - id: error.record.id
+        type: string
+        stability: development
+        brief: The id of the error record. The error view shows it, and a person reports it.
+        examples: ["rec-1"]
+      - id: error.code
+        type: string
+        stability: development
+        brief: The code of the error, when the error has one.
+        examples: ["TILES_MISSING"]
+      - id: error.causes
+        type: string[]
+        stability: development
+        brief: The chain of causes after the first error, each as its name and its message.
+        examples: [["Error: the tile server answered 503"]]
+      - id: error.procedure
+        type: string
+        stability: development
+        brief: The name of the procedure that failed.
+        examples: ["map.tiles"]
+      - id: error.input_digest
+        type: string
+        stability: development
+        brief: The digest of the input of the procedure that failed.
+        examples: ["sha256:9f2c"]
+
+  - id: registry.otel_sink
+    type: attribute_group
+    display_name: Sink store attributes
+    brief: The attributes of the metrics of the store of otel-sink.
+    attributes:
+      - id: signal
+        type: string
+        stability: development
+        brief: The signal of the rows.
+        examples: ["spans", "logs", "points", "events"]
+      - id: rule
+        type: string
+        stability: development
+        brief: The pattern of the retention rule of the events.
+        examples: ["alerts.*"]
+      - id: reason
+        type: string
+        stability: development
+        brief: Why the store deleted the rows, by their age or by the size limit.
+        examples: ["age", "size"]
