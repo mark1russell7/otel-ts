@@ -6,7 +6,7 @@
  * are also the series of a LogQL metric query and the problem of a refused LogQL query. The last two are the metrics
  * view with the series of a PromQL query, and the problem of a refused PromQL query.
  */
-export type GateView = "logs" | "traces" | "trace" | "logql" | "logql-problem" | "metrics" | "promql-problem";
+export type GateView = "logs" | "traces" | "trace" | "logql" | "logql-problem" | "metrics" | "promql-problem" | "profiles";
 
 /** A part that a view must show, and the problem when it does not */
 interface GatePart {
@@ -51,6 +51,7 @@ const COUNTS: Readonly<
     noCharts: "the metrics view shows no problem",
     parts: METRIC_PARTS,
   },
+  profiles: { records: /role="treeitem"/g, charts: /aria-label="Flame graph"/g, noRecords: "the flame graph shows no function", noCharts: "the flame graph did not render" },
 };
 
 /** The facts of one screenshot of the demo, and the GATE lines of its catcher */

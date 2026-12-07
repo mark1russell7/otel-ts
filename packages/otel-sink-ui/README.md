@@ -5,7 +5,7 @@ The views of traces, logs, metrics and profiles of an [otel-sink](../otel-sink),
 through one query function that the page gives. Thus they make no request of their own, and they need no Grafana
 server.
 
-The views have the page frame, the logs view, the traces view and the metrics view:
+The views have the page frame, the logs view, the traces view, the metrics view and the profiles view:
 
 - the frame: the time range, the service, the light or dark theme, and the tabs Logs, Traces, Metrics and Profiles.
 - the logs view: a filter by least severity, the log volume by severity as stacked bars, and the records with the newest
@@ -24,6 +24,9 @@ The views have the page frame, the logs view, the traces view and the metrics vi
   by service, and runs it. The series show as lines on one chart, with the labels of each series. The time range and the
   service of the frame apply to the query. The view shows the problem of a refused query, and marks its position in
   the query.
+- the profiles view: the flame graph of the CPU profiles of the time range and the service, from the route `flame`. The
+  root is at the top, and the width of each function is in proportion to its total. A click, Enter or Space on a
+  function fills the width with it, and "Show all" goes back. The tooltip shows its file and its total and self values.
 
 A metric name has dots in OpenTelemetry, and a PromQL name has none. The picker writes `_` for each dot, because the
 sink reads each `_` of a name as `_` or a dot. Thus `nodejs.eventloop.delay.max` gives the query
@@ -113,7 +116,8 @@ page has the policy of a site page. The CI fails in these conditions:
 
 - a view does not render. In the trace view, the open span must show its event marks, its resource and its links. The
   trace must also show the spans that link to it. The metrics view must show its picker, the chart and the series of
-  a query, and the problem of a refused query with its mark.
+  a query, and the problem of a refused query with its mark. The profiles view must show the flame graph and its
+  functions.
 - the page is wider than its screen, or a form control is wider than its box.
 - the page asks for a file that the bundle does not have.
 - the page makes a request to another origin.
