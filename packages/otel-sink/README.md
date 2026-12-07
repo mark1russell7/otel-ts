@@ -1,6 +1,6 @@
 # @mark1russell7/otel-sink
 
-A small OTLP/HTTP receiver for one computer. It keeps spans, logs and metric points in one SQLite file, with retention rules. It answers questions about them over HTTP: the slowest spans, the errors, one trace with its logs, the counts of each service, and the events.
+A small OTLP/HTTP receiver for one computer. It keeps spans, logs, metric points and profiles in one SQLite file, with retention rules. It answers questions about them over HTTP: the slowest spans, the errors, one trace with its logs, the counts of each service, and the events.
 
 The sink is for a development computer or a small host with no collector. It is not a replacement for a collector and a store, for example Tempo, Loki or Prometheus.
 
@@ -58,6 +58,8 @@ otel-sink service uninstall
 - **Only JSON.** The default protocol of the OTLP exporters is `http/protobuf`. The sink answers it with 415, and the body of the answer names the setting `OTEL_EXPORTER_OTLP_PROTOCOL=http/json`.
 - **The limits.** A body larger than 8 MiB gets 413. A body that is not OTLP JSON gets 400. The sink reads and drops the rest of a refused body, thus the sender reads the answer and gets no reset.
 - **The metrics.** The sink keeps the points of sums, gauges and histograms. It keeps the count, the sum and the buckets of each histogram point.
+- **The profiles.** `POST /v1development/profiles` takes a body of OTLP profiles JSON (opentelemetry-proto 1.12.0). The signal is in development, and its format can change. The sink keeps each profile with the samples of each stack. It keeps each stack once, with the SHA-256 of its frames. A body with an index past the end of its table gets 400.
+- **No home folder in a frame.** The sink changes the path of each frame before it keeps it. A path in the working folder of the process (`process.working_directory`) is relative to it. A path in a package starts after the last folder `node_modules`. Another path in a home folder starts with `~`.
 
 ## The queries
 
@@ -81,6 +83,8 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/links` | The 12 links between the signals, with the state of each one. Refer to [Links between the signals](#links-between-the-signals). |
 | `GET /api/logql?query=<LogQL>` | The log records or the series of a LogQL query. Refer to [LogQL](#logql). |
 | `GET /api/promql?query=<PromQL>` | The series of a PromQL query over the metric points. Refer to [PromQL](#promql). |
+| `GET /api/profiles` | The profiles of the window, the newest first. Each profile has its type and unit of values, its count of stacks and samples, and the sum of its values. |
+| `GET /api/flame` | The flame graph of the samples of the profiles of the window: a tree of functions from the root, with the `self` and the `total` of each node. `type` and `unit` select the values: the defaults are `cpu` and `nanoseconds`. |
 | `GET /api/coverage` | For each service and each signal: the count and the share of the records that carry each context key. Refer to [Coverage of the context keys](#coverage-of-the-context-keys). |
 
 ## The metrics of the sink
@@ -252,6 +256,7 @@ For example, `GET /api/coverage?service=api&keys=enduser.id,trace_id` can give t
 The retention rules are data (`RetentionRules`). Each signal has a maximum age and a maximum size.
 
 - **The defaults.** Spans and logs: 3 days and 256 MiB each. Metric points: 7 days and 128 MiB.
+- **The profiles.** The field `profiles` gives the rule of the profiles. When the rules do not give it, the profiles keep 7 days and 64 MiB at most. The size is then less when the other rules leave less space under the hard limit, and 0 when they leave no space. Thus the rules of an older file stay valid. The samples of a profile go with it, and each prune deletes the stacks that no sample uses.
 - **The hard limit.** The sum of the sizes must be 1 GiB or less. `openStore` refuses rules with problems, and `retentionProblems` gives those problems.
 - **The size of a row.** The store counts the bytes of the text of each row, 8 bytes for each number and 32 bytes for the row. The ids of the resource and the scope are numbers. The events and the links of a span count toward the size of the span. Triggers keep the sum of each signal in the table `sizes`.
 - **The resources and the scopes.** Triggers count the rows of each resource and each scope. Each prune deletes the resources and the scopes with no rows. The links of a span go with the last copy of that span.
@@ -269,7 +274,9 @@ The file of `SINK_RETENTION` gives the rules as JSON. Each signal that the file 
 
 ## As a library
 
-`openStore`, the decoders (`spanRows`, `logRows`, `pointRows`) and the queries (`slowest`, `errors`, `trace`, `services`, `events`) are plain functions. `retentionOf(json)` reads the rules of a JSON text. `budget`, `downTime`, `sloProblems` and `sloOf(json)` are the functions of the SLOs. `LINKS` and `linkTarget` give the links between the signals. `coverage(db, window)` gives the coverage of the context keys. `compileLogql(query)` gives the plan of a LogQL query, and `logql(db, window, nowMs)` runs it. `compilePromql(query)` and `promql(db, window, nowMs)` do the same for PromQL. `declare(options)` gives the service with its receiver, its queries and its retention worker, and it starts nothing.
+`openStore`, the decoders (`spanRows`, `logRows`, `pointRows`) and the queries (`slowest`, `errors`, `trace`, `services`, `events`) are plain functions. `retentionOf(json)` reads the rules of a JSON text. `budget`, `downTime`, `sloProblems` and `sloOf(json)` are the functions of the SLOs. `LINKS` and `linkTarget` give the links between the signals. `coverage(db, window)` gives the coverage of the context keys.
+
+`profileRows` decodes an export of profiles. `framePath` removes the home folder from the path of a frame. `profiles(db, window)` and `flame(db, window)` are the queries of the profiles. `compileLogql(query)` gives the plan of a LogQL query, and `logql(db, window, nowMs)` runs it. `compilePromql(query)` and `promql(db, window, nowMs)` do the same for PromQL. `declare(options)` gives the service with its receiver, its queries and its retention worker, and it starts nothing.
 
 ```ts
 import { declare, PROFILES } from "@mark1russell7/otel-sink";

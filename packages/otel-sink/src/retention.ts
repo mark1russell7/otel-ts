@@ -30,10 +30,15 @@ export interface EventRule extends SignalRule {
   readonly pattern: string;
 }
 
-/** The rules of the three signals, and the event rules */
+/** The rules of the three signals, the rule of the profiles, and the event rules */
 export type RetentionRules = { readonly [signal in Signal]: SignalRule } & {
   /** The event rules. Default: none, and each log record has the rule of the logs. */
   readonly events?: readonly EventRule[] | undefined;
+  /**
+   * The rule of the profiles: each profile with its samples. Default: `profileRuleOf` gives 7 days and 64 MiB, or
+   * less when the other rules leave less space under `HARD_LIMIT_BYTES`.
+   */
+  readonly profiles?: SignalRule | undefined;
 };
 
 /**
@@ -64,10 +69,32 @@ export const DEFAULT_RETENTION: RetentionRules = {
   points: { maxAgeMs: 7 * DAY_MS, maxBytes: 128 * MiB },
 };
 
+/** The rule of the profiles when the rules give none: 7 days and 64 MiB */
+export const DEFAULT_PROFILE_RULE: SignalRule = { maxAgeMs: 7 * DAY_MS, maxBytes: 64 * MiB };
+
+/** The sum of the sizes of the three signals and of the event rules, with no rule of the profiles */
+const sizeOfOthers = (rules: RetentionRules): number =>
+  SIGNALS.reduce((sum, signal) => sum + rules[signal].maxBytes, 0) + (rules.events ?? []).reduce((sum, rule) => sum + rule.maxBytes, 0);
+
+/**
+ * This function gives the rule of the profiles. It is the rule that the rules give. Else it is `DEFAULT_PROFILE_RULE`,
+ * with a size of at most the space that the other rules leave under `HARD_LIMIT_BYTES`. Thus a set of rules from
+ * before the profiles stays under the hard limit. When the other rules leave no space, the size is 0, and the store
+ * keeps no profile.
+ */
+export const profileRuleOf = (rules: RetentionRules): SignalRule =>
+  rules.profiles ?? { maxAgeMs: DEFAULT_PROFILE_RULE.maxAgeMs, maxBytes: Math.max(0, Math.min(DEFAULT_PROFILE_RULE.maxBytes, HARD_LIMIT_BYTES - sizeOfOthers(rules))) };
+
 /** This function gives the problems of a set of rules. A store refuses rules with problems. */
 export const retentionProblems = (rules: RetentionRules): string[] => {
   const problems: string[] = [];
   let total = 0;
+  if (rules.profiles !== undefined) {
+    const rule = rules.profiles;
+    if (!Number.isFinite(rule.maxAgeMs) || rule.maxAgeMs <= 0) problems.push("profiles: maxAgeMs must be a positive finite number");
+    if (!Number.isSafeInteger(rule.maxBytes) || rule.maxBytes <= 0) problems.push("profiles: maxBytes must be a positive whole number");
+    else total += rule.maxBytes;
+  }
   for (const signal of SIGNALS) {
     const rule = rules[signal] as SignalRule | undefined;
     if (rule === undefined) {
@@ -103,10 +130,12 @@ export const retentionOf = (json: string): RetentionRules => {
   if (typeof value !== "object" || value === null || Array.isArray(value)) throw new RangeError("the retention rules must be a JSON object");
   const given = value as Partial<RetentionRules>;
   if (given.events !== undefined && !Array.isArray(given.events)) throw new RangeError("events must be a list of event rules");
+  // A text with no rule of the profiles gives none: the store applies `profileRuleOf` to the other rules.
   return {
     spans: given.spans ?? DEFAULT_RETENTION.spans,
     logs: given.logs ?? DEFAULT_RETENTION.logs,
     points: given.points ?? DEFAULT_RETENTION.points,
     ...(given.events === undefined ? {} : { events: given.events }),
+    ...(given.profiles === undefined ? {} : { profiles: given.profiles }),
   };
 };

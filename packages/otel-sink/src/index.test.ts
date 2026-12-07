@@ -128,7 +128,7 @@ describe("the lifecycle of the service", () => {
       expect([one.spans.length, one.logs.length]).toEqual([2, 1]);
       const stats = (await (await fetch(url("/api/stats"))).json()) as { sizes: { events: Record<string, { rows: number }> } & Record<string, { rows: number }> };
       const { events, ...signals } = stats.sizes;
-      expect(Object.fromEntries(Object.entries(signals).map(([signal, size]) => [signal, size.rows]))).toEqual({ spans: 2, logs: 1, points: 2 });
+      expect(Object.fromEntries(Object.entries(signals).map(([signal, size]) => [signal, size.rows]))).toEqual({ spans: 2, logs: 1, points: 2, profiles: 0 });
       expect(events["alerts.uptime.*"]?.rows).toBe(2);
       const read = (await (await fetch(url("/api/metrics"))).json()) as { readings: { series: string; value: number }[]; errors: number };
       const values = new Map(read.readings.map((reading) => [reading.series, reading.value]));

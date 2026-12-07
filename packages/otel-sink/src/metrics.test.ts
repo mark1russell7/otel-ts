@@ -34,6 +34,7 @@ describe("the deleted rows of the store", () => {
         spans: { aged: 0, capped: 2 },
         logs: { aged: 1, capped: 0 },
         points: { aged: 0, capped: 0 },
+        profiles: { aged: 0, capped: 0 },
         events: { "alerts.*": { aged: 1, capped: 0 } },
       });
       // a second prune deletes nothing, and the totals stay

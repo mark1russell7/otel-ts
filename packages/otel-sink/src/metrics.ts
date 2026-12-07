@@ -29,9 +29,10 @@ export interface SinkMetrics {
   readings(at: number): Promise<ReadingsCollection>;
 }
 
-/** The attributes of a part of the store: a signal, or the events of one rule */
-const partsOf = <T>(all: { readonly [signal in Signal]: T } & { readonly events: { readonly [pattern: string]: T } }): [Attributes, T][] => [
+/** The attributes of a part of the store: a signal, the profiles, or the events of one rule */
+const partsOf = <T>(all: { readonly [signal in Signal]: T } & { readonly profiles: T; readonly events: { readonly [pattern: string]: T } }): [Attributes, T][] => [
   ...SIGNALS.map((signal): [Attributes, T] => [{ signal }, all[signal]]),
+  [{ signal: "profiles" }, all.profiles],
   ...Object.entries(all.events).map(([rule, value]): [Attributes, T] => [{ signal: "events", rule }, value]),
 ];
 

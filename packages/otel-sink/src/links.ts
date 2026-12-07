@@ -11,7 +11,7 @@ export const LINK_SIGNALS = ["logs", "metrics", "traces", "profiles"] as const;
 /** One signal of OpenTelemetry */
 export type LinkSignal = (typeof LINK_SIGNALS)[number];
 
-/** The record of each signal in a result of the API. The sink has no profiles yet. */
+/** The record of each signal in a result of the API. No query of links reads a profile yet. */
 export interface RecordOf {
   readonly logs: LogView;
   readonly metrics: PointView;
@@ -47,7 +47,7 @@ export interface Link {
  */
 export const LINK_WINDOW_MS = 60_000;
 
-const NO_PROFILES = "the sink has no profiles signal yet";
+const NO_PROFILES = "the sink keeps profiles (GET /api/profiles), but no query of links reads them yet";
 
 /** The 12 directed links between the 4 signals */
 export const LINKS: readonly Link[] = [

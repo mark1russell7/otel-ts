@@ -8,16 +8,20 @@
  * The tables `resources` and `scopes` keep each resource and each scope once, and each row has their ids. Triggers
  * count the rows of each one, and the prune deletes a resource or a scope with no rows. The links of a span are in the
  * table `span_links`, and a trigger deletes them with the last row of their span.
+ *
+ * A profile is a row of the table `profiles`, with a row in `samples` for each of its stacks. The table `stacks` keeps
+ * each stack once. The profiles have a rule of their own (`profileRuleOf`), and the prune deletes a stack with no samples.
  */
 import { migrate, openDatabase, transaction, type Migration } from "@mark1russell7/sqlite";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import type { LogRow, PointRow, ResourceRow, RowContext, ScopeRow, SpanLinkRow, SpanRow } from "./otlp.ts";
-import { DEFAULT_RETENTION, eventRuleOf, retentionProblems, SIGNALS, type RetentionRules, type Signal } from "./retention.ts";
+import type { ProfileRow, SampleRow, StackRow } from "./profile-otlp.ts";
+import { DEFAULT_RETENTION, eventRuleOf, profileRuleOf, retentionProblems, SIGNALS, type RetentionRules, type Signal } from "./retention.ts";
 
 /** The column of the time of each signal, in nanoseconds since the epoch */
 export const TIME_COLUMN: { readonly [signal in Signal]: string } = { spans: "start_ns", logs: "time_ns", points: "time_ns" };
 
-const sizeTriggers = (signal: Signal): string =>
+const sizeTriggers = (signal: Signal | "profiles"): string =>
   `CREATE TRIGGER ${signal}_insert AFTER INSERT ON ${signal} BEGIN UPDATE sizes SET rows = rows + 1, bytes = bytes + NEW.bytes WHERE signal = '${signal}'; END;
    CREATE TRIGGER ${signal}_delete AFTER DELETE ON ${signal} BEGIN UPDATE sizes SET rows = rows - 1, bytes = bytes - OLD.bytes WHERE signal = '${signal}'; END;`;
 
@@ -91,6 +95,22 @@ export const MIGRATIONS: readonly Migration[] = [
      DELETE FROM span_links WHERE trace_id = OLD.trace_id AND span_id = OLD.span_id
        AND NOT EXISTS (SELECT 1 FROM spans WHERE trace_id = OLD.trace_id AND span_id = OLD.span_id); END;
    ${CONTEXT_TABLES.map(referenceTriggers).join("\n")}`,
+  // The profiles: each profile is a row, with a row of samples for each of its stacks. The table `stacks` keeps each
+  // stack once, by the hash of its frames. A trigger counts the samples of each stack, and the prune deletes a stack
+  // with no samples. The delete of a profile deletes its samples.
+  `CREATE TABLE stacks (id INTEGER PRIMARY KEY, hash TEXT NOT NULL UNIQUE, frames TEXT NOT NULL, refs INTEGER NOT NULL DEFAULT 0);
+   CREATE TABLE profiles (id INTEGER PRIMARY KEY, profile_id TEXT, service TEXT NOT NULL, time_ns INTEGER NOT NULL, duration_ns INTEGER NOT NULL,
+     sample_type TEXT NOT NULL, sample_unit TEXT NOT NULL, period INTEGER, resource_id INTEGER, scope_id INTEGER, bytes INTEGER NOT NULL);
+   CREATE INDEX profiles_time ON profiles (time_ns);
+   CREATE INDEX profiles_service_time ON profiles (service, time_ns);
+   CREATE TABLE samples (profile INTEGER NOT NULL, stack_id INTEGER NOT NULL, count INTEGER NOT NULL, total INTEGER NOT NULL, offsets_us TEXT);
+   CREATE INDEX samples_profile ON samples (profile);
+   INSERT INTO sizes (signal, rows, bytes) VALUES ('profiles', 0, 0);
+   ${sizeTriggers("profiles")}
+   ${referenceTriggers("profiles")}
+   CREATE TRIGGER samples_stack_insert AFTER INSERT ON samples BEGIN UPDATE stacks SET refs = refs + 1 WHERE id = NEW.stack_id; END;
+   CREATE TRIGGER samples_stack_delete AFTER DELETE ON samples BEGIN UPDATE stacks SET refs = refs - 1 WHERE id = OLD.stack_id; END;
+   CREATE TRIGGER profiles_samples AFTER DELETE ON profiles BEGIN DELETE FROM samples WHERE profile = OLD.id; END;`,
 ];
 
 /** The key of the size of the events of a rule in the table `sizes`: `event:` and the pattern of the rule */
@@ -112,19 +132,25 @@ export interface SignalPrune {
 }
 
 /** The result of a prune: the rows that it deleted for each signal and for the events of each rule, and if it is done */
-export type Pruned = { readonly [signal in Signal]: SignalPrune } & { readonly events: { readonly [pattern: string]: SignalPrune }; readonly done: boolean };
+export type Pruned = { readonly [signal in Signal]: SignalPrune } & {
+  readonly profiles: SignalPrune;
+  readonly events: { readonly [pattern: string]: SignalPrune };
+  readonly done: boolean;
+};
 
 /** The rows of one export */
 export interface Rows {
   readonly spans?: readonly SpanRow[];
   readonly logs?: readonly LogRow[];
   readonly points?: readonly PointRow[];
+  readonly profiles?: readonly ProfileRow[];
 }
 
 /** The store of the sink */
 export interface Store {
   /** The connection, for the queries. Do not write through it: each write goes through the store. */
   readonly db: DatabaseSync;
+  /** The rules of the store, with the rule of the profiles that `profileRuleOf` gives */
   readonly rules: RetentionRules;
   /** This method writes the rows in one transaction. Then it prunes each signal that is past its size. */
   insert(rows: Rows): void;
@@ -137,13 +163,13 @@ export interface Store {
    */
   prune(nowMs: number, batches?: number): Pruned;
   /** This method gives the count and the size of the rows of each signal, and of the events of each rule by its pattern. */
-  sizes(): { readonly [signal in Signal]: SignalSize } & { readonly events: { readonly [pattern: string]: SignalSize } };
+  sizes(): { readonly [signal in Signal]: SignalSize } & { readonly profiles: SignalSize; readonly events: { readonly [pattern: string]: SignalSize } };
   /**
    * This method gives the rows that the store deleted after it opened, for each signal and each event rule.
    * It gives the rows past the age and the rows past the size. It counts the deletes of each prune and of the size
    * check after each insert. The totals are in memory, thus they start at 0 when the store opens again.
    */
-  deleted(): { readonly [signal in Signal]: SignalPrune } & { readonly events: { readonly [pattern: string]: SignalPrune } };
+  deleted(): { readonly [signal in Signal]: SignalPrune } & { readonly profiles: SignalPrune; readonly events: { readonly [pattern: string]: SignalPrune } };
   /** This method gives the size of the file in bytes, without its write-ahead log. */
   fileBytes(): number;
   close(): void;
@@ -160,7 +186,7 @@ const textBytes = (text: string | null): number => (text === null ? 0 : Buffer.b
 
 /**
  * The size that the store counts for a row: the bytes of its text, 8 bytes for each number, and 32 bytes for the row.
- * A row counts 8 bytes for the id of its resource and 8 for the id of its scope, not the bytes of the resource: the
+ * A row counts 8 bytes for the id of its resource and 8 for the id of its scope, not the bytes of the resource. The
  * table `resources` keeps each resource once. A span also counts its status message, its events and its links.
  */
 export const ROW_OVERHEAD = 32;
@@ -192,15 +218,31 @@ const logBytes = (row: LogRow): number =>
   contextBytes(row);
 const pointBytes = (row: PointRow): number =>
   ROW_OVERHEAD + 8 * 2 + textBytes(row.service) + textBytes(row.metric) + textBytes(row.attributes) + textBytes(row.histogram) + contextBytes(row);
+/**
+ * A sample counts the bytes of its stack, as if the store kept a copy of the stack for each sample. The table `stacks`
+ * keeps each stack once, so the count is an upper bound of the bytes on disk, and the hard limit holds.
+ */
+const sampleBytes = (row: SampleRow): number => ROW_OVERHEAD + 8 * 4 + textBytes(row.offsetsUs) + textBytes(row.stack.hash) + textBytes(row.stack.frames);
+const profileBytes = (row: ProfileRow): number =>
+  ROW_OVERHEAD +
+  8 * 3 +
+  textBytes(row.profileId) +
+  textBytes(row.service) +
+  textBytes(row.sampleType) +
+  textBytes(row.sampleUnit) +
+  contextBytes(row) +
+  row.samples.reduce((sum, sample) => sum + sampleBytes(sample), 0);
 
 /**
  * This function opens the store at a path, or in memory at `:memory:`. It makes the folder and the tables when they are
  * not there. It throws when the rules have problems.
  */
 export const openStore = (path: string, options: StoreOptions = {}): Store => {
-  const rules = options.rules ?? DEFAULT_RETENTION;
-  const problems = retentionProblems(rules);
+  const given = options.rules ?? DEFAULT_RETENTION;
+  const problems = retentionProblems(given);
   if (problems.length > 0) throw new RangeError(`the retention rules have problems: ${problems.join("; ")}`);
+  const profileRule = profileRuleOf(given);
+  const rules: RetentionRules = { ...given, profiles: profileRule };
   const batch = options.batch ?? 5000;
   if (!Number.isSafeInteger(batch) || batch < 1) throw new RangeError(`batch must be a whole number from 1: ${batch}`);
 
@@ -225,6 +267,14 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
   const insertPoint = db.prepare(
     "INSERT INTO points (time_ns, service, metric, attributes, value, histogram, resource_id, scope_id, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
   );
+  const insertProfile = db.prepare(
+    `INSERT INTO profiles (profile_id, service, time_ns, duration_ns, sample_type, sample_unit, period, resource_id, scope_id, bytes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const insertSample = db.prepare("INSERT INTO samples (profile, stack_id, count, total, offsets_us) VALUES (?, ?, ?, ?, ?)");
+  const addStack = db.prepare("INSERT INTO stacks (hash, frames) VALUES (?, ?) ON CONFLICT (hash) DO NOTHING");
+  const readStack = db.prepare("SELECT id FROM stacks WHERE hash = ?");
+  const sweepStacks = db.prepare("DELETE FROM stacks WHERE refs <= 0");
   const readSize = db.prepare("SELECT rows, bytes FROM sizes WHERE signal = ?");
   const addResource = db.prepare("INSERT INTO resources (hash, attributes) VALUES (?, ?) ON CONFLICT (hash) DO NOTHING");
   const readResource = db.prepare("SELECT id FROM resources WHERE hash = ?");
@@ -290,6 +340,14 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
       },
     ]),
   ) as Record<Signal, Part>;
+  const profilePart: Part = {
+    deleteAged: db.prepare("DELETE FROM profiles WHERE id IN (SELECT id FROM profiles WHERE time_ns < ? ORDER BY time_ns LIMIT ?)"),
+    deleteOldest: db.prepare("DELETE FROM profiles WHERE id IN (SELECT id FROM profiles ORDER BY time_ns LIMIT ?)"),
+    params: [],
+    sizeKey: "profiles",
+    maxAgeMs: profileRule.maxAgeMs,
+    maxBytes: profileRule.maxBytes,
+  };
   const deleteAgedEvents = db.prepare("DELETE FROM events WHERE rowid IN (SELECT rowid FROM events WHERE rule = ? AND time_ns < ? ORDER BY time_ns LIMIT ?)");
   const deleteOldestEvents = db.prepare("DELETE FROM events WHERE rowid IN (SELECT rowid FROM events WHERE rule = ? ORDER BY time_ns LIMIT ?)");
   const eventParts = (rules.events ?? []).map((rule): readonly [string, Part] => [
@@ -361,8 +419,10 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     }
   };
 
-  /** Each part in the order of a prune: the signals, then the event rules */
-  const parts: readonly (readonly [string, Part])[] = [...SIGNALS.map((signal) => [signal, signalParts[signal]] as const), ...eventParts];
+  /** Each part in the order of a prune: the signals, the profiles, then the event rules */
+  const parts: readonly (readonly [string, Part])[] = [...SIGNALS.map((signal) => [signal, signalParts[signal]] as const), ["profiles", profilePart], ...eventParts];
+  /** The index of the part of the profiles in `parts`. The parts before it are the signals, and the parts after it the event rules. */
+  const PROFILE_INDEX = SIGNALS.length;
   /** The index of the part where the next prune starts: the part where the budget of the last prune ended */
   let cursor = 0;
 
@@ -408,8 +468,24 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
           const [resourceId, scopeId] = ids(r);
           insertPoint.run(r.timeNs, r.service, r.metric, r.attributes, r.value, r.histogram, resourceId, scopeId, pointBytes(r));
         }
+        // The ids of the stacks of one insert stay in `stackIds`, so each stack costs one lookup for each insert
+        const stackIds = new Map<string, number>();
+        const stackId = (stack: StackRow): number => {
+          const known = stackIds.get(stack.hash);
+          if (known !== undefined) return known;
+          addStack.run(stack.hash, stack.frames);
+          const id = Number(readStack.get(stack.hash)?.["id"]);
+          stackIds.set(stack.hash, id);
+          return id;
+        };
+        for (const r of rows.profiles ?? []) {
+          const [resourceId, scopeId] = ids(r);
+          const profile = insertProfile.run(r.profileId, r.service, r.timeNs, r.durationNs, r.sampleType, r.sampleUnit, r.period, resourceId, scopeId, profileBytes(r)).lastInsertRowid;
+          for (const sample of r.samples) insertSample.run(profile, stackId(sample.stack), sample.count, sample.total, sample.offsetsUs);
+        }
       });
       for (const signal of SIGNALS) if ((rows[signal]?.length ?? 0) > 0) cap(signalParts[signal], unbounded());
+      if ((rows.profiles?.length ?? 0) > 0) cap(profilePart, unbounded());
       for (const pattern of touched) {
         const part = eventPartOf.get(pattern);
         if (part !== undefined) cap(part, unbounded());
@@ -420,13 +496,15 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
       const budget: Budget = { left: batches, complete: true };
       const none = (): SignalPrune => ({ aged: 0, capped: 0 });
       const result = { spans: none(), logs: none(), points: none() } as Record<Signal, SignalPrune>;
+      let profiles = none();
       const events: Record<string, SignalPrune> = Object.fromEntries(eventParts.map(([pattern]) => [pattern, none()]));
       for (let step = 0; step < parts.length; step++) {
         const index = (cursor + step) % parts.length;
         const [key, part] = parts[index] as readonly [string, Part];
         const aged = age(part, nowMs, budget);
         const pruned = { aged, capped: cap(part, budget) };
-        if (index < SIGNALS.length) result[key as Signal] = pruned;
+        if (index < PROFILE_INDEX) result[key as Signal] = pruned;
+        else if (index === PROFILE_INDEX) profiles = pruned;
         else events[key] = pruned;
         if (!budget.complete) {
           cursor = index;
@@ -434,19 +512,21 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         }
       }
       if (budget.complete) cursor = 0;
-      // The resources and the scopes that no row uses: the triggers count the rows of each one, so this reads two small tables
+      // The resources, the scopes and the stacks that no row uses: the triggers count the rows of each one
       transaction(db, () => {
         sweepResources.run();
         sweepScopes.run();
+        sweepStacks.run();
       });
       db.exec("PRAGMA incremental_vacuum");
-      return { ...result, events, done: budget.complete };
+      return { ...result, profiles, events, done: budget.complete };
     },
     sizes() {
       return {
         spans: size("spans"),
         logs: size("logs"),
         points: size("points"),
+        profiles: size("profiles"),
         events: Object.fromEntries(eventParts.map(([pattern, part]) => [pattern, size(part.sizeKey)])),
       };
     },
@@ -455,6 +535,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         spans: totalOf(signalParts.spans),
         logs: totalOf(signalParts.logs),
         points: totalOf(signalParts.points),
+        profiles: totalOf(profilePart),
         events: Object.fromEntries(eventParts.map(([pattern, part]) => [pattern, totalOf(part)])),
       };
     },

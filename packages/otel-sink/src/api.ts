@@ -34,6 +34,8 @@ import { LINKS } from "./links.ts";
 import { budget, type Slo } from "./slo.ts";
 import { logql, LogqlError, logqlWindowProblems, type LogqlWindow } from "./logql.ts";
 import { promql, PromqlError, promqlWindowProblems, type PromqlWindow } from "./promql.ts";
+import { profileRows, type ProfilesExport } from "./profile-otlp.ts";
+import { flame, flameWindowProblems, profiles, type FlameWindow } from "./profiles.ts";
 import { QUERY_ROUTES } from "./routes.ts";
 import type { Rows, Store } from "./store.ts";
 
@@ -74,6 +76,8 @@ const RECEIVERS: Readonly<Record<string, (body: unknown) => Rows>> = {
   "/v1/traces": (body) => ({ spans: spanRows(body as TracesExport) }),
   "/v1/logs": (body) => ({ logs: logRows(body as LogsExport) }),
   "/v1/metrics": (body) => ({ points: pointRows(body as MetricsExport) }),
+  // The profiles signal of OTLP is in development: its path has the version of the format.
+  "/v1development/profiles": (body) => ({ profiles: profileRows(body as ProfilesExport) }),
 };
 
 /** The window of a query without `since`: the last hour */
@@ -146,7 +150,7 @@ const readBody = (req: IncomingMessage): Promise<Buffer> =>
   });
 
 /** The routes of the OTLP/HTTP receiver. A retry of an export can add the same rows again, so no route is idempotent. */
-export const RECEIVER_ROUTES = ["POST /v1/traces", "POST /v1/logs", "POST /v1/metrics"] as const;
+export const RECEIVER_ROUTES = ["POST /v1/traces", "POST /v1/logs", "POST /v1/metrics", "POST /v1development/profiles"] as const;
 
 const refusal = (status: number, error: string): JsonReply => ({ status, body: { error } });
 
@@ -271,6 +275,14 @@ export const promqlWindowOf = (url: string | undefined, nowMs: number): PromqlWi
   };
 };
 
+/** This function gives the window of a flame graph: the window, `type` and `unit` of the query string. */
+export const flameWindowOf = (url: string | undefined, nowMs: number): FlameWindow => {
+  const query = new URL(url ?? "/", "http://sink").searchParams;
+  const type = query.get("type");
+  const unit = query.get("unit");
+  return { ...windowOf(url, nowMs), ...(type === null ? {} : { type }), ...(unit === null ? {} : { unit }) };
+};
+
 /** This function gives the window of a query of names: the window and `of` of the query string. */
 export const nameWindowOf = (url: string | undefined, nowMs: number): NameWindow => ({
   ...windowOf(url, nowMs),
@@ -297,6 +309,7 @@ const problemsOf = (route: (typeof QUERY_ROUTES)[number], url: string | undefine
   if (route === "GET /api/coverage") return coverageWindowProblems(coverageWindowOf(url, nowMs));
   if (route === "GET /api/logql") return logqlWindowProblems(logqlWindowOf(url, nowMs), nowMs);
   if (route === "GET /api/promql") return promqlWindowProblems(promqlWindowOf(url, nowMs), nowMs);
+  if (route === "GET /api/flame") return flameWindowProblems(flameWindowOf(url, nowMs));
   return windowProblems(window);
 };
 
@@ -377,6 +390,9 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   http.mount(query("GET /api/logql", (window, req, nowMs) => logql(store().db, { ...logqlWindowOf(req.url, 0), ...window }, nowMs), now));
   // A PromQL query: series on a step, or one point of each series at a time. Each query compiles to one SQLite query.
   http.mount(query("GET /api/promql", (window, req, nowMs) => promql(store().db, { ...promqlWindowOf(req.url, 0), ...window }, nowMs), now));
+  // The profiles of a window, and the flame graph of their samples
+  http.mount(query("GET /api/profiles", (window) => profiles(store().db, window), now));
+  http.mount(query("GET /api/flame", (window, req) => flame(store().db, { ...flameWindowOf(req.url, 0), ...window }), now));
   // The 12 links between the signals, with the state of each one
   http.mount(query("GET /api/links", () => LINKS, now));
   // The identity of the process: its version, its ID and its start time
