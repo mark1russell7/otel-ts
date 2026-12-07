@@ -115,6 +115,16 @@
       "types": "./dist/weaver.d.ts",
       "import": "./dist/weaver.js",
       "default": "./dist/weaver.js"
+    },
+    "./semconv": {
+      "types": "./dist/semconv.d.ts",
+      "import": "./dist/semconv.js",
+      "default": "./dist/semconv.js"
+    },
+    "./spans": {
+      "types": "./dist/spans.d.ts",
+      "import": "./dist/spans.js",
+      "default": "./dist/spans.js"
     }
   },
   "files": [
@@ -261,7 +271,7 @@
     "@opentelemetry/sdk-metrics": "^3.1.1",
     "@opentelemetry/sdk-node": "~0.301.2",
     "@opentelemetry/sdk-trace": "^3.1.1",
-    "@opentelemetry/semantic-conventions": "^1.40.0",
+    "@opentelemetry/semantic-conventions": "^1.45.0",
     "@types/node": "^26.6.5",
     "@vitest/coverage-v8": "^5.0.0",
     "async-browser-context": "^0.3.0",

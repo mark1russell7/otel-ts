@@ -272,6 +272,60 @@ WeaverSpanSample: dist/weaver.d.ts#WeaverSpanSample
 WeaverValue: dist/weaver.d.ts#WeaverValue
 weaverSamples: dist/weaver.d.ts#weaverSamples
 
+## ./semconv (dist/semconv.d.ts): names
+
+ATTR_DB_COLLECTION_NAME: dist/semconv.d.ts#ATTR_DB_COLLECTION_NAME
+ATTR_DB_NAMESPACE: dist/semconv.d.ts#ATTR_DB_NAMESPACE
+ATTR_DB_OPERATION_BATCH_SIZE: dist/semconv.d.ts#ATTR_DB_OPERATION_BATCH_SIZE
+ATTR_DB_OPERATION_NAME: dist/semconv.d.ts#ATTR_DB_OPERATION_NAME
+ATTR_DB_QUERY_SUMMARY: dist/semconv.d.ts#ATTR_DB_QUERY_SUMMARY
+ATTR_DB_QUERY_TEXT: dist/semconv.d.ts#ATTR_DB_QUERY_TEXT
+ATTR_DB_RESPONSE_STATUS_CODE: dist/semconv.d.ts#ATTR_DB_RESPONSE_STATUS_CODE
+ATTR_DB_SYSTEM_NAME: dist/semconv.d.ts#ATTR_DB_SYSTEM_NAME
+ATTR_ERROR_TYPE: dist/semconv.d.ts#ATTR_ERROR_TYPE
+ATTR_HTTP_REQUEST_METHOD: dist/semconv.d.ts#ATTR_HTTP_REQUEST_METHOD
+ATTR_HTTP_REQUEST_METHOD_ORIGINAL: dist/semconv.d.ts#ATTR_HTTP_REQUEST_METHOD_ORIGINAL
+ATTR_HTTP_REQUEST_RESEND_COUNT: dist/semconv.d.ts#ATTR_HTTP_REQUEST_RESEND_COUNT
+ATTR_HTTP_RESPONSE_STATUS_CODE: dist/semconv.d.ts#ATTR_HTTP_RESPONSE_STATUS_CODE
+ATTR_HTTP_ROUTE: dist/semconv.d.ts#ATTR_HTTP_ROUTE
+ATTR_MESSAGING_BATCH_MESSAGE_COUNT: dist/semconv.d.ts#ATTR_MESSAGING_BATCH_MESSAGE_COUNT
+ATTR_MESSAGING_DESTINATION_NAME: dist/semconv.d.ts#ATTR_MESSAGING_DESTINATION_NAME
+ATTR_MESSAGING_MESSAGE_ID: dist/semconv.d.ts#ATTR_MESSAGING_MESSAGE_ID
+ATTR_MESSAGING_OPERATION_NAME: dist/semconv.d.ts#ATTR_MESSAGING_OPERATION_NAME
+ATTR_MESSAGING_OPERATION_TYPE: dist/semconv.d.ts#ATTR_MESSAGING_OPERATION_TYPE
+ATTR_MESSAGING_SYSTEM: dist/semconv.d.ts#ATTR_MESSAGING_SYSTEM
+ATTR_RPC_METHOD: dist/semconv.d.ts#ATTR_RPC_METHOD
+ATTR_RPC_METHOD_ORIGINAL: dist/semconv.d.ts#ATTR_RPC_METHOD_ORIGINAL
+ATTR_RPC_STATUS_CODE: dist/semconv.d.ts#ATTR_RPC_STATUS_CODE
+ATTR_RPC_SYSTEM_NAME: dist/semconv.d.ts#ATTR_RPC_SYSTEM_NAME
+ATTR_SERVER_ADDRESS: dist/semconv.d.ts#ATTR_SERVER_ADDRESS
+ATTR_SERVER_PORT: dist/semconv.d.ts#ATTR_SERVER_PORT
+ATTR_URL_FULL: dist/semconv.d.ts#ATTR_URL_FULL
+ATTR_URL_PATH: dist/semconv.d.ts#ATTR_URL_PATH
+ATTR_URL_QUERY: dist/semconv.d.ts#ATTR_URL_QUERY
+ATTR_URL_SCHEME: dist/semconv.d.ts#ATTR_URL_SCHEME
+DB_SYSTEM_NAME_VALUE_SQLITE: dist/semconv.d.ts#DB_SYSTEM_NAME_VALUE_SQLITE
+ERROR_TYPE_VALUE_OTHER: dist/semconv.d.ts#ERROR_TYPE_VALUE_OTHER
+HTTP_REQUEST_METHOD_VALUE_OTHER: dist/semconv.d.ts#HTTP_REQUEST_METHOD_VALUE_OTHER
+MESSAGING_OPERATION_TYPE_VALUE_CREATE: dist/semconv.d.ts#MESSAGING_OPERATION_TYPE_VALUE_CREATE
+MESSAGING_OPERATION_TYPE_VALUE_PROCESS: dist/semconv.d.ts#MESSAGING_OPERATION_TYPE_VALUE_PROCESS
+MESSAGING_OPERATION_TYPE_VALUE_RECEIVE: dist/semconv.d.ts#MESSAGING_OPERATION_TYPE_VALUE_RECEIVE
+MESSAGING_OPERATION_TYPE_VALUE_SEND: dist/semconv.d.ts#MESSAGING_OPERATION_TYPE_VALUE_SEND
+MESSAGING_OPERATION_TYPE_VALUE_SETTLE: dist/semconv.d.ts#MESSAGING_OPERATION_TYPE_VALUE_SETTLE
+SEMCONV_VERSION: dist/semconv.d.ts#SEMCONV_VERSION
+
+## ./spans (dist/spans.d.ts): names
+
+LinkSource: dist/spans.d.ts#LinkSource
+LinkedSpanOptions: dist/spans.d.ts#LinkedSpanOptions
+PropagateTo: dist/spans.d.ts#PropagateTo
+TracedFetchOptions: dist/spans.d.ts#TracedFetchOptions
+captureLink: dist/spans.d.ts#captureLink
+parseTraceparent: dist/spans.d.ts#parseTraceparent
+redactedUrl: dist/spans.d.ts#redactedUrl
+runInLinkedSpan: dist/spans.d.ts#runInLinkedSpan
+tracedFetch: dist/spans.d.ts#tracedFetch
+
 ## Declarations
 
 ### dist/call-trace.d.ts#CallTrace
@@ -1110,8 +1164,162 @@ export declare function collectReadings(reader: MetricReader, at: number, option
 ### dist/pull.d.ts#metricReadings
 export declare function metricReadings(metrics: ResourceMetrics, at: number, options?: MetricReadingsOptions): MetricReading[];
 
+### dist/semconv.d.ts#ATTR_DB_COLLECTION_NAME
+export declare const ATTR_DB_COLLECTION_NAME = "db.collection.name";
+
+### dist/semconv.d.ts#ATTR_DB_NAMESPACE
+export declare const ATTR_DB_NAMESPACE = "db.namespace";
+
+### dist/semconv.d.ts#ATTR_DB_OPERATION_BATCH_SIZE
+export declare const ATTR_DB_OPERATION_BATCH_SIZE = "db.operation.batch.size";
+
+### dist/semconv.d.ts#ATTR_DB_OPERATION_NAME
+export declare const ATTR_DB_OPERATION_NAME = "db.operation.name";
+
+### dist/semconv.d.ts#ATTR_DB_QUERY_SUMMARY
+export declare const ATTR_DB_QUERY_SUMMARY = "db.query.summary";
+
+### dist/semconv.d.ts#ATTR_DB_QUERY_TEXT
+export declare const ATTR_DB_QUERY_TEXT = "db.query.text";
+
+### dist/semconv.d.ts#ATTR_DB_RESPONSE_STATUS_CODE
+export declare const ATTR_DB_RESPONSE_STATUS_CODE = "db.response.status_code";
+
+### dist/semconv.d.ts#ATTR_DB_SYSTEM_NAME
+export declare const ATTR_DB_SYSTEM_NAME = "db.system.name";
+
+### dist/semconv.d.ts#ATTR_ERROR_TYPE
+export declare const ATTR_ERROR_TYPE = "error.type";
+
+### dist/semconv.d.ts#ATTR_HTTP_REQUEST_METHOD
+export declare const ATTR_HTTP_REQUEST_METHOD = "http.request.method";
+
+### dist/semconv.d.ts#ATTR_HTTP_REQUEST_METHOD_ORIGINAL
+export declare const ATTR_HTTP_REQUEST_METHOD_ORIGINAL = "http.request.method_original";
+
+### dist/semconv.d.ts#ATTR_HTTP_REQUEST_RESEND_COUNT
+export declare const ATTR_HTTP_REQUEST_RESEND_COUNT = "http.request.resend_count";
+
+### dist/semconv.d.ts#ATTR_HTTP_RESPONSE_STATUS_CODE
+export declare const ATTR_HTTP_RESPONSE_STATUS_CODE = "http.response.status_code";
+
+### dist/semconv.d.ts#ATTR_HTTP_ROUTE
+export declare const ATTR_HTTP_ROUTE = "http.route";
+
+### dist/semconv.d.ts#ATTR_MESSAGING_BATCH_MESSAGE_COUNT
+export declare const ATTR_MESSAGING_BATCH_MESSAGE_COUNT = "messaging.batch.message_count";
+
+### dist/semconv.d.ts#ATTR_MESSAGING_DESTINATION_NAME
+export declare const ATTR_MESSAGING_DESTINATION_NAME = "messaging.destination.name";
+
+### dist/semconv.d.ts#ATTR_MESSAGING_MESSAGE_ID
+export declare const ATTR_MESSAGING_MESSAGE_ID = "messaging.message.id";
+
+### dist/semconv.d.ts#ATTR_MESSAGING_OPERATION_NAME
+export declare const ATTR_MESSAGING_OPERATION_NAME = "messaging.operation.name";
+
+### dist/semconv.d.ts#ATTR_MESSAGING_OPERATION_TYPE
+export declare const ATTR_MESSAGING_OPERATION_TYPE = "messaging.operation.type";
+
+### dist/semconv.d.ts#ATTR_MESSAGING_SYSTEM
+export declare const ATTR_MESSAGING_SYSTEM = "messaging.system";
+
+### dist/semconv.d.ts#ATTR_RPC_METHOD
+export declare const ATTR_RPC_METHOD = "rpc.method";
+
+### dist/semconv.d.ts#ATTR_RPC_METHOD_ORIGINAL
+export declare const ATTR_RPC_METHOD_ORIGINAL = "rpc.method_original";
+
+### dist/semconv.d.ts#ATTR_RPC_STATUS_CODE
+export declare const ATTR_RPC_STATUS_CODE = "rpc.status_code";
+
+### dist/semconv.d.ts#ATTR_RPC_SYSTEM_NAME
+export declare const ATTR_RPC_SYSTEM_NAME = "rpc.system.name";
+
+### dist/semconv.d.ts#ATTR_SERVER_ADDRESS
+export declare const ATTR_SERVER_ADDRESS = "server.address";
+
+### dist/semconv.d.ts#ATTR_SERVER_PORT
+export declare const ATTR_SERVER_PORT = "server.port";
+
+### dist/semconv.d.ts#ATTR_URL_FULL
+export declare const ATTR_URL_FULL = "url.full";
+
+### dist/semconv.d.ts#ATTR_URL_PATH
+export declare const ATTR_URL_PATH = "url.path";
+
+### dist/semconv.d.ts#ATTR_URL_QUERY
+export declare const ATTR_URL_QUERY = "url.query";
+
+### dist/semconv.d.ts#ATTR_URL_SCHEME
+export declare const ATTR_URL_SCHEME = "url.scheme";
+
+### dist/semconv.d.ts#DB_SYSTEM_NAME_VALUE_SQLITE
+export declare const DB_SYSTEM_NAME_VALUE_SQLITE = "sqlite";
+
+### dist/semconv.d.ts#ERROR_TYPE_VALUE_OTHER
+export declare const ERROR_TYPE_VALUE_OTHER = "_OTHER";
+
+### dist/semconv.d.ts#HTTP_REQUEST_METHOD_VALUE_OTHER
+export declare const HTTP_REQUEST_METHOD_VALUE_OTHER = "_OTHER";
+
+### dist/semconv.d.ts#MESSAGING_OPERATION_TYPE_VALUE_CREATE
+export declare const MESSAGING_OPERATION_TYPE_VALUE_CREATE = "create";
+
+### dist/semconv.d.ts#MESSAGING_OPERATION_TYPE_VALUE_PROCESS
+export declare const MESSAGING_OPERATION_TYPE_VALUE_PROCESS = "process";
+
+### dist/semconv.d.ts#MESSAGING_OPERATION_TYPE_VALUE_RECEIVE
+export declare const MESSAGING_OPERATION_TYPE_VALUE_RECEIVE = "receive";
+
+### dist/semconv.d.ts#MESSAGING_OPERATION_TYPE_VALUE_SEND
+export declare const MESSAGING_OPERATION_TYPE_VALUE_SEND = "send";
+
+### dist/semconv.d.ts#MESSAGING_OPERATION_TYPE_VALUE_SETTLE
+export declare const MESSAGING_OPERATION_TYPE_VALUE_SETTLE = "settle";
+
+### dist/semconv.d.ts#SEMCONV_VERSION
+export declare const SEMCONV_VERSION = "1.45.0";
+
 ### dist/session.d.ts#getOrCreateSessionId
 export declare function getOrCreateSessionId(ttlMs: number): string;
+
+### dist/spans.d.ts#LinkSource
+export type LinkSource = string | SpanContext | Link;
+
+### dist/spans.d.ts#LinkedSpanOptions
+export interface LinkedSpanOptions {
+    readonly attributes?: Attributes;
+    readonly kind?: SpanKind;
+    readonly root?: boolean;
+    readonly tracer?: Tracer;
+}
+
+### dist/spans.d.ts#PropagateTo
+export type PropagateTo = readonly (string | RegExp)[] | ((url: URL) => boolean);
+
+### dist/spans.d.ts#TracedFetchOptions
+export interface TracedFetchOptions {
+    readonly attributes?: Attributes;
+    readonly fetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+    readonly propagateTo?: PropagateTo;
+    readonly tracer?: Tracer;
+}
+
+### dist/spans.d.ts#captureLink
+export declare function captureLink(from?: Context): string | undefined;
+
+### dist/spans.d.ts#parseTraceparent
+export declare function parseTraceparent(value: string): SpanContext | undefined;
+
+### dist/spans.d.ts#redactedUrl
+export declare function redactedUrl(url: URL): string;
+
+### dist/spans.d.ts#runInLinkedSpan
+export declare function runInLinkedSpan<T>(name: string, causes: Iterable<LinkSource | undefined | null>, fn: () => T, options?: LinkedSpanOptions): T;
+
+### dist/spans.d.ts#tracedFetch
+export declare function tracedFetch(input: string | URL | Request, init?: RequestInit, options?: TracedFetchOptions): Promise<Response>;
 
 ### dist/trace-echo.d.ts#RemoteTraceOptions
 export interface RemoteTraceOptions {

@@ -40,6 +40,8 @@ The package depends only on `@opentelemetry/api` and `@mark1russell7/text`. Each
 | `./page-health` | `page-lifecycle-tracker` |
 | `./log` | none |
 | `./weaver` | none |
+| `./semconv` | none |
+| `./spans` | none |
 <!-- entry-peers:end -->
 
 An entry loads a package marked (on demand) only when the variables name its signal and its protocol.
