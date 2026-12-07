@@ -31,6 +31,8 @@ export interface SpanSpec {
   readonly durationMs: number;
   readonly error?: boolean;
   readonly service?: string;
+  /** More attributes of the span, after `http.response.status_code` */
+  readonly attributes?: { readonly [key: string]: string };
 }
 
 /** This function gives an export of traces with one resource for each service. */
@@ -50,7 +52,10 @@ export const traces = (spans: readonly SpanSpec[]): TracesExport => {
             kind: 2,
             startTimeUnixNano: nanos(span.startMs),
             endTimeUnixNano: nanos(span.startMs + span.durationMs),
-            attributes: [{ key: "http.response.status_code", value: { intValue: span.error === true ? "500" : "200" } }],
+            attributes: [
+              { key: "http.response.status_code", value: { intValue: span.error === true ? "500" : "200" } },
+              ...Object.entries(span.attributes ?? {}).map(([key, value]) => ({ key, value: { stringValue: value } })),
+            ],
             status: { code: span.error === true ? 2 : 0 },
           })),
         },
@@ -69,11 +74,11 @@ export interface LogSpec {
   readonly attributes?: { readonly [key: string]: string };
 }
 
-/** This function gives an export of logs of the service `api`. */
-export const logs = (records: readonly LogSpec[]): LogsExport => ({
+/** This function gives an export of logs of one service. The default service is `api`. */
+export const logs = (records: readonly LogSpec[], service = "api"): LogsExport => ({
   resourceLogs: [
     {
-      resource: { attributes: [{ key: "service.name", value: { stringValue: "api" } }] },
+      resource: { attributes: [{ key: "service.name", value: { stringValue: service } }] },
       scopeLogs: [
         {
           logRecords: records.map((record) => ({

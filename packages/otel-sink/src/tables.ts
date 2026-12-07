@@ -4,10 +4,23 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { RE2JS } from "re2js";
-import type { LogView, ResourceView, ScopeView } from "./query.ts";
+import type { LogView, ResourceView, ScopeView, Window } from "./query.ts";
 
 /** This function gives the nanoseconds of a time in milliseconds, as an integer. */
 export const nanosOf = (ms: number): bigint => BigInt(Math.floor(ms)) * 1_000_000n;
+
+/** The start of a window, in nanoseconds */
+export const sinceNs = (window: Window): bigint => nanosOf(window.sinceMs);
+
+/** The filter of the service and of the end of the window, after the filter of the start. `column` is the column of the time. */
+export const serviceFilter = (window: Window, column = "start_ns"): string =>
+  (window.service === undefined ? "" : " AND service = ?") + (window.untilMs === undefined ? "" : ` AND ${column} < ?`);
+
+/** The parameters of `serviceFilter`, in the order of its filters */
+export const serviceParam = (window: Window): (string | bigint)[] => [
+  ...(window.service === undefined ? [] : [window.service]),
+  ...(window.untilMs === undefined ? [] : [nanosOf(window.untilMs)]),
+];
 
 /** The count of the points of a series from `sinceMs` to `endMs`, at each step */
 export const pointCount = (sinceMs: number, endMs: number, stepMs: number): number => (endMs < sinceMs ? 0 : Math.floor((endMs - sinceMs) / stepMs) + 1);
