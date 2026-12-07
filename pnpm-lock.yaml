@@ -204,10 +204,10 @@ importers:
         version: 2.16.0
       '@mark1russell7/api-report':
         specifier: ^0.5.22
-        version: 0.5.36
+        version: 0.5.37
       '@mark1russell7/conventions':
-        specifier: ^0.66.0
-        version: 0.66.2
+        specifier: ^0.67.0
+        version: 0.67.0
       '@mark1russell7/grafana-infra':
         specifier: github:mark1russell7/grafana-infra#618d1ab7042455f81a81e219af6d33022551305e
         version: https://codeload.github.com/mark1russell7/grafana-infra/tar.gz/618d1ab7042455f81a81e219af6d33022551305e
@@ -443,7 +443,7 @@ importers:
         version: link:..
       '@mark1russell7/site-pages':
         specifier: ^0.9.0
-        version: 0.9.3(@types/react@19.3.3)(react@19.3.1)
+        version: 0.9.4(@types/react@19.3.3)(react@19.3.1)
       '@opentelemetry/api':
         specifier: ^1.10.0
         version: 1.10.0
@@ -1229,8 +1229,8 @@ packages:
       zod:
         optional: true
 
-  '@mark1russell7/api-report@0.5.36':
-    resolution: {integrity: sha512-e0VWhlqcXn3iH8SzfB15cjT4D6Ro4NW+tdriXb+9u1Atqr4MR7v9VtwbCFVABGiYKLZL5kDORqfXTW5Jp9DrJg==}
+  '@mark1russell7/api-report@0.5.37':
+    resolution: {integrity: sha512-2B6fZ6oUcmQj8umm2gVfbk+hmrYQ4Cp0Xt2l9OWb9xBR2lZyRrVv6K9xiua7lFuN5P4uW47ODWXfQRSDFsV0hg==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -1242,8 +1242,8 @@ packages:
     resolution: {integrity: sha512-7vYnlTkNTuPia5GXimxVildlFreRrbpZBqNEq92sNzd9e4pNRQ1r+BbAAH8x/uLzBLA3nr5oNJNp64tDs5zA8A==}
     engines: {node: '>=22.12'}
 
-  '@mark1russell7/conventions@0.66.2':
-    resolution: {integrity: sha512-6NAAz4oJEQZwq9dLoXlJB8vlqOKUzT7XkKateTKHWs1/upnSfAy/wRdKHPqjB3qbNjEhGGaMlkch6438YxobFw==}
+  '@mark1russell7/conventions@0.67.0':
+    resolution: {integrity: sha512-v0NRA5OLMjCrjL3wEI+Zx7P4l88igBaZaLAU3mG/6/74y+5MQY/3Rw2N4YlA5WP+8P7WaV/JNwdZ/6fXr+7HLg==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -1396,8 +1396,8 @@ packages:
       zod:
         optional: true
 
-  '@mark1russell7/site-pages@0.9.3':
-    resolution: {integrity: sha512-gwo2zxCUDB7gQtXfGDrulxbzbFYfkVCKOsuKx4tyUQFmU3kH9ygC6J8V/vlR6W2VXdHXIjQ3HD0/50QIDKuIeg==}
+  '@mark1russell7/site-pages@0.9.4':
+    resolution: {integrity: sha512-XqzxAAV5v6fwp60Sg8TZGd91UCiHTFr9GgRN68E/D0pzPFJGdTf3N9rtdRPCs06vhfjf9wKWt3fSL/BTkOy4uw==}
     engines: {node: '>=22'}
     hasBin: true
     peerDependencies:
@@ -1421,8 +1421,8 @@ packages:
     resolution: {integrity: sha512-QGryxFTutzBexpnOS/rZFs0fDpTH3XB+Vv+DbN6p87ftvnfNU4NZ/SPY0FXKUYRnoXtvq1mxgYiaCZ7faQaJgA==}
     engines: {node: '>=22.12'}
 
-  '@mark1russell7/text@0.0.35':
-    resolution: {integrity: sha512-x6vrJCnxFwesvCGyQGyx0V4Wqcv+fJwSPx9578vIBb+BZo6JDJo5zl5vzWWC0O92lWN166DMHG8d5MCQS8x9mw==}
+  '@mark1russell7/text@0.0.37':
+    resolution: {integrity: sha512-6fxRkLsuc6QtBWcCZWrWOLoVrP49TzzB6kRzKx2xaDCbkK5NHjBPMBtI8rLxN98b1Z0oL0vVGQkOOY2jG1OzSg==}
     engines: {node: '>=22.12'}
 
   '@mark1russell7/text@0.0.6':
@@ -4956,9 +4956,9 @@ snapshots:
     optionalDependencies:
       zod: 4.6.7
 
-  '@mark1russell7/api-report@0.5.36':
+  '@mark1russell7/api-report@0.5.37':
     dependencies:
-      '@mark1russell7/conventions': 0.66.2
+      '@mark1russell7/conventions': 0.67.0
 
   '@mark1russell7/code-shape@0.0.2': {}
 
@@ -4970,10 +4970,10 @@ snapshots:
     transitivePeerDependencies:
       - zod
 
-  '@mark1russell7/conventions@0.66.2':
+  '@mark1russell7/conventions@0.67.0':
     dependencies:
       '@mark1russell7/code-shape': 0.0.2
-      '@mark1russell7/text': 0.0.35
+      '@mark1russell7/text': 0.0.37
       yaml: 2.9.1
 
   '@mark1russell7/cue@2.1.5': {}
@@ -5049,12 +5049,12 @@ snapshots:
       ws: 8.23.1
       zod: 4.6.7
 
-  '@mark1russell7/site-pages@0.9.3(@types/react@19.3.3)(react@19.3.1)':
+  '@mark1russell7/site-pages@0.9.4(@types/react@19.3.3)(react@19.3.1)':
     dependencies:
       '@mark1russell7/files': 0.0.13
       '@mark1russell7/optional': 1.7.0
       '@mark1russell7/rigor-statistics': 0.2.42
-      '@mark1russell7/text': 0.0.35
+      '@mark1russell7/text': 0.0.37
     optionalDependencies:
       '@types/react': 19.3.3
       react: 19.3.1
@@ -5065,7 +5065,7 @@ snapshots:
 
   '@mark1russell7/text@0.0.30': {}
 
-  '@mark1russell7/text@0.0.35': {}
+  '@mark1russell7/text@0.0.37': {}
 
   '@mark1russell7/text@0.0.6': {}
 
