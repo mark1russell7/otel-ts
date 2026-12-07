@@ -72,8 +72,10 @@ describe("startNodeProfiles", () => {
     const profiles = startNodeProfiles({
       serviceName: "test-service",
       resource: { "service.instance.id": "a1" },
-      windowMs: 100,
-      everyMs: 150,
+      // Each window is 250 ms, as long as the window of the first test. A window of 100 ms on a busy runner of CI gave no
+      // sample of spinForProfile (main of 2026-12-07).
+      windowMs: 250,
+      everyMs: 300,
       intervalUs: 1000,
       env: {},
       send: async (body) => {
@@ -81,7 +83,7 @@ describe("startNodeProfiles", () => {
       },
     });
     expect(profiles).toBeDefined();
-    await spinWithTurns(400);
+    await spinWithTurns(800);
     await profiles?.stop();
     const sent = bodies.length;
     await spinWithTurns(300);
