@@ -1,6 +1,6 @@
 /**
- * The page of the views: the frame (time range, service, theme, tabs), the logs view, the traces view and the metrics
- * view. The view of profiles comes in a next version. Its tab shows what comes.
+ * The page of the views: the frame (time range, service, theme, tabs), the logs view, the traces view, the metrics
+ * view and the profiles view.
  */
 import { applyFieldOverrides, createTheme, dateTime, FieldColorModeId, FieldType, toDataFrame, type DataFrame, type GrafanaTheme2 } from "@grafana/data";
 import { GraphDrawStyle, LegendDisplayMode, StackingMode } from "@grafana/schema";
@@ -28,6 +28,7 @@ import {
 import { colorsOf, timeText, useLoad, useWidth } from "./shared.ts";
 import { LinkButton, Pairs, ResourceBlock, type Pair } from "./details.tsx";
 import { LogqlView } from "./logql-view.tsx";
+import { ProfilesView } from "./profiles-view.tsx";
 import { MetricsView } from "./metrics-view.tsx";
 import { TracesView } from "./traces-view.tsx";
 
@@ -324,14 +325,6 @@ const LogDetails = ({ row, theme, narrow, onTrace }: LineProps): ReactNode => {
 };
 
 /** The tab of a view that comes in a next version */
-const Coming = ({ what, detail }: { readonly what: string; readonly detail?: string | undefined }): ReactNode => (
-  <div style={{ marginTop: 24 }}>
-    <EmptyState variant="call-to-action" message={`The ${what} view comes next`}>
-      {detail}
-    </EmptyState>
-  </div>
-);
-
 /**
  * The parts of the global styles of Grafana that @grafana/ui assumes, only inside the root of the views. The first is
  * border-box sizing. The second makes buttons take the text color of their parent: the legend items are buttons.
@@ -424,7 +417,7 @@ export const App = ({ query, mode: initialMode = "dark", now = Date.now, tab: in
           />
         ) : null}
         {tab === "metrics" ? <MetricsView query={query} range={range} service={service} theme={theme} reload={reload} first={metricsQuery} onRun={setMetricsQuery} /> : null}
-        {tab === "profiles" ? <Coming what="profiles" detail="The flame graph of the CPU profiles of a service." /> : null}
+        {tab === "profiles" ? <ProfilesView query={query} range={range} service={service} theme={theme} reload={reload} /> : null}
       </div>
     </ThemeContext.Provider>
   );
