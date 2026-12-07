@@ -147,6 +147,14 @@ describe("the module graph of each entry", () => {
     expect(runtimeFiles("src/node-context.ts")).not.toContain("span-run.ts");
   });
 
+  it("@mark1russell7/otel-ts/semconv imports nothing, and /spans imports @opentelemetry/api only", () => {
+    // Each library takes the names and the helpers, so they must cost no package. /node/context loads neither.
+    expect(runtimePackages("src/semconv.ts")).toEqual([]);
+    expect(runtimePackages("src/spans.ts")).toEqual(["@opentelemetry/api"]);
+    expect(runtimeFiles("src/node-context.ts")).not.toContain("spans.ts");
+    expect(runtimeFiles("src/context.ts")).not.toContain("semconv.ts");
+  });
+
   it("@mark1russell7/otel-ts/lag imports lag and the API only, and no other entry imports lag", () => {
     // lag is an optional peer: only an app that imports this entry installs it (decision D7)
     expect(runtimePackages("src/lag.ts")).toEqual(["@mark1russell7/lag", "@opentelemetry/api"]);
@@ -228,6 +236,8 @@ describe("the module graph of each entry", () => {
       "./page-health": { types: "./dist/page-health.d.ts", import: "./dist/page-health.js", default: "./dist/page-health.js" },
       "./log": { types: "./dist/log.d.ts", import: "./dist/log.js", default: "./dist/log.js" },
       "./weaver": { types: "./dist/weaver.d.ts", import: "./dist/weaver.js", default: "./dist/weaver.js" },
+      "./semconv": { types: "./dist/semconv.d.ts", import: "./dist/semconv.js", default: "./dist/semconv.js" },
+      "./spans": { types: "./dist/spans.d.ts", import: "./dist/spans.js", default: "./dist/spans.js" },
     });
   });
 });

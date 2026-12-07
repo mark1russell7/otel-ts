@@ -125,6 +125,34 @@ The flip test: a transport that drops the header turns the gate red, and a clean
 
 `grafana-infra` already has Alloy, Tempo, Loki and Mimir in Docker Compose, for local work. The plan for the home cluster waits on the talk about the home cluster. Until then, the collector and storage are local only. Item C9 adds: the OTLP of Node services, the link from a log line to its trace (a derived field on `trace_id`), the metrics generator of Tempo, and tail sampling.
 
+### 9. A parent or a link
+
+A span connects to the work that caused it in one of two ways. The choice decides what a trace shows, so each library uses the same rule.
+
+**A parent** when the caller waits for the work, or the work is a part of the same request:
+
+- a procedure call, an HTTP call or a database statement that the caller awaits.
+- a step of a handler, for example a read, a render or a nested call.
+- a retry inside the same call, as a sibling span with `http.request.resend_count` or `procedure.request.resend_count`.
+
+**A link** when the work runs apart from its cause, later or for many causes:
+
+- a job from a queue: the worker span starts a new trace, with a link to the span that queued the job.
+- a batch: one span processes the jobs of many requests, with one link to each request.
+- a detached job, for example work that continues after the response is sent.
+- each tick of a loop or a timer: a new trace for each tick, with a link to the span that started the loop.
+- a retry in a new trace, for example a job that a supervisor starts again.
+
+A long trace is hard to read, and a trace with no end grows with no limit. A link keeps each trace short and keeps the path to the cause. The sink stores the links of each span, and the trace view opens the trace at the other end of a link.
+
+The helpers of the entry `/spans`:
+
+- `captureLink()` gives the active span as a W3C `traceparent`. A queue stores it with each job. It holds random ids only.
+- `runInLinkedSpan(name, causes, fn, options)` runs the work in a new trace with a link to each cause. A cause can be a `traceparent`, a span context or a link. A cause that is not valid gives no link. With `root: false`, the span is a child of the active span, with the links. An example is the process span of a batch in the trace of its receive.
+- `tracedFetch(input, init, options)` runs a fetch in a CLIENT span with the HTTP names of the conventions. It sends `traceparent` only to the hosts of `propagateTo` (default: the origin of the page and the loopback hosts). The value of `url.full` has no user name, no password and no secret query values.
+
+The entry `/semconv` has the names of the conventions for HTTP, RPC, databases and messaging, with the values of `@opentelemetry/semantic-conventions` 1.45. Each library takes the names from it, not from a local copy. A test compares each value with that package.
+
 ## The decisions to make
 
 | ID | Question | Proposal | Who |
@@ -135,6 +163,7 @@ The flip test: a transport that drops the header turns the gate red, and a clean
 | D4 | Do ids of high cardinality go on metrics? | No, never as attributes. No exemplars in the JS SDK, so Tempo's span metrics give the link (section 4). | This role |
 | D5 | Does `@procedures/client` keep its own W3C code and span records? | Its W3C code goes: the API propagator replaces it. `tracingInterceptor` and its `onSpan` records stay for the trace view of the site, and take their ids from the active OpenTelemetry span. | This role, with the owner of client |
 | D6 | What does `@procedures/client` do when no program registered an SDK? | **Decided on 2026-11-08 with the client role.** The API propagator then does nothing. So C8 is additive: with an SDK, the client uses the API propagator and the active span. With no SDK, it keeps its W3C code, now `@deprecated`. A later break removes that code only when the site and each private application register an SDK in a released version. | This role, with the owner of client |
+| D8 | When is a span a child, and when does it get a link? | **Decided on 2026-12-07 by this role.** A child when the caller waits, or the work is a part of the request. A link for a queue, a batch, a detached job, a tick of a loop and a retry in a new trace (section 9). | This role |
 
 ## What this design does not do
 
