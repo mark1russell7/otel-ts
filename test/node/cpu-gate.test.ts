@@ -1,0 +1,51 @@
+import { firstArm, type JobRecords, type PairedTime } from "@mark1russell7/rigor-bench";
+import { describe, expect, it } from "vitest";
+import { CPU_CASES, cpuRead } from "../../bench/cpu-gate.ts";
+
+const ROUNDS = 48;
+
+/** Made-up records of one job: the time of `profile` is `factor` times the time of `plain`, with a small noise from the round. */
+function job(index: number, factor: number): JobRecords {
+  const candidate: PairedTime[] = [];
+  const aa: PairedTime[] = [];
+  for (const [caseIndex, name] of CPU_CASES.entries()) {
+    for (let round = 0; round < ROUNDS; round++) {
+      const noise = (((round * 7 + index * 3 + caseIndex) % 5) - 2) * 0.002;
+      const a = 1000 * (1 + noise);
+      const first = firstArm(round, caseIndex);
+      candidate.push({ case: name, round, first, a, b: a * factor * (1 + noise / 2) });
+      aa.push({ case: name, round, first, a, b: a * (1 - noise / 2) });
+    }
+  }
+  return { job: String(index + 1), candidate, aa };
+}
+
+const jobs = (count: number, factor: number): JobRecords[] => Array.from({ length: count }, (_, index) => job(index, factor));
+
+describe("cpuRead", () => {
+  it("gives the ratio of each case in each job, and the margin of 5 jobs", () => {
+    const read = cpuRead(jobs(5, 1.02), undefined);
+
+    expect(read.ratios).toHaveLength(10);
+    for (const item of read.ratios) {
+      expect(item.ratio).toBeGreaterThan(1.01);
+      expect(item.ratio).toBeLessThan(1.03);
+      expect(item.aaRatio).toBeGreaterThan(0.99);
+      expect(item.aaRatio).toBeLessThan(1.01);
+    }
+    expect(read.derived).toBeDefined();
+    expect(Math.exp(read.derived?.limit ?? 0)).toBeGreaterThan(1.02);
+    expect(read.gate).toBeUndefined();
+  });
+
+  it("gives no margin with fewer than 5 jobs", () => {
+    expect(cpuRead(jobs(4, 1.02), undefined).derived).toBeUndefined();
+  });
+
+  it("passes a capture within the margin, and blocks a capture beyond it", () => {
+    const margin = Math.log(1.05);
+
+    expect(cpuRead(jobs(5, 1.02), margin).gate?.outcome).toBe("pass");
+    expect(cpuRead(jobs(5, 1.2), margin).gate?.outcome).toBe("block");
+  });
+});

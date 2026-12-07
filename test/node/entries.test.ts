@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { init, parse } from "es-module-lexer";
 import { describe, expect, it } from "vitest";
+import { CPU_ENGINES } from "../../bench/cpu-gate.ts";
 import { ENGINES } from "../../bench/memory-gate.ts";
 import { RUNTIME_METRICS_PACKAGE } from "../../src/node-env.js";
 import { OTLP_EXPORTER_PACKAGES, type OtlpSignal } from "../../src/node-exporters.js";
@@ -222,6 +223,13 @@ describe("the module graph of each entry", () => {
     const child = staticImports(resolve(root, "bench/memory-child.ts"), false).filter((specifier) => !specifier.startsWith("."));
     const loaded = new Set([...child, "@opentelemetry/api", ...runtimePackages("src/node-context.ts"), ...runtimePackages("src/node.ts")].filter((specifier) => !specifier.startsWith("node:")).map(packageOf));
     expect([...ENGINES]).toEqual([...loaded].sort());
+  });
+
+  it("the engines of the CPU gate are the packages that its child loads", () => {
+    // The child loads the entry /node/profile from dist with import(): its source graph counts.
+    const child = staticImports(resolve(root, "bench/cpu-child.ts"), false).filter((specifier) => !specifier.startsWith("."));
+    const loaded = new Set([...child, ...runtimePackages("src/node-profile.ts")].filter((specifier) => !specifier.startsWith("node:")).map(packageOf));
+    expect([...CPU_ENGINES]).toEqual([...loaded].sort());
   });
 
   it("package.json exports each entry from its build output", () => {

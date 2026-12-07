@@ -1,0 +1,134 @@
+# The CPU gate of the entry /node/profile. Each run starts one fresh Node process for each arm of each pair in each round,
+# with freshRun of rigor-bench. The arm plain does a fixed CPU-bound work. The arm profile does the same work during a
+# capture of captureCpuProfile(), then turns the profile into OTLP profiles. The A/A pair is (plain, plain). The time of
+# each child is its CPU time, for all threads. Time on a shared computer tells nothing, thus the measure runs in CI only.
+#
+# The gate: a capture is not slower than the plain work by more than CPU_MARGIN (notSlowerVerdict of rigor-bench). The
+# margin is the worst of 5 runs plus their spread. A run with no margin only reports, and it prints the margin of its jobs.
+# The job changes gives the match, and the job Measure CPU OK gives the result.
+name: Measure CPU
+
+on:
+  # Each pull request starts the workflow. The job changes skips the measure when no file of the gate changes.
+  pull_request:
+  # A person starts a run with more rounds: gh workflow run measure-cpu.yml -f rounds=48
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: The count of rounds of each run, an even number. Each round starts 4 processes for each case.
+        default: "24"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: measure-cpu-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pull-requests: read
+    outputs:
+      match: ${{ steps.changes.outputs.match }}
+    steps:
+      - id: changes
+        uses: mark1russell7/template/.github/actions/changes@07b6c23e2b9df1b144b41e230bf37f70a1f86c2c # main
+        with:
+          paths: |
+            src/node-profile.ts
+            src/cpu-profile.ts
+            src/otlp-json.ts
+            bench/cpu*.ts
+            bench/memory-gate.ts
+            package.json
+            pnpm-lock.yaml
+            .github/workflows/measure-cpu.yml
+
+  measure:
+    needs: changes
+    if: needs.changes.outputs.match == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      # At most 3 jobs at a time: the runners are shared with other repositories.
+      max-parallel: 3
+      matrix:
+        run: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Measure the CPU time of a capture
+        env:
+          RUN: ${{ matrix.run }}
+          ROUNDS: ${{ inputs.rounds || '24' }}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/cpu"
+          node bench/cpu.ts measure "$RUN" "$ROUNDS" | tee "$GITHUB_WORKSPACE/cpu/records.jsonl"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: measure-cpu-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.run }}
+          path: cpu/
+          if-no-files-found: error
+          retention-days: 90
+
+  verdict:
+    needs: [changes, measure]
+    if: needs.changes.outputs.match == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: measure-cpu-${{ github.run_id }}-${{ github.run_attempt }}-*
+          path: cpu/
+      - name: Read the CPU time of a capture over the five runs
+        env:
+          # The margin is a ratio of CPU times, profile over plain. It comes from the 5 jobs of run 47746324232
+          # (2026-12-07): the ratios were 1.081 to 1.091, and the A/A ratios were 0.999 to 1.004. The margin is the worst
+          # log ratio plus the spread of the jobs. The arm profile samples during all of its work. A collector with the
+          # default window of 10 s each minute thus adds about one sixth of this cost: about 1.4 %. To set the margin
+          # again, empty CPU_MARGIN: the read then prints the margin and the stamp of its runs.
+          CPU_MARGIN: "1.0982"
+          CPU_ENGINES_STAMP: "@mark1russell7/text@0.0.30#b0c28db10abd @opentelemetry/api@1.10.0#5c6e6fc938fb"
+        run: node bench/cpu.ts verdict "$GITHUB_WORKSPACE/cpu"
+
+  measure-ok:
+    name: Measure CPU OK
+    if: ${{ !cancelled() }}
+    needs: [changes, measure, verdict]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: mark1russell7/template/.github/actions/gate-summary@07b6c23e2b9df1b144b41e230bf37f70a1f86c2c # main
+        with:
+          needs: ${{ toJSON(needs) }}
+
+          # The kind of the gate for the readers of the gates: a limit of the CPU time of rigor-bench is a speed gate.
+          gate: speed
