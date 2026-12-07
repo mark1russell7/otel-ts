@@ -24,7 +24,7 @@ describe("the API of the sink", () => {
   });
 
   it("declares the routes of the receiver, none of them idempotent", () => {
-    expect(RECEIVER_ROUTES).toEqual(["POST /v1/traces", "POST /v1/logs", "POST /v1/metrics"]);
+    expect(RECEIVER_ROUTES).toEqual(["POST /v1/traces", "POST /v1/logs", "POST /v1/metrics", "POST /v1development/profiles"]);
     expect(source).toMatch(/for \(const route of RECEIVER_ROUTES\) received\.route\(route, \{ idempotent: false \}\)/);
   });
 });

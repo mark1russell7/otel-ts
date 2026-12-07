@@ -100,7 +100,7 @@ groups:
         type: string
         stability: development
         brief: The signal of the rows.
-        examples: ["spans", "logs", "points", "events"]
+        examples: ["spans", "logs", "points", "events", "profiles"]
       - id: rule
         type: string
         stability: development

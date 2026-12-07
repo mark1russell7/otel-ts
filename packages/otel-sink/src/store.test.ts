@@ -98,9 +98,9 @@ describe("the store", () => {
       const old = T0 - DEFAULT_RETENTION.spans.maxAgeMs - MINUTE;
       store.insert({ spans: spanRows(traces(Array.from({ length: 5 }, (_, i) => ({ trace: i + 1, span: 1, startMs: old + i, durationMs: 1 })))) });
       expect(store.prune(T0, 2)).toMatchObject({ spans: { aged: 4, capped: 0 }, done: false });
-      // a check of each signal is one delete, also when it deletes nothing: thus 2 deletes do not reach the three signals
+      // a check of each part is one delete, also when it deletes nothing: thus 2 deletes do not reach the 3 signals and the profiles
       expect(store.prune(T0, 2)).toMatchObject({ spans: { aged: 1, capped: 0 }, done: false });
-      expect(store.prune(T0, 3)).toMatchObject({ spans: { aged: 0, capped: 0 }, done: true });
+      expect(store.prune(T0, 4)).toMatchObject({ spans: { aged: 0, capped: 0 }, done: true });
       expect(store.sizes().spans.rows).toBe(0);
       expect(() => store.prune(T0, 0)).toThrow(RangeError);
     } finally {

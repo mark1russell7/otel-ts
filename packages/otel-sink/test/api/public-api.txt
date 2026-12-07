@@ -16,13 +16,19 @@ CoverageSignal: dist/coverage.d.ts#CoverageSignal
 CoverageView: dist/coverage.d.ts#CoverageView
 CoverageWindow: dist/coverage.d.ts#CoverageWindow
 DEFAULT_COVERAGE_KEYS: dist/coverage.d.ts#DEFAULT_COVERAGE_KEYS
+DEFAULT_PROFILE_RULE: dist/retention.d.ts#DEFAULT_PROFILE_RULE
 DEFAULT_RETENTION: dist/retention.d.ts#DEFAULT_RETENTION
 ERROR_SEVERITY: dist/query.d.ts#ERROR_SEVERITY
 EventRule: dist/retention.d.ts#EventRule
 EventWindow: dist/query.d.ts#EventWindow
 FAST_BURN: dist/slo.d.ts#FAST_BURN
+FLAME_ROOT: dist/profiles.d.ts#FLAME_ROOT
+FlameNode: dist/profiles.d.ts#FlameNode
+FlameView: dist/profiles.d.ts#FlameView
+FlameWindow: dist/profiles.d.ts#FlameWindow
 Flip: dist/slo.d.ts#Flip
 FlipIndicator: dist/slo.d.ts#FlipIndicator
+Frame: dist/profile-otlp.d.ts#Frame
 HARD_LIMIT_BYTES: dist/retention.d.ts#HARD_LIMIT_BYTES
 HistogramView: dist/query.d.ts#HistogramView
 Indicator: dist/slo.d.ts#Indicator
@@ -35,7 +41,7 @@ Link: dist/links.d.ts#Link
 LinkKey: dist/links.d.ts#LinkKey
 LinkSignal: dist/links.d.ts#LinkSignal
 LinkedByView: dist/query.d.ts#LinkedByView
-LogRow: dist/otlp.d.ts#LogRow
+type LogRow: dist/otlp.d.ts#LogRow
 LogView: dist/query.d.ts#LogView
 LogWindow: dist/query.d.ts#LogWindow
 LogqlAnswer: dist/logql.d.ts#LogqlAnswer
@@ -78,9 +84,12 @@ type OtlpSpanLink: @mark1russell7/otel-ts/otlp#OtlpSpanLink (external)
 PROFILES: dist/index.d.ts#PROFILES
 PROMQL_LOOKBACK_MS: dist/promql.d.ts#PROMQL_LOOKBACK_MS
 PRUNE_BATCHES: dist/index.d.ts#PRUNE_BATCHES
-PointRow: dist/otlp.d.ts#PointRow
+type PointRow: dist/otlp.d.ts#PointRow
 PointView: dist/query.d.ts#PointView
 PointWindow: dist/query.d.ts#PointWindow
+ProfileRow: dist/profile-otlp.d.ts#ProfileRow
+ProfileView: dist/profiles.d.ts#ProfileView
+type ProfilesExport: @mark1russell7/otel-ts/otlp#ProfilesExport (external)
 PromqlAnswer: dist/promql.d.ts#PromqlAnswer
 PromqlError: dist/promql.d.ts#PromqlError
 PromqlPlan: dist/promql.d.ts#PromqlPlan
@@ -91,16 +100,17 @@ RECEIVER_ROUTES: dist/api.d.ts#RECEIVER_ROUTES
 ROW_OVERHEAD: dist/store.d.ts#ROW_OVERHEAD
 RangeFunction: dist/logql.d.ts#RangeFunction
 RecordOf: dist/links.d.ts#RecordOf
-ResourceRow: dist/otlp.d.ts#ResourceRow
+type ResourceRow: dist/otlp.d.ts#ResourceRow
 ResourceView: dist/query.d.ts#ResourceView
 RetentionRules: dist/retention.d.ts#RetentionRules
-RowContext: dist/otlp.d.ts#RowContext
+type RowContext: dist/otlp.d.ts#RowContext
 Rows: dist/store.d.ts#Rows
 SIGNALS: dist/retention.d.ts#SIGNALS
 SINK_METRICS: dist/metrics.d.ts#SINK_METRICS
 SLOW_BURN: dist/slo.d.ts#SLOW_BURN
+SampleRow: dist/profile-otlp.d.ts#SampleRow
 SampleView: dist/logql.d.ts#SampleView
-ScopeRow: dist/otlp.d.ts#ScopeRow
+type ScopeRow: dist/otlp.d.ts#ScopeRow
 ScopeView: dist/query.d.ts#ScopeView
 SeriesView: dist/logql.d.ts#SeriesView
 ServiceView: dist/query.d.ts#ServiceView
@@ -113,12 +123,13 @@ SinkMetrics: dist/metrics.d.ts#SinkMetrics
 Slo: dist/slo.d.ts#Slo
 SpanEventView: dist/query.d.ts#SpanEventView
 SpanIndicator: dist/slo.d.ts#SpanIndicator
-SpanLinkRow: dist/otlp.d.ts#SpanLinkRow
+type SpanLinkRow: dist/otlp.d.ts#SpanLinkRow
 SpanLinkView: dist/query.d.ts#SpanLinkView
-SpanRow: dist/otlp.d.ts#SpanRow
+type SpanRow: dist/otlp.d.ts#SpanRow
 SpanView: dist/query.d.ts#SpanView
 SqlPart: dist/logql.d.ts#SqlPart
 SqlValue: dist/logql.d.ts#SqlValue
+StackRow: dist/profile-otlp.d.ts#StackRow
 Store: dist/store.d.ts#Store
 StoreOptions: dist/store.d.ts#StoreOptions
 TIME_COLUMN: dist/store.d.ts#TIME_COLUMN
@@ -129,7 +140,8 @@ TraceView: dist/query.d.ts#TraceView
 TraceWindow: dist/query.d.ts#TraceWindow
 type TracesExport: @mark1russell7/otel-ts/otlp#TracesExport (external)
 UNKNOWN_SERVICE: dist/otlp.d.ts#UNKNOWN_SERVICE
-Value: dist/otlp.d.ts#Value
+type Value: dist/otlp.d.ts#Value
+WORKING_DIRECTORY: dist/profile-otlp.d.ts#WORKING_DIRECTORY
 Window: dist/query.d.ts#Window
 attachApi: dist/api.d.ts#attachApi
 attributesOf: dist/otlp.d.ts#attributesOf
@@ -147,6 +159,10 @@ eventSizeKey: dist/store.d.ts#eventSizeKey
 eventWindowOf: dist/api.d.ts#eventWindowOf
 eventWindowProblems: dist/query.d.ts#eventWindowProblems
 events: dist/query.d.ts#events
+flame: dist/profiles.d.ts#flame
+flameWindowOf: dist/api.d.ts#flameWindowOf
+flameWindowProblems: dist/profiles.d.ts#flameWindowProblems
+framePath: dist/profile-otlp.d.ts#framePath
 isOwnEndpoint: dist/index.d.ts#isOwnEndpoint
 labelPaths: dist/logql.d.ts#labelPaths
 linkTarget: dist/links.d.ts#linkTarget
@@ -167,6 +183,9 @@ pointRows: dist/otlp.d.ts#pointRows
 pointWindowOf: dist/api.d.ts#pointWindowOf
 pointWindowProblems: dist/query.d.ts#pointWindowProblems
 points: dist/query.d.ts#points
+profileRows: dist/profile-otlp.d.ts#profileRows
+profileRuleOf: dist/retention.d.ts#profileRuleOf
+profiles: dist/profiles.d.ts#profiles
 promql: dist/promql.d.ts#promql
 promqlSql: dist/promql.d.ts#promqlSql
 promqlWindowOf: dist/api.d.ts#promqlWindowOf
@@ -208,7 +227,7 @@ export interface ApiOptions {
 export declare const MAX_BODY_BYTES: number;
 
 ### dist/api.d.ts#RECEIVER_ROUTES
-export declare const RECEIVER_ROUTES: readonly ["POST /v1/traces", "POST /v1/logs", "POST /v1/metrics"];
+export declare const RECEIVER_ROUTES: readonly ["POST /v1/traces", "POST /v1/logs", "POST /v1/metrics", "POST /v1development/profiles"];
 
 ### dist/api.d.ts#SinkIdentity
 export interface SinkIdentity {
@@ -225,6 +244,9 @@ export declare const coverageWindowOf: (url: string | undefined, nowMs: number) 
 
 ### dist/api.d.ts#eventWindowOf
 export declare const eventWindowOf: (url: string | undefined, nowMs: number) => EventWindow;
+
+### dist/api.d.ts#flameWindowOf
+export declare const flameWindowOf: (url: string | undefined, nowMs: number) => FlameWindow;
 
 ### dist/api.d.ts#logqlWindowOf
 export declare const logqlWindowOf: (url: string | undefined, nowMs: number) => LogqlWindow;
@@ -580,6 +602,99 @@ export declare const spanRows: (body: TracesExport) => SpanRow[];
 ### dist/otlp.d.ts#valueOf
 export declare const valueOf: (value: AnyValue | undefined) => Value;
 
+### dist/profile-otlp.d.ts#Frame
+export interface Frame {
+    readonly name: string;
+    readonly file: string;
+    readonly line: number;
+}
+
+### dist/profile-otlp.d.ts#ProfileRow
+export interface ProfileRow extends RowContext {
+    readonly profileId: string | null;
+    readonly service: string;
+    readonly timeNs: bigint;
+    readonly durationNs: bigint;
+    readonly sampleType: string;
+    readonly sampleUnit: string;
+    readonly period: number | null;
+    readonly samples: readonly SampleRow[];
+}
+
+### dist/profile-otlp.d.ts#SampleRow
+export interface SampleRow {
+    readonly stack: StackRow;
+    readonly count: number;
+    readonly total: number;
+    readonly offsetsUs: string | null;
+}
+
+### dist/profile-otlp.d.ts#StackRow
+export interface StackRow {
+    readonly hash: string;
+    readonly frames: string;
+}
+
+### dist/profile-otlp.d.ts#WORKING_DIRECTORY
+export declare const WORKING_DIRECTORY = "process.working_directory";
+
+### dist/profile-otlp.d.ts#framePath
+export declare const framePath: (url: string, workingDirectory?: string) => string;
+
+### dist/profile-otlp.d.ts#profileRows
+export declare const profileRows: (body: ProfilesExport) => ProfileRow[];
+
+### dist/profiles.d.ts#FLAME_ROOT
+export declare const FLAME_ROOT = "(all)";
+
+### dist/profiles.d.ts#FlameNode
+export interface FlameNode {
+    readonly name: string;
+    readonly file: string;
+    readonly self: number;
+    readonly total: number;
+    readonly children: readonly FlameNode[];
+}
+
+### dist/profiles.d.ts#FlameView
+export interface FlameView {
+    readonly sampleType: string;
+    readonly sampleUnit: string;
+    readonly profiles: number;
+    readonly root: FlameNode;
+}
+
+### dist/profiles.d.ts#FlameWindow
+export interface FlameWindow extends Window {
+    readonly type?: string | undefined;
+    readonly unit?: string | undefined;
+}
+
+### dist/profiles.d.ts#ProfileView
+export interface ProfileView {
+    readonly profileId: string | null;
+    readonly service: string;
+    readonly timeMs: number;
+    readonly durationMs: number;
+    readonly sampleType: string;
+    readonly sampleUnit: string;
+    readonly period: number | null;
+    readonly stacks: number;
+    readonly count: number;
+    readonly total: number;
+    readonly resource: ResourceView | null;
+    readonly scope: ScopeView | null;
+}
+
+### dist/profiles.d.ts#flame
+export declare const flame: (db: DatabaseSync, window: FlameWindow) => FlameView;
+
+### dist/profiles.d.ts#flameWindowProblems
+export declare const flameWindowProblems: (window: FlameWindow) => string[];
+
+### dist/profiles.d.ts#profiles
+export declare const profiles: (db: DatabaseSync, window: Window) => ProfileView[];
+
 ### dist/promql.d.ts#PROMQL_LOOKBACK_MS
 export declare const PROMQL_LOOKBACK_MS = 300000;
 
@@ -853,6 +968,9 @@ export declare const traceWindowProblems: (window: TraceWindow) => string[];
 ### dist/query.d.ts#windowProblems
 export declare const windowProblems: (window: Window) => string[];
 
+### dist/retention.d.ts#DEFAULT_PROFILE_RULE
+export declare const DEFAULT_PROFILE_RULE: SignalRule;
+
 ### dist/retention.d.ts#DEFAULT_RETENTION
 export declare const DEFAULT_RETENTION: RetentionRules;
 
@@ -869,6 +987,7 @@ export type RetentionRules = {
     readonly [signal in Signal]: SignalRule;
 } & {
     readonly events?: readonly EventRule[] | undefined;
+    readonly profiles?: SignalRule | undefined;
 };
 
 ### dist/retention.d.ts#SIGNALS
@@ -886,6 +1005,9 @@ export interface SignalRule {
 ### dist/retention.d.ts#eventRuleOf
 export declare const eventRuleOf: (rules: readonly EventRule[], name: string) => EventRule | undefined;
 
+### dist/retention.d.ts#profileRuleOf
+export declare const profileRuleOf: (rules: RetentionRules) => SignalRule;
+
 ### dist/retention.d.ts#retentionOf
 export declare const retentionOf: (json: string) => RetentionRules;
 
@@ -893,7 +1015,7 @@ export declare const retentionOf: (json: string) => RetentionRules;
 export declare const retentionProblems: (rules: RetentionRules) => string[];
 
 ### dist/routes.d.ts#QUERY_ROUTES
-export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/coverage", "GET /api/health"];
+export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/coverage", "GET /api/profiles", "GET /api/flame", "GET /api/health"];
 
 ### dist/slo.d.ts#BURN_WINDOWS
 export declare const BURN_WINDOWS: Readonly<Record<string, number>>;
@@ -989,6 +1111,7 @@ export declare const MIGRATIONS: readonly Migration[];
 export type Pruned = {
     readonly [signal in Signal]: SignalPrune;
 } & {
+    readonly profiles: SignalPrune;
     readonly events: {
         readonly [pattern: string]: SignalPrune;
     };
@@ -1003,6 +1126,7 @@ export interface Rows {
     readonly spans?: readonly SpanRow[];
     readonly logs?: readonly LogRow[];
     readonly points?: readonly PointRow[];
+    readonly profiles?: readonly ProfileRow[];
 }
 
 ### dist/store.d.ts#SignalPrune
@@ -1026,6 +1150,7 @@ export interface Store {
     sizes(): {
         readonly [signal in Signal]: SignalSize;
     } & {
+        readonly profiles: SignalSize;
         readonly events: {
             readonly [pattern: string]: SignalSize;
         };
@@ -1033,6 +1158,7 @@ export interface Store {
     deleted(): {
         readonly [signal in Signal]: SignalPrune;
     } & {
+        readonly profiles: SignalPrune;
         readonly events: {
             readonly [pattern: string]: SignalPrune;
         };

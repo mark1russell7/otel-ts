@@ -35,6 +35,15 @@
         {
           "attributes": [
             {
+              "name": "signal",
+              "value": "profiles"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
               "name": "rule",
               "value": "alerts.*"
             },
@@ -77,6 +86,15 @@
             {
               "name": "signal",
               "value": "points"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "signal",
+              "value": "profiles"
             }
           ],
           "value": 0
@@ -190,6 +208,32 @@
             {
               "name": "signal",
               "value": "points"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "reason",
+              "value": "age"
+            },
+            {
+              "name": "signal",
+              "value": "profiles"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "reason",
+              "value": "size"
+            },
+            {
+              "name": "signal",
+              "value": "profiles"
             }
           ],
           "value": 0

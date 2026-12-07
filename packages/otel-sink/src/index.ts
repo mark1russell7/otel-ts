@@ -6,10 +6,44 @@ import { DEFAULT_RETENTION, type RetentionRules } from "./retention.ts";
 import { sloProblems, type Slo } from "./slo.ts";
 import { openStore, type Store } from "./store.ts";
 
-export { attachApi, coverageWindowOf, eventWindowOf, logqlWindowOf, nameWindowOf, pointWindowOf, promqlWindowOf, receiver, traceWindowOf, windowOf, MAX_BODY_BYTES, QUERY_ROUTES, RECEIVER_ROUTES, type ApiOptions, type SinkIdentity } from "./api.ts";
+export { attachApi, coverageWindowOf, eventWindowOf, flameWindowOf, logqlWindowOf, nameWindowOf, pointWindowOf, promqlWindowOf, receiver, traceWindowOf, windowOf, MAX_BODY_BYTES, QUERY_ROUTES, RECEIVER_ROUTES, type ApiOptions, type SinkIdentity } from "./api.ts";
 export * from "./coverage.ts";
 export * from "./metrics.ts";
-export * from "./otlp.ts";
+// The names one by one: `resourceOf` and `scopeOf` of the module are for the converter of profiles only.
+export {
+  attributesOf,
+  logRows,
+  OtlpShapeError,
+  pointRows,
+  spanRows,
+  UNKNOWN_SERVICE,
+  valueOf,
+  type AnyValue,
+  type KeyValue,
+  type LogRow,
+  type LogsExport,
+  type MetricsExport,
+  type Nanos,
+  type OtlpHistogramPoint,
+  type OtlpLogRecord,
+  type OtlpMetric,
+  type OtlpNumberPoint,
+  type OtlpResource,
+  type OtlpScope,
+  type OtlpSpan,
+  type OtlpSpanEvent,
+  type OtlpSpanLink,
+  type PointRow,
+  type ResourceRow,
+  type RowContext,
+  type ScopeRow,
+  type SpanLinkRow,
+  type SpanRow,
+  type TracesExport,
+  type Value,
+} from "./otlp.ts";
+export * from "./profile-otlp.ts";
+export * from "./profiles.ts";
 export * from "./query.ts";
 export * from "./links.ts";
 export * from "./logql.ts";

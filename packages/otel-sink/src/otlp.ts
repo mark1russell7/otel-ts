@@ -139,8 +139,11 @@ export const valueOf = (value: AnyValue | undefined): Value => {
 export const attributesOf = (list: readonly KeyValue[] = []): { readonly [key: string]: Value } =>
   Object.fromEntries(list.map(({ key, value }) => [key, valueOf(value)]));
 
-/** The service and the row of a resource. A resource with no attributes gives no row. */
-const resourceOf = (resource: OtlpResource | undefined): { readonly service: string; readonly resource: ResourceRow | null } => {
+/**
+ * The service and the row of a resource. A resource with no attributes gives no row. The converter of profiles also
+ * uses it. It is not part of the public API: the entry names the exports of this module one by one.
+ */
+export const resourceOf = (resource: OtlpResource | undefined): { readonly service: string; readonly resource: ResourceRow | null } => {
   const attributes = attributesOf(resource?.attributes);
   const name = attributes["service.name"];
   const service = typeof name === "string" && name !== "" ? name : UNKNOWN_SERVICE;
@@ -150,8 +153,8 @@ const resourceOf = (resource: OtlpResource | undefined): { readonly service: str
   return { service, resource: { hash: sha256Hex(text), attributes: text } };
 };
 
-/** The row of a scope, or null for a scope with no name and no version */
-const scopeOf = (scope: OtlpScope | undefined): ScopeRow | null => {
+/** The row of a scope, or null for a scope with no name and no version. It is not part of the public API, as `resourceOf`. */
+export const scopeOf = (scope: OtlpScope | undefined): ScopeRow | null => {
   const name = typeof scope?.name === "string" ? scope.name : "";
   const version = typeof scope?.version === "string" ? scope.version : "";
   return name === "" && version === "" ? null : { name, version };

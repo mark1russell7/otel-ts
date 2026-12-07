@@ -139,7 +139,7 @@ describe("the events in the store", () => {
   });
 
   it("gives each rule its turn when one prune budget does not reach all the rules", () => {
-    // Each part takes one delete for its age. With 3 signals and 5 rules, a budget of 2 reaches 2 parts at most.
+    // Each part takes one delete for its age. With 3 signals, the profiles and 5 rules, a budget of 2 reaches 2 parts at most.
     const patterns = ["e0", "e1", "e2", "e3", "e4"];
     const store = openStore(":memory:", { rules: withEvents(...patterns.map((pattern) => rule(pattern, DAY))) });
     try {
@@ -149,9 +149,9 @@ describe("the events in the store", () => {
         store.prune(T0, 2);
         prunes++;
       }
-      // 8 parts at 2 deletes each: 4 prunes, and the last ends with all the rules pruned
-      expect([count(store, "events"), prunes]).toEqual([0, 4]);
-      expect(store.prune(T0, 8).done).toBe(true);
+      // 9 parts at 2 deletes each: 5 prunes, and the last ends with all the rules pruned
+      expect([count(store, "events"), prunes]).toEqual([0, 5]);
+      expect(store.prune(T0, 9).done).toBe(true);
     } finally {
       store.close();
     }
