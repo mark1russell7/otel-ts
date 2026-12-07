@@ -170,6 +170,8 @@ const VIEWS: readonly { readonly name: GateView; readonly search: string }[] = [
   { name: "metrics", search: `&promql=${encodeURIComponent(metricQuery("nodejs.eventloop.delay.max"))}` },
   // A sink answers offset, and the sample refuses it: the view shows the problem and marks its position.
   { name: "promql-problem", search: `&promql=${encodeURIComponent("max by (service) (nodejs_eventloop_delay_max offset 1h)")}` },
+  // The flame graph of the sample CPU profiles
+  { name: "profiles", search: "&tab=profiles" },
 ];
 
 /** The paths that the page asked for and the server did not have */

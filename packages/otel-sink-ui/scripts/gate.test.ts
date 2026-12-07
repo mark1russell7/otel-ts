@@ -75,6 +75,13 @@ describe("readGate", () => {
     expect(readGate(frame(FIT, [], tabs), "x", 390, "trace").problems.slice(0, 2)).toEqual(["x: the waterfall shows no span", "x: the span details are not open"]);
   });
 
+  it("counts the functions of the flame graph, and fails a profiles view with no graph", () => {
+    const tabs = 'role="tab" role="tab" role="tab" role="tab"';
+    const flame = readGate(frame(FIT, [], `${tabs} role="tree" aria-label="Flame graph" role="treeitem" role="treeitem"`), "profiles-390-dark", 390, "profiles");
+    expect(flame).toMatchObject({ records: 2, charts: 1, problems: [] });
+    expect(readGate(frame(FIT, [], tabs), "x", 390, "profiles").problems.slice(0, 2)).toEqual(["x: the flame graph shows no function", "x: the flame graph did not render"]);
+  });
+
   it("counts the series of a LogQL metric query, and the mark and problem of a refused LogQL query", () => {
     const tabs = 'role="tab" role="tab" role="tab" role="tab"';
     const series = readGate(frame(FIT, [], `${tabs} class="u-over" <li data-series="a" style="x"> <li data-series="b" style="x">`), "logql-390-dark", 390, "logql");
