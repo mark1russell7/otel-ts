@@ -5,7 +5,7 @@ The views of traces, logs, metrics and profiles of an [otel-sink](../otel-sink),
 through one query function that the page gives. Thus they make no request of their own, and they need no Grafana
 server.
 
-The views have the page frame, the logs view and the traces view:
+The views have the page frame, the logs view, the traces view and the metrics view:
 
 - the frame: the time range, the service, the light or dark theme, and the tabs Logs, Traces, Metrics and Profiles.
 - the logs view: a filter by least severity, the log volume by severity as stacked bars, and the records with the newest
@@ -19,6 +19,17 @@ The views have the page frame, the logs view and the traces view:
   axis. Each event of a span has a mark on its bar. A pointer or the focus on a mark shows the name and
   the time of the event. A span opens its details: its times, its ids, its status message and its scope. The details also show its
   attributes, its resource, its events, its links and its log records.
+- the metrics view: a picker of the metric names of the sink, and one query box for its route `promql`, with example
+  queries. The names come from the route `names`. A picked metric fills the box with the query of its largest value
+  by service, and runs it. The series show as lines on one chart, with the labels of each series. The time range and the
+  service of the frame apply to the query. The view shows the problem of a refused query, and marks its position in
+  the query.
+
+A metric name has dots in OpenTelemetry, and a PromQL name has none. The picker writes `_` for each dot, because the
+sink reads each `_` of a name as `_` or a dot. Thus `nodejs.eventloop.delay.max` gives the query
+`max by (service) (nodejs_eventloop_delay_max)`. A name with other characters gets the quoted form, for example
+`{"queue-depth"}`. A histogram has no series under its plain name. For a picked metric with no series, the view offers
+the queries of its `_count` and `_bucket` series.
 
 The details show the full record of otel-sink 0.4.10 and later:
 
@@ -31,8 +42,7 @@ The details show the full record of otel-sink 0.4.10 and later:
 A record from a sink before 0.4.10 has no resource, no scope, no events and no links. The views do not show these
 parts for such a record.
 
-The views of metrics (a metric picker, the chart, the traces of a point) and profiles (a flame graph) come in the next
-versions. Their tabs say so.
+The view of profiles (a flame graph) comes in a next version. Its tab says so.
 
 ## Use in a page with no bundler
 
@@ -57,14 +67,20 @@ The entry `./bundle` is one ES module with React, @grafana/ui and the views (`di
 
 The query function gets a route of the sink (`logs`, `services`, `trace` and the others) and the query string of the
 route as an object. It resolves to the JSON body of the answer. A 400 answer of the sink has the field `problems`: give
-it as the error, and the view shows the problems. A 400 answer of the route `logql` also has the field `position`, and
-the view marks that character of the query.
+it as the error, and the view shows the problems. A 400 answer of the routes `logql` and `promql` also has the field
+`position`, and the view marks that character of the query.
 
 The bundle needs no `unsafe-eval` in the content security policy of the page. The demo page `dist/bundle/demo.html`
 shows the views on sample data: `?mode=light`, `?tab=traces` and `?now=<ms>` change it. `?trace=<trace id>` opens one
 trace, and `?span=<span id>` opens the details of one of its spans. `?logql=<query>` sends one LogQL query from the logs
-view. The options `trace`, `span` and `logql` of `mount` do the same. The demo has no sink: its sample answers only a
-service selector, line filters and `count_over_time`, with `sum by (service)`, and refuses other LogQL.
+view. `?promql=<query>` opens the metrics view and sends one PromQL query. The options `trace`, `span`, `logql` and
+`promql` of `mount` do the same. With `promql` and no `tab`, the page opens the Metrics tab.
+
+The demo has no sink. Its sample answers only a small part of each query language, and refuses the other queries:
+
+- LogQL: a service selector, line filters and `count_over_time`, with `sum by (service)`.
+- PromQL: one metric with label matchers, `rate` of it over a range, and `sum`, `avg`, `min`, `max` or `count` of the
+  result, with `by (labels)`. The sample metrics are four metrics of the Node.js runtime, from three services.
 
 ## Use with a bundler
 
@@ -76,7 +92,8 @@ mount(element, { query: sampleQuery(Date.now()) });
 ```
 
 The root entry has no React. It has the query function type, the time ranges and the severity levels of OTLP. It also
-has the decoders of the answers and the sample data.
+has the decoders of the answers, the query of a metric (`metricQuery`, `promqlParams`, `readPromql`) and the sample
+data.
 
 The entry `./mount` is the bundle, so the page and the bundle each have their own React. The package depends only on
 @mark1russell7/optional: a page that installs it does not install @grafana/ui and its dependencies. @grafana/ui and React
@@ -95,7 +112,8 @@ The CI opens the demo in headless Chrome on screens of 1280 and 390 px, in dark 
 page has the policy of a site page. The CI fails in these conditions:
 
 - a view does not render. In the trace view, the open span must show its event marks, its resource and its links. The
-  trace must also show the spans that link to it.
+  trace must also show the spans that link to it. The metrics view must show its picker, the chart and the series of
+  a query, and the problem of a refused query with its mark.
 - the page is wider than its screen, or a form control is wider than its box.
 - the page asks for a file that the bundle does not have.
 - the page makes a request to another origin.

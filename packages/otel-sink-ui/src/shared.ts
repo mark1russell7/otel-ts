@@ -48,7 +48,7 @@ export const useWidth = (): [RefObject<HTMLDivElement | null>, number] => {
 export type Load<T> =
   | { readonly state: "loading" }
   | { readonly state: "done"; readonly data: T }
-  /** `position` is the position of the problem in a LogQL query, when the answer gives it. */
+  /** `position` is the position of the problem in a LogQL or PromQL query, when the answer gives it. */
   | { readonly state: "failed"; readonly problem: string; readonly position: number | undefined };
 
 /** This hook starts a query again when one of its keys changes. A late answer of an older run is dropped. */

@@ -1,13 +1,16 @@
 /**
- * Sample data for the demo and the tests. It has three services with log records and traces over the last hour. A fixed
- * rule makes them, with no random numbers. `sampleQuery` answers the routes as an otel-sink does, with its filters.
- * The records have the resource and the scope of their service, the spans have events and some have links. The
- * oldest records are as a sink before 0.4.10 gives them: no resource, no scope, no events and no links.
+ * Sample data for the demo and the tests. It has three services with log records, traces and metrics over the last
+ * hour. A fixed rule makes them, with no random numbers. `sampleQuery` answers the routes as an otel-sink does, with
+ * its filters. The records have the resource and the scope of their service, the spans have events and some have
+ * links. The oldest records are as a sink before 0.4.10 gives them: no resource, no scope, no events and no links.
+ * The metrics are in `sample-metrics.ts`.
  */
 import type { LogRow, Resource, Scope, SeriesRow, ServiceRow, SinkParams, SinkQuery, SinkRoute } from "./model.ts";
+import { sampleMetricNames, samplePromql, sampleSeries } from "./sample-metrics.ts";
+import { numberParam, SAMPLE_SERVICES, sampleWindow, scannerOf, seriesAnswer, type SampleProblem } from "./sample-parts.ts";
 import type { LinkedBy, SpanLink, SpanRow, TraceDetail, TraceRow } from "./traces.ts";
 
-const SERVICES = ["checkout", "inventory", "gateway"] as const;
+const SERVICES = SAMPLE_SERVICES;
 
 /**
  * This function gives the resource of a sample service: 12 attributes, so the details fold the last 4. Each service
@@ -188,20 +191,19 @@ const nameMatches = (name: string, pattern: string): boolean => (pattern.endsWit
 /** This function gives the span counts of the sample services. */
 export const sampleServices = (): ServiceRow[] => SERVICES.map((service, i) => ({ service, spans: 1200 - i * 300, failed: 12 + i * 9 }));
 
-const numberParam = (params: SinkParams, key: string): number | undefined => {
-  const value = params[key];
-  return value === undefined ? undefined : Number(value);
-};
-
 /**
  * This function gives a query function over the sample data that ends at `nowMs`. It filters the logs by `since`,
- * `until`, `service`, `severity` and `limit`, as the sink does. The route `logql` answers only a small part of LogQL. Its
- * refusals say that the demo has no sink. A route with no sample data answers an empty array.
+ * `until`, `service`, `severity` and `limit`, as the sink does. The routes `logql` and `promql` answer only a small
+ * part of LogQL and of PromQL. Their refusals say that the demo has no sink. The route `names` answers the names of
+ * the sample metrics. A route with no sample data answers an empty array.
  */
 export const sampleQuery = (nowMs: number): SinkQuery => {
   const logs = sampleLogs(nowMs);
   const traces = sampleTraces(nowMs);
+  const metrics = sampleSeries(nowMs);
   return async (route: SinkRoute, params: SinkParams): Promise<unknown> => {
+    if (route === "names") return sampleMetricNames(nowMs, metrics, params);
+    if (route === "promql") return samplePromql(nowMs, metrics, params);
     if (route === "services") return sampleServices();
     if (route === "traces") return searchTraces(nowMs, traces, params);
     if (route === "trace") {
@@ -252,20 +254,8 @@ const searchTraces = (nowMs: number, traces: readonly TraceRow[], params: SinkPa
     .slice(0, limit);
 };
 
-/** A 400 answer of the sample, in the shape of a 400 answer of the route `logql` of the sink */
-interface SampleProblem {
-  readonly problems: readonly string[];
-  readonly position?: number;
-}
-
 /** The part of LogQL that the sample answers. A sink answers a larger part. */
 const SAMPLE_SUBSET = "The demo has no sink. Its sample answers only a service selector, line filters and count_over_time with sum by (service)";
-
-/** A refusal of the sample at a position of the query */
-const refusal = (expected: string, position: number): SampleProblem => ({
-  problems: [`${SAMPLE_SUBSET}. Here it expects ${expected} (at position ${position}).`],
-  position,
-});
 
 /** The parts of a query that the sample runs */
 interface SamplePlan {
@@ -277,77 +267,38 @@ interface SamplePlan {
   readonly metric: { readonly rangeMs: number; readonly byService: boolean } | null;
 }
 
-const DURATION_MS: Readonly<Record<string, number>> = { ms: 1, s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
-
 /**
  * This function reads a query of the sample subset of LogQL. It throws a `SampleProblem` at the first part that the
  * sample does not answer. It is not the grammar of LogQL: a sink reads each query with the grammar of Grafana.
  */
 const samplePlan = (query: string): SamplePlan => {
-  let at = 0;
-  /** This function takes the text of `re` at the position, and skips the spaces after it. */
-  const take = (re: RegExp): RegExpExecArray | undefined => {
-    const sticky = new RegExp(re.source, "y");
-    sticky.lastIndex = at;
-    const match = sticky.exec(query) ?? undefined;
-    if (match !== undefined) at = sticky.lastIndex + (/^\s*/.exec(query.slice(sticky.lastIndex))?.[0].length ?? 0);
-    return match;
-  };
-  const need = (re: RegExp, expected: string): RegExpExecArray => {
-    const match = take(re);
-    if (match === undefined) throw refusal(expected, at);
-    return match;
-  };
-  /** This function reads a quoted text. The escapes of LogQL that JSON does not have get a refusal. */
-  const quoted = (): string => {
-    const start = at;
-    const source = need(/"(?:[^"\\]|\\.)*"/, "a quoted text")[0];
-    try {
-      return String(JSON.parse(source));
-    } catch {
-      throw refusal("a quoted text with the escapes of JSON", start);
-    }
-  };
-  /** This function compiles a regular expression of the query. A selector matches all of a value, a line filter a part. */
-  const regex = (pattern: string, whole: boolean, position: number): RegExp => {
-    try {
-      return new RegExp(whole ? `^(?:${pattern})$` : pattern);
-    } catch {
-      throw refusal("a valid regular expression", position);
-    }
-  };
-  take(/\s*/);
+  const { at, take, need, quoted, regex, matcher, range, refusal } = scannerOf(query, SAMPLE_SUBSET);
   const sum = take(/sum\b/) !== undefined;
   const byService = !sum || take(/by\s*\(\s*service\s*\)/) !== undefined;
   if (sum) need(/\(/, "(");
   const metric = take(/count_over_time\b/) !== undefined;
-  if (sum && !metric) throw refusal("count_over_time", at);
+  if (sum && !metric) throw refusal("count_over_time", at());
   if (metric) need(/\(/, "(");
   need(/\{/, "a stream selector {service=...}");
   need(/service\b/, "the label service");
-  const op = need(/=~|!~|!=|=/, "=, !=, =~ or !~")[0];
-  const valueAt = at;
-  const value = quoted();
-  const pattern = op.endsWith("~") ? regex(value, true, valueAt) : undefined;
-  const service = (s: string): boolean => (pattern === undefined ? s === value : pattern.test(s)) === !op.startsWith("!");
+  // A selector matches all of a value, a line filter a part.
+  const service = matcher();
   need(/\}/, "}");
   const lines: ((body: string) => boolean)[] = [];
   for (let filter = take(/\|=|!=|\|~|!~/); filter !== undefined; filter = take(/\|=|!=|\|~|!~/)) {
     const lineOp = filter[0];
-    const textAt = at;
+    const textAt = at();
     const text = quoted();
     const linePattern = lineOp.endsWith("~") ? regex(text, false, textAt) : undefined;
     lines.push((body) => (linePattern === undefined ? body.includes(text) : linePattern.test(body)) === !lineOp.startsWith("!"));
   }
   let rangeMs = 0;
   if (metric) {
-    const range = need(/\[(\d+)(ms|s|m|h|d)\]/, "a range such as [5m]");
-    rangeMs = Number(range[1]) * (DURATION_MS[range[2] ?? "m"] ?? 60_000);
-    if (rangeMs < 1) throw refusal("a range from 1 ms", at);
+    rangeMs = range();
     need(/\)/, ")");
     if (sum) need(/\)/, ")");
   }
-  if (at < query.length) throw refusal(metric ? "the end of the query" : "a line filter |=, !=, |~ or !~", at);
+  if (at() < query.length) throw refusal(metric ? "the end of the query" : "a line filter |=, !=, |~ or !~", at());
   return { service, lines, metric: metric ? { rangeMs, byService } : null };
 };
 
@@ -360,20 +311,16 @@ const sampleLogql = (nowMs: number, logs: readonly LogRow[], params: SinkParams)
   const query = String(params["query"] ?? "");
   if (query.trim() === "") throw { problems: ["query must be a LogQL query of 1 to 4096 characters"] } satisfies SampleProblem;
   const plan = samplePlan(query);
-  const since = numberParam(params, "since") ?? nowMs - 3_600_000;
-  const until = numberParam(params, "until") ?? nowMs;
-  const limit = numberParam(params, "limit") ?? 100;
-  const service = params["service"];
+  const window = sampleWindow(nowMs, params);
+  const { since, until, limit, service } = window;
   const match = (r: LogRow): boolean => (service === undefined || r.service === service) && plan.service(r.service) && plan.lines.every((line) => line(r.body));
   if (plan.metric === null) return { kind: "logs", records: logs.filter((r) => r.timeMs >= since && r.timeMs <= until && match(r)).slice(0, limit) };
   const { rangeMs, byService } = plan.metric;
-  const stepMs = numberParam(params, "step") ?? Math.max(1000, Math.ceil((until - since) / 100));
-  const times = Array.from({ length: Math.floor((until - since) / stepMs) + 1 }, (_, i) => since + i * stepMs);
   const matched = logs.filter(match);
   const groups = byService ? [...new Set(matched.map((r) => r.service))].sort() : [undefined];
   const series: SeriesRow[] = groups.map((group) => ({
     labels: group === undefined ? {} : { service: group },
-    points: times.map((t) => ({ timeMs: t, value: matched.filter((r) => (group === undefined || r.service === group) && r.timeMs > t - rangeMs && r.timeMs <= t).length })),
+    points: window.times.map((t) => ({ timeMs: t, value: matched.filter((r) => (group === undefined || r.service === group) && r.timeMs > t - rangeMs && r.timeMs <= t).length })),
   }));
-  return { kind: "series", stepMs, series: series.slice(0, limit), truncated: series.length > limit };
+  return seriesAnswer(window, series);
 };

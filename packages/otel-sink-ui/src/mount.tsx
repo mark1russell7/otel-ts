@@ -13,7 +13,7 @@ export interface MountOptions {
   readonly query: SinkQuery;
   /** The first theme. The default is dark. */
   readonly mode?: ThemeMode | undefined;
-  /** The first tab. The default is the logs. */
+  /** The first tab. The default is the metrics when `promql` is given, else the logs. */
   readonly tab?: TabId | undefined;
   /** The trace that the traces view opens first, for a link to one trace */
   readonly trace?: string | undefined;
@@ -23,6 +23,8 @@ export interface MountOptions {
   readonly now?: (() => number) | undefined;
   /** The LogQL query that the logs view runs first. When it is given, the logs view opens in its LogQL mode. */
   readonly logql?: string | undefined;
+  /** The PromQL query that the metrics view runs first. When it is given and `tab` is not, the page opens the metrics. */
+  readonly promql?: string | undefined;
 }
 
 /** This function renders the views into `element` and gives the function that removes them. */
@@ -30,7 +32,7 @@ export const mount = (element: Element, options: MountOptions): (() => void) => 
   const root = createRoot(element);
   root.render(
     <StrictMode>
-      <App query={options.query} mode={options.mode} tab={options.tab} trace={options.trace} span={options.span} now={options.now} logql={options.logql} />
+      <App query={options.query} mode={options.mode} tab={options.tab} trace={options.trace} span={options.span} now={options.now} logql={options.logql} promql={options.promql} />
     </StrictMode>,
   );
   return () => root.unmount();

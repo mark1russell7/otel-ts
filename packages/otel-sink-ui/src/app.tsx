@@ -1,6 +1,6 @@
 /**
- * The page of the views: the frame (time range, service, theme, tabs), the logs view and the traces view. The views of
- * metrics and profiles come in the next versions. Their tabs show what comes.
+ * The page of the views: the frame (time range, service, theme, tabs), the logs view, the traces view and the metrics
+ * view. The view of profiles comes in a next version. Its tab shows what comes.
  */
 import { applyFieldOverrides, createTheme, dateTime, FieldColorModeId, FieldType, toDataFrame, type DataFrame, type GrafanaTheme2 } from "@grafana/data";
 import { GraphDrawStyle, LegendDisplayMode, StackingMode } from "@grafana/schema";
@@ -28,6 +28,7 @@ import {
 import { colorsOf, timeText, useLoad, useWidth } from "./shared.ts";
 import { LinkButton, Pairs, ResourceBlock, type Pair } from "./details.tsx";
 import { LogqlView } from "./logql-view.tsx";
+import { MetricsView } from "./metrics-view.tsx";
 import { TracesView } from "./traces-view.tsx";
 
 /** The properties of the page */
@@ -36,6 +37,7 @@ export interface AppProps {
   readonly mode?: ThemeMode | undefined;
   /** The clock of the time ranges. The default is `Date.now`. */
   readonly now?: (() => number) | undefined;
+  /** The first tab. The default is the metrics when `promql` is given, else the logs. */
   readonly tab?: TabId | undefined;
   /** The trace that the traces view opens first, for a link to one trace */
   readonly trace?: string | undefined;
@@ -43,6 +45,8 @@ export interface AppProps {
   readonly span?: string | undefined;
   /** The LogQL query that the logs view runs first, in its LogQL mode */
   readonly logql?: string | undefined;
+  /** The PromQL query that the metrics view runs first */
+  readonly promql?: string | undefined;
 }
 
 const TABS: readonly { readonly id: TabId; readonly label: string }[] = [
@@ -339,10 +343,12 @@ const BOX_SIZING = [
 ].join("\n");
 
 /** The page: the frame and the selected view */
-export const App = ({ query, mode: initialMode = "dark", now = Date.now, tab: initialTab = "logs", trace, span, logql }: AppProps): ReactNode => {
+export const App = ({ query, mode: initialMode = "dark", now = Date.now, tab: initialTab, trace, span, logql, promql }: AppProps): ReactNode => {
   const [mode, setMode] = useState<ThemeMode>(initialMode);
   const theme = useMemo(() => createTheme({ colors: { mode } }), [mode]);
-  const [tab, setTab] = useState<TabId>(initialTab);
+  const [tab, setTab] = useState<TabId>(initialTab ?? (promql === undefined ? "logs" : "metrics"));
+  // The last PromQL query stays when the tab changes, and runs again in the metrics view.
+  const [metricsQuery, setMetricsQuery] = useState(promql);
   const [preset, setPreset] = useState("1h");
   const [service, setService] = useState("");
   const [reload, setReload] = useState(0);
@@ -417,7 +423,7 @@ export const App = ({ query, mode: initialMode = "dark", now = Date.now, tab: in
             onTrace={(id, spanId) => setTarget({ traceId: id, span: spanId })}
           />
         ) : null}
-        {tab === "metrics" ? <Coming what="metrics" detail="A metric picker, the chart over the time range and the traces of a point." /> : null}
+        {tab === "metrics" ? <MetricsView query={query} range={range} service={service} theme={theme} reload={reload} first={metricsQuery} onRun={setMetricsQuery} /> : null}
         {tab === "profiles" ? <Coming what="profiles" detail="The flame graph of the CPU profiles of a service." /> : null}
       </div>
     </ThemeContext.Provider>

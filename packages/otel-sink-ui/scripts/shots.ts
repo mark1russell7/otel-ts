@@ -1,8 +1,8 @@
 // The screenshot gate of the views: it serves dist/bundle with the content security policy of a page of the site
 // (no eval, connect-src 'self'), opens the demo in headless Chrome at 1280 and 390 wide, in dark and light, and writes
 // a PNG of each view (the logs, the trace search, one failed trace with its span details, events and links) to the folder of its
-// argument. It also shows the series of a LogQL metric query and the problem of a refused LogQL query. It fails in
-// these conditions:
+// argument. It also shows the series of a LogQL metric query and the problem of a refused LogQL query. In the metrics
+// view, it shows the series of a PromQL query and the problem of a refused PromQL query. It fails in these conditions:
 //
 // - a view does not render;
 // - the page is wider than its screen, or a form control is wider than its box;
@@ -22,6 +22,7 @@ import { tmpdir } from "node:os";
 import { dirname, extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { metricQuery } from "../src/metrics.ts";
 import { sampleSpans } from "../src/sample.ts";
 import { readGate, type GateView } from "./gate.ts";
 
@@ -165,6 +166,10 @@ const VIEWS: readonly { readonly name: GateView; readonly search: string }[] = [
   { name: "logql", search: `&logql=${encodeURIComponent('sum by (service) (count_over_time({service=~".+"}[5m]))')}` },
   // A sink refuses line_format, and the sample refuses it too: the view shows the problem and marks its position.
   { name: "logql-problem", search: `&logql=${encodeURIComponent('{service="checkout"} |= "503" | line_format "{{.body}}"')}` },
+  // The query of a picked metric: the page opens the metrics view, and the picker shows the metric.
+  { name: "metrics", search: `&promql=${encodeURIComponent(metricQuery("nodejs.eventloop.delay.max"))}` },
+  // A sink answers offset, and the sample refuses it: the view shows the problem and marks its position.
+  { name: "promql-problem", search: `&promql=${encodeURIComponent("max by (service) (nodejs_eventloop_delay_max offset 1h)")}` },
 ];
 
 /** The paths that the page asked for and the server did not have */
