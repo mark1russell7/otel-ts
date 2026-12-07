@@ -109,10 +109,13 @@ jobs:
           path: cpu/
       - name: Read the CPU time of a capture over the five runs
         env:
-          # The margin is a ratio of CPU times, profile over plain. It is empty until 5 runs give it: the read then only
-          # reports, and it prints the margin and the stamp that its runs give.
-          CPU_MARGIN: ""
-          CPU_ENGINES_STAMP: ""
+          # The margin is a ratio of CPU times, profile over plain. It comes from the 5 jobs of run 47746324232
+          # (2026-12-07): the ratios were 1.081 to 1.091, and the A/A ratios were 0.999 to 1.004. The margin is the worst
+          # log ratio plus the spread of the jobs. The arm profile samples during all of its work. A collector with the
+          # default window of 10 s each minute thus adds about one sixth of this cost: about 1.4 %. To set the margin
+          # again, empty CPU_MARGIN: the read then prints the margin and the stamp of its runs.
+          CPU_MARGIN: "1.0982"
+          CPU_ENGINES_STAMP: "@mark1russell7/text@0.0.30#b0c28db10abd @opentelemetry/api@1.10.0#5c6e6fc938fb"
         run: node bench/cpu.ts verdict "$GITHUB_WORKSPACE/cpu"
 
   measure-ok:
