@@ -394,7 +394,7 @@ importers:
     dependencies:
       '@mark1russell7/optional':
         specifier: ^1.6.0
-        version: 1.6.0
+        version: 1.7.0
     devDependencies:
       '@grafana/data':
         specifier: 13.3.2
@@ -1275,8 +1275,8 @@ packages:
       async-browser-context:
         optional: true
 
-  '@mark1russell7/optional@1.6.0':
-    resolution: {integrity: sha512-IODICW4PK5rOYNA0WOOhHEWsjauGbEk95zBcq8jJdidoCmzQbORTvOXF2P8YiRW0gaQf2LndeBm5k2lrWc9zKg==}
+  '@mark1russell7/optional@1.7.0':
+    resolution: {integrity: sha512-HA4K5DP6Tbdgkz5yNl4aYnLSE5HwLwS1W5u9KV9vo6mzNF570pSs5jf/BaVq4uUl9aPcnzCjB4WKXjJgAjPuGQ==}
     engines: {node: '>=22.12'}
 
   '@mark1russell7/quantity@0.4.8':
@@ -4965,7 +4965,7 @@ snapshots:
   '@mark1russell7/collections@0.11.6(zod@4.6.7)':
     dependencies:
       '@mark1russell7/algebra': 0.8.10(zod@4.6.7)
-      '@mark1russell7/optional': 1.6.0
+      '@mark1russell7/optional': 1.7.0
       '@mark1russell7/rigor-statistics': 0.2.42
     transitivePeerDependencies:
       - zod
@@ -4991,7 +4991,7 @@ snapshots:
       '@opentelemetry/api': 1.10.0
       async-browser-context: 0.3.3(@opentelemetry/api@1.10.0)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(yaml@2.9.1))
 
-  '@mark1russell7/optional@1.6.0': {}
+  '@mark1russell7/optional@1.7.0': {}
 
   '@mark1russell7/quantity@0.4.8(zod@4.6.7)':
     dependencies:
@@ -5052,7 +5052,7 @@ snapshots:
   '@mark1russell7/site-pages@0.9.3(@types/react@19.3.3)(react@19.3.1)':
     dependencies:
       '@mark1russell7/files': 0.0.13
-      '@mark1russell7/optional': 1.6.0
+      '@mark1russell7/optional': 1.7.0
       '@mark1russell7/rigor-statistics': 0.2.42
       '@mark1russell7/text': 0.0.35
     optionalDependencies:
