@@ -43,7 +43,7 @@ const NOOP_LOGGER_PROVIDER: LoggerProvider = { getLogger: () => createNoopLogger
  * nothing.
  *
  * A logger that a module takes from a copy after this call writes to `provider`. A logger that a module took before
- * this call stays a no-op logger: the proxy of a copy gets its provider only from a call of that copy.
+ * this call stays a no-op logger. The proxy of a copy gets its provider only from a call of that copy.
  */
 export function shareLoggerProvider(provider: LoggerProvider): void {
   if (globals[API_LOGS_GLOBAL] !== undefined) return;
