@@ -1,0 +1,94 @@
+# The size of the profiles signal in an otel-sink store: one busy Node.js service with the collector of /node/profile at
+# its defaults (bench/profiles-size.ts). It gives the bytes of one profile, the bytes of one day, the new stacks of
+# each profile and the days that the default rule of 64 MiB holds. It is a reading, not a gate. A timed run on a shared
+# computer tells nothing, thus the measure runs in CI only.
+# The job changes gives the match, and the job Measure profiles OK gives the result.
+name: Measure profiles
+
+on:
+  # Each pull request starts the workflow. The job changes starts a short run of 10 minutes only when the script or
+  # this workflow changes.
+  pull_request:
+  # A person starts a full run: gh workflow run measure-profiles.yml -f minutes=60
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: The length of the run in minutes. The collector sends one profile each minute.
+        default: "60"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: measure-profiles-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pull-requests: read
+    outputs:
+      match: ${{ steps.changes.outputs.match }}
+    steps:
+      - id: changes
+        uses: mark1russell7/template/.github/actions/changes@07b6c23e2b9df1b144b41e230bf37f70a1f86c2c # main
+        with:
+          paths: |
+            bench/profiles-size.ts
+            .github/workflows/measure-profiles.yml
+
+  measure:
+    needs: changes
+    if: needs.changes.outputs.match == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Measure the size of the profiles of one service
+        env:
+          MINUTES: ${{ inputs.minutes || '10' }}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/profiles"
+          node bench/profiles-size.ts "$MINUTES" | tee "$GITHUB_WORKSPACE/profiles/records.jsonl"
+          tail -n 1 "$GITHUB_WORKSPACE/profiles/records.jsonl" > "$GITHUB_WORKSPACE/profiles/summary.json"
+          {
+            echo "### The size of the profiles of one service"
+            echo
+            echo '```json'
+            cat "$GITHUB_WORKSPACE/profiles/summary.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: measure-profiles-${{ github.run_id }}-${{ github.run_attempt }}
+          path: profiles/
+          if-no-files-found: error
+          retention-days: 90
+
+  summary:
+    name: Measure profiles OK
+    if: ${{ !cancelled() }}
+    needs: [changes, measure]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: mark1russell7/template/.github/actions/gate-summary@07b6c23e2b9df1b144b41e230bf37f70a1f86c2c # main
+        with:
+          needs: ${{ toJSON(needs) }}
