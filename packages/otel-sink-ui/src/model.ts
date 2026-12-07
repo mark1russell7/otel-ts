@@ -11,7 +11,7 @@ export type TabId = "logs" | "traces" | "metrics" | "profiles";
 export type ThemeMode = "light" | "dark";
 
 /** The query routes of an otel-sink that the views read */
-export type SinkRoute = "logs" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql";
+export type SinkRoute = "logs" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql";
 
 /** The parameters of one query: the query string of the route */
 export type SinkParams = Readonly<Record<string, string | number>>;
@@ -252,18 +252,19 @@ export const problemOf = (error: unknown): string => {
 };
 
 /**
- * This function gives the position of the problem in a failed LogQL query: the field `position` of a 400 answer of the
- * route `logql`. It is the index of a character of the query, from 0. Other errors give `undefined`.
+ * This function gives the position of the problem in a failed LogQL or PromQL query: the field `position` of a 400
+ * answer of the route `logql` or `promql`. It is the index of a character of the query, from 0. Other errors give
+ * `undefined`.
  */
 export const positionOf = (error: unknown): number | undefined => {
   const position = isRecord(error) ? numberOf(error, "position") : undefined;
   return position !== undefined && Number.isSafeInteger(position) && position >= 0 ? position : undefined;
 };
 
-/** The inputs of a LogQL query */
-export interface LogqlFilter {
+/** The inputs of a LogQL or PromQL query */
+export interface QueryFilter {
   readonly range: TimeRange;
-  /** The LogQL query */
+  /** The query */
   readonly query: string;
   /** Only the records of this service, when it is given */
   readonly service?: string | undefined;
@@ -272,6 +273,9 @@ export interface LogqlFilter {
   /** The time between two points of a metric query, in milliseconds. The sink default gives approximately 100 points. */
   readonly stepMs?: number | undefined;
 }
+
+/** The inputs of a LogQL query. It has the fields of `QueryFilter`. */
+export interface LogqlFilter extends QueryFilter {}
 
 /** This function gives the parameters of the route `logql` for a query. It leaves out each empty filter. */
 export const logqlParams = (filter: LogqlFilter): SinkParams => ({
@@ -301,14 +305,18 @@ export interface LogqlLogsResult {
   readonly rows: readonly LogRow[];
 }
 
-/** The answer of a LogQL metric query: the series on one step */
-export interface LogqlSeriesResult {
+/** The answer of a metric query of LogQL or of a PromQL query: the series on one step */
+export interface SeriesResult {
   readonly kind: "series";
+  /** The time between two points, in milliseconds. It is 0 for a query at one time. */
   readonly stepMs: number;
   readonly series: readonly SeriesRow[];
   /** True when the query gave more series than the limit. The answer has the first series. */
   readonly truncated: boolean;
 }
+
+/** The answer of a LogQL metric query. It has the fields of `SeriesResult`. */
+export interface LogqlSeriesResult extends SeriesResult {}
 
 /** The answer of a LogQL query, as the logs view shows it */
 export type LogqlResult = LogqlLogsResult | LogqlSeriesResult;
@@ -331,15 +339,18 @@ const readSeriesRow = (value: unknown): SeriesRow | undefined => {
 };
 
 /**
- * This function decodes the answer of a LogQL metric query. It skips a series with no labels and a point with no time
- * or no number. A label that is not text is not kept.
+ * This function decodes an answer of series: the answer of a LogQL metric query or of a PromQL query. It skips a series
+ * with no labels and a point with no time or no number. A label that is not text is not kept.
  */
-export const readLogqlSeries = (answer: unknown): LogqlSeriesResult => ({
+export const readSeries = (answer: unknown): SeriesResult => ({
   kind: "series",
   stepMs: numberOf(answer, "stepMs") ?? 0,
   series: rowsOf(fieldOf(answer, "series"), readSeriesRow),
   truncated: fieldOf(answer, "truncated") === true,
 });
+
+/** This function decodes the answer of a LogQL metric query. It is `readSeries`. */
+export const readLogqlSeries: (answer: unknown) => LogqlSeriesResult = readSeries;
 
 /** This function decodes the answer of the route `logql` by its `kind`. It gives `undefined` for an answer of another kind. */
 export const readLogql = (answer: unknown): LogqlResult | undefined => {
@@ -375,12 +386,21 @@ export const seriesTable = (series: readonly SeriesRow[]): SeriesTable => {
   return { times, values };
 };
 
-/** An example LogQL query that the view offers */
-export interface LogqlExample {
+/**
+ * This function gives the text of a value of a series: a whole number as it is, other numbers with 3 digits. For
+ * example, 1234.5 gives `1230` and 0.5 gives `0.5`.
+ */
+export const valueText = (value: number): string => (Number.isInteger(value) ? String(value) : String(Number(value.toPrecision(3))));
+
+/** An example query that the box of a query view offers */
+export interface QueryExample {
   /** What the query gives, in a few words */
   readonly label: string;
   readonly query: string;
 }
+
+/** An example LogQL query that the view offers. It has the fields of `QueryExample`. */
+export interface LogqlExample extends QueryExample {}
 
 /** The example queries of the LogQL box. Each one runs on a sink and on the sample data. */
 export const LOGQL_EXAMPLES: readonly LogqlExample[] = [

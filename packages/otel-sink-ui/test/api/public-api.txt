@@ -18,17 +18,25 @@ LogqlFilter: dist/model.d.ts#LogqlFilter
 LogqlLogsResult: dist/model.d.ts#LogqlLogsResult
 LogqlResult: dist/model.d.ts#LogqlResult
 LogqlSeriesResult: dist/model.d.ts#LogqlSeriesResult
+METRIC_NAME_LIMIT: dist/metrics.d.ts#METRIC_NAME_LIMIT
+MetricName: dist/metrics.d.ts#MetricName
 OpenTrace: dist/traces.d.ts#OpenTrace
+PROMQL_EXAMPLES: dist/metrics.d.ts#PROMQL_EXAMPLES
+PromqlFilter: dist/metrics.d.ts#PromqlFilter
+QueryExample: dist/model.d.ts#QueryExample
+QueryFilter: dist/model.d.ts#QueryFilter
 RANGE_PRESETS: dist/model.d.ts#RANGE_PRESETS
 RESOURCE_FIRST: dist/model.d.ts#RESOURCE_FIRST
 RESOURCE_FOLD: dist/model.d.ts#RESOURCE_FOLD
 RangePreset: dist/model.d.ts#RangePreset
 Resource: dist/model.d.ts#Resource
+SERIES_LIMIT: dist/metrics.d.ts#SERIES_LIMIT
 SEVERITY_LEVELS: dist/model.d.ts#SEVERITY_LEVELS
 SPAN_KINDS: dist/traces.d.ts#SPAN_KINDS
 SPAN_STATUS: dist/traces.d.ts#SPAN_STATUS
 Scope: dist/model.d.ts#Scope
 SeriesPoint: dist/model.d.ts#SeriesPoint
+SeriesResult: dist/model.d.ts#SeriesResult
 SeriesRow: dist/model.d.ts#SeriesRow
 SeriesTable: dist/model.d.ts#SeriesTable
 ServiceRow: dist/model.d.ts#ServiceRow
@@ -53,21 +61,32 @@ attributeEntries: dist/model.d.ts#attributeEntries
 attributeText: dist/model.d.ts#attributeText
 durationText: dist/traces.d.ts#durationText
 eventPlace: dist/traces.d.ts#eventPlace
+histogramQueries: dist/metrics.d.ts#histogramQueries
 levelOf: dist/model.d.ts#levelOf
 linkTarget: dist/traces.d.ts#linkTarget
 linkedTraces: dist/traces.d.ts#linkedTraces
 logParams: dist/model.d.ts#logParams
 logVolume: dist/model.d.ts#logVolume
 logqlParams: dist/model.d.ts#logqlParams
+metricDetail: dist/metrics.d.ts#metricDetail
+metricNameParams: dist/metrics.d.ts#metricNameParams
+metricOfQuery: dist/metrics.d.ts#metricOfQuery
+metricQuery: dist/metrics.d.ts#metricQuery
+metricSelector: dist/metrics.d.ts#metricSelector
 positionOf: dist/model.d.ts#positionOf
 problemOf: dist/model.d.ts#problemOf
+promqlParams: dist/metrics.d.ts#promqlParams
+promqlSeriesName: dist/metrics.d.ts#promqlSeriesName
 rangeOf: dist/model.d.ts#rangeOf
 readLogql: dist/model.d.ts#readLogql
 readLogqlLogs: dist/model.d.ts#readLogqlLogs
 readLogqlSeries: dist/model.d.ts#readLogqlSeries
 readLogs: dist/model.d.ts#readLogs
+readMetricNames: dist/metrics.d.ts#readMetricNames
+readPromql: dist/metrics.d.ts#readPromql
 readResource: dist/model.d.ts#readResource
 readScope: dist/model.d.ts#readScope
+readSeries: dist/model.d.ts#readSeries
 readServices: dist/model.d.ts#readServices
 readTrace: dist/traces.d.ts#readTrace
 readTraces: dist/traces.d.ts#readTraces
@@ -84,6 +103,7 @@ serviceParams: dist/model.d.ts#serviceParams
 severityName: dist/model.d.ts#severityName
 shortId: dist/traces.d.ts#shortId
 traceParams: dist/traces.d.ts#traceParams
+valueText: dist/model.d.ts#valueText
 waterfall: dist/traces.d.ts#waterfall
 
 ## ./mount (dist/mount.d.ts): names
@@ -101,6 +121,56 @@ mount: dist/mount.d.ts#mount
 file ./bundle: dist/bundle/otel-sink-ui.js
 
 ## Declarations
+
+### dist/metrics.d.ts#METRIC_NAME_LIMIT
+export declare const METRIC_NAME_LIMIT = 1000;
+
+### dist/metrics.d.ts#MetricName
+export interface MetricName {
+    readonly name: string;
+    readonly count: number;
+    readonly lastMs: number;
+    readonly services: readonly string[];
+}
+
+### dist/metrics.d.ts#PROMQL_EXAMPLES
+export declare const PROMQL_EXAMPLES: readonly QueryExample[];
+
+### dist/metrics.d.ts#PromqlFilter
+export type PromqlFilter = QueryFilter;
+
+### dist/metrics.d.ts#SERIES_LIMIT
+export declare const SERIES_LIMIT = 100;
+
+### dist/metrics.d.ts#histogramQueries
+export declare const histogramQueries: (name: string) => readonly QueryExample[];
+
+### dist/metrics.d.ts#metricDetail
+export declare const metricDetail: (metric: MetricName) => string;
+
+### dist/metrics.d.ts#metricNameParams
+export declare const metricNameParams: (range: TimeRange, service?: string) => SinkParams;
+
+### dist/metrics.d.ts#metricOfQuery
+export declare const metricOfQuery: (names: readonly MetricName[], query: string) => string | undefined;
+
+### dist/metrics.d.ts#metricQuery
+export declare const metricQuery: (name: string) => string;
+
+### dist/metrics.d.ts#metricSelector
+export declare const metricSelector: (name: string, suffix?: string) => string;
+
+### dist/metrics.d.ts#promqlParams
+export declare const promqlParams: (filter: PromqlFilter) => SinkParams;
+
+### dist/metrics.d.ts#promqlSeriesName
+export declare const promqlSeriesName: (labels: Readonly<Record<string, string>>) => string;
+
+### dist/metrics.d.ts#readMetricNames
+export declare const readMetricNames: (answer: unknown) => readonly MetricName[];
+
+### dist/metrics.d.ts#readPromql
+export declare const readPromql: (answer: unknown) => SeriesResult | undefined;
 
 ### dist/model.d.ts#LOGQL_EXAMPLES
 export declare const LOGQL_EXAMPLES: readonly LogqlExample[];
@@ -130,18 +200,11 @@ export interface LogRow {
 }
 
 ### dist/model.d.ts#LogqlExample
-export interface LogqlExample {
-    readonly label: string;
-    readonly query: string;
+export interface LogqlExample extends QueryExample {
 }
 
 ### dist/model.d.ts#LogqlFilter
-export interface LogqlFilter {
-    readonly range: TimeRange;
-    readonly query: string;
-    readonly service?: string | undefined;
-    readonly limit?: number | undefined;
-    readonly stepMs?: number | undefined;
+export interface LogqlFilter extends QueryFilter {
 }
 
 ### dist/model.d.ts#LogqlLogsResult
@@ -154,11 +217,22 @@ export interface LogqlLogsResult {
 export type LogqlResult = LogqlLogsResult | LogqlSeriesResult;
 
 ### dist/model.d.ts#LogqlSeriesResult
-export interface LogqlSeriesResult {
-    readonly kind: "series";
-    readonly stepMs: number;
-    readonly series: readonly SeriesRow[];
-    readonly truncated: boolean;
+export interface LogqlSeriesResult extends SeriesResult {
+}
+
+### dist/model.d.ts#QueryExample
+export interface QueryExample {
+    readonly label: string;
+    readonly query: string;
+}
+
+### dist/model.d.ts#QueryFilter
+export interface QueryFilter {
+    readonly range: TimeRange;
+    readonly query: string;
+    readonly service?: string | undefined;
+    readonly limit?: number | undefined;
+    readonly stepMs?: number | undefined;
 }
 
 ### dist/model.d.ts#RANGE_PRESETS
@@ -195,6 +269,14 @@ export interface SeriesPoint {
     readonly value: number;
 }
 
+### dist/model.d.ts#SeriesResult
+export interface SeriesResult {
+    readonly kind: "series";
+    readonly stepMs: number;
+    readonly series: readonly SeriesRow[];
+    readonly truncated: boolean;
+}
+
 ### dist/model.d.ts#SeriesRow
 export interface SeriesRow {
     readonly labels: Readonly<Record<string, string>>;
@@ -227,7 +309,7 @@ export type SinkParams = Readonly<Record<string, string | number>>;
 export type SinkQuery = (route: SinkRoute, params: SinkParams) => Promise<unknown>;
 
 ### dist/model.d.ts#SinkRoute
-export type SinkRoute = "logs" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql";
+export type SinkRoute = "logs" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql";
 
 ### dist/model.d.ts#TabId
 export type TabId = "logs" | "traces" | "metrics" | "profiles";
@@ -292,6 +374,9 @@ export declare const readResource: (value: unknown) => Resource | null;
 ### dist/model.d.ts#readScope
 export declare const readScope: (value: unknown) => Scope | null;
 
+### dist/model.d.ts#readSeries
+export declare const readSeries: (answer: unknown) => SeriesResult;
+
 ### dist/model.d.ts#readServices
 export declare const readServices: (answer: unknown) => ServiceRow[];
 
@@ -313,6 +398,9 @@ export declare const serviceParams: (range: TimeRange) => SinkParams;
 ### dist/model.d.ts#severityName
 export declare const severityName: (severity: number | null) => string;
 
+### dist/model.d.ts#valueText
+export declare const valueText: (value: number) => string;
+
 ### dist/mount.d.ts#MountOptions
 export interface MountOptions {
     readonly query: SinkQuery;
@@ -322,6 +410,7 @@ export interface MountOptions {
     readonly span?: string | undefined;
     readonly now?: (() => number) | undefined;
     readonly logql?: string | undefined;
+    readonly promql?: string | undefined;
 }
 
 ### dist/mount.d.ts#mount

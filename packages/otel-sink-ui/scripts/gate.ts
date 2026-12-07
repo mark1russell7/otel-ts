@@ -3,9 +3,10 @@
 
 /**
  * The views that the gate shows. They are the logs, the trace search and one trace with the details of one span. They
- * are also the series of a LogQL metric query and the problem of a refused LogQL query.
+ * are also the series of a LogQL metric query and the problem of a refused LogQL query. The last two are the metrics
+ * view with the series of a PromQL query, and the problem of a refused PromQL query.
  */
-export type GateView = "logs" | "traces" | "trace" | "logql" | "logql-problem";
+export type GateView = "logs" | "traces" | "trace" | "logql" | "logql-problem" | "metrics" | "promql-problem";
 
 /** A part that a view must show, and the problem when it does not */
 interface GatePart {
@@ -24,6 +25,12 @@ const TRACE_PARTS: readonly GatePart[] = [
   { re: /data-testid="linked-by"/g, missing: "the trace shows no spans that link to it" },
 ];
 
+/** The parts of the metrics view that each of its states shows: the view and its metric picker */
+const METRIC_PARTS: readonly GatePart[] = [
+  { re: /data-view="metrics"/g, missing: "the metrics view did not render" },
+  { re: /data-testid="metric-picker"/g, missing: "the metrics view shows no metric picker" },
+];
+
 /**
  * The facts that the gate counts in each view. `records` counts the rows of the view, and `charts` counts its chart or
  * its open details. Each text is the problem when a count is 0. `parts` are the other parts that the view must show.
@@ -36,13 +43,21 @@ const COUNTS: Readonly<
   trace: { records: /role="treeitem"/g, charts: /data-testid="span-details"/g, noRecords: "the waterfall shows no span", noCharts: "the span details are not open", parts: TRACE_PARTS },
   logql: { records: /<li [^>]*data-series=/g, charts: /class="u-over"/g, noRecords: "the LogQL view shows no series", noCharts: "the LogQL series chart did not render" },
   "logql-problem": { records: /<mark[ >]/g, charts: /data-testid="logql-problem"/g, noRecords: "the LogQL problem has no mark at its position", noCharts: "the LogQL view shows no problem" },
+  metrics: { records: /<li [^>]*data-series=/g, charts: /class="u-over"/g, noRecords: "the metrics view shows no series", noCharts: "the metrics chart did not render", parts: METRIC_PARTS },
+  "promql-problem": {
+    records: /<mark[ >]/g,
+    charts: /data-testid="promql-problem"/g,
+    noRecords: "the PromQL problem has no mark at its position",
+    noCharts: "the metrics view shows no problem",
+    parts: METRIC_PARTS,
+  },
 };
 
 /** The facts of one screenshot of the demo, and the GATE lines of its catcher */
 export interface GateRead {
-  /** The rows of the view: log records, traces or spans */
+  /** The rows of the view: log records, traces, spans or series */
   readonly records: number;
-  /** The charts of the logs view, or the open span details of one trace */
+  /** The charts of the logs view or of the metrics view, or the open span details of one trace */
   readonly charts: number;
   readonly tabs: number;
   readonly viewport: number;

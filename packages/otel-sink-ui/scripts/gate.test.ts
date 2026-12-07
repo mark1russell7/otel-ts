@@ -89,6 +89,28 @@ describe("readGate", () => {
     expect(readGate(frame(FIT, [], tabs), "x", 390, "logql-problem").problems).toEqual(["x: the LogQL problem has no mark at its position", "x: the LogQL view shows no problem"]);
   });
 
+  it("counts the series of the metrics view, and the mark and problem of a refused PromQL query", () => {
+    const view = 'role="tab" role="tab" role="tab" role="tab" data-view="metrics" data-testid="metric-picker"';
+    const series = readGate(frame(FIT, [], `${view} class="u-over" <li data-series="a" style="x"> <li data-series="b" style="x">`), "metrics-390-dark", 390, "metrics");
+    expect(series).toMatchObject({ records: 2, charts: 1, problems: [] });
+    const problem = readGate(frame(FIT, [], `${view} data-testid="promql-problem" <mark style="x">o</mark>`), "promql-problem-390-dark", 390, "promql-problem");
+    expect(problem).toMatchObject({ records: 1, charts: 1, problems: [] });
+  });
+
+  it("fails a metrics view with no series, no chart or no picker, and a refused PromQL query with no problem or no mark", () => {
+    const tabs = 'role="tab" role="tab" role="tab" role="tab"';
+    expect(readGate(frame(FIT, [], tabs), "x", 390, "metrics").problems).toEqual([
+      "x: the metrics view shows no series",
+      "x: the metrics chart did not render",
+      "x: the metrics view did not render",
+      "x: the metrics view shows no metric picker",
+    ]);
+    expect(readGate(frame(FIT, [], `${tabs} data-view="metrics" data-testid="metric-picker"`), "x", 390, "promql-problem").problems).toEqual([
+      "x: the PromQL problem has no mark at its position",
+      "x: the metrics view shows no problem",
+    ]);
+  });
+
   it("fails a demo that did not render, and a page with no report", () => {
     expect(readGate(frame(FIT, [], ""), "x", 390).problems).toEqual(["x: the logs view shows no record", "x: the log volume chart did not render", "x: the tabs did not render"]);
     expect(readGate("<html></html>", "x", 390).problems[0]).toBe("x: the demo has no report of the catcher");

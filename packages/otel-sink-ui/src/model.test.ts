@@ -16,6 +16,7 @@ import {
   readLogs,
   readResource,
   readScope,
+  readSeries,
   readServices,
   RESOURCE_FIRST,
   resourceEntries,
@@ -24,6 +25,7 @@ import {
   seriesTable,
   severityName,
   SEVERITY_LEVELS,
+  valueText,
 } from "./model.ts";
 import { sampleLogs, sampleQuery } from "./sample.ts";
 
@@ -223,6 +225,17 @@ describe("LogQL", () => {
       { labels: { a: "2" }, points: [{ timeMs: 20, value: 2 }] },
     ]);
     expect(table).toEqual({ times: [10, 20, 30], values: [[1, null, 3], [null, 2, null]] });
+  });
+
+  it("reads the series of a LogQL metric query with the decoder of each answer of series", () => {
+    const answer = { kind: "series", stepMs: 1000, truncated: false, series: [{ labels: { service: "api" }, points: [{ timeMs: NOW, value: 2 }] }] };
+    expect(readLogqlSeries).toBe(readSeries);
+    expect(readSeries(answer)).toEqual(answer);
+  });
+
+  it("gives the text of a value: a whole number as it is, other numbers with 3 digits", () => {
+    expect([3, 52_428_800, -4, 0].map(valueText)).toEqual(["3", "52428800", "-4", "0"]);
+    expect([1.5, 0.123456, 1234.5, -0.5, 0.019].map(valueText)).toEqual(["1.5", "0.123", "1230", "-0.5", "0.019"]);
   });
 });
 
