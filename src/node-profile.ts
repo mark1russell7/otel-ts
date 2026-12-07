@@ -109,7 +109,8 @@ export function profilesEndpoint(env: NodeJS.ProcessEnv = process.env): string |
   const own = env["OTEL_EXPORTER_OTLP_PROFILES_ENDPOINT"];
   if (own) return own;
   const base = env["OTEL_EXPORTER_OTLP_ENDPOINT"];
-  return base ? `${base.replace(/\/+$/, "")}${PROFILES_PATH}` : undefined;
+  if (!base) return undefined;
+  return base.endsWith("/") ? `${base}${PROFILES_PATH.slice(1)}` : `${base}${PROFILES_PATH}`;
 }
 
 /**
