@@ -34,6 +34,7 @@ import type { LogRecordExporter } from "@opentelemetry/sdk-logs";
 import { NoopSpanProcessor, type SpanExporter } from "@opentelemetry/sdk-trace";
 import { ContextPropagator, claimContextRegistration } from "./context-propagator.js";
 import { contextMetricViews } from "./context-processors.js";
+import { shareLoggerProvider, unshareLoggerProvider } from "./logs-api.js";
 import { histogramAggregation, nodeLogRecordProcessors, nodeSpanProcessors } from "./node-exporters.js";
 import { nodeResourceDetectors, nodeServiceName, registerNodeContext } from "./node-registration.js";
 
@@ -205,6 +206,8 @@ function startSdk(options: NodeTelemetryOptions, env: NodeJS.ProcessEnv, registe
       ...(options.instrumentations ? { instrumentations: options.instrumentations } : {}),
     });
     sdk.start();
+    // The SDK registers its logger provider in @opentelemetry/api only. The copies of @opentelemetry/api-logs get it too.
+    shareLoggerProvider(logs.getLoggerProvider());
   } catch (error) {
     release();
     throw error;
@@ -218,6 +221,7 @@ function startSdk(options: NodeTelemetryOptions, env: NodeJS.ProcessEnv, registe
       .finally(() => {
         // The SDK leaves its globals at the stop. Remove them, so a next start registers its own.
         for (const api of [trace, metrics, logs, propagation, context]) api.disable();
+        unshareLoggerProvider();
         release();
       });
 }

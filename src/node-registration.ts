@@ -23,6 +23,7 @@ import { TracerProvider, type SpanProcessor } from "@opentelemetry/sdk-trace";
 import { ATTR_SERVICE_NAME } from "@opentelemetry/semantic-conventions";
 import { createContextSpanProcessor, isContextSpanProcessor, withContextAttributes } from "./context-attributes.js";
 import { ContextPropagator, claimContextRegistration } from "./context-propagator.js";
+import { shareLoggerProvider, unshareLoggerProvider } from "./logs-api.js";
 import type { NodeLoggerProvider, NodeLoggerProviderFactory } from "./node-logger.js";
 import type { NodeMeterProvider, NodeMeterProviderFactory } from "./node-meter.js";
 
@@ -93,7 +94,8 @@ export interface NodeContextRegistration {
  * Register the context for `caller`: the claim, AsyncLocalStorage as the context manager, the propagator of
  * otel-ts, and a tracer provider with the resource of the service. A tracer provider of the SDK gives each span
  * a trace id, also with no span processor. With `meterProvider`, the meter provider that it makes is the global
- * meter provider. With `loggerProvider`, the logger provider that it makes is the global logger provider.
+ * meter provider. With `loggerProvider`, the logger provider that it makes is the global logger provider of
+ * `@opentelemetry/api` and of each copy of `@opentelemetry/api-logs` (logs-api.ts).
  *
  * `prepare` runs after the claim and before the context. When it throws, the claim goes back.
  */
@@ -128,6 +130,8 @@ export function registerNodeContext(caller: string, options: NodeContextRegistra
   // A part of the program that set the global meter provider first keeps it. The stop then removes only the globals of this call.
   const meterSet = meterProvider !== undefined && metrics.setGlobalMeterProvider(meterProvider);
   const loggerSet = loggerProvider !== undefined && logs.setGlobalLoggerProvider(loggerProvider);
+  // The copies of @opentelemetry/api-logs get the same provider, so a log record of each logs API has the same path.
+  if (loggerSet) shareLoggerProvider(logs.getLoggerProvider());
 
   let stopping: Promise<void> | undefined;
   return {
@@ -137,7 +141,10 @@ export function registerNodeContext(caller: string, options: NodeContextRegistra
         .finally(() => {
           for (const api of [trace, propagation, context]) api.disable();
           if (meterSet) metrics.disable();
-          if (loggerSet) logs.disable();
+          if (loggerSet) {
+            logs.disable();
+            unshareLoggerProvider();
+          }
           release();
         })),
   };

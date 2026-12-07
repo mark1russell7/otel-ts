@@ -8,6 +8,7 @@ import type { SessionIdReader } from "./session-processors.js";
 import { createInstanceId, randomUuid } from "./id.js";
 import { setupTracing } from "./tracing.js";
 import { claimContextRegistration } from "./context-propagator.js";
+import { shareLoggerProvider, unshareLoggerProvider } from "./logs-api.js";
 import {
   createContextManager,
   type EntryContextManagers,
@@ -120,6 +121,7 @@ type Provider = { forceFlush(): Promise<void>; shutdown(): Promise<void> };
 function releaseContext(releaseRegistration: (() => void) | undefined): void {
   if (!releaseRegistration) return;
   for (const api of [trace, propagation, context, logs]) api.disable();
+  unshareLoggerProvider();
   releaseRegistration();
 }
 
@@ -163,9 +165,14 @@ function startInstance(
   providers.push(loggerProvider);
 
   // The owner of the globals also registers its logger provider, so a library
-  // that logs through the API (for example reportError of /error) reaches it
-  if (releaseRegistration && resolved.logs) {
-    logs.setGlobalLoggerProvider(loggerProvider);
+  // that logs through the API (for example reportError of /error) reaches it.
+  // The copies of @opentelemetry/api-logs get the same provider.
+  if (
+    releaseRegistration &&
+    resolved.logs &&
+    logs.setGlobalLoggerProvider(loggerProvider)
+  ) {
+    shareLoggerProvider(loggerProvider);
   }
 
   // After the tracing, so Faro reads the context of otel-ts

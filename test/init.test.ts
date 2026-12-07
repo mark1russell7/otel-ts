@@ -1,4 +1,6 @@
+import { createRequire } from "node:module";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { logs } from "@opentelemetry/api";
 import type { Resource } from "@opentelemetry/resources";
 import type { OtelTsConfig, OtelTsInstance } from "../src/index.js";
 import { init } from "../src/index.js";
@@ -102,6 +104,20 @@ describe("init lifecycle", () => {
       expect(provider.forceFlush).toHaveBeenCalledOnce();
       expect(provider.shutdown).not.toHaveBeenCalled();
     }
+  });
+
+  it("gives its logger provider to the two logs APIs, and removes it at the shutdown", async () => {
+    // A library of the program can log with the package @opentelemetry/api-logs, which has its own global provider
+    const apiLogs = createRequire(import.meta.url)("@opentelemetry/api-logs") as typeof import("@opentelemetry/api-logs");
+    const otel = start();
+
+    expect(logs.getLoggerProvider()).toBe(providers.logger);
+    expect(apiLogs.logs.getLoggerProvider()).toBe(providers.logger);
+
+    await otel.shutdown();
+
+    expect(logs.getLoggerProvider()).not.toBe(providers.logger);
+    expect(apiLogs.logs.getLoggerProvider()).not.toBe(providers.logger);
   });
 
   it("flushes every provider each time the page is hidden", () => {

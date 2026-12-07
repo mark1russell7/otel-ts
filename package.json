@@ -253,6 +253,7 @@
     "@mark1russell7/lag": "^0.5.0",
     "@mark1russell7/rigor-bench": "^0.3.2",
     "@mark1russell7/rigor-testkit": "^0.2.0",
+    "@opentelemetry/api-logs": "^0.223.0",
     "@opentelemetry/auto-instrumentations-web": "^0.70.1",
     "@opentelemetry/context-async-hooks": "^3.1.1",
     "@opentelemetry/context-zone": "^3.1.1",
