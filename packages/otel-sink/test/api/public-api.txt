@@ -178,6 +178,8 @@ measureStates: dist/slo.d.ts#measureStates
 nameWindowOf: dist/api.d.ts#nameWindowOf
 nameWindowProblems: dist/query.d.ts#nameWindowProblems
 names: dist/query.d.ts#names
+namesQuery: dist/query.d.ts#namesQuery
+newestTraceIds: dist/query.d.ts#newestTraceIds
 openStore: dist/store.d.ts#openStore
 pointRows: dist/otlp.d.ts#pointRows
 pointWindowOf: dist/api.d.ts#pointWindowOf
@@ -202,6 +204,7 @@ slowest: dist/query.d.ts#slowest
 spanRows: dist/otlp.d.ts#spanRows
 trace: dist/query.d.ts#trace
 traceSearch: dist/query.d.ts#traceSearch
+traceWalk: dist/query.d.ts#traceWalk
 traceWindowOf: dist/api.d.ts#traceWindowOf
 traceWindowProblems: dist/query.d.ts#traceWindowProblems
 valueOf: dist/otlp.d.ts#valueOf
@@ -944,6 +947,12 @@ export declare const nameWindowProblems: (window: NameWindow) => string[];
 ### dist/query.d.ts#names
 export declare const names: (db: DatabaseSync, window: NameWindow) => NameView[];
 
+### dist/query.d.ts#namesQuery
+export declare const namesQuery: (window: NameWindow) => SqlPart;
+
+### dist/query.d.ts#newestTraceIds
+export declare const newestTraceIds: (db: DatabaseSync, window: TraceWindow) => string[];
+
 ### dist/query.d.ts#pointWindowProblems
 export declare const pointWindowProblems: (window: PointWindow) => string[];
 
@@ -961,6 +970,9 @@ export declare const trace: (db: DatabaseSync, traceId: string) => TraceDetail;
 
 ### dist/query.d.ts#traceSearch
 export declare const traceSearch: (db: DatabaseSync, window: TraceWindow) => TraceView[];
+
+### dist/query.d.ts#traceWalk
+export declare const traceWalk: (window: TraceWindow) => SqlPart;
 
 ### dist/query.d.ts#traceWindowProblems
 export declare const traceWindowProblems: (window: TraceWindow) => string[];

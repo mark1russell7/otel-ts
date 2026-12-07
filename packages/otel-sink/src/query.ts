@@ -5,6 +5,7 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { readTransaction } from "@mark1russell7/sqlite";
+import type { SqlPart } from "./logql.ts";
 import type { Value } from "./otlp.ts";
 import { ALL_LOGS, contextsOf, LOG_COLUMNS, logsOf, serviceFilter, serviceParam, sinceNs, type Contexts } from "./tables.ts";
 
@@ -463,10 +464,11 @@ export const traceWindowProblems = (window: TraceWindow): string[] => {
 };
 
 /**
- * This function gives the traces with a span in the window that matches each filter, the newest first. Each trace has
- * its root span, its time, its counts and its services, from all its spans.
+ * This function gives the walk of a trace search: the trace id of each span in the window that matches each filter, from
+ * the newest start. The walk reads the time index (`spans_start`, or `spans_service_start` with a service), so a search
+ * that stops after a few traces reads a few rows, for each size of the window and of the table.
  */
-export const traceSearch = (db: DatabaseSync, window: TraceWindow): TraceView[] => {
+export const traceWalk = (window: TraceWindow): SqlPart => {
   const filters = [
     window.name === undefined ? "" : " AND name GLOB ?",
     window.minMs === undefined ? "" : " AND end_ns - start_ns >= ?",
@@ -477,6 +479,35 @@ export const traceSearch = (db: DatabaseSync, window: TraceWindow): TraceView[] 
     ...(window.minMs === undefined ? [] : [BigInt(Math.ceil(window.minMs * 1_000_000))]),
     ...(window.status === undefined ? [] : [window.status]),
   ];
+  return {
+    sql: `SELECT trace_id FROM spans WHERE start_ns >= ?${filters}${serviceFilter(window)} ORDER BY start_ns DESC`,
+    params: [sinceNs(window), ...params, ...serviceParam(window)],
+  };
+};
+
+/**
+ * This function gives the ids of the newest traces of the window that have a span that matches each filter, the newest
+ * first. The order is the order of the newest matching span of each trace. The walk stops at `window.limit` traces.
+ */
+export const newestTraceIds = (db: DatabaseSync, window: TraceWindow): string[] => {
+  const walk = traceWalk(window);
+  const ids = new Set<string>();
+  for (const row of db.prepare(walk.sql).iterate(...walk.params)) {
+    ids.add(String(row["trace_id"]));
+    if (ids.size >= window.limit) break;
+  }
+  return [...ids];
+};
+
+/**
+ * This function gives the traces with a span in the window that matches each filter, the newest first. Each trace has
+ * its root span, its time, its counts and its services, from all its spans.
+ */
+export const traceSearch = (db: DatabaseSync, window: TraceWindow): TraceView[] => readTransaction(db, () => tracesOf(db, newestTraceIds(db, window)));
+
+/** This function gives the view of each trace of the ids, the newest first. */
+const tracesOf = (db: DatabaseSync, ids: readonly string[]): TraceView[] => {
+  if (ids.length === 0) return [];
   // The root span sorts first: no parent, then the earliest start.
   const root = (column: string): string =>
     `(SELECT ${column} FROM spans r WHERE r.trace_id = t.trace_id ORDER BY r.parent_id IS NOT NULL, r.start_ns LIMIT 1)`;
@@ -485,11 +516,10 @@ export const traceSearch = (db: DatabaseSync, window: TraceWindow): TraceView[] 
       `SELECT t.trace_id AS traceId, ${root("service")} AS service, ${root("name")} AS name, MIN(t.start_ns) / 1000000 AS startMs,
          (MAX(t.end_ns) - MIN(t.start_ns)) / 1e6 AS durationMs, COUNT(*) AS spans, SUM(t.status = 2) AS failed,
          json_group_array(DISTINCT t.service) AS services
-       FROM spans t WHERE t.trace_id IN (
-         SELECT trace_id FROM spans WHERE start_ns >= ?${filters}${serviceFilter(window)} GROUP BY trace_id ORDER BY MAX(start_ns) DESC LIMIT ?)
+       FROM spans t WHERE t.trace_id IN (SELECT value FROM json_each(?))
        GROUP BY t.trace_id ORDER BY startMs DESC`,
     )
-    .all(sinceNs(window), ...params, ...serviceParam(window), window.limit)
+    .all(JSON.stringify(ids))
     .map((row) => ({
       traceId: String(row["traceId"]),
       service: String(row["service"]),
@@ -537,18 +567,29 @@ const NAME_SOURCES: Readonly<Record<NameSignal, { readonly from: string; readonl
 };
 
 /**
+ * This function gives the statement of a query of names. The unary `+` before the name column in GROUP BY and ORDER BY
+ * stops SQLite from grouping with the index of the names (for example `points_metric_time`). That index walks each row of
+ * the table, in or out of the window. Thus the statement reads the window from the time index.
+ */
+export const namesQuery = (window: NameWindow): SqlPart => {
+  const source = NAME_SOURCES[window.signal as NameSignal];
+  return {
+    sql: `SELECT ${source.name} AS name, COUNT(*) AS count, MAX(${source.time}) / 1000000 AS lastMs, json_group_array(DISTINCT service) AS services
+       FROM ${source.from} WHERE ${source.name} IS NOT NULL AND ${source.time} >= ?${serviceFilter(window, source.time)}
+       GROUP BY +${source.name} ORDER BY +${source.name} LIMIT ?`,
+    params: [sinceNs(window), ...serviceParam(window), window.limit],
+  };
+};
+
+/**
  * This function gives the names of the metrics, the spans or the events of the window, in the order of the names. Each
  * name has its count, its newest time and its services. A page shows them in a picker.
  */
 export const names = (db: DatabaseSync, window: NameWindow): NameView[] => {
-  const source = NAME_SOURCES[window.signal as NameSignal];
+  const query = namesQuery(window);
   return db
-    .prepare(
-      `SELECT ${source.name} AS name, COUNT(*) AS count, MAX(${source.time}) / 1000000 AS lastMs, json_group_array(DISTINCT service) AS services
-       FROM ${source.from} WHERE ${source.name} IS NOT NULL AND ${source.time} >= ?${serviceFilter(window, source.time)}
-       GROUP BY ${source.name} ORDER BY ${source.name} LIMIT ?`,
-    )
-    .all(sinceNs(window), ...serviceParam(window), window.limit)
+    .prepare(query.sql)
+    .all(...query.params)
     .map((row) => ({
       name: String(row["name"]),
       count: Number(row["count"]),
