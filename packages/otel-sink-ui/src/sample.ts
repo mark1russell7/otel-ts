@@ -7,6 +7,7 @@
  */
 import type { LogRow, Resource, Scope, SeriesRow, ServiceRow, SinkParams, SinkQuery, SinkRoute } from "./model.ts";
 import { sampleMetricNames, samplePromql, sampleSeries } from "./sample-metrics.ts";
+import { sampleFlame } from "./sample-profiles.ts";
 import { numberParam, SAMPLE_SERVICES, sampleWindow, scannerOf, seriesAnswer, type SampleProblem } from "./sample-parts.ts";
 import type { LinkedBy, SpanLink, SpanRow, TraceDetail, TraceRow } from "./traces.ts";
 
@@ -192,10 +193,12 @@ const nameMatches = (name: string, pattern: string): boolean => (pattern.endsWit
 export const sampleServices = (): ServiceRow[] => SERVICES.map((service, i) => ({ service, spans: 1200 - i * 300, failed: 12 + i * 9 }));
 
 /**
- * This function gives a query function over the sample data that ends at `nowMs`. It filters the logs by `since`,
- * `until`, `service`, `severity` and `limit`, as the sink does. The routes `logql` and `promql` answer only a small
- * part of LogQL and of PromQL. Their refusals say that the demo has no sink. The route `names` answers the names of
- * the sample metrics. A route with no sample data answers an empty array.
+ * This function gives a query function over the sample data that ends at `nowMs`. As the sink does, it filters the logs
+ * by `since`, `until`, `service`, `severity` and `limit`.
+ *
+ * The routes `logql` and `promql` answer only a small part of LogQL and of PromQL. Their refusals say that the demo has
+ * no sink. The route `names` answers the names of the sample metrics. The route `flame` answers one fixed flame graph.
+ * A route with no sample data answers an empty array.
  */
 export const sampleQuery = (nowMs: number): SinkQuery => {
   const logs = sampleLogs(nowMs);
@@ -216,6 +219,7 @@ export const sampleQuery = (nowMs: number): SinkQuery => {
       } satisfies TraceDetail;
     }
     if (route === "logql") return sampleLogql(nowMs, logs, params);
+    if (route === "flame") return sampleFlame(params);
     if (route !== "logs") return [];
     const since = numberParam(params, "since") ?? nowMs - 3_600_000;
     const until = numberParam(params, "until") ?? nowMs;

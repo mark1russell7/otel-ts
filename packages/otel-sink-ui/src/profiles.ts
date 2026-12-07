@@ -1,0 +1,143 @@
+/**
+ * The model of the profiles view. It has the parameters of the route `flame`, the decoder of its answer, and the layout
+ * of the flame graph as rectangles. It has no React and no browser API, so the tests run it in Node.js.
+ */
+import { arrayOf, fieldOf, numberOf, textOf } from "@mark1russell7/optional/read";
+import { valueText, type SinkParams, type TimeRange } from "./model.ts";
+import { durationText } from "./traces.ts";
+
+/** A node of a flame graph: a function, and the functions that it starts */
+export interface FlameNode {
+  readonly name: string;
+  /** The path of the file of the function, with no home folder, or empty when it is not known */
+  readonly file: string;
+  /** The sum of the values of the samples whose leaf frame is this node */
+  readonly self: number;
+  /** The sum of the values of the samples whose stack goes through this node */
+  readonly total: number;
+  /** The functions that this function starts, the largest total first */
+  readonly children: readonly FlameNode[];
+}
+
+/** The flame graph of the profiles of a time range, as the route `flame` gives it */
+export interface FlameGraph {
+  readonly sampleType: string;
+  readonly sampleUnit: string;
+  /** The count of the profiles in the time range */
+  readonly profiles: number;
+  readonly root: FlameNode;
+}
+
+/** A rectangle of the layout: a node, its row from the top, and its place and width as parts of the full width */
+export interface FlameRect {
+  readonly node: FlameNode;
+  /** The row of the rectangle. The root is row 0. */
+  readonly depth: number;
+  /** The left edge, from 0 to 1 */
+  readonly x: number;
+  /** The width, from 0 to 1 */
+  readonly width: number;
+  /** The indexes of the children from the root to this node. The root has an empty path. */
+  readonly path: readonly number[];
+  /** True for the focused node and its parents: they fill the width */
+  readonly focus: boolean;
+}
+
+/** The type and the unit of the values of a CPU profile, as the profile collector of otel-ts gives them */
+export const CPU_TYPE = { type: "cpu", unit: "nanoseconds" } as const;
+
+/** The deepest stack that the decoder reads. A deeper node is not read, so a bad answer cannot exhaust the stack. */
+export const MAX_FLAME_DEPTH = 1024;
+
+/** The narrowest rectangle of the layout, as a part of the full width. A narrower node and its children are not drawn. */
+export const MIN_FLAME_WIDTH = 0.001;
+
+/** This function gives the parameters of the route `flame` for a time range, a service and the type of the values. */
+export const flameParams = (range: TimeRange, service = "", kind: { readonly type: string; readonly unit: string } = CPU_TYPE): SinkParams => ({
+  since: Math.floor(range.fromMs),
+  until: Math.ceil(range.toMs),
+  limit: 1,
+  type: kind.type,
+  unit: kind.unit,
+  ...(service === "" ? {} : { service }),
+});
+
+const readNode = (value: unknown, depth: number): FlameNode | undefined => {
+  const name = textOf(value, "name");
+  const total = numberOf(value, "total");
+  if (name === undefined || total === undefined || depth > MAX_FLAME_DEPTH) return undefined;
+  return {
+    name,
+    file: textOf(value, "file") ?? "",
+    self: numberOf(value, "self") ?? 0,
+    total,
+    children: arrayOf(value, "children", (child) => readNode(child, depth + 1)) ?? [],
+  };
+};
+
+/** This function decodes the answer of the route `flame`. It gives undefined when the answer has no root. */
+export const readFlame = (answer: unknown): FlameGraph | undefined => {
+  const root = readNode(fieldOf(answer, "root"), 0);
+  if (root === undefined) return undefined;
+  return { sampleType: textOf(answer, "sampleType") ?? "", sampleUnit: textOf(answer, "sampleUnit") ?? "", profiles: numberOf(answer, "profiles") ?? 0, root };
+};
+
+/** This function gives the node at the end of a path, or the deepest node on the path when a later index is not valid. */
+const along = (root: FlameNode, path: readonly number[]): { readonly chain: readonly FlameNode[]; readonly path: readonly number[] } => {
+  const chain = [root];
+  const valid: number[] = [];
+  let node = root;
+  for (const index of path) {
+    const child = node.children[index];
+    if (child === undefined) break;
+    chain.push(child);
+    valid.push(index);
+    node = child;
+  }
+  return { chain, path: valid };
+};
+
+/**
+ * This function gives the rectangles of a flame graph, the root at the top. `focus` is the path of the node that fills
+ * the width. Its parents fill the width above it. Its children share its width by their totals. A node narrower
+ * than `minWidth` is not in the result, and its children are also not.
+ */
+export const flameLayout = (root: FlameNode, focus: readonly number[] = [], minWidth: number = MIN_FLAME_WIDTH): FlameRect[] => {
+  const { chain, path } = along(root, focus);
+  const rects: FlameRect[] = chain.map((node, depth) => ({ node, depth, x: 0, width: 1, path: path.slice(0, depth), focus: true }));
+  const top = chain[chain.length - 1] as FlameNode;
+  if (top.total <= 0) return rects;
+  const place = (node: FlameNode, depth: number, x: number, nodePath: readonly number[]): void => {
+    let left = x;
+    node.children.forEach((child, index) => {
+      const width = child.total / top.total;
+      if (width >= minWidth) {
+        const childPath = [...nodePath, index];
+        rects.push({ node: child, depth, x: left, width, path: childPath, focus: false });
+        place(child, depth + 1, left, childPath);
+      }
+      left += width;
+    });
+  };
+  place(top, chain.length, 0, path);
+  return rects;
+};
+
+/** This function gives the text of a value in the unit of a profile, for example `3.46 ms` for nanoseconds. */
+export const flameValueText = (value: number, unit: string): string => {
+  if (unit === "nanoseconds") return durationText(value / 1e6);
+  if (unit === "microseconds") return durationText(value / 1e3);
+  if (unit === "milliseconds") return durationText(value);
+  return unit === "" ? valueText(value) : `${valueText(value)} ${unit}`;
+};
+
+/** This function gives the part of `whole` that `value` is, as a percentage text, for example `12.5 %`. */
+export const shareText = (value: number, whole: number): string => (whole <= 0 ? "0 %" : `${Number(((value / whole) * 100).toPrecision(3))} %`);
+
+/** This function gives the hue of the color of a function, from 0 to 359: one name has one color in each graph. */
+export const frameHue = (name: string): number => {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+  // The warm hues, from red to yellow, as in the common flame graphs
+  return hash % 50;
+};

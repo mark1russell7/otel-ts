@@ -1,0 +1,121 @@
+/**
+ * The profiles view: the flame graph of the CPU profiles of the time range and the service. The root is at the top, and
+ * each row below holds the functions that the row above starts. A click on a function fills the width with it. The
+ * layout comes from `flameLayout` in `profiles.ts`.
+ */
+import type { GrafanaTheme2 } from "@grafana/data";
+import { Alert, Button, EmptyState } from "@grafana/ui";
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
+import type { SinkQuery, TimeRange } from "./model.ts";
+import { flameLayout, flameParams, flameValueText, frameHue, readFlame, shareText, type FlameGraph, type FlameRect } from "./profiles.ts";
+import { colorsOf, useLoad, useWidth } from "./shared.ts";
+
+interface ProfilesProps {
+  readonly query: SinkQuery;
+  readonly range: TimeRange;
+  readonly service: string;
+  readonly theme: GrafanaTheme2;
+  readonly reload: number;
+}
+
+/** The height of one row of the flame graph, in pixels */
+const ROW = 22;
+
+/** This function gives the text of the tooltip of a rectangle: the function, its file, and its self and total values. */
+const tipOf = (rect: FlameRect, graph: FlameGraph): string => {
+  const { node } = rect;
+  const unit = graph.sampleUnit;
+  return [
+    node.name,
+    ...(node.file === "" ? [] : [node.file]),
+    `total: ${flameValueText(node.total, unit)} (${shareText(node.total, graph.root.total)})`,
+    `self: ${flameValueText(node.self, unit)} (${shareText(node.self, graph.root.total)})`,
+  ].join("\n");
+};
+
+/** The profiles view: the count of the profiles, the total, and the flame graph */
+export const ProfilesView = ({ query, range, service, theme, reload }: ProfilesProps): ReactNode => {
+  const [ref, width] = useWidth();
+  const [focus, setFocus] = useState<readonly number[]>([]);
+  const load = useLoad(async (): Promise<FlameGraph> => {
+    const graph = readFlame(await query("flame", flameParams(range, service)));
+    if (graph === undefined) throw new Error("The answer of the sink is not a flame graph.");
+    return graph;
+  }, [query, range.fromMs, range.toMs, service, reload]);
+  // A new graph starts with no focus: a path into the old graph can name another function.
+  useEffect(() => setFocus([]), [range.fromMs, range.toMs, service, reload]);
+  const c = colorsOf(theme);
+  const graph = load.state === "done" ? load.data : null;
+  // A rectangle narrower than one pixel is not drawn.
+  const rects = graph === null ? [] : flameLayout(graph.root, focus, width > 0 ? 1 / width : undefined);
+  const rows = rects.reduce((most, rect) => Math.max(most, rect.depth + 1), 0);
+  const open = (rect: FlameRect): void => setFocus(rect.path);
+  const key = (event: KeyboardEvent, rect: FlameRect): void => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      open(rect);
+    }
+  };
+  return (
+    <div ref={ref} style={{ marginTop: 12 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 32, color: c.muted, fontSize: 13 }}>
+        <span aria-live="polite">
+          {load.state === "loading"
+            ? "Loading…"
+            : graph !== null
+              ? `${graph.profiles} ${graph.profiles === 1 ? "profile" : "profiles"} · ${flameValueText(graph.root.total, graph.sampleUnit)} of ${graph.sampleType || "values"}`
+              : ""}
+        </span>
+        {focus.length > 0 ? (
+          <Button size="sm" variant="secondary" onClick={() => setFocus([])}>
+            Show all
+          </Button>
+        ) : null}
+      </div>
+      {load.state === "failed" ? <Alert severity="error" title="The profiles query failed">{load.problem}</Alert> : null}
+      {graph !== null && graph.root.total === 0 ? (
+        <div style={{ marginTop: 24 }}>
+          <EmptyState variant="not-found" message="No profiles in the time range">
+            A Node.js service sends its CPU profiles with captureCpuProfile of @mark1russell7/otel-ts/node.
+          </EmptyState>
+        </div>
+      ) : null}
+      {graph !== null && graph.root.total > 0 ? (
+        <div role="tree" aria-label="Flame graph" style={{ position: "relative", height: rows * ROW, marginTop: 8, overflow: "hidden" }}>
+          {rects.map((rect) => (
+            <div
+              key={rect.path.join(".")}
+              role="treeitem"
+              aria-level={rect.depth + 1}
+              aria-selected={rect.focus && rect.path.length === focus.length}
+              tabIndex={0}
+              title={tipOf(rect, graph)}
+              onClick={() => open(rect)}
+              onKeyDown={(event) => key(event, rect)}
+              style={{
+                position: "absolute",
+                top: rect.depth * ROW,
+                left: `${rect.x * 100}%`,
+                width: `${rect.width * 100}%`,
+                height: ROW - 2,
+                padding: "0 4px",
+                overflow: "hidden",
+                whiteSpace: "nowrap",
+                textOverflow: "ellipsis",
+                fontSize: 12,
+                lineHeight: `${ROW - 2}px`,
+                cursor: "pointer",
+                // The parents of the focused node are gray, with the text color of the theme.
+                color: rect.depth < focus.length ? c.text : "#1b1b1b",
+                background: rect.depth < focus.length ? c.border : `hsl(${frameHue(rect.node.name)} 85% ${rect.focus ? 62 : 70}%)`,
+                borderRight: `1px solid ${c.canvas}`,
+              }}
+            >
+              {rect.node.name}
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+};
