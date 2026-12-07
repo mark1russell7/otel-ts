@@ -720,6 +720,7 @@ export const telemetry = startNodeContext({
 - The meter provider takes the metrics of an instrumentation, for example the event loop and garbage collector metrics of `@opentelemetry/instrumentation-runtime-node`.
 - The logger provider has the resource of the spans and the log processors of `/node`: the context processor, then one processor for each exporter of `OTEL_LOGS_EXPORTER`. A log record of the API gets the trace context and the context values of its call.
 - With no value in `OTEL_EXPORTER_OTLP_ENDPOINT`, `exportLoggerProvider()` gives `undefined`, and the loggers of the API record nothing. The option `exporter` exports to a log record exporter of the program.
+- A library that logs with the package `@opentelemetry/api-logs` writes to the same logger provider. Each start (`init()`, `startNodeTelemetry()` and `startNodeContext()`) gives its logger provider to the two logs APIs. A logger that a module took from `@opentelemetry/api-logs` before the start stays a no-op logger, so take that logger at the call.
 - `telemetry.shutdown()` flushes the spans, the metrics and the log records. A command line calls it before it ends.
 - For the instrumentations of calls, import `startNodeTelemetry()` from `/node` in place of `startNodeContext()`.
 

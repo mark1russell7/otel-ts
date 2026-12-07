@@ -220,6 +220,9 @@ importers:
       '@mark1russell7/rigor-testkit':
         specifier: ^0.2.0
         version: 0.2.7(@mark1russell7/rigor-generators@0.2.10)(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.2(@opentelemetry/api@1.10.0))
+      '@opentelemetry/api-logs':
+        specifier: ^0.223.0
+        version: 0.223.2
       '@opentelemetry/auto-instrumentations-web':
         specifier: ^0.70.1
         version: 0.70.1(@opentelemetry/api@1.10.0)(zone.js@0.16.3)
