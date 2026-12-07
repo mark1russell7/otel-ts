@@ -125,6 +125,11 @@
       "types": "./dist/spans.d.ts",
       "import": "./dist/spans.js",
       "default": "./dist/spans.js"
+    },
+    "./node/profile": {
+      "types": "./dist/node-profile.d.ts",
+      "import": "./dist/node-profile.js",
+      "default": "./dist/node-profile.js"
     }
   },
   "files": [

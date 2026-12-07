@@ -155,6 +155,15 @@ describe("the module graph of each entry", () => {
     expect(runtimeFiles("src/context.ts")).not.toContain("semconv.ts");
   });
 
+  it("@mark1russell7/otel-ts/node/profile imports the inspector of Node and the API only, and no other entry loads it", () => {
+    // The collector needs no SDK and no native package. A service that does not profile pays nothing for it.
+    expect(runtimePackages("src/node-profile.ts")).toEqual(["@opentelemetry/api", "node:inspector/promises"]);
+    expect(runtimePackages("src/cpu-profile.ts")).toEqual([]);
+    for (const entry of ["src/node.ts", "src/node-context.ts", "src/node-export.ts", "src/index.ts"]) {
+      expect(runtimeFiles(entry)).not.toContain("node-profile.ts");
+    }
+  });
+
   it("@mark1russell7/otel-ts/lag imports lag and the API only, and no other entry imports lag", () => {
     // lag is an optional peer: only an app that imports this entry installs it (decision D7)
     expect(runtimePackages("src/lag.ts")).toEqual(["@mark1russell7/lag", "@opentelemetry/api"]);
@@ -238,6 +247,7 @@ describe("the module graph of each entry", () => {
       "./weaver": { types: "./dist/weaver.d.ts", import: "./dist/weaver.js", default: "./dist/weaver.js" },
       "./semconv": { types: "./dist/semconv.d.ts", import: "./dist/semconv.js", default: "./dist/semconv.js" },
       "./spans": { types: "./dist/spans.d.ts", import: "./dist/spans.js", default: "./dist/spans.js" },
+      "./node/profile": { types: "./dist/node-profile.d.ts", import: "./dist/node-profile.js", default: "./dist/node-profile.js" },
     });
   });
 });

@@ -42,6 +42,7 @@ The package depends only on `@opentelemetry/api` and `@mark1russell7/text`. Each
 | `./weaver` | none |
 | `./semconv` | none |
 | `./spans` | none |
+| `./node/profile` | none |
 <!-- entry-peers:end -->
 
 An entry loads a package marked (on demand) only when the variables name its signal and its protocol.
@@ -822,6 +823,25 @@ socket.onChange((msg) =>
 - Without a valid `traceparent`, it only runs the function.
 - The span ends when the function returns, or when its promise settles. An error sets the status `ERROR` and passes through.
 - Each entry exports it: the browser entries and `@mark1russell7/otel-ts/node`.
+
+### CPU profiles
+
+The entry `@mark1russell7/otel-ts/node/profile` captures CPU profiles of a Node program with the Profiler of `node:inspector`. It installs no package. By default it captures 10 s in each minute, with a sample each 10 ms. It sends each capture as OTLP profiles JSON to `/v1development/profiles` of `OTEL_EXPORTER_OTLP_ENDPOINT`:
+
+```ts no-run
+import { startNodeProfiles } from "@mark1russell7/otel-ts/node/profile";
+
+const profiles = startNodeProfiles({ serviceName: "my-service" });
+// The work of the program, then:
+await profiles?.stop();
+```
+
+- With no endpoint, or with `OTEL_PROFILES_EXPORTER=none`, it starts nothing and gives `undefined`.
+- `OTEL_EXPORTER_OTLP_PROFILES_ENDPOINT` and `OTEL_EXPORTER_OTLP_PROFILES_HEADERS` replace the general variables for this signal.
+- The timers of the collector let the process exit. `stop()` ends a capture in progress and sends its samples.
+- `captureCpuProfile()` gives one capture, and `cpuProfileToOtlp()` converts a CPU profile of V8 to OTLP profiles.
+
+The profiles signal of OpenTelemetry is in development, so a later version of the format can change. The format here is that of opentelemetry-proto 1.12.0. The collector links no sample to a span. The sink links the samples to the spans of the service by the time of each sample.
 
 ### Make sure that the spans arrive
 
