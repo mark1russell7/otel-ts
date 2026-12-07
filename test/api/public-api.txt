@@ -216,14 +216,26 @@ LogsExport: dist/otlp-json.d.ts#LogsExport
 MetricsExport: dist/otlp-json.d.ts#MetricsExport
 Nanos: dist/otlp-json.d.ts#Nanos
 OtlpHistogramPoint: dist/otlp-json.d.ts#OtlpHistogramPoint
+OtlpKeyValueAndUnit: dist/otlp-json.d.ts#OtlpKeyValueAndUnit
 OtlpLogRecord: dist/otlp-json.d.ts#OtlpLogRecord
 OtlpMetric: dist/otlp-json.d.ts#OtlpMetric
 OtlpNumberPoint: dist/otlp-json.d.ts#OtlpNumberPoint
+OtlpProfile: dist/otlp-json.d.ts#OtlpProfile
+OtlpProfileFunction: dist/otlp-json.d.ts#OtlpProfileFunction
+OtlpProfileLine: dist/otlp-json.d.ts#OtlpProfileLine
+OtlpProfileLink: dist/otlp-json.d.ts#OtlpProfileLink
+OtlpProfileLocation: dist/otlp-json.d.ts#OtlpProfileLocation
+OtlpProfileMapping: dist/otlp-json.d.ts#OtlpProfileMapping
+OtlpProfileSample: dist/otlp-json.d.ts#OtlpProfileSample
+OtlpProfileStack: dist/otlp-json.d.ts#OtlpProfileStack
+OtlpProfilesDictionary: dist/otlp-json.d.ts#OtlpProfilesDictionary
 OtlpResource: dist/otlp-json.d.ts#OtlpResource
 OtlpScope: dist/otlp-json.d.ts#OtlpScope
 OtlpSpan: dist/otlp-json.d.ts#OtlpSpan
 OtlpSpanEvent: dist/otlp-json.d.ts#OtlpSpanEvent
 OtlpSpanLink: dist/otlp-json.d.ts#OtlpSpanLink
+OtlpValueType: dist/otlp-json.d.ts#OtlpValueType
+ProfilesExport: dist/otlp-json.d.ts#ProfilesExport
 TracesExport: dist/otlp-json.d.ts#TracesExport
 
 ## ./page-health (dist/page-health.d.ts): names
@@ -325,6 +337,27 @@ parseTraceparent: dist/spans.d.ts#parseTraceparent
 redactedUrl: dist/spans.d.ts#redactedUrl
 runInLinkedSpan: dist/spans.d.ts#runInLinkedSpan
 tracedFetch: dist/spans.d.ts#tracedFetch
+
+## ./node/profile (dist/node-profile.d.ts): names
+
+CpuCapture: dist/node-profile.d.ts#CpuCapture
+CpuCaptureOptions: dist/node-profile.d.ts#CpuCaptureOptions
+type CpuProfile: dist/cpu-profile.d.ts#CpuProfile
+type CpuProfileCallFrame: dist/cpu-profile.d.ts#CpuProfileCallFrame
+type CpuProfileNode: dist/cpu-profile.d.ts#CpuProfileNode
+type CpuProfileOptions: dist/cpu-profile.d.ts#CpuProfileOptions
+DEFAULT_PROFILE_EVERY_MS: dist/node-profile.d.ts#DEFAULT_PROFILE_EVERY_MS
+DEFAULT_PROFILE_INTERVAL_US: dist/node-profile.d.ts#DEFAULT_PROFILE_INTERVAL_US
+DEFAULT_PROFILE_WINDOW_MS: dist/node-profile.d.ts#DEFAULT_PROFILE_WINDOW_MS
+NodeProfiles: dist/node-profile.d.ts#NodeProfiles
+NodeProfilesOptions: dist/node-profile.d.ts#NodeProfilesOptions
+PROFILES_PATH: dist/node-profile.d.ts#PROFILES_PATH
+captureCpuProfile: dist/node-profile.d.ts#captureCpuProfile
+cpuProfileToOtlp: dist/cpu-profile.d.ts#cpuProfileToOtlp
+postProfiles: dist/node-profile.d.ts#postProfiles
+profilesEndpoint: dist/node-profile.d.ts#profilesEndpoint
+profilesHeaders: dist/node-profile.d.ts#profilesHeaders
+startNodeProfiles: dist/node-profile.d.ts#startNodeProfiles
 
 ## Declarations
 
@@ -488,6 +521,44 @@ export type OtelTsConfig = Types.OtelTsConfig<"stack">;
 
 ### dist/core.d.ts#init
 export declare function init(config?: OtelTsConfig): Types.OtelTsInstance;
+
+### dist/cpu-profile.d.ts#CpuProfile
+export interface CpuProfile {
+    readonly nodes: readonly CpuProfileNode[];
+    readonly startTime: number;
+    readonly endTime: number;
+    readonly samples?: readonly number[];
+    readonly timeDeltas?: readonly number[];
+}
+
+### dist/cpu-profile.d.ts#CpuProfileCallFrame
+export interface CpuProfileCallFrame {
+    readonly functionName: string;
+    readonly scriptId?: string;
+    readonly url: string;
+    readonly lineNumber: number;
+    readonly columnNumber: number;
+}
+
+### dist/cpu-profile.d.ts#CpuProfileNode
+export interface CpuProfileNode {
+    readonly id: number;
+    readonly callFrame: CpuProfileCallFrame;
+    readonly hitCount?: number;
+    readonly children?: readonly number[];
+}
+
+### dist/cpu-profile.d.ts#CpuProfileOptions
+export interface CpuProfileOptions {
+    readonly startTimeMs: number;
+    readonly intervalUs: number;
+    readonly resource?: readonly KeyValue[];
+    readonly scope?: OtlpScope;
+    readonly profileId?: string;
+}
+
+### dist/cpu-profile.d.ts#cpuProfileToOtlp
+export declare function cpuProfileToOtlp(profile: CpuProfile, options: CpuProfileOptions): ProfilesExport;
 
 ### dist/error-record.d.ts#ERROR_RECORD_FORMAT
 export declare const ERROR_RECORD_FORMAT = "otel-ts.error/1";
@@ -824,6 +895,65 @@ export interface NodeMeterProvider extends MeterProvider {
 ### dist/node-meter.d.ts#NodeMeterProviderFactory
 export type NodeMeterProviderFactory = (resource: Resource) => NodeMeterProvider;
 
+### dist/node-profile.d.ts#CpuCapture
+export interface CpuCapture {
+    readonly profile: CpuProfile;
+    readonly startTimeMs: number;
+    readonly intervalUs: number;
+}
+
+### dist/node-profile.d.ts#CpuCaptureOptions
+export interface CpuCaptureOptions {
+    durationMs: number;
+    intervalUs?: number;
+    signal?: AbortSignal;
+    unref?: boolean;
+}
+
+### dist/node-profile.d.ts#DEFAULT_PROFILE_EVERY_MS
+export declare const DEFAULT_PROFILE_EVERY_MS = 60000;
+
+### dist/node-profile.d.ts#DEFAULT_PROFILE_INTERVAL_US
+export declare const DEFAULT_PROFILE_INTERVAL_US = 10000;
+
+### dist/node-profile.d.ts#DEFAULT_PROFILE_WINDOW_MS
+export declare const DEFAULT_PROFILE_WINDOW_MS = 10000;
+
+### dist/node-profile.d.ts#NodeProfiles
+export interface NodeProfiles {
+    stop(): Promise<void>;
+}
+
+### dist/node-profile.d.ts#NodeProfilesOptions
+export interface NodeProfilesOptions {
+    serviceName?: string;
+    resource?: Readonly<Record<string, string | number | boolean>>;
+    windowMs?: number;
+    everyMs?: number;
+    intervalUs?: number;
+    env?: NodeJS.ProcessEnv;
+    send?: (body: ProfilesExport) => Promise<void>;
+    onError?: (error: unknown) => void;
+}
+
+### dist/node-profile.d.ts#PROFILES_PATH
+export declare const PROFILES_PATH = "/v1development/profiles";
+
+### dist/node-profile.d.ts#captureCpuProfile
+export declare function captureCpuProfile(options: CpuCaptureOptions): Promise<CpuCapture>;
+
+### dist/node-profile.d.ts#postProfiles
+export declare function postProfiles(body: ProfilesExport, endpoint: string, headers?: Record<string, string>, fetchFunction?: typeof fetch): Promise<void>;
+
+### dist/node-profile.d.ts#profilesEndpoint
+export declare function profilesEndpoint(env?: NodeJS.ProcessEnv): string | undefined;
+
+### dist/node-profile.d.ts#profilesHeaders
+export declare function profilesHeaders(env?: NodeJS.ProcessEnv): Record<string, string>;
+
+### dist/node-profile.d.ts#startNodeProfiles
+export declare function startNodeProfiles(options?: NodeProfilesOptions): NodeProfiles | undefined;
+
 ### dist/node-testing.d.ts#StubCollector
 export interface StubCollector {
     readonly endpoint: string;
@@ -923,6 +1053,13 @@ export interface OtlpHistogramPoint {
     readonly bucketCounts?: readonly (string | number)[];
 }
 
+### dist/otlp-json.d.ts#OtlpKeyValueAndUnit
+export interface OtlpKeyValueAndUnit {
+    readonly keyStrindex?: number;
+    readonly value?: AnyValue;
+    readonly unitStrindex?: number;
+}
+
 ### dist/otlp-json.d.ts#OtlpLogRecord
 export interface OtlpLogRecord {
     readonly timeUnixNano?: Nanos;
@@ -960,6 +1097,84 @@ export interface OtlpNumberPoint {
     readonly attributes?: readonly KeyValue[];
     readonly asDouble?: number;
     readonly asInt?: string | number;
+}
+
+### dist/otlp-json.d.ts#OtlpProfile
+export interface OtlpProfile {
+    readonly sampleType?: OtlpValueType;
+    readonly samples?: readonly OtlpProfileSample[];
+    readonly timeUnixNano?: Nanos;
+    readonly durationNano?: Nanos;
+    readonly periodType?: OtlpValueType;
+    readonly period?: string | number;
+    readonly profileId?: string;
+    readonly droppedAttributesCount?: number;
+    readonly originalPayloadFormat?: string;
+    readonly originalPayload?: string;
+    readonly attributeIndices?: readonly number[];
+}
+
+### dist/otlp-json.d.ts#OtlpProfileFunction
+export interface OtlpProfileFunction {
+    readonly nameStrindex?: number;
+    readonly systemNameStrindex?: number;
+    readonly filenameStrindex?: number;
+    readonly startLine?: string | number;
+}
+
+### dist/otlp-json.d.ts#OtlpProfileLine
+export interface OtlpProfileLine {
+    readonly functionIndex?: number;
+    readonly line?: string | number;
+    readonly column?: string | number;
+}
+
+### dist/otlp-json.d.ts#OtlpProfileLink
+export interface OtlpProfileLink {
+    readonly traceId?: string;
+    readonly spanId?: string;
+}
+
+### dist/otlp-json.d.ts#OtlpProfileLocation
+export interface OtlpProfileLocation {
+    readonly mappingIndex?: number;
+    readonly address?: string | number;
+    readonly lines?: readonly OtlpProfileLine[];
+    readonly attributeIndices?: readonly number[];
+}
+
+### dist/otlp-json.d.ts#OtlpProfileMapping
+export interface OtlpProfileMapping {
+    readonly memoryStart?: string | number;
+    readonly memoryLimit?: string | number;
+    readonly fileOffset?: string | number;
+    readonly filenameStrindex?: number;
+    readonly attributeIndices?: readonly number[];
+}
+
+### dist/otlp-json.d.ts#OtlpProfileSample
+export interface OtlpProfileSample {
+    readonly stackIndex?: number;
+    readonly attributeIndices?: readonly number[];
+    readonly linkIndex?: number;
+    readonly values?: readonly (string | number)[];
+    readonly timestampsUnixNano?: readonly Nanos[];
+}
+
+### dist/otlp-json.d.ts#OtlpProfileStack
+export interface OtlpProfileStack {
+    readonly locationIndices?: readonly number[];
+}
+
+### dist/otlp-json.d.ts#OtlpProfilesDictionary
+export interface OtlpProfilesDictionary {
+    readonly mappingTable?: readonly OtlpProfileMapping[];
+    readonly locationTable?: readonly OtlpProfileLocation[];
+    readonly functionTable?: readonly OtlpProfileFunction[];
+    readonly linkTable?: readonly OtlpProfileLink[];
+    readonly stringTable?: readonly string[];
+    readonly attributeTable?: readonly OtlpKeyValueAndUnit[];
+    readonly stackTable?: readonly OtlpProfileStack[];
 }
 
 ### dist/otlp-json.d.ts#OtlpResource
@@ -1003,6 +1218,26 @@ export interface OtlpSpanLink {
     readonly traceId?: string;
     readonly spanId?: string;
     readonly attributes?: readonly KeyValue[];
+}
+
+### dist/otlp-json.d.ts#OtlpValueType
+export interface OtlpValueType {
+    readonly typeStrindex?: number;
+    readonly unitStrindex?: number;
+}
+
+### dist/otlp-json.d.ts#ProfilesExport
+export interface ProfilesExport {
+    readonly resourceProfiles?: readonly {
+        readonly resource?: OtlpResource;
+        readonly scopeProfiles?: readonly {
+            readonly scope?: OtlpScope;
+            readonly profiles?: readonly OtlpProfile[];
+            readonly schemaUrl?: string;
+        }[];
+        readonly schemaUrl?: string;
+    }[];
+    readonly dictionary?: OtlpProfilesDictionary;
 }
 
 ### dist/otlp-json.d.ts#TracesExport
