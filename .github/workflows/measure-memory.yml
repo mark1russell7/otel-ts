@@ -135,9 +135,13 @@ jobs:
           # the context case went from about 1873 KB (run 47714324689 of main) to about 1902 KB. The new limit is
           # runLimit() over the 5 jobs of run 47715667380, the worst value plus the range. The stamp below is of that
           # run. The other three limits stay: the two runs on this stamp are within them.
+          # The heap limit moved from 1904056 on 2026-12-06: the new module logs-api.ts gives the logger provider of a
+          # start to each copy of @opentelemetry/api-logs. On the same engines, the heap of the context case went from
+          # about 1902 KB to about 1911 KB. The new limit is runLimit() over the 5 jobs of run 47742214244, the worst
+          # value plus the range. The other three limits stay: that run is within them.
           MEMORY_RSS_LIMIT: "5402624"
           MEMORY_RSS_AA: "485376"
-          MEMORY_HEAP_LIMIT: "1904056"
+          MEMORY_HEAP_LIMIT: "1912256"
           MEMORY_HEAP_AA: "960"
           MEMORY_ENGINES: >-
             @mark1russell7/rigor-bench@0.3.23#61816d3ed91f
