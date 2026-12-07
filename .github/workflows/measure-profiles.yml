@@ -2,14 +2,13 @@
 # its defaults (bench/profiles-size.ts). It gives the bytes of one profile, the bytes of one day, the new stacks of
 # each profile and the days that the default rule of 64 MiB holds. It is a reading, not a gate. A timed run on a shared
 # computer tells nothing, thus the measure runs in CI only.
+# The job changes gives the match, and the job Measure profiles OK gives the result.
 name: Measure profiles
 
 on:
-  # A pull request that changes the script or this workflow starts a short run of 10 minutes.
+  # Each pull request starts the workflow. The job changes starts a short run of 10 minutes only when the script or
+  # this workflow changes.
   pull_request:
-    paths:
-      - bench/profiles-size.ts
-      - .github/workflows/measure-profiles.yml
   # A person starts a full run: gh workflow run measure-profiles.yml -f minutes=60
   workflow_dispatch:
     inputs:
@@ -29,7 +28,24 @@ defaults:
     shell: bash
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pull-requests: read
+    outputs:
+      match: ${{ steps.changes.outputs.match }}
+    steps:
+      - id: changes
+        uses: mark1russell7/template/.github/actions/changes@07b6c23e2b9df1b144b41e230bf37f70a1f86c2c # main
+        with:
+          paths: |
+            bench/profiles-size.ts
+            .github/workflows/measure-profiles.yml
+
   measure:
+    needs: changes
+    if: needs.changes.outputs.match == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -64,3 +80,15 @@ jobs:
           path: profiles/
           if-no-files-found: error
           retention-days: 90
+
+  summary:
+    name: Measure profiles OK
+    if: ${{ !cancelled() }}
+    needs: [changes, measure]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: mark1russell7/template/.github/actions/gate-summary@07b6c23e2b9df1b144b41e230bf37f70a1f86c2c # main
+        with:
+          needs: ${{ toJSON(needs) }}

@@ -23,7 +23,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { escapeHtml } from "@mark1russell7/text";
 import { createPrinter } from "@mark1russell7/text/print";
 
 /** The built entries. The paths are values and not literals, so the typecheck does not need a build. */
@@ -37,6 +37,9 @@ interface SignalSize {
   readonly rows: number;
   readonly bytes: number;
 }
+interface SinkProfileRow {
+  readonly samples: readonly { readonly stack: { readonly hash: string } }[];
+}
 interface SinkStore {
   insert(rows: { readonly profiles: readonly unknown[] }): void;
   sizes(): { readonly profiles: SignalSize };
@@ -46,7 +49,7 @@ interface SinkStore {
 const { startNodeProfiles } = (await import(NODE_PROFILE)) as {
   startNodeProfiles(options: { serviceName: string; send: (body: unknown) => Promise<void>; onError: (error: unknown) => void }): Collector | undefined;
 };
-const { openStore, profileRows } = (await import(SINK)) as { openStore(path: string): SinkStore; profileRows(body: unknown): readonly unknown[] };
+const { openStore, profileRows } = (await import(SINK)) as { openStore(path: string): SinkStore; profileRows(body: unknown): readonly SinkProfileRow[] };
 
 /** The default rule of the profiles, in bytes: 64 MiB */
 const RULE_BYTES = 64 * 1024 * 1024;
@@ -84,19 +87,33 @@ const sort = (random: () => number): string => {
   values.sort((a, b) => a - b);
   return String(values[values.length >> 1]);
 };
-const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const render = (random: () => number): string => {
   const rows = Array.from({ length: 400 }, (_, i) => `<tr><td>${escapeHtml(`<row ${i} & ${Math.round(random() * 1000)}>`)}</td></tr>`);
   return `<table>${rows.join("")}</table>`.length.toString();
 };
-const ROUTES: Readonly<Record<string, (random: () => number) => string>> = { "/catalog": catalog, "/hash": hash, "/sort": sort, "/render": render };
-const PATHS = Object.keys(ROUTES);
+const PATHS = ["/catalog", "/hash", "/sort", "/render"] as const;
+
+/** This function gives the answer of a path, or undefined for a path that the server does not have. */
+const answerOf = (url: string | undefined, random: () => number): string | undefined => {
+  switch (url) {
+    case "/catalog":
+      return catalog(random);
+    case "/hash":
+      return hash();
+    case "/sort":
+      return sort(random);
+    case "/render":
+      return render(random);
+    default:
+      return undefined;
+  }
+};
 
 const serverRandom = seeded(1);
 const server = createServer((req: IncomingMessage, res: ServerResponse) => {
-  const route = ROUTES[req.url ?? ""];
-  if (route === undefined) return void res.writeHead(404).end();
-  res.writeHead(200, { "content-type": "text/plain" }).end(route(serverRandom));
+  const answer = answerOf(req.url, serverRandom);
+  if (answer === undefined) return void res.writeHead(404).end();
+  res.writeHead(200, { "content-type": "text/plain" }).end(answer);
 });
 await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
 const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -104,9 +121,10 @@ const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 const folder = mkdtempSync(join(tmpdir(), "profiles-size-"));
 const path = join(folder, "sink.db");
 const store = openStore(path);
-const reader = new DatabaseSync(path, { readOnly: true });
-const stackCount = reader.prepare("SELECT count(*) AS n FROM stacks");
-const sampleCount = reader.prepare("SELECT count(*) AS n FROM samples");
+// The store keeps one row for each distinct stack hash, and the run prunes nothing. Thus the count of the distinct hashes
+// is the count of the rows of the table stacks.
+const stackHashes = new Set<string>();
+let sampleRows = 0;
 
 interface Reading {
   readonly profile: number;
@@ -121,13 +139,18 @@ const errors: string[] = [];
 const collector = startNodeProfiles({
   serviceName: "profiles-size",
   send: async (body) => {
-    store.insert({ profiles: profileRows(body) });
+    const rows = profileRows(body);
+    store.insert({ profiles: rows });
+    for (const row of rows) {
+      sampleRows += row.samples.length;
+      for (const sample of row.samples) stackHashes.add(sample.stack.hash);
+    }
     const size = store.sizes().profiles;
     const reading: Reading = {
       profile: size.rows,
       bytes: size.bytes,
-      stacks: Number((stackCount.get() as { n: number }).n),
-      samples: Number((sampleCount.get() as { n: number }).n),
+      stacks: stackHashes.size,
+      samples: sampleRows,
       fileBytes: store.fileBytes(),
     };
     readings.push(reading);
@@ -153,7 +176,6 @@ await collector.stop();
 // The last capture can end early at the stop. It is not a full profile, so the summary leaves it out.
 const full = readings.slice(0, minutes);
 server.close();
-reader.close();
 store.close();
 rmSync(folder, { recursive: true, force: true });
 
