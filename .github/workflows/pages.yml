@@ -53,7 +53,9 @@ jobs:
       - name: The site has the home page and the site pages
         shell: bash
         env:
-          SITE: ${{ needs.pages.outputs.page-url }}
+          # A run with no deploy (for example a schedule on a red head) gives no page-url. The site then keeps its
+          # last deploy, and the job examines that deploy at the address of the site.
+          SITE: ${{ needs.pages.outputs.page-url || 'https://mark1russell7.github.io/otel-ts/' }}
         run: |
           set -euo pipefail
           for f in "" data/releases.json data/status.json releases/ status/ kpi.json; do
