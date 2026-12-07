@@ -27,20 +27,30 @@ async function spinWithTurns(ms: number): Promise<void> {
   }
 }
 
-/** The names of the functions of the samples of `body` */
-function sampledFunctions(body: ProfilesExport): Set<string> {
+/** The functions of the samples of `body`, each with the name of its file */
+function sampledFrames(body: ProfilesExport): { name: string; file: string }[] {
   const dictionary = body.dictionary ?? {};
   const strings = dictionary.stringTable ?? [];
-  const names = new Set<string>();
+  const frames = new Map<string, { name: string; file: string }>();
   for (const sample of body.resourceProfiles?.[0]?.scopeProfiles?.[0]?.profiles?.[0]?.samples ?? []) {
     for (const location of dictionary.stackTable?.[sample.stackIndex ?? 0]?.locationIndices ?? []) {
       for (const line of dictionary.locationTable?.[location]?.lines ?? []) {
-        names.add(strings[dictionary.functionTable?.[line.functionIndex ?? 0]?.nameStrindex ?? 0] ?? "");
+        const entry = dictionary.functionTable?.[line.functionIndex ?? 0];
+        const frame = { name: strings[entry?.nameStrindex ?? 0] ?? "", file: strings[entry?.filenameStrindex ?? 0] ?? "" };
+        frames.set(`${frame.name}\0${frame.file}`, frame);
       }
     }
   }
-  return names;
+  return [...frames.values()];
 }
+
+/** The names of the functions of the samples of `body` */
+function sampledFunctions(body: ProfilesExport): Set<string> {
+  return new Set(sampledFrames(body).map((frame) => frame.name));
+}
+
+/** The file of this test, as the frames of the samples name it */
+const THIS_FILE = "node-profile.test.ts";
 
 describe("captureCpuProfile", () => {
   it("captures the samples of a CPU-bound function", async () => {
@@ -94,7 +104,12 @@ describe("startNodeProfiles", () => {
     expect(attributes).toContainEqual({ key: "service.name", value: { stringValue: "test-service" } });
     expect(attributes).toContainEqual({ key: "service.instance.id", value: { stringValue: "a1" } });
     expect(attributes).toContainEqual({ key: "process.pid", value: { intValue: String(process.pid) } });
-    expect(bodies.some((body) => sampledFunctions(body).has("spinForProfile"))).toBe(true);
+    // The check is for a function of this file, not for the name spinForProfile. On Node 24, a sample of the hot
+    // spinForProfile can have the name of spinWithTurns, because V8 can inline the first function into the second.
+    // The message gives the names of the samples, so a failure shows what the profile held.
+    const frames = bodies.flatMap((body) => sampledFrames(body));
+    const names = [...new Set(frames.map((frame) => frame.name))].join(", ");
+    expect(frames.some((frame) => frame.file.includes(THIS_FILE)), `the samples hold no function of this file: ${names}`).toBe(true);
   });
 
   it("gives each error of a send to onError and goes on", async () => {
