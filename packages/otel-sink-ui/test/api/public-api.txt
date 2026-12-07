@@ -200,10 +200,12 @@ export interface LogRow {
 }
 
 ### dist/model.d.ts#LogqlExample
-export type LogqlExample = QueryExample;
+export interface LogqlExample extends QueryExample {
+}
 
 ### dist/model.d.ts#LogqlFilter
-export type LogqlFilter = QueryFilter;
+export interface LogqlFilter extends QueryFilter {
+}
 
 ### dist/model.d.ts#LogqlLogsResult
 export interface LogqlLogsResult {
@@ -215,7 +217,8 @@ export interface LogqlLogsResult {
 export type LogqlResult = LogqlLogsResult | LogqlSeriesResult;
 
 ### dist/model.d.ts#LogqlSeriesResult
-export type LogqlSeriesResult = SeriesResult;
+export interface LogqlSeriesResult extends SeriesResult {
+}
 
 ### dist/model.d.ts#QueryExample
 export interface QueryExample {

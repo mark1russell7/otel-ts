@@ -274,8 +274,8 @@ export interface QueryFilter {
   readonly stepMs?: number | undefined;
 }
 
-/** The inputs of a LogQL query */
-export type LogqlFilter = QueryFilter;
+/** The inputs of a LogQL query. It has the fields of `QueryFilter`. */
+export interface LogqlFilter extends QueryFilter {}
 
 /** This function gives the parameters of the route `logql` for a query. It leaves out each empty filter. */
 export const logqlParams = (filter: LogqlFilter): SinkParams => ({
@@ -315,8 +315,8 @@ export interface SeriesResult {
   readonly truncated: boolean;
 }
 
-/** The answer of a LogQL metric query */
-export type LogqlSeriesResult = SeriesResult;
+/** The answer of a LogQL metric query. It has the fields of `SeriesResult`. */
+export interface LogqlSeriesResult extends SeriesResult {}
 
 /** The answer of a LogQL query, as the logs view shows it */
 export type LogqlResult = LogqlLogsResult | LogqlSeriesResult;
@@ -399,8 +399,8 @@ export interface QueryExample {
   readonly query: string;
 }
 
-/** An example LogQL query that the view offers */
-export type LogqlExample = QueryExample;
+/** An example LogQL query that the view offers. It has the fields of `QueryExample`. */
+export interface LogqlExample extends QueryExample {}
 
 /** The example queries of the LogQL box. Each one runs on a sink and on the sample data. */
 export const LOGQL_EXAMPLES: readonly LogqlExample[] = [
