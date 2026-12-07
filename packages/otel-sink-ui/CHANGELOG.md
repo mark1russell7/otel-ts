@@ -1,5 +1,11 @@
 # @mark1russell7/otel-sink-ui
 
+## 0.1.6
+
+### Patch Changes
+
+- 199cf39: The README describes the profiles view. The screenshot gate of CI opens the profiles view and fails when the flame graph does not render.
+
 ## 0.1.5
 
 ### Patch Changes
