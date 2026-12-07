@@ -5,6 +5,7 @@ import type { ServiceBuilder } from "@mark1russell7/service";
 import { handle, httpTransport, pathOf, type RequestHandler } from "@mark1russell7/service/http";
 import { logRows, OtlpShapeError, pointRows, spanRows, type LogsExport, type MetricsExport, type TracesExport } from "./otlp.ts";
 import { sinkMetrics } from "./metrics.ts";
+import { coverage, coverageWindowProblems, type CoverageWindow } from "./coverage.ts";
 import {
   errors,
   eventWindowProblems,
@@ -276,6 +277,15 @@ export const nameWindowOf = (url: string | undefined, nowMs: number): NameWindow
   signal: new URL(url ?? "/", "http://sink").searchParams.get("of") ?? "",
 });
 
+/**
+ * This function gives the window of a coverage query: the window and `keys` of the query string. `keys` is a list of
+ * keys with a comma between two keys. A query string can also give `keys` more than one time.
+ */
+export const coverageWindowOf = (url: string | undefined, nowMs: number): CoverageWindow => {
+  const keys = new URL(url ?? "/", "http://sink").searchParams.getAll("keys");
+  return { ...windowOf(url, nowMs), ...(keys.length === 0 ? {} : { keys: keys.flatMap((list) => list.split(",")) }) };
+};
+
 /** This function gives the problems of the parameters of a query route. */
 const problemsOf = (route: (typeof QUERY_ROUTES)[number], url: string | undefined, window: Window, nowMs: number): string[] => {
   if (route === "GET /api/trace") return TRACE_ID.test(traceIdOf(url)) ? [] : ["id must be a trace id of 32 hex digits"];
@@ -284,6 +294,7 @@ const problemsOf = (route: (typeof QUERY_ROUTES)[number], url: string | undefine
   if (route === "GET /api/logs") return logWindowProblems(logWindowOf(url, nowMs));
   if (route === "GET /api/traces") return traceWindowProblems(traceWindowOf(url, nowMs));
   if (route === "GET /api/names") return nameWindowProblems(nameWindowOf(url, nowMs));
+  if (route === "GET /api/coverage") return coverageWindowProblems(coverageWindowOf(url, nowMs));
   if (route === "GET /api/logql") return logqlWindowProblems(logqlWindowOf(url, nowMs), nowMs);
   if (route === "GET /api/promql") return promqlWindowProblems(promqlWindowOf(url, nowMs), nowMs);
   return windowProblems(window);
@@ -360,6 +371,8 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   // The search of traces by their spans, and the names of each signal for the pickers of a page
   http.mount(query("GET /api/traces", (window, req) => traceSearch(store().db, { ...traceWindowOf(req.url, 0), ...window }), now));
   http.mount(query("GET /api/names", (window, req) => names(store().db, { ...nameWindowOf(req.url, 0), ...window }), now));
+  // The coverage of the context keys: the share of the records of each service and each signal that carry each key
+  http.mount(query("GET /api/coverage", (window, req) => coverage(store().db, { ...coverageWindowOf(req.url, 0), ...window }), now));
   // A LogQL query: log records, or series on a step. Each query compiles to one SQLite query.
   http.mount(query("GET /api/logql", (window, req, nowMs) => logql(store().db, { ...logqlWindowOf(req.url, 0), ...window }, nowMs), now));
   // A PromQL query: series on a step, or one point of each series at a time. Each query compiles to one SQLite query.

@@ -81,6 +81,7 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/links` | The 12 links between the signals, with the state of each one. Refer to [Links between the signals](#links-between-the-signals). |
 | `GET /api/logql?query=<LogQL>` | The log records or the series of a LogQL query. Refer to [LogQL](#logql). |
 | `GET /api/promql?query=<PromQL>` | The series of a PromQL query over the metric points. Refer to [PromQL](#promql). |
+| `GET /api/coverage` | For each service and each signal: the count and the share of the records that carry each context key. Refer to [Coverage of the context keys](#coverage-of-the-context-keys). |
 
 ## The metrics of the sink
 
@@ -211,6 +212,41 @@ Logs, metrics, traces and profiles give 12 directed links. `LINKS` holds each li
 
 Six links are live: logs and traces by trace id, and the four links between traces, metrics and logs by resource and time. The six links of the profiles are missing, because the sink has no profiles signal yet. A test follows each live link through the API, from a record to its target record.
 
+## Coverage of the context keys
+
+`GET /api/coverage` gives the share of the records that carry each context key. The context keys are the keys of `@mark1russell7/otel-ts/context`, for example `enduser.id` and `request.id`. A gate on a live store can read this measure.
+
+The answer has one row for each service and each signal (`spans`, `logs` and `metrics`) with records in the window. The rows are in the order of the services, then of the signals. An empty window gives an empty list.
+
+```ts
+type CoverageAnswer = {
+  service: string;
+  signal: "spans" | "logs" | "metrics";
+  /** The count of the records of the service and the signal in the window */
+  records: number;
+  /** For each key: the count of the records that carry it, and that count divided by `records` */
+  keys: { [key: string]: { count: number; share: number } };
+}[];
+```
+
+For example, `GET /api/coverage?service=api&keys=enduser.id,trace_id` can give this answer:
+
+```json
+[
+  { "service": "api", "signal": "spans", "records": 400, "keys": { "enduser.id": { "count": 300, "share": 0.75 }, "trace_id": { "count": 400, "share": 1 } } },
+  { "service": "api", "signal": "logs", "records": 1000, "keys": { "enduser.id": { "count": 0, "share": 0 }, "trace_id": { "count": 600, "share": 0.6 } } },
+  { "service": "api", "signal": "metrics", "records": 90, "keys": { "enduser.id": { "count": 0, "share": 0 } } }
+]
+```
+
+- **The keys.** The parameter `keys` is a list of keys with commas. The default is the common context keys (`enduser.id`, `session.id`, `request.id` and `record.id`) and `trace_id`. A query takes at most 20 keys. A key cannot contain a double quote, a backslash or a control character.
+- **A record carries a key** when its own attributes have the key with a value that is not null. The attributes of the resource do not count, because otel-ts puts the context keys on each span and each log record.
+- **The trace id.** The key `trace_id` is the trace id of the record, not an attribute. Each span has one. A log record has one when its sender made it in a span. The store keeps no exemplars, thus a row of the metrics has no entry for `trace_id`.
+- **The metrics.** A context key of high cardinality must not be an attribute of a metric point. Thus the correct share of such a key on the metrics is 0.
+- **The logs.** The rows of the logs include the events of the event rules.
+- **The limit.** The parameter `limit` is the most services of each signal, in the order of their names.
+- **The cost.** SQLite counts the records, with one query for each signal. Each query reads the rows of the window through an index on the time. The events have no such index, thus the query of the logs reads each event. The time of a query grows with the count of the records in the window.
+
 ## Retention
 
 The retention rules are data (`RetentionRules`). Each signal has a maximum age and a maximum size.
@@ -233,7 +269,7 @@ The file of `SINK_RETENTION` gives the rules as JSON. Each signal that the file 
 
 ## As a library
 
-`openStore`, the decoders (`spanRows`, `logRows`, `pointRows`) and the queries (`slowest`, `errors`, `trace`, `services`, `events`) are plain functions. `retentionOf(json)` reads the rules of a JSON text. `budget`, `downTime`, `sloProblems` and `sloOf(json)` are the functions of the SLOs. `LINKS` and `linkTarget` give the links between the signals. `compileLogql(query)` gives the plan of a LogQL query, and `logql(db, window, nowMs)` runs it. `compilePromql(query)` and `promql(db, window, nowMs)` do the same for PromQL. `declare(options)` gives the service with its receiver, its queries and its retention worker, and it starts nothing.
+`openStore`, the decoders (`spanRows`, `logRows`, `pointRows`) and the queries (`slowest`, `errors`, `trace`, `services`, `events`) are plain functions. `retentionOf(json)` reads the rules of a JSON text. `budget`, `downTime`, `sloProblems` and `sloOf(json)` are the functions of the SLOs. `LINKS` and `linkTarget` give the links between the signals. `coverage(db, window)` gives the coverage of the context keys. `compileLogql(query)` gives the plan of a LogQL query, and `logql(db, window, nowMs)` runs it. `compilePromql(query)` and `promql(db, window, nowMs)` do the same for PromQL. `declare(options)` gives the service with its receiver, its queries and its retention worker, and it starts nothing.
 
 ```ts
 import { declare, PROFILES } from "@mark1russell7/otel-sink";

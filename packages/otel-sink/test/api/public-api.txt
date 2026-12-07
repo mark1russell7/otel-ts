@@ -11,6 +11,11 @@ type AnyValue: @mark1russell7/otel-ts/otlp#AnyValue (external)
 type ApiOptions: dist/api.d.ts#ApiOptions
 BURN_WINDOWS: dist/slo.d.ts#BURN_WINDOWS
 BudgetView: dist/slo.d.ts#BudgetView
+COVERAGE_SIGNALS: dist/coverage.d.ts#COVERAGE_SIGNALS
+CoverageSignal: dist/coverage.d.ts#CoverageSignal
+CoverageView: dist/coverage.d.ts#CoverageView
+CoverageWindow: dist/coverage.d.ts#CoverageWindow
+DEFAULT_COVERAGE_KEYS: dist/coverage.d.ts#DEFAULT_COVERAGE_KEYS
 DEFAULT_RETENTION: dist/retention.d.ts#DEFAULT_RETENTION
 ERROR_SEVERITY: dist/query.d.ts#ERROR_SEVERITY
 EventRule: dist/retention.d.ts#EventRule
@@ -21,6 +26,7 @@ FlipIndicator: dist/slo.d.ts#FlipIndicator
 HARD_LIMIT_BYTES: dist/retention.d.ts#HARD_LIMIT_BYTES
 HistogramView: dist/query.d.ts#HistogramView
 Indicator: dist/slo.d.ts#Indicator
+KeyCoverage: dist/coverage.d.ts#KeyCoverage
 type KeyValue: @mark1russell7/otel-ts/otlp#KeyValue (external)
 LINKS: dist/links.d.ts#LINKS
 LINK_SIGNALS: dist/links.d.ts#LINK_SIGNALS
@@ -41,6 +47,8 @@ LogqlSeries: dist/logql.d.ts#LogqlSeries
 LogqlWindow: dist/logql.d.ts#LogqlWindow
 type LogsExport: @mark1russell7/otel-ts/otlp#LogsExport (external)
 MAX_BODY_BYTES: dist/api.d.ts#MAX_BODY_BYTES
+MAX_COVERAGE_KEYS: dist/coverage.d.ts#MAX_COVERAGE_KEYS
+MAX_COVERAGE_KEY_LENGTH: dist/coverage.d.ts#MAX_COVERAGE_KEY_LENGTH
 MAX_LIMIT: dist/query.d.ts#MAX_LIMIT
 MAX_PATTERN: dist/logql.d.ts#MAX_PATTERN
 MAX_POINTS: dist/logql.d.ts#MAX_POINTS
@@ -115,6 +123,7 @@ Store: dist/store.d.ts#Store
 StoreOptions: dist/store.d.ts#StoreOptions
 TIME_COLUMN: dist/store.d.ts#TIME_COLUMN
 TRACE_ID: dist/query.d.ts#TRACE_ID
+TRACE_ID_KEY: dist/coverage.d.ts#TRACE_ID_KEY
 TraceDetail: dist/query.d.ts#TraceDetail
 TraceView: dist/query.d.ts#TraceView
 TraceWindow: dist/query.d.ts#TraceWindow
@@ -127,6 +136,9 @@ attributesOf: dist/otlp.d.ts#attributesOf
 budget: dist/slo.d.ts#budget
 compileLogql: dist/logql.d.ts#compileLogql
 compilePromql: dist/promql.d.ts#compilePromql
+coverage: dist/coverage.d.ts#coverage
+coverageWindowOf: dist/api.d.ts#coverageWindowOf
+coverageWindowProblems: dist/coverage.d.ts#coverageWindowProblems
 declare: dist/index.d.ts#declare
 downTime: dist/slo.d.ts#downTime
 errors: dist/query.d.ts#errors
@@ -208,6 +220,9 @@ export interface SinkIdentity {
 ### dist/api.d.ts#attachApi
 export declare const attachApi: (svc: ServiceBuilder, options: ApiOptions) => ServiceBuilder;
 
+### dist/api.d.ts#coverageWindowOf
+export declare const coverageWindowOf: (url: string | undefined, nowMs: number) => CoverageWindow;
+
 ### dist/api.d.ts#eventWindowOf
 export declare const eventWindowOf: (url: string | undefined, nowMs: number) => EventWindow;
 
@@ -231,6 +246,51 @@ export declare const traceWindowOf: (url: string | undefined, nowMs: number) => 
 
 ### dist/api.d.ts#windowOf
 export declare const windowOf: (url: string | undefined, nowMs: number) => Window;
+
+### dist/coverage.d.ts#COVERAGE_SIGNALS
+export declare const COVERAGE_SIGNALS: readonly ["spans", "logs", "metrics"];
+
+### dist/coverage.d.ts#CoverageSignal
+export type CoverageSignal = (typeof COVERAGE_SIGNALS)[number];
+
+### dist/coverage.d.ts#CoverageView
+export interface CoverageView {
+    readonly service: string;
+    readonly signal: CoverageSignal;
+    readonly records: number;
+    readonly keys: {
+        readonly [key: string]: KeyCoverage;
+    };
+}
+
+### dist/coverage.d.ts#CoverageWindow
+export interface CoverageWindow extends Window {
+    readonly keys?: readonly string[] | undefined;
+}
+
+### dist/coverage.d.ts#DEFAULT_COVERAGE_KEYS
+export declare const DEFAULT_COVERAGE_KEYS: readonly string[];
+
+### dist/coverage.d.ts#KeyCoverage
+export interface KeyCoverage {
+    readonly count: number;
+    readonly share: number;
+}
+
+### dist/coverage.d.ts#MAX_COVERAGE_KEYS
+export declare const MAX_COVERAGE_KEYS = 20;
+
+### dist/coverage.d.ts#MAX_COVERAGE_KEY_LENGTH
+export declare const MAX_COVERAGE_KEY_LENGTH = 200;
+
+### dist/coverage.d.ts#TRACE_ID_KEY
+export declare const TRACE_ID_KEY = "trace_id";
+
+### dist/coverage.d.ts#coverage
+export declare const coverage: (db: DatabaseSync, window: CoverageWindow) => CoverageView[];
+
+### dist/coverage.d.ts#coverageWindowProblems
+export declare const coverageWindowProblems: (window: CoverageWindow) => string[];
 
 ### dist/index.d.ts#Options
 export interface Options {
@@ -833,7 +893,7 @@ export declare const retentionOf: (json: string) => RetentionRules;
 export declare const retentionProblems: (rules: RetentionRules) => string[];
 
 ### dist/routes.d.ts#QUERY_ROUTES
-export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/health"];
+export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/coverage", "GET /api/health"];
 
 ### dist/slo.d.ts#BURN_WINDOWS
 export declare const BURN_WINDOWS: Readonly<Record<string, number>>;

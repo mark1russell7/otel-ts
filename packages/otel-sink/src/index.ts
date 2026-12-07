@@ -6,7 +6,8 @@ import { DEFAULT_RETENTION, type RetentionRules } from "./retention.ts";
 import { sloProblems, type Slo } from "./slo.ts";
 import { openStore, type Store } from "./store.ts";
 
-export { attachApi, eventWindowOf, logqlWindowOf, nameWindowOf, pointWindowOf, promqlWindowOf, receiver, traceWindowOf, windowOf, MAX_BODY_BYTES, QUERY_ROUTES, RECEIVER_ROUTES, type ApiOptions, type SinkIdentity } from "./api.ts";
+export { attachApi, coverageWindowOf, eventWindowOf, logqlWindowOf, nameWindowOf, pointWindowOf, promqlWindowOf, receiver, traceWindowOf, windowOf, MAX_BODY_BYTES, QUERY_ROUTES, RECEIVER_ROUTES, type ApiOptions, type SinkIdentity } from "./api.ts";
+export * from "./coverage.ts";
 export * from "./metrics.ts";
 export * from "./otlp.ts";
 export * from "./query.ts";

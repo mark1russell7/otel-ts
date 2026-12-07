@@ -6,7 +6,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { readTransaction } from "@mark1russell7/sqlite";
 import type { Value } from "./otlp.ts";
-import { ALL_LOGS, contextsOf, LOG_COLUMNS, logsOf, type Contexts } from "./tables.ts";
+import { ALL_LOGS, contextsOf, LOG_COLUMNS, logsOf, serviceFilter, serviceParam, sinceNs, type Contexts } from "./tables.ts";
 
 /** The attributes of the resource of a record, for example `service.name`, `service.version` and `host.name` */
 export type ResourceView = { readonly [key: string]: Value };
@@ -190,16 +190,6 @@ export const windowProblems = (window: Window): string[] => {
   if (window.untilMs !== undefined && !(Number.isFinite(window.untilMs) && window.untilMs > window.sinceMs)) problems.push("until must be a time in milliseconds after since");
   return problems;
 };
-
-const nanosOf = (ms: number): bigint => BigInt(Math.floor(ms)) * 1_000_000n;
-const sinceNs = (window: Window): bigint => nanosOf(window.sinceMs);
-/** The filter of the service and of the end of the window, after the filter of the start. `column` is the column of the time. */
-const serviceFilter = (window: Window, column = "start_ns"): string =>
-  (window.service === undefined ? "" : " AND service = ?") + (window.untilMs === undefined ? "" : ` AND ${column} < ?`);
-const serviceParam = (window: Window): (string | bigint)[] => [
-  ...(window.service === undefined ? [] : [window.service]),
-  ...(window.untilMs === undefined ? [] : [nanosOf(window.untilMs)]),
-];
 
 /** This function gives the slowest spans that start in the window, the slowest first. */
 export const slowest = (db: DatabaseSync, window: Window): SpanView[] =>
