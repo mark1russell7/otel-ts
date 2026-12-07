@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { nameWindowOf, traceWindowOf, logWindowOf } from "./api.ts";
 import { logs as logExport, metrics, traces, traceId } from "./fixtures.test-util.ts";
 import { logRows, pointRows, spanRows } from "./otlp.ts";
-import { logs, logWindowProblems, MAX_TEXT, names, nameWindowProblems, traceSearch, traceWindowProblems } from "./query.ts";
+import { logs, logWindowProblems, MAX_TEXT, names, namesQuery, nameWindowProblems, newestTraceIds, traceSearch, traceWalk, traceWindowProblems } from "./query.ts";
 import { openStore, type Store } from "./store.ts";
 
 const T0 = 1_700_000_000_000;
@@ -147,5 +147,90 @@ describe("names", () => {
     expect(nameWindowOf("/api/names?of=spans", 0).signal).toBe("spans");
     expect(nameWindowProblems(nameWindowOf("/api/names?of=spans&since=0", 0))).toEqual([]);
     expect(nameWindowProblems(nameWindowOf("/api/names?since=0", 0))).toEqual(["of must be one of metrics, spans, events"]);
+  });
+});
+
+/** This function gives the details of the plan of a statement, one line for each step. */
+const planOf = (store: Store, part: { sql: string; params: readonly unknown[] }): string[] =>
+  store.db
+    .prepare(`EXPLAIN QUERY PLAN ${part.sql}`)
+    .all(...(part.params as never[]))
+    .map((row) => String(row["detail"]));
+
+/** A store with many traces of three spans, one span each 10 ms, in three services, and the names "op 0" to "op 6". */
+function many(count: number): Store {
+  const store = openStore(":memory:");
+  const services = ["api", "payments", "web"] as const;
+  store.insert({
+    spans: spanRows(
+      traces(
+        Array.from({ length: count }, (_, i) => ({
+          trace: Math.floor(i / 3) + 1,
+          span: i + 1,
+          name: `op ${i % 7}`,
+          startMs: T0 + i * 10,
+          durationMs: i % 50,
+          service: services[i % 3] ?? "api",
+          error: i % 11 === 0,
+        })),
+      ),
+    ),
+    points: pointRows(metrics(T0)),
+  });
+  return store;
+}
+
+describe("the plans of the searches", () => {
+  it("walks the spans of the window on a time index (the index of the errors for status 2), with no scan and no sort", () => {
+    const store = seeded();
+    try {
+      for (const window of [ALL, { ...ALL, name: "POST *", minMs: 5, status: 2 }]) {
+        const plan = planOf(store, traceWalk(window));
+        expect(plan.join("\n")).toMatch(/^SEARCH spans USING INDEX spans_(start|errors) \(start_ns>\?\)$/);
+      }
+      const plan = planOf(store, traceWalk({ ...ALL, service: "payments" }));
+      expect(plan.join("\n")).toMatch(/^SEARCH spans USING INDEX spans_service_start \(service=\? AND start_ns>\?\)$/);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("reads the names of the window from the time index, not from the index of the names", () => {
+    const store = seeded();
+    try {
+      const spans = planOf(store, namesQuery({ ...ALL, signal: "spans" })).join("\n");
+      expect(spans).toMatch(/SEARCH spans USING INDEX spans_start \(start_ns>\?\)/);
+      const metricPlan = planOf(store, namesQuery({ ...ALL, signal: "metrics" })).join("\n");
+      expect(metricPlan).toMatch(/SEARCH points USING INDEX points_time \(time_ns>\?\)/);
+      expect(metricPlan).not.toMatch(/points_metric_time/);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("gives the same traces in the same order as a group of the window by trace, the newest first", () => {
+    const store = many(400);
+    try {
+      const windows = [
+        { ...ALL, limit: 25 },
+        { ...ALL, limit: 500 },
+        { ...ALL, sinceMs: T0 + 2000, untilMs: T0 + 3000, limit: 30 },
+        { ...ALL, service: "web", minMs: 20, limit: 10 },
+        { ...ALL, name: "op 3", status: 2, limit: 50 },
+      ];
+      for (const window of windows) {
+        const walk = traceWalk(window);
+        // The old statement: a group of the window by trace, in the order of the newest span of each trace.
+        const reference = store.db
+          .prepare(walk.sql.replace(/ ORDER BY start_ns DESC$/, " GROUP BY trace_id ORDER BY MAX(start_ns) DESC LIMIT ?"))
+          .all(...(walk.params as never[]), window.limit)
+          .map((row) => String(row["trace_id"]));
+        expect(reference.length).toBeGreaterThan(0);
+        expect(newestTraceIds(store.db, window)).toEqual(reference);
+        expect(traceSearch(store.db, window).map((t) => t.traceId)).toEqual(reference);
+      }
+    } finally {
+      store.close();
+    }
   });
 });
