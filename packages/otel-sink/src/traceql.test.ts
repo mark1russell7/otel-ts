@@ -384,15 +384,15 @@ describe("compileTraceql", () => {
       value: { type: "number", value: l.value },
     });
     const opOf = (symbol: "&&" | "||"): "and" | "or" => (symbol === "&&" ? "and" : "or");
-    const textOf = (l: { key: string; value: number }): string => `.${l.key} = ${l.value}`;
+    const leafCondition = (l: { key: string; value: number }): string => `.${l.key} = ${l.value}`;
     for (const seed of seedsFrom(process.env["SEED"], [seedOf("O-traceql-precedence")]))
       fc.assert(
         fc.property(leaf, chains, (first, rest) => {
           const inSet = rest.reduce<TraceqlCondition>((left, [symbol, l]) => ({ op: opOf(symbol), left, right: conditionOf(l) }), conditionOf(first));
-          const inSetText = `{ ${[textOf(first), ...rest.map(([symbol, l]) => `${symbol} ${textOf(l)}`)].join(" ")} }`;
+          const inSetText = `{ ${[leafCondition(first), ...rest.map(([symbol, l]) => `${symbol} ${leafCondition(l)}`)].join(" ")} }`;
           expect(compileTraceql(inSetText).spans).toEqual({ op: "filter", where: inSet });
           const between = rest.reduce<TraceqlSpanset>((left, [symbol, l]) => ({ op: opOf(symbol), left, right: filter(conditionOf(l)) }), filter(conditionOf(first)));
-          const betweenText = [`{ ${textOf(first)} }`, ...rest.map(([symbol, l]) => `${symbol} { ${textOf(l)} }`)].join(" ");
+          const betweenText = [`{ ${leafCondition(first)} }`, ...rest.map(([symbol, l]) => `${symbol} { ${leafCondition(l)} }`)].join(" ");
           expect(compileTraceql(betweenText).spans).toEqual(between);
         }),
         { seed, numRuns: 300 },
