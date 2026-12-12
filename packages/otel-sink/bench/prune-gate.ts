@@ -19,10 +19,10 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { caseRatios, notSlowerVerdict, runLimit, type JobRecords, type NotSlowerVerdict, type PairedTime, type RunLimit } from "@mark1russell7/rigor-bench";
-import { canonicalJson, random, sha256Hex } from "@mark1russell7/rigor-generators";
 import { median } from "@mark1russell7/rigor-statistics";
 import type { SpanRow } from "../src/otlp.ts";
 import type { PruneSteps } from "../src/store.ts";
+import { seededSpans, statementPlan, type StatementPlan } from "./fixture.ts";
 
 /** The case of the bench: a prune of the spans past their age, in a file that also holds spans in their age */
 export const PRUNE_CASES = ["spans-100k"] as const;
@@ -40,72 +40,19 @@ export const PRUNE_NOW_MS = Date.UTC(2026, 0, 1);
 export const FIXTURE_SEED = "otel-sink prune gate";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const SERVICES = ["api", "web", "worker", "billing", "search", "auth"] as const;
-const SPAN_NAMES = ["GET /items/{id}", "POST /orders", "SELECT items", "publish order", "render page", "cache get"] as const;
-const SCOPES = [
-  { name: "@opentelemetry/instrumentation-http", version: "0.301.2" },
-  { name: "@opentelemetry/instrumentation-pg", version: "0.60.0" },
-  { name: "@mark1russell7/otel-ts", version: "" },
-] as const;
 
 /**
  * This function gives the spans of the fixture in chunks, in the order of their start, as a sink gets them. The first
  * `AGED_SPANS` spans start 10 to 4 days before `PRUNE_NOW_MS`: they are past the default age of 3 days. The last
- * `KEPT_SPANS` spans start in the last day. A trace has 1 to 12 spans, 2 % of the spans are errors, 10 % have a link
- * and 20 % have an event. Each span has a resource of one of 6 services and one of 3 scopes.
+ * `KEPT_SPANS` spans start in the last day. The rows come from `seededSpans` of `fixture.ts`.
  */
 export function* fixtureSpans(seed: string = FIXTURE_SEED, chunk = 1000): Generator<SpanRow[]> {
-  const draw = random(seed);
-  const hex = (digits: number): string => {
-    let text = "";
-    for (let index = 0; index < digits; index++) text += draw.below(16).toString(16);
-    return text;
-  };
-  const resources = SERVICES.map((service) => {
-    const attributes = canonicalJson({ "host.name": `${service}-1`, "service.name": service, "service.version": "1.4.2" });
-    return { service, resource: { hash: sha256Hex(attributes), attributes } };
+  yield* seededSpans({
+    seed,
+    count: AGED_SPANS + KEPT_SPANS,
+    chunk,
+    timeMs: (index) => (index < AGED_SPANS ? PRUNE_NOW_MS - 10 * DAY_MS + (index / AGED_SPANS) * 6 * DAY_MS : PRUNE_NOW_MS - DAY_MS + ((index - AGED_SPANS) / KEPT_SPANS) * DAY_MS),
   });
-  let rows: SpanRow[] = [];
-  let traceId = "";
-  let left = 0;
-  let parentId: string | null = null;
-  for (let index = 0; index < AGED_SPANS + KEPT_SPANS; index++) {
-    const startMs = index < AGED_SPANS ? PRUNE_NOW_MS - 10 * DAY_MS + (index / AGED_SPANS) * 6 * DAY_MS : PRUNE_NOW_MS - DAY_MS + ((index - AGED_SPANS) / KEPT_SPANS) * DAY_MS;
-    if (left === 0) {
-      traceId = hex(32);
-      left = draw.int(1, 12);
-      parentId = null;
-    }
-    left--;
-    const spanId = hex(16);
-    const { service, resource } = draw.pick(resources);
-    const status = draw.chance(0.02) ? 2 : draw.chance(0.3) ? 1 : 0;
-    const startNs = BigInt(Math.floor(startMs)) * 1_000_000n + BigInt(draw.below(1_000_000));
-    const attributes = { "http.request.method": "GET", "url.path": `/items/${hex(8)}`, "http.response.status_code": status === 2 ? 500 : 200, "server.address": `${service}.internal`, "request.id": hex(16) };
-    rows.push({
-      traceId,
-      spanId,
-      parentId,
-      service,
-      name: draw.pick(SPAN_NAMES),
-      kind: draw.int(1, 5),
-      startNs,
-      endNs: startNs + BigInt(draw.int(1_000, 50_000_000)),
-      status,
-      attributes: JSON.stringify(attributes),
-      statusMessage: status === 2 ? "the call failed" : null,
-      events: draw.chance(0.2) ? JSON.stringify([{ timeNs: String(startNs), name: "exception", attributes: { "exception.message": "the call failed" } }]) : null,
-      links: draw.chance(0.1) ? [{ traceId: hex(32), spanId: hex(16), attributes: "{}" }] : undefined,
-      resource,
-      scope: draw.pick(SCOPES),
-    });
-    parentId = spanId;
-    if (rows.length === chunk) {
-      yield rows;
-      rows = [];
-    }
-  }
-  if (rows.length > 0) yield rows;
 }
 
 /**
@@ -121,24 +68,9 @@ export const DELETE_STATEMENTS = {
   "the trigger of the scope": "UPDATE scopes SET refs = refs - 1 WHERE id = ?",
 } as const;
 
-/** The plan of one statement of the delete of a span row */
-export interface StatementPlan {
-  readonly statement: keyof typeof DELETE_STATEMENTS;
-  /** The detail of each step of the plan, for example `SEARCH spans USING INDEX spans_trace (trace_id=?)` */
-  readonly steps: readonly string[];
-  /** The steps that read each row of a table or of an index: a `SCAN`, not a `SEARCH` */
-  readonly scans: readonly string[];
-}
-
 /** This function gives the plan of each statement of the delete of a span row on a connection to a store. */
 export function deletePlans(db: DatabaseSync): StatementPlan[] {
-  return (Object.entries(DELETE_STATEMENTS) as [keyof typeof DELETE_STATEMENTS, string][]).map(([statement, sql]) => {
-    const steps = db
-      .prepare(`EXPLAIN QUERY PLAN ${sql}`)
-      .all()
-      .map((row) => String(row["detail"]));
-    return { statement, steps, scans: steps.filter((step) => step.startsWith("SCAN ")) };
-  });
+  return Object.entries(DELETE_STATEMENTS).map(([statement, sql]) => statementPlan(db, statement, sql));
 }
 
 /** The fewest jobs that give a margin: the limit of a gate comes from 5 or more runs. */
