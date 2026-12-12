@@ -274,5 +274,18 @@
         }
       ]
     }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.shape.losses",
+      "instrument": "gauge",
+      "unit": "{measure}",
+      "data_points": [
+        {
+          "attributes": [],
+          "value": 0
+        }
+      ]
+    }
   }
 ]
