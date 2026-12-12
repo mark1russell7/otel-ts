@@ -173,8 +173,8 @@ describe("the store", () => {
       const store = timedStore(1, 100);
       try {
         store.prune(T0, { budgetMs: 1 });
-        // A budget that holds no row still deletes one row in each prune.
-        expect(store.prune(T0, { budgetMs: 0.5 })).toMatchObject({ spans: { aged: 1, capped: 0 }, done: false, deletes: 1 });
+        // A budget that holds no row still deletes 16 rows in each prune, so the delete measures the cost of a row.
+        expect(store.prune(T0, { budgetMs: 0.5 })).toMatchObject({ spans: { aged: 16, capped: 0 }, done: false, deletes: 1 });
       } finally {
         store.close();
       }
@@ -213,7 +213,7 @@ describe("the store", () => {
         fc.double({ min: 0.01, max: 0.5, noNaN: true }),
         fc.integer({ min: measureRows, max: 64 }),
       );
-      for (const seed of seedsFrom(process.env["SEED"], [seedOf("O-sink-cost-freeze")]))
+      for (const seed of seedsFrom(process.env["SEED"], [seedOf("otel-sink: the row cost after a slow first delete")]))
         fc.assert(
           fc.property(parts, ([firstRows, slowMs, fastMs, batch]) => corrects(firstRows, slowMs, fastMs, batch)),
           { seed, numRuns: 60 },

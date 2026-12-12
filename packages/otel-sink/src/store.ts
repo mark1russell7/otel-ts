@@ -194,7 +194,8 @@ export interface PruneLimits {
   /**
    * The time budget of the prune, in milliseconds. The prune gives each delete the count of rows that the measured cost
    * of a row lets end in the budget. It starts no delete after the budget. The first delete of each prune always runs,
-   * so each prune makes progress. The default is no bound.
+   * so each prune makes progress. That delete has 16 rows at least, so it measures the cost of a row again. The default
+   * is no bound.
    */
   readonly budgetMs?: number | undefined;
 }
@@ -405,7 +406,8 @@ const COST_WEIGHT = 0.3;
 
 /**
  * A delete of fewer rows than this count changes the measured cost only when the part has no measure. The fixed cost of
- * a transaction is a large part of a small delete, so its cost of a row is too high.
+ * a transaction is a large part of a small delete, so its cost of a row is too high. The first delete of a prune has
+ * this count of rows at least, so each part with rows past a limit gets a delete that measures its cost.
  */
 const MEASURE_MIN_ROWS = 16;
 
@@ -629,6 +631,11 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
 
   /** The measured cost of the delete of one row, by the key of the size row of each part, in milliseconds */
   const rowCosts = new Map<string, number>();
+  /**
+   * The keys of the parts whose cost a delete of `MEASURE_MIN_ROWS` rows or more measured. The cost of another part
+   * comes from one small delete, so it holds the fixed cost of a transaction, or a stall of the disk or the kernel.
+   */
+  const soundCosts = new Set<string>();
   /** The measured cost of the free of one page, in milliseconds */
   let pageCost: number | undefined;
 
@@ -636,15 +643,19 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
    * This function takes one delete of a part from the budget. It gives the most rows of the delete: all of `batch`, or
    * the rows that end in the time that is left. At a limit, it gives 0 and marks the prune as not complete. With a time
    * budget, a delete after the first starts only when the time that is left holds `MEASURE_MIN_ROWS` rows. Thus the end
-   * of a budget is not a row of small deletes, each with the fixed cost of its transaction.
+   * of a budget is not a row of small deletes, each with the fixed cost of its transaction. The first delete of a prune
+   * always has `MEASURE_MIN_ROWS` rows at least, so it measures the cost again. A cost that is too high thus cannot hold
+   * each delete under that count with no end.
    */
   const take = (part: Part, budget: Budget): number => {
     let most = batch;
     if (budget.left > 0 && Number.isFinite(budget.deadline)) {
       const left = budget.deadline - clock();
       const cost = rowCosts.get(part.sizeKey);
-      const fits = left > 0 && (cost === undefined || (left * BUDGET_FILL) / cost >= Math.min(MEASURE_MIN_ROWS, batch));
-      most = budget.deletes === 0 || fits ? unitsIn(left, cost, FIRST_DELETE_ROWS, batch) : 0;
+      const least = Math.min(MEASURE_MIN_ROWS, batch);
+      const fits = left > 0 && (cost === undefined || (left * BUDGET_FILL) / cost >= least);
+      const rows = unitsIn(left, cost, FIRST_DELETE_ROWS, batch);
+      most = budget.deletes === 0 ? Math.max(least, rows) : fits ? rows : 0;
     }
     if (budget.left <= 0 || most === 0) {
       budget.complete = false;
@@ -657,7 +668,8 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
 
   /**
    * This function runs one delete in its transaction, and adds its time to the measured cost of a row of the part. It
-   * keeps the time of the statement and the time of the commit as two steps of the budget.
+   * keeps the time of the statement and the time of the commit as two steps of the budget. A delete of
+   * `MEASURE_MIN_ROWS` rows or more replaces a cost that only a small delete measured, and else it adds to the moving mean.
    */
   const timedDelete = (part: Part, budget: Budget, run: () => { changes: number | bigint }): number => {
     const start = clock();
@@ -674,7 +686,10 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     step(budget, "commit", end - ran);
     const ms = end - start;
     const known = rowCosts.get(part.sizeKey);
-    if (changes >= MEASURE_MIN_ROWS || (changes > 0 && known === undefined)) rowCosts.set(part.sizeKey, movingMean(known, ms / changes));
+    if (changes >= MEASURE_MIN_ROWS) {
+      rowCosts.set(part.sizeKey, soundCosts.has(part.sizeKey) ? movingMean(known, ms / changes) : ms / changes);
+      soundCosts.add(part.sizeKey);
+    } else if (changes > 0 && known === undefined) rowCosts.set(part.sizeKey, ms / changes);
     return changes;
   };
 
