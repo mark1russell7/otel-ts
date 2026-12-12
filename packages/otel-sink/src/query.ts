@@ -7,7 +7,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { readTransaction } from "@mark1russell7/sqlite";
 import type { SqlPart } from "./logql.ts";
 import type { Value } from "./otlp.ts";
-import { ALL_LOGS, containsOf, contextsOf, LOG_COLUMNS, logsOf, serviceFilter, serviceParam, sinceNs, type Contexts } from "./tables.ts";
+import { ALL_LOGS, containsOf, contextsOf, LOG_COLUMNS, logsOf, serviceFilter, serviceParam, sinceNs, tracesOf, type Contexts } from "./tables.ts";
 
 /** The attributes of the resource of a record, for example `service.name`, `service.version` and `host.name` */
 export type ResourceView = { readonly [key: string]: Value };
@@ -501,33 +501,6 @@ export const newestTraceIds = (db: DatabaseSync, window: TraceWindow): string[] 
  * its root span, its time, its counts and its services, from all its spans.
  */
 export const traceSearch = (db: DatabaseSync, window: TraceWindow): TraceView[] => readTransaction(db, () => tracesOf(db, newestTraceIds(db, window)));
-
-/** This function gives the view of each trace of the ids, the newest first. */
-const tracesOf = (db: DatabaseSync, ids: readonly string[]): TraceView[] => {
-  if (ids.length === 0) return [];
-  // The root span sorts first: no parent, then the earliest start.
-  const root = (column: string): string =>
-    `(SELECT ${column} FROM spans r WHERE r.trace_id = t.trace_id ORDER BY r.parent_id IS NOT NULL, r.start_ns LIMIT 1)`;
-  return db
-    .prepare(
-      `SELECT t.trace_id AS traceId, ${root("service")} AS service, ${root("name")} AS name, MIN(t.start_ns) / 1000000 AS startMs,
-         (MAX(t.end_ns) - MIN(t.start_ns)) / 1e6 AS durationMs, COUNT(*) AS spans, SUM(t.status = 2) AS failed,
-         json_group_array(DISTINCT t.service) AS services
-       FROM spans t WHERE t.trace_id IN (SELECT value FROM json_each(?))
-       GROUP BY t.trace_id ORDER BY startMs DESC`,
-    )
-    .all(JSON.stringify(ids))
-    .map((row) => ({
-      traceId: String(row["traceId"]),
-      service: String(row["service"]),
-      name: String(row["name"]),
-      startMs: Number(row["startMs"]),
-      durationMs: Number(row["durationMs"]),
-      spans: Number(row["spans"]),
-      failed: Number(row["failed"]),
-      services: (JSON.parse(String(row["services"])) as string[]).sort(),
-    }));
-};
 
 /** The signals of a query of names */
 export const NAME_SIGNALS = ["metrics", "spans", "events"] as const;

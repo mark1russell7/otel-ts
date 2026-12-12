@@ -35,15 +35,40 @@ export interface SpanSpec {
   readonly attributes?: { readonly [key: string]: string };
   /** No `http.response.status_code`: the span has only `attributes` */
   readonly bare?: boolean;
+  /** The kind of the span, as the number of OTLP. The default is 2, a server span. */
+  readonly kind?: number;
+  /** The status code: 0 unset, 1 ok, 2 error. The default is 2 for `error`, and else 0. */
+  readonly statusCode?: number;
+  readonly statusMessage?: string;
+  /** More attributes of the span with their types: an integer, a double or a boolean */
+  readonly values?: { readonly [key: string]: string | number | boolean };
+  /** More attributes of the resource of the span, after `service.name` */
+  readonly resource?: { readonly [key: string]: string };
 }
 
-/** This function gives an export of traces with one resource for each service. */
+/** The OTLP value of a string, a number or a boolean. A whole number is an integer. */
+const anyValueOf = (value: string | number | boolean) =>
+  typeof value === "string"
+    ? { stringValue: value }
+    : typeof value === "boolean"
+      ? { boolValue: value }
+      : Number.isInteger(value)
+        ? { intValue: String(value) }
+        : { doubleValue: value };
+
+/** This function gives an export of traces with one resource for each service and its resource attributes. */
 export const traces = (spans: readonly SpanSpec[]): TracesExport => {
-  const byService = new Map<string, SpanSpec[]>();
-  for (const span of spans) byService.set(span.service ?? "api", [...(byService.get(span.service ?? "api") ?? []), span]);
+  const byResource = new Map<string, SpanSpec[]>();
+  const keyOf = (span: SpanSpec): string => JSON.stringify([span.service ?? "api", span.resource ?? {}]);
+  for (const span of spans) byResource.set(keyOf(span), [...(byResource.get(keyOf(span)) ?? []), span]);
   return {
-    resourceSpans: [...byService].map(([service, list]) => ({
-      resource: { attributes: [{ key: "service.name", value: { stringValue: service } }] },
+    resourceSpans: [...byResource.values()].map((list) => ({
+      resource: {
+        attributes: [
+          { key: "service.name", value: { stringValue: list[0]!.service ?? "api" } },
+          ...Object.entries(list[0]!.resource ?? {}).map(([key, value]) => ({ key, value: { stringValue: value } })),
+        ],
+      },
       scopeSpans: [
         {
           spans: list.map((span) => ({
@@ -51,14 +76,15 @@ export const traces = (spans: readonly SpanSpec[]): TracesExport => {
             spanId: spanId(span.span),
             ...(span.parent === undefined ? {} : { parentSpanId: spanId(span.parent) }),
             name: span.name ?? "GET /",
-            kind: 2,
+            kind: span.kind ?? 2,
             startTimeUnixNano: nanos(span.startMs),
             endTimeUnixNano: nanos(span.startMs + span.durationMs),
             attributes: [
               ...(span.bare === true ? [] : [{ key: "http.response.status_code", value: { intValue: span.error === true ? "500" : "200" } }]),
               ...Object.entries(span.attributes ?? {}).map(([key, value]) => ({ key, value: { stringValue: value } })),
+              ...Object.entries(span.values ?? {}).map(([key, value]) => ({ key, value: anyValueOf(value) })),
             ],
-            status: { code: span.error === true ? 2 : 0 },
+            status: { code: span.statusCode ?? (span.error === true ? 2 : 0), ...(span.statusMessage === undefined ? {} : { message: span.statusMessage }) },
           })),
         },
       ],

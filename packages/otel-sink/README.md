@@ -83,6 +83,7 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/links` | The 12 links between the signals, with the state of each one. Refer to [Links between the signals](#links-between-the-signals). |
 | `GET /api/logql?query=<LogQL>` | The log records or the series of a LogQL query. Refer to [LogQL](#logql). |
 | `GET /api/promql?query=<PromQL>` | The series of a PromQL query over the metric points. Refer to [PromQL](#promql). |
+| `GET /api/traceql?query=<TraceQL>` | The traces with a span set of a TraceQL query, the newest first. Refer to [TraceQL](#traceql). |
 | `GET /api/profiles` | The profiles of the window, the newest first. Each profile has its type and unit of values, its count of stacks and samples, and the sum of its values. |
 | `GET /api/flame` | The flame graph of the samples of the profiles of the window: a tree of functions from the root, with the `self` and the `total` of each node. `type` and `unit` select the values: the defaults are `cpu` and `nanoseconds`. |
 | `GET /api/coverage` | For each service and each signal: the count and the share of the records that carry each context key. Refer to [Coverage of the context keys](#coverage-of-the-context-keys). |
@@ -164,6 +165,39 @@ The sink refuses other parts of PromQL with 400. For example, it refuses operato
 The store does not keep the temporality of a sum. Thus `rate`, `irate` and `increase` think that each sum is cumulative. When a service sends deltas, use the values of the points.
 
 The route has no cut for guests. Each series of each service is in the answer. A consumer that shows the answer to a guest must remove the series of hidden services.
+
+## TraceQL
+
+`GET /api/traceql?query=<TraceQL>` runs a query in a subset of [TraceQL](https://grafana.com/docs/tempo/latest/traceql/), the language of Tempo. The grammar of Grafana (`@grafana/lezer-traceql`) parses the query. The sink compiles it to a plan, and a pure function runs the plan on the spans of each trace.
+
+The parameters `since`, `until`, `limit` and `service` select the traces, as in `GET /api/traces`. A trace is in the answer when its span set is not empty and has a span in the window. The span set of a trace is the result of the query on all the spans of the trace. Two more parameters change the answer:
+
+- `spans`: the most spans of the span set of each trace in the answer, from 1 to 100. The default is 3.
+- `hidden`: the services that the reader must not see. Give a list with a comma between two names, or give `hidden` more than one time.
+
+The answer is `{ traces, scannedSpans, scannedTraces, complete }`. Each trace has the fields of a trace of `GET /api/traces`, and also these fields:
+
+- `matched`: the count of the spans of its span set.
+- `spanSet`: the first spans of the span set, in the order of their start. Each span has `selected`, the value of each field of `select`.
+- `partial`: true when the trace has more than 5000 spans. The query read only the first 5000 spans.
+
+The sink supports these parts of TraceQL:
+
+- **Span sets** `{ }` with the conditions `=`, `!=`, `>`, `>=`, `<`, `<=`, `=~` and `!~`, and `&&`, `||`, `!` and parentheses.
+- **Fields**: `name`, `status`, `kind`, `duration`, `statusMessage`, the attributes of the span (`span.`), of its resource (`resource.`) and of the two (`.`). `resource.service.name` is the service.
+- **Values**: strings, numbers, `true` and `false`, durations such as `250ms`, `nil`, the statuses `unset`, `ok` and `error`, and the kinds such as `server`.
+- **Operators between span sets**: `&&`, `||`, `>` (child), and the pipeline `|`.
+- **`select(...)`** of fields, after a pipeline.
+
+In a span set, `!` and `-` apply to the next operand, a comparison comes before `&&`, and `&&` comes before `||`. Thus `.a && !.b || .c` is `(.a && (!.b)) || .c`. Put a comparison after `!` in parentheses: `!(name = "a")`. The sink refuses `!name = "a"`.
+
+A condition with a missing field, or with a value of a different type, is false. This rule also applies to `!=`. `= nil` is true for a missing attribute. `=~` and `!~` match the whole text with the syntax of RE2.
+
+The sink refuses other parts of TraceQL with 400: for example `>>`, `~`, aggregates such as `count()`, `trace:` and `event:` fields, and other functions. A query that is not valid TraceQL also gets 400. The answer has the `problems` and the `position` of the problem in the query, from 0.
+
+The access rule is an input of the query. The spans of the services of `hidden` are not in the store for the query. A hidden span matches no condition, is the parent of no span, and is not in the counts of a trace. A trace with only hidden spans is not in the answer.
+
+One query reads at most 100000 span rows and examines at most 2000 traces. When a limit stops the walk before the end of the window, `complete` is false.
 
 ## SLOs and error budgets
 
@@ -331,7 +365,7 @@ The file of `SINK_RETENTION` gives the rules as JSON. Each signal that the file 
 
 `openStore`, the decoders (`spanRows`, `logRows`, `pointRows`) and the queries (`slowest`, `errors`, `trace`, `services`, `events`) are plain functions. `retentionOf(json)` reads the rules of a JSON text. `budget`, `downTime`, `sloProblems` and `sloOf(json)` are the functions of the SLOs. `LINKS` and `linkTarget` give the links between the signals. `coverage(db, window)` gives the coverage of the context keys. `traceShape(db, window)` gives the shape of the traces, and `traceShapeReadings(shape)` gives its readings. `traceShapeRatchet(runs)` gives the ratchet of each measure over a record of runs.
 
-`profileRows` decodes an export of profiles. `framePath` removes the home folder from the path of a frame. `profiles(db, window)` and `flame(db, window)` are the queries of the profiles. `compileLogql(query)` gives the plan of a LogQL query, and `logql(db, window, nowMs)` runs it. `compilePromql(query)` and `promql(db, window, nowMs)` do the same for PromQL. `declare(options)` gives the service with its receiver, its queries and its retention worker, and it starts nothing.
+`profileRows` decodes an export of profiles. `framePath` removes the home folder from the path of a frame. `profiles(db, window)` and `flame(db, window)` are the queries of the profiles. `compileLogql(query)` gives the plan of a LogQL query, and `logql(db, window, nowMs)` runs it. `compilePromql(query)` and `promql(db, window, nowMs)` do the same for PromQL. `compileTraceql(query)` and `traceql(db, window)` do the same for TraceQL. `traceqlText(plan)` gives the text of a plan, and `traceqlSpans(set, spans)` runs a span set on the spans of one trace. `declare(options)` gives the service with its receiver, its queries and its retention worker, and it starts nothing.
 
 ```ts
 import { declare, PROFILES } from "@mark1russell7/otel-sink";

@@ -169,6 +169,23 @@ describe("the lifecycle of the service", () => {
       expect([unsupported.status, ((await unsupported.json()) as { position: number }).position]).toEqual([400, 0]);
       expect((await promql("")).status).toBe(400);
       expect((await promql("requests", "&step=0")).status).toBe(400);
+      // TraceQL: a query gives the traces with their span sets, a hidden service is not in the answer, and a query that
+      // the sink cannot run gets 400 with its position
+      const traceqlOf = (query: string, more = "") => fetch(url(`/api/traceql?query=${encodeURIComponent(query)}${more}`));
+      const sets = (await (await traceqlOf("{ status = error } | select(span.http.response.status_code)")).json()) as {
+        traces: { traceId: string; matched: number; spanSet: { name: string; selected: object }[] }[];
+        complete: boolean;
+      };
+      expect([sets.complete, sets.traces.map((view) => [view.traceId, view.matched, view.spanSet.map((span) => [span.name, span.selected])])]).toEqual([
+        true,
+        [[traceId(1), 1, [["SELECT", { "span.http.response.status_code": 500 }]]]],
+      ]);
+      const guest = (await (await traceqlOf('{ name = "SELECT" }', "&hidden=api")).json()) as { traces: unknown[] };
+      expect(guest.traces).toEqual([]);
+      const badSet = await traceqlOf("{ status > error }");
+      expect([badSet.status, ((await badSet.json()) as { position: number }).position]).toEqual([400, 11]);
+      expect((await traceqlOf("")).status).toBe(400);
+      expect((await traceqlOf("{ }", "&spans=0")).status).toBe(400);
 
       // the refusals: a type that is not JSON, a body past the limit, a body that is not OTLP, and bad parameters
       const proto = await post("/v1/traces", new Uint8Array([1, 2, 3]), { "content-type": "application/x-protobuf" });
