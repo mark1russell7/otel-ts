@@ -490,6 +490,8 @@ export interface ShapeVerdict {
     readonly value: number;
     readonly level: number | null;
     readonly limit: number | null;
+    readonly silentRuns: number;
+    readonly quiet: boolean;
 }
 
 ### dist/shape.d.ts#readShapeRecord

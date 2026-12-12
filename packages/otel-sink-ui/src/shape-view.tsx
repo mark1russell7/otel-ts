@@ -17,6 +17,12 @@ const STATE_BADGE: Readonly<Record<ShapeState, { readonly color: BadgeColor; rea
   "too-few": { color: "orange" as BadgeColor, text: "too few runs" },
 };
 
+/** The badge of a quiet measure: the service stopped its traces. It fails the gate, as a loss does. */
+const quietBadge = (silentRuns: number): { readonly color: BadgeColor; readonly text: string } => ({
+  color: "red" as BadgeColor,
+  text: silentRuns === 1 ? "quiet 1 run" : `quiet ${silentRuns} runs`,
+});
+
 const BADGE: CSSProperties = { lineHeight: "16px" };
 
 interface ShapeViewProps {
@@ -85,10 +91,10 @@ export const ShapeView = ({ query, theme, reload, now, narrow }: ShapeViewProps)
 
 const MeasureLine = ({ verdict, theme, narrow }: { readonly verdict: ShapeVerdict; readonly theme: GrafanaTheme2; readonly narrow: boolean }): ReactNode => {
   const c = colorsOf(theme);
-  const badge = STATE_BADGE[verdict.state];
+  const badge = verdict.quiet ? quietBadge(verdict.silentRuns) : STATE_BADGE[verdict.state];
   const mono: CSSProperties = { fontFamily: theme.typography.fontFamilyMonospace, textAlign: "right" };
   return (
-    <tr style={{ borderTop: `1px solid ${c.border}` }} data-measure={verdict.measure} data-state={verdict.state}>
+    <tr style={{ borderTop: `1px solid ${c.border}` }} data-measure={verdict.measure} data-state={verdict.quiet ? "quiet" : verdict.state}>
       <td title={`${verdict.better} is better`} style={{ fontFamily: theme.typography.fontFamilyMonospace, padding: "4px 0" }}>
         {verdict.measure}
       </td>

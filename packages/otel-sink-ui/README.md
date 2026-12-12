@@ -21,7 +21,8 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   attributes, its resource, its events, its links and its log records.
 - the saved view "Shape" of the traces view: the record of the daily checks of the shape of the traces. It comes from
   the route `trace-shape/ratchet` of a sink with the daily check. Each service shows each measure with its newest value, its level,
-  its limit and its state: gain, hold, loss or too few runs. The services with a loss come first. The view shows the age
+  its limit and its state: gain, hold, loss or too few runs. A measure of a service that stopped its traces shows as quiet,
+  with its count of runs with no reading. A quiet measure is a loss. The services with a loss come first. The view shows the age
   of the newest check, and marks it stale after 25 hours and 5 minutes.
 - the metrics view: a picker of the metric names of the sink, and one query box for its route `promql`, with example
   queries. The names come from the route `names`. A picked metric fills the box with the query of its largest value

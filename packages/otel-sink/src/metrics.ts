@@ -1,7 +1,7 @@
 /**
  * The metrics of the sink: the rows and the bytes of each signal, the size of the file and the deleted rows. They also
- * give the times of the prunes and of their holds, the cost of the delete of a row, the state of the checkpoints, and the
- * losses and the age of the record of the checks of the shape.
+ * give the times of the prunes and their holds, the cost of the delete of a row and the state of the checkpoints. They
+ * also give the losses and the age of the record of the checks of the shape.
  * A pull reader of otel-ts (`/pull`) reads them when a caller asks, for example through
  * `GET /api/metrics`. The reader has no timer and no export. Thus the sink does not send telemetry to itself.
  */
@@ -42,7 +42,7 @@ export const SINK_METRICS = {
   pruneHolds: "otel_sink.prune.holds",
   /** The sum of the times of the holds of the prunes for the worker of checkpoints, in seconds */
   pruneHoldTime: "otel_sink.prune.hold.time",
-  /** The measures of the shape of the traces with the state `loss` in the record of the checks */
+  /** The measures of the shape of the traces that fail the gate in the record of the checks: the state `loss`, and each quiet measure */
   shapeLosses: "otel_sink.shape.losses",
   /** The time from the end of the window of the newest check of the shape, in seconds. No value when the record has no run. */
   shapeAge: "otel_sink.shape.age",
@@ -85,7 +85,7 @@ export function sinkMetrics(store: () => Store, now: () => number = Date.now): S
   const checkpointBehind = meter.createObservableGauge(SINK_METRICS.checkpointBehind, { description: "The pages of the log that wait for a copy into the file", unit: "{page}" });
   const pruneHolds = meter.createObservableCounter(SINK_METRICS.pruneHolds, { description: "The holds of the prunes for the worker of checkpoints", unit: "{hold}" });
   const pruneHoldTime = meter.createObservableCounter(SINK_METRICS.pruneHoldTime, { description: "The sum of the times of the holds of the prunes", unit: "s" });
-  const shapeLosses = meter.createObservableGauge(SINK_METRICS.shapeLosses, { description: "The measures of the shape with a loss", unit: "{measure}" });
+  const shapeLosses = meter.createObservableGauge(SINK_METRICS.shapeLosses, { description: "The measures of the shape with a loss or with no reading in the newest runs", unit: "{measure}" });
   const shapeAge = meter.createObservableGauge(SINK_METRICS.shapeAge, { description: "The time from the end of the newest check of the shape", unit: "s" });
   meter.addBatchObservableCallback(
     (result) => {

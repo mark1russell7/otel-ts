@@ -3,6 +3,10 @@
  * the shape of a window and keeps its readings (`traceShapeReadings`). The ratchet of rigor-statistics reads the
  * record of the runs. The level of each measure moves only in the direction of its gain. A reading that is worse than
  * the level beyond the noise and the margin of the measure is a loss.
+ *
+ * A service that stops its traces has no readings in the newer runs, so its ratchet sees no worse value. Thus the
+ * ratchet also reads the silence of each series: the count of the runs after its newest reading. A series is quiet
+ * when it has a level and its silence is longer than each gap of the record. A quiet series is a loss.
  */
 import { type Ratchet, type RatchetOptions, ratchet } from "@mark1russell7/rigor-statistics";
 import { type ShapeDirection, TRACE_SHAPE_MEASURES, type TraceShapeMeasure, type TraceShapeReading } from "./shape.ts";
@@ -23,6 +27,15 @@ export interface TraceShapeVerdict {
   readonly better: ShapeDirection;
   /** The `at` of the newest run with a reading of this measure of this service */
   readonly at: string;
+  /** The count of the runs after `at`: the newer runs of the record with no reading of this measure of this service */
+  readonly silentRuns: number;
+  /** The most runs in a row with no reading of this measure of this service, between two of its readings */
+  readonly longestGap: number;
+  /**
+   * True when the service stopped its traces: the ratchet has a level, and `silentRuns` is more than `longestGap`. A
+   * quiet verdict fails the gate, also when the state of its ratchet is not "loss".
+   */
+  readonly quiet: boolean;
   /** The level, the band, the limit and the state of the readings. The state "loss" fails the gate. */
   readonly ratchet: Ratchet;
 }
@@ -34,13 +47,20 @@ export type TraceShapeRatchetOptions = Pick<RatchetOptions, "window" | "recent" 
 interface Series {
   readonly values: number[];
   at: string;
+  /** The place of the run of the newest reading in the list of the times of the runs */
+  slot: number;
+  /** The most runs in a row with no reading, between two readings */
+  longestGap: number;
 }
 
 /**
  * This function gives the ratchet of each measure of each service in a record of runs. The order is the names of the
  * services, and then the order of `measures`. It reads the runs in the order of their times. A service that has no reading in a
- * run has no value for that run. A reading of a measure that is not in `measures` has no ratchet. The function refuses
- * a run with a time that does not parse, and a run with two readings of one measure of one service.
+ * run has no value for that run. That run counts in the silence of the service: `silentRuns`, `longestGap` and `quiet`.
+ * Each run counts, also a run with no readings. Two runs with the same time count as one run.
+ *
+ * A reading of a measure that is not in `measures` has no ratchet. The function refuses a run with a time that does not
+ * parse, and a run with two readings of one measure of one service.
  */
 export const traceShapeRatchet = (
   runs: readonly TraceShapeRun[],
@@ -55,7 +75,12 @@ export const traceShapeRatchet = (
   timed.sort((a, b) => a.ms - b.ms);
   const known = new Map(measures.map((measure) => [measure.id, measure]));
   const series = new Map<string, Map<string, Series>>();
-  for (const { run } of timed) {
+  // The place of each run in the list of the times of the runs, from 0
+  let slot = -1;
+  let lastMs: number | undefined;
+  for (const { run, ms } of timed) {
+    if (ms !== lastMs) slot++;
+    lastMs = ms;
     const seen = new Set<string>();
     for (const reading of run.readings) {
       if (!known.has(reading.measure)) continue;
@@ -64,10 +89,12 @@ export const traceShapeRatchet = (
       seen.add(key);
       const byMeasure = series.get(reading.service) ?? new Map<string, Series>();
       series.set(reading.service, byMeasure);
-      const one = byMeasure.get(reading.measure) ?? { values: [], at: run.at };
+      const one = byMeasure.get(reading.measure) ?? { values: [], at: run.at, slot, longestGap: 0 };
       byMeasure.set(reading.measure, one);
+      one.longestGap = Math.max(one.longestGap, slot - one.slot - 1);
       one.values.push(reading.value);
       one.at = run.at;
+      one.slot = slot;
     }
   }
   const services = [...series.keys()].sort();
@@ -76,10 +103,18 @@ export const traceShapeRatchet = (
       const one = series.get(service)!.get(measure.id);
       if (one === undefined) return [];
       const verdict = ratchet(one.values, { ...options, better: measure.better, margin: measure.margin });
-      return [{ service, measure: measure.id, unit: measure.unit, better: measure.better, at: one.at, ratchet: verdict }];
+      const silentRuns = slot - one.slot;
+      const quiet = verdict.state !== "too-few" && silentRuns > one.longestGap;
+      return [
+        { service, measure: measure.id, unit: measure.unit, better: measure.better, at: one.at, silentRuns, longestGap: one.longestGap, quiet, ratchet: verdict },
+      ];
     }),
   );
 };
 
-/** This function gives the verdicts with the state "loss". The gate fails when the list is not empty. */
-export const traceShapeLosses = (verdicts: readonly TraceShapeVerdict[]): TraceShapeVerdict[] => verdicts.filter((verdict) => verdict.ratchet.state === "loss");
+/**
+ * This function gives the verdicts that fail the gate: the state "loss", and each quiet verdict. The gate fails when the
+ * list is not empty.
+ */
+export const traceShapeLosses = (verdicts: readonly TraceShapeVerdict[]): TraceShapeVerdict[] =>
+  verdicts.filter((verdict) => verdict.ratchet.state === "loss" || verdict.quiet);

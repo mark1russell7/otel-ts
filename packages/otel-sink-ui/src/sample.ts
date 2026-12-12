@@ -99,8 +99,8 @@ const SPAN_SCOPES: readonly Scope[] = [
 
 /**
  * This function gives the links of span `n` of sample trace `k`. The trace after a failed trace retries it: its root
- * links to the root of the failed trace. The failed span links to the same span of the trace before it, which the
- * store has, and to a job trace that the store does not have.
+ * links to the root of the failed trace. The failed span links to the same span of the trace before it, which is in
+ * the store. It also links to a job trace that is not in the store.
  */
 const sampleLinks = (k: number, n: number): SpanLink[] => {
   if (n === 0 && (k + 1) % 11 === 0 && k + 1 < TRACES) return [{ traceId: traceIdOf(k + 1), spanId: spanIdOf(k + 1, 0), attributes: { "link.reason": "retry of a failed request" } }];
@@ -150,8 +150,8 @@ export const sampleSpans = (nowMs: number, k: number): SpanRow[] => {
 };
 
 /**
- * This function gives the events of span `n` of a sample trace: a cache miss in each stock read, and an exception near
- * the end of a failed child span.
+ * This function gives the events of span `n` of a sample trace. Each stock read has a cache miss, and a failed child
+ * span has an exception near its end.
  */
 const sampleEvents = (n: number, startMs: number, durationMs: number, failed: boolean): SpanRow["events"] => [
   ...(n === 3 ? [{ timeMs: startMs + durationMs * 0.1, name: "cache miss", attributes: { "cache.key": "stock:sku-list" } }] : []),
@@ -197,6 +197,7 @@ const SHAPE_LAG_MS = 5 * 60 * 1000;
 /**
  * This function gives a sample answer of the route `trace-shape/ratchet`: 30 daily runs, the newest 3 hours before
  * `nowMs`. The service `checkout` holds each measure. The service `inventory` has a loss of its share of deep traces.
+ * The service `gateway` stopped its traces 2 runs before, so its share of deep traces is quiet.
  */
 export const sampleShapeRecord = (nowMs: number): unknown => {
   const at = new Date(nowMs - 3 * 60 * 60 * 1000 - SHAPE_LAG_MS).toISOString();
@@ -206,9 +207,18 @@ export const sampleShapeRecord = (nowMs: number): unknown => {
     unit,
     better,
     at,
+    silentRuns: 0,
+    longestGap: 0,
+    quiet: false,
     ratchet: { n: 30, state, value, level, noise: 0, band: 0, limit, steps: [] },
   });
   const loss = verdict("inventory", "deep.share", "1", "higher", "loss", 0.42, 0.78, 0.75);
+  const quiet = {
+    ...verdict("gateway", "deep.share", "1", "higher", "hold", 0.66, 0.66, 0.64),
+    at: new Date(Date.parse(at) - 2 * 24 * 60 * 60 * 1000).toISOString(),
+    silentRuns: 2,
+    quiet: true,
+  };
   return {
     runs: 30,
     lastMs: Date.parse(at),
@@ -216,11 +226,12 @@ export const sampleShapeRecord = (nowMs: number): unknown => {
       verdict("checkout", "spans_per_trace.p50", "{span}", "higher", "hold", 6, 6, 6),
       verdict("checkout", "deep.share", "1", "higher", "gain", 0.91, 0.91, 0.89),
       verdict("checkout", "orphans.share", "1", "lower", "hold", 0.01, 0.01, 0.02),
+      quiet,
       verdict("inventory", "spans_per_trace.p50", "{span}", "higher", "hold", 4, 4, 4),
       loss,
       verdict("inventory", "secrets.count", "{string}", "lower", "hold", 0, 0, 0),
     ],
-    losses: [loss],
+    losses: [quiet, loss],
   };
 };
 
@@ -230,7 +241,7 @@ export const sampleShapeRecord = (nowMs: number): unknown => {
  *
  * The routes `logql` and `promql` answer only a small part of LogQL and of PromQL. Their refusals say that the demo has
  * no sink. The route `names` answers the names of the sample metrics. The route `flame` answers one fixed flame graph.
- * The route `trace-shape/ratchet` answers a record of daily checks with one loss.
+ * The route `trace-shape/ratchet` answers a record of daily checks with one loss and one quiet measure.
  * A route with no sample data answers an empty array.
  */
 export const sampleQuery = (nowMs: number): SinkQuery => {

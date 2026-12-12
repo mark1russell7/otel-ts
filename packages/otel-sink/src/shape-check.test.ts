@@ -12,6 +12,7 @@ import {
   shapeRecord,
   shapeRuns,
 } from "./shape-check.ts";
+import { TRACE_SHAPE_MEASURES } from "./shape.ts";
 import { openStore, type Store } from "./store.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -31,13 +32,13 @@ afterEach(() => {
 });
 
 let nextTrace = 1;
-/** Four traces of the service api on day `d`: with two spans each when `deep`, else with one span each */
-const day = (d: number, deep: boolean): SpanSpec[] =>
+/** Four traces of a service on day `d`: with two spans each when `deep`, else with one span each. The default service is api. */
+const day = (d: number, deep: boolean, service = "api"): SpanSpec[] =>
   [0, 1, 2, 3].flatMap((i) => {
     const trace = nextTrace++;
     const startMs = T0 + d * DAY + i * 60_000;
-    const root: SpanSpec = { trace, span: trace * 10, startMs, durationMs: 50 };
-    return deep ? [root, { trace, span: trace * 10 + 1, parent: trace * 10, startMs: startMs + 1, durationMs: 10 }] : [root];
+    const root: SpanSpec = { trace, span: trace * 10, startMs, durationMs: 50, service };
+    return deep ? [root, { trace, span: trace * 10 + 1, parent: trace * 10, startMs: startMs + 1, durationMs: 10, service }] : [root];
   });
 
 const add = (opened: Store, spans: readonly SpanSpec[]): void => {
@@ -108,6 +109,27 @@ describe("shapeCheck", () => {
     expect(reading.get(SINK_METRICS.shapeLosses)).toBeGreaterThanOrEqual(1);
     // The window of the newest run ended at the start of day 6: the age is the lag of the check and 1 s
     expect(reading.get(SINK_METRICS.shapeAge)).toBe((SHAPE_CHECK_LAG_MS + 1000) / 1000);
+  });
+
+  it("fails each measure of a service that stops its traces after a week, and counts them in the metric", async () => {
+    const opened = store();
+    let clock = checkAt(0);
+    const metrics = sinkMetrics(() => opened, () => clock);
+    for (let d = 0; d < 7; d++) {
+      add(opened, [...day(d, true), ...day(d, true, "web")]);
+      expect(shapeCheck(opened.db, checkAt(d)).losses).toEqual([]);
+    }
+    // The exporter of api breaks on day 7. The run of day 7 has the readings of web only.
+    add(opened, day(7, true, "web"));
+    const check = shapeCheck(opened.db, checkAt(7));
+    expect(check.run?.readings.map((reading) => reading.service)).not.toContain("api");
+    expect(check.losses.map((verdict) => [verdict.service, verdict.measure])).toEqual(TRACE_SHAPE_MEASURES.map((measure) => ["api", measure.id]));
+    expect(check.losses.map((verdict) => [verdict.quiet, verdict.silentRuns, verdict.ratchet.state])).toEqual(TRACE_SHAPE_MEASURES.map(() => [true, 1, "hold"]));
+    clock = checkAt(7) + 1000;
+    expect((await valuesOf(metrics, clock)).get(SINK_METRICS.shapeLosses)).toBe(TRACE_SHAPE_MEASURES.length);
+    // The other side: api sends traces again on day 8, and the record has no loss
+    add(opened, [...day(8, true), ...day(8, true, "web")]);
+    expect(shapeCheck(opened.db, checkAt(8)).losses).toEqual([]);
   });
 
   it("keeps the newest runs only", () => {
