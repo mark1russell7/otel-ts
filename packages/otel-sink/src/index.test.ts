@@ -58,14 +58,17 @@ describe("the declaration of the service", () => {
       expect(description.transports.map((transport) => [transport.kind, transport.name])).toEqual([
         ["server", "http"],
         ["worker", "retention"],
+        ["worker", "shape-check"],
       ]);
       // each rule holds, and no field of the declaration is missing (a "depends" finding of the rule "declaration")
       const findings = lint(description, POD, [O10, O16]);
       expect(findings.map((finding) => [finding.rule, finding.verdict])).toEqual([
         ["O10", "holds"],
         ["O16", "holds"],
-        // the bound of a prune and the close bound of the retention worker, against the caps of the phases (BOUND_RULES)
+        // the bound of a unit of each worker (retention, then shape-check), then the close bound of each, against the caps of the phases (BOUND_RULES)
         ["unit-bound", "holds"],
+        ["unit-bound", "holds"],
+        ["close-bound", "holds"],
         ["close-bound", "holds"],
       ]);
     });
@@ -134,6 +137,9 @@ describe("the lifecycle of the service", () => {
       const values = new Map(read.readings.map((reading) => [reading.series, reading.value]));
       expect([read.errors, values.get('otel_sink.store.rows{signal="spans"}'), values.get('otel_sink.store.rows{rule="alerts.uptime.*",signal="events"}')]).toEqual([0, 2, 2]);
       expect((await (await fetch(url("/api/services"))).json()) as unknown[]).toHaveLength(1);
+      // The record of the checks of the shape: one run at most, because the worker checks at its start, and no loss
+      const shape = (await (await fetch(url("/api/trace-shape/ratchet"))).json()) as { runs: number; losses: unknown[] };
+      expect([shape.runs <= 1, shape.losses]).toEqual([true, []]);
       const sums = (await (await fetch(url("/api/points?name=requests"))).json()) as { metric: string; service: string; value: number }[];
       expect(sums.map((point) => [point.metric, point.service, point.value])).toEqual([["requests", "api", 7]]);
       expect((await fetch(url("/api/points"))).status).toBe(400);

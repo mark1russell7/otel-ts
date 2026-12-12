@@ -1,5 +1,6 @@
 /**
- * The metrics of the sink: the rows and the bytes of each signal, the size of the file, and the deleted rows.
+ * The metrics of the sink: the rows and the bytes of each signal, the size of the file, the deleted rows, and the
+ * losses and the age of the record of the checks of the shape.
  * A pull reader of otel-ts (`/pull`) reads them when a caller asks, for example through
  * `GET /api/metrics`. The reader has no timer and no export. Thus the sink does not send telemetry to itself.
  */
@@ -7,6 +8,7 @@ import { collectReadings, PullMetricReader, type ReadingsCollection } from "@mar
 import type { Attributes } from "@opentelemetry/api";
 import { MeterProvider } from "@opentelemetry/sdk-metrics";
 import { SIGNALS, type Signal } from "./retention.ts";
+import { shapeRecord } from "./shape-check.ts";
 import type { SignalPrune, SignalSize, Store } from "./store.ts";
 
 /** The names of the metrics of the sink */
@@ -19,6 +21,10 @@ export const SINK_METRICS = {
   fileSize: "otel_sink.store.file.size",
   /** The rows that the store deleted after it opened, by signal and by the reason: `age` or `size` */
   deleted: "otel_sink.store.deleted",
+  /** The measures of the shape of the traces with the state `loss` in the record of the checks */
+  shapeLosses: "otel_sink.shape.losses",
+  /** The time from the end of the window of the newest check of the shape, in seconds. No value when the record has no run. */
+  shapeAge: "otel_sink.shape.age",
 } as const;
 
 /** The metrics of a sink, read on demand */
@@ -41,13 +47,15 @@ const partsOf = <T>(all: { readonly [signal in Signal]: T } & { readonly profile
  * reader. Thus the metrics of the sink do not mix with the metrics of the process. The function `store` can throw
  * before the store opens. The reading then has no values of the store and one error.
  */
-export function sinkMetrics(store: () => Store): SinkMetrics {
+export function sinkMetrics(store: () => Store, now: () => number = Date.now): SinkMetrics {
   const reader = new PullMetricReader();
   const meter = new MeterProvider({ readers: [reader] }).getMeter("@mark1russell7/otel-sink");
   const rows = meter.createObservableGauge(SINK_METRICS.rows, { description: "The rows of each signal", unit: "{row}" });
   const bytes = meter.createObservableGauge(SINK_METRICS.bytes, { description: "The bytes of the rows of each signal", unit: "By" });
   const fileSize = meter.createObservableGauge(SINK_METRICS.fileSize, { description: "The size of the SQLite file", unit: "By" });
   const deleted = meter.createObservableCounter(SINK_METRICS.deleted, { description: "The rows that the store deleted after it opened", unit: "{row}" });
+  const shapeLosses = meter.createObservableGauge(SINK_METRICS.shapeLosses, { description: "The measures of the shape with a loss", unit: "{measure}" });
+  const shapeAge = meter.createObservableGauge(SINK_METRICS.shapeAge, { description: "The time from the end of the newest check of the shape", unit: "s" });
   meter.addBatchObservableCallback(
     (result) => {
       const opened = store();
@@ -60,8 +68,11 @@ export function sinkMetrics(store: () => Store): SinkMetrics {
         result.observe(deleted, prune.aged, { ...attributes, reason: "age" });
         result.observe(deleted, prune.capped, { ...attributes, reason: "size" });
       }
+      const shape = shapeRecord(opened.db);
+      result.observe(shapeLosses, shape.losses.length);
+      if (shape.lastMs !== null) result.observe(shapeAge, Math.max(0, (now() - shape.lastMs) / 1000));
     },
-    [rows, bytes, fileSize, deleted],
+    [rows, bytes, fileSize, deleted, shapeLosses, shapeAge],
   );
   return { reader, readings: (at) => collectReadings(reader, at) };
 }
