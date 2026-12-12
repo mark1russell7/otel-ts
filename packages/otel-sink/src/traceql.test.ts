@@ -1,6 +1,6 @@
 import { invariant, checkRelations, type Relation } from "@mark1russell7/rigor-testkit/metamorphic";
 import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
-import { seedsFrom } from "@mark1russell7/rigor-generators";
+import { seedOf, seedsFrom } from "@mark1russell7/rigor-generators";
 import { SpanKind, SpanStatusCode } from "@opentelemetry/api";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
@@ -141,8 +141,14 @@ const TABLE: readonly (readonly [string, readonly number[]])[] = [
   ["{ span.voice.room != nil }", [4]],
   ['{ span.voice.room = nil && name = "transcribe" }', []],
   ["{ !(status = error) && kind = server && duration < 5ms }", [3]],
-  // `!` applies to the next operand, and `&&` comes before `||`
+  // `!` applies to the next operand, and `&&` and `||` group from the left
   ['{ name = "charge" && !(status = error) || name = "GET /health" }', [3, 1]],
+  // As in Tempo, `&&` and `||` have one precedence. Thus `A || B && C` is `(A || B) && C`, not `A || (B && C)`.
+  ['{ name = "GET /health" || name = "charge" && status = error }', []],
+  ['{ name = "GET /health" || (name = "charge" && status = error) }', [3]],
+  ['{ name = "GET /health" } || { name = "charge" } && { status = ok }', [1]],
+  ['{ name = "GET /health" } || ({ name = "charge" } && { status = ok })', [3, 1]],
+  ['{ status = ok } && { name = "charge" } || { name = "GET /health" }', [3, 1]],
   // `-` applies to the next operand
   ['{ span.payment.amount > -1 && name = "charge" }', [1]],
   ["{ status = error } | select(statusMessage)", [2]],
@@ -336,7 +342,11 @@ const CANONICAL: readonly (readonly [string, string])[] = [
   ["{ } | ({ } && { })", "{ } | ({ } && { })"],
   ["{ .a && !.b || .c }", "{ (.a = true && !(.b = true)) || .c = true }"],
   ["{ !!(.a = 1) && .b = 1 }", "{ !(!(.a = 1)) && .b = 1 }"],
-  ["{ .a || .b && .c }", "{ .a = true || (.b = true && .c = true) }"],
+  ["{ .a || .b && .c }", "{ (.a = true || .b = true) && .c = true }"],
+  ["{ .a || (.b && .c) }", "{ .a = true || (.b = true && .c = true) }"],
+  ["{ .a } || { .b } && { .c }", "({ .a = true } || { .b = true }) && { .c = true }"],
+  ["{ .a } || { .b } > { .c } && { .d }", "({ .a = true } || ({ .b = true } > { .c = true })) && { .d = true }"],
+  ["{ .a } | { .b } || { .c } && { .d }", "{ .a = true } | (({ .b = true } || { .c = true }) && { .d = true })"],
   ["{ .a = -1 && .b = 2 }", "{ .a = -1 && .b = 2 }"],
   ["{ -1 < .a && .b }", "{ .a > -1 && .b = true }"],
 ];
@@ -355,6 +365,38 @@ describe("compileTraceql", () => {
 
   it.each(CANONICAL)("gives the canonical text of %j", (query, text) => {
     expect(traceqlText(compileTraceql(query))).toBe(text);
+  });
+
+  it("gives && and || one precedence from the left, as Tempo does", () => {
+    // Tempo reads this query as ((.a = 1 || .b = 2) && .c = 3), thus a span with a = 1 and c = 0 does not match.
+    const span: TraceqlSpan = { spanId: "s", parentId: null, service: "api", name: "n", kind: 1, status: 0, statusMessage: "", durationNs: 1, attributes: { a: 1, c: 0 }, resource: {} };
+    expect(traceqlSpans(compileTraceql("{ .a = 1 || .b = 2 && .c = 3 }").spans, [span])).toEqual([]);
+    expect(traceqlSpans(compileTraceql("{ .a = 1 || (.b = 2 && .c = 3) }").spans, [span])).toEqual([span]);
+  });
+
+  it("groups each chain of && and || from the left, in a span set and between span sets", () => {
+    const leaf = fc.record({ key: fc.constantFrom("a", "b", "c", "d"), value: fc.integer({ min: 0, max: 9 }) });
+    const chains = fc.array(fc.tuple(fc.constantFrom("&&" as const, "||" as const), leaf), { minLength: 1, maxLength: 6 });
+    const conditionOf = (l: { key: string; value: number }): TraceqlCondition => ({
+      op: "compare",
+      compare: "=",
+      field: { kind: "attribute", scope: "any", key: l.key },
+      value: { type: "number", value: l.value },
+    });
+    const opOf = (symbol: "&&" | "||"): "and" | "or" => (symbol === "&&" ? "and" : "or");
+    const textOf = (l: { key: string; value: number }): string => `.${l.key} = ${l.value}`;
+    for (const seed of seedsFrom(process.env["SEED"], [seedOf("O-traceql-precedence")]))
+      fc.assert(
+        fc.property(leaf, chains, (first, rest) => {
+          const inSet = rest.reduce<TraceqlCondition>((left, [symbol, l]) => ({ op: opOf(symbol), left, right: conditionOf(l) }), conditionOf(first));
+          const inSetText = `{ ${[textOf(first), ...rest.map(([symbol, l]) => `${symbol} ${textOf(l)}`)].join(" ")} }`;
+          expect(compileTraceql(inSetText).spans).toEqual({ op: "filter", where: inSet });
+          const between = rest.reduce<TraceqlSpanset>((left, [symbol, l]) => ({ op: opOf(symbol), left, right: filter(conditionOf(l)) }), filter(conditionOf(first)));
+          const betweenText = [`{ ${textOf(first)} }`, ...rest.map(([symbol, l]) => `${symbol} { ${textOf(l)} }`)].join(" ");
+          expect(compileTraceql(betweenText).spans).toEqual(between);
+        }),
+        { seed, numRuns: 300 },
+      );
   });
 
   it("answers each text with a plan or a TraceqlError with a position in the text", () => {
