@@ -110,12 +110,13 @@ jobs:
           path: prune/
       - name: Read the prune over the five runs
         working-directory: packages/otel-sink
-        # The margins of the time claims come from run 48939861754 (5 jobs): the worst log ratio plus the spread. The store
-        # arm is 4.5 to 5.8 times the bare arm, so its margin is 7.3603. The budget arm is 0.33 to 0.56 times the store arm.
-        # Its derived margin is 0.9230, and the gate takes no margin below 1, so its margin is 1 ("not slower").
+        # The margins of the time claims come from the 10 jobs of runs 48939861754 and 48942650638: the worst log ratio
+        # plus the spread. The store arm is 4.5 to 7.5 times the bare arm, so its margin is 12.3357. The budget arm is 0.33
+        # to 0.59 times the store arm, so its margin is 1.0377. One run of 5 jobs gave 7.3603, and the next run had 2 jobs
+        # above it: the runners differ more than the jobs of one run.
         env:
-          PRUNE_STORE_MARGIN: "7.3603"
-          PRUNE_BUDGET_MARGIN: "1"
+          PRUNE_STORE_MARGIN: "12.3357"
+          PRUNE_BUDGET_MARGIN: "1.0377"
         run: node bench/prune.ts verdict "$GITHUB_WORKSPACE/prune"
 
   measure-ok:
