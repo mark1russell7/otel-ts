@@ -2,7 +2,7 @@
  * The model of the shape view of the traces. The route `trace-shape/ratchet` of the sink gives the record of the daily
  * checks of the shape. The model gives the state of each measure of each service, and the age of the record.
  */
-import { arrayOf, numberOf, recordOf, textOf } from "@mark1russell7/optional/read";
+import { arrayOf, booleanOf, numberOf, recordOf, textOf } from "@mark1russell7/optional/read";
 
 /** The state of the ratchet of one measure. The state `loss` fails the gate of the shape. */
 export type ShapeState = "gain" | "hold" | "loss" | "too-few";
@@ -28,6 +28,10 @@ export interface ShapeVerdict {
   readonly level: number | null;
   /** The worst value that is not a loss, or null when the readings are too few */
   readonly limit: number | null;
+  /** The count of the newer runs with no reading of this measure of this service */
+  readonly silentRuns: number;
+  /** True when the service stopped its traces. A quiet measure fails the gate of the shape, as a loss does. */
+  readonly quiet: boolean;
 }
 
 /** The record of the daily checks of the shape */
@@ -67,6 +71,8 @@ const readVerdict = (value: unknown): ShapeVerdict | undefined => {
     value: reading,
     level: nullable(ratchet, "level"),
     limit: nullable(ratchet, "limit"),
+    silentRuns: numberOf(value, "silentRuns") ?? 0,
+    quiet: booleanOf(value, "quiet") ?? false,
   };
 };
 
@@ -80,8 +86,11 @@ export const readShapeRecord = (answer: unknown): ShapeRecord => ({
   verdicts: arrayOf(answer, "verdicts", readVerdict) ?? [],
 });
 
-/** The losses of a record: the verdicts with the state `loss` */
-export const shapeLosses = (record: ShapeRecord): readonly ShapeVerdict[] => record.verdicts.filter((verdict) => verdict.state === "loss");
+/** The test of a verdict that fails the gate: the state `loss`, or a quiet measure */
+const fails = (verdict: ShapeVerdict): boolean => verdict.state === "loss" || verdict.quiet;
+
+/** The losses of a record: the verdicts with the state `loss`, and the quiet verdicts */
+export const shapeLosses = (record: ShapeRecord): readonly ShapeVerdict[] => record.verdicts.filter(fails);
 
 /** The age of the record at the time `nowMs` */
 export interface ShapeAge {
@@ -126,8 +135,8 @@ export const shapeServices = (verdicts: readonly ShapeVerdict[]): ShapeService[]
   return [...byService]
     .map(([service, list]) => ({
       service,
-      losses: list.filter((verdict) => verdict.state === "loss").length,
-      verdicts: list.map((verdict, i) => [verdict, i] as const).sort((a, b) => Number(a[0].state !== "loss") - Number(b[0].state !== "loss") || a[1] - b[1]).map(([verdict]) => verdict),
+      losses: list.filter(fails).length,
+      verdicts: list.map((verdict, i) => [verdict, i] as const).sort((a, b) => Number(!fails(a[0])) - Number(!fails(b[0])) || a[1] - b[1]).map(([verdict]) => verdict),
     }))
     .sort((a, b) => b.losses - a.losses || a.service.localeCompare(b.service));
 };

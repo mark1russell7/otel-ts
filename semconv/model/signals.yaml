@@ -221,7 +221,7 @@ groups:
     type: metric
     metric_name: otel_sink.shape.losses
     stability: development
-    brief: The measures of the shape of the traces with a loss in the record of the daily checks.
+    brief: The measures of the shape of the traces with a loss in the record of the daily checks. A quiet measure of a service that stopped its traces is a loss.
     instrument: gauge
     unit: "{measure}"
 

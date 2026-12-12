@@ -68,10 +68,26 @@ describe("traceShapeRatchet: a service that stops its traces", () => {
   const api = daily("api", "deep.share", steady(7));
 
   it("fails a service with no reading in the newest runs", () => {
-    const losses = traceShapeLosses(traceShapeRatchet(merged(api, web)));
+    const verdicts = traceShapeRatchet(merged(api, web));
+    const losses = traceShapeLosses(verdicts);
     expect(losses.map((verdict) => [verdict.service, verdict.measure])).toEqual([["api", "deep.share"]]);
+    // The ratchet of api holds its level: only the silence fails it
+    expect(losses[0]).toMatchObject({ at: api[6]!.at, silentRuns: 3, longestGap: 0, quiet: true, ratchet: { state: "hold", n: 7 } });
+    expect(verdicts[1]).toMatchObject({ service: "web", silentRuns: 0, longestGap: 0, quiet: false });
     // The other side: the record to day 6, when api still sends traces
     expect(traceShapeLosses(traceShapeRatchet(merged(api, web.slice(0, 7))))).toEqual([]);
+  });
+
+  it("counts each run in the silence, also a run with no readings", () => {
+    const empty: TraceShapeRun = { at: new Date(T0 + 7 * DAY).toISOString(), readings: [] };
+    const verdicts = traceShapeRatchet([...merged(api, web.slice(0, 7)), empty]);
+    expect(verdicts.map((verdict) => [verdict.service, verdict.silentRuns, verdict.quiet])).toEqual([
+      ["api", 1, true],
+      ["web", 1, true],
+    ]);
+    // Two runs with one time count as one run
+    const twice = traceShapeRatchet([...merged(api, web.slice(0, 7)), { at: api[6]!.at, readings: [] }]);
+    expect(twice.map((verdict) => verdict.silentRuns)).toEqual([0, 0]);
   });
 
   it("does not fail a silence that is not longer than a gap of the record", () => {
@@ -79,14 +95,17 @@ describe("traceShapeRatchet: a service that stops its traces", () => {
     const batch = [...daily("batch", "deep.share", steady(5)), ...daily("batch", "deep.share", steady(5), 7)];
     const all = daily("web", "deep.share", steady(15));
     expect(traceShapeLosses(traceShapeRatchet(merged(batch, all.slice(0, 14))))).toEqual([]);
+    expect(traceShapeRatchet(merged(batch, all.slice(0, 14)))[0]).toMatchObject({ service: "batch", silentRuns: 2, longestGap: 2, quiet: false });
     // The third day with no reading is longer than each gap of the record
     const losses = traceShapeLosses(traceShapeRatchet(merged(batch, all)));
     expect(losses.map((verdict) => [verdict.service, verdict.measure])).toEqual([["batch", "deep.share"]]);
+    expect(losses[0]).toMatchObject({ silentRuns: 3, longestGap: 2, quiet: true });
   });
 
   it("does not fail the silence of a series with too few readings for a level", () => {
     const short = daily("short", "deep.share", steady(3));
     expect(traceShapeLosses(traceShapeRatchet(merged(short, web)))).toEqual([]);
+    expect(traceShapeRatchet(merged(short, web))[0]).toMatchObject({ service: "short", silentRuns: 7, quiet: false, ratchet: { state: "too-few" } });
   });
 });
 

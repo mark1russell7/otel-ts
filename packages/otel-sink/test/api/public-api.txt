@@ -1195,6 +1195,9 @@ export interface TraceShapeVerdict {
     readonly unit: string;
     readonly better: ShapeDirection;
     readonly at: string;
+    readonly silentRuns: number;
+    readonly longestGap: number;
+    readonly quiet: boolean;
     readonly ratchet: Ratchet;
 }
 

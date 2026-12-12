@@ -24,7 +24,22 @@ describe("the record of the shape checks", () => {
     expect(record).toEqual({
       runs: 8,
       lastMs: NOW - HOUR,
-      verdicts: [{ service: "api", measure: "deep.share", unit: "1", better: "higher", atMs: NOW - HOUR, state: "hold", n: 8, value: 0.9, level: 0.9, limit: 0.88 }],
+      verdicts: [
+        {
+          service: "api",
+          measure: "deep.share",
+          unit: "1",
+          better: "higher",
+          atMs: NOW - HOUR,
+          state: "hold",
+          n: 8,
+          value: 0.9,
+          level: 0.9,
+          limit: 0.88,
+          silentRuns: 0,
+          quiet: false,
+        },
+      ],
     });
     expect(readShapeRecord("not a record")).toEqual({ runs: 0, lastMs: null, verdicts: [] });
   });
@@ -45,6 +60,20 @@ describe("the record of the shape checks", () => {
     expect(shapeLosses({ ...record, verdicts: record.verdicts.filter((v) => v.state !== "loss") })).toEqual([]);
   });
 
+  it("gives a quiet measure as a loss: the service stopped its traces", () => {
+    const quiet = { ...verdict("api", "deep.share", "hold", 0.9), silentRuns: 3, longestGap: 0, quiet: true };
+    const record = readShapeRecord({ runs: 8, lastMs: NOW - HOUR, verdicts: [verdict("web", "deep.share", "hold", 0.9), quiet] });
+    expect(record.verdicts.map((v) => [v.service, v.state, v.silentRuns, v.quiet])).toEqual([
+      ["web", "hold", 0, false],
+      ["api", "hold", 3, true],
+    ]);
+    expect(shapeLosses(record).map((v) => [v.service, v.measure])).toEqual([["api", "deep.share"]]);
+    expect(shapeServices(record.verdicts).map((s) => [s.service, s.losses])).toEqual([
+      ["api", 1],
+      ["web", 0],
+    ]);
+  });
+
   it("gives the age of the record, and stale from one day, the lag and one sleep of the worker", () => {
     const record = { runs: 1, lastMs: NOW - 3 * HOUR, verdicts: [] };
     expect(shapeAge(record, NOW)).toEqual({ ms: 3 * HOUR, text: "3 h ago", stale: false });
@@ -59,10 +88,13 @@ describe("the record of the shape checks", () => {
     expect([shapeValueText(0.875, "1"), shapeValueText(6, "{span}"), shapeValueText(2.5, "{span}"), shapeValueText(null, "1")]).toEqual(["87.5%", "6", "2.50", "–"]);
   });
 
-  it("has a sample record with one loss, three hours old", async () => {
+  it("has a sample record with one loss and one quiet measure, three hours old", async () => {
     const record = readShapeRecord(await sampleQuery(NOW)("trace-shape/ratchet", {}));
     expect(record).toEqual(readShapeRecord(sampleShapeRecord(NOW)));
-    expect(shapeLosses(record).map((v) => [v.service, v.measure])).toEqual([["inventory", "deep.share"]]);
+    expect(shapeLosses(record).map((v) => [v.service, v.measure, v.quiet])).toEqual([
+      ["gateway", "deep.share", true],
+      ["inventory", "deep.share", false],
+    ]);
     expect(shapeAge(record, NOW).stale).toBe(false);
   });
 });

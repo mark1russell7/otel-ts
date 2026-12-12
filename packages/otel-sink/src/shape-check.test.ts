@@ -124,6 +124,7 @@ describe("shapeCheck", () => {
     const check = shapeCheck(opened.db, checkAt(7));
     expect(check.run?.readings.map((reading) => reading.service)).not.toContain("api");
     expect(check.losses.map((verdict) => [verdict.service, verdict.measure])).toEqual(TRACE_SHAPE_MEASURES.map((measure) => ["api", measure.id]));
+    expect(check.losses.map((verdict) => [verdict.quiet, verdict.silentRuns, verdict.ratchet.state])).toEqual(TRACE_SHAPE_MEASURES.map(() => [true, 1, "hold"]));
     clock = checkAt(7) + 1000;
     expect((await valuesOf(metrics, clock)).get(SINK_METRICS.shapeLosses)).toBe(TRACE_SHAPE_MEASURES.length);
     // The other side: api sends traces again on day 8, and the record has no loss
