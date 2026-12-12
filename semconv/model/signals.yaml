@@ -124,3 +124,49 @@ groups:
           conditionally_required: When the signal is events.
       - ref: reason
         requirement_level: required
+
+  - id: metric.otel_sink.prune.count
+    type: metric
+    metric_name: otel_sink.prune.count
+    stability: development
+    brief: The prunes of the store after it opened.
+    instrument: counter
+    unit: "{prune}"
+
+  - id: metric.otel_sink.prune.time
+    type: metric
+    metric_name: otel_sink.prune.time
+    stability: development
+    brief: The sum of the times of the prunes of the store after it opened.
+    instrument: counter
+    unit: s
+
+  - id: metric.otel_sink.prune.longest
+    type: metric
+    metric_name: otel_sink.prune.longest
+    stability: development
+    brief: The longest prune after the store opened, thus the longest stop of the intake by a prune.
+    instrument: gauge
+    unit: s
+
+  - id: metric.otel_sink.prune.behind
+    type: metric
+    metric_name: otel_sink.prune.behind
+    stability: development
+    brief: 1 when the last prune stopped at a limit with work left, else 0.
+    instrument: gauge
+    unit: "1"
+
+  - id: metric.otel_sink.prune.row.cost
+    type: metric
+    metric_name: otel_sink.prune.row.cost
+    stability: development
+    brief: The measured time of the delete of one row of each signal, and of the events of each rule.
+    instrument: gauge
+    unit: s
+    attributes:
+      - ref: signal
+        requirement_level: required
+      - ref: rule
+        requirement_level:
+          conditionally_required: When the signal is events.

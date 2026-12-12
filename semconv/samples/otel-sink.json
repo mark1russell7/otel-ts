@@ -274,5 +274,106 @@
         }
       ]
     }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.prune.count",
+      "instrument": "counter",
+      "unit": "{prune}",
+      "data_points": [
+        {
+          "attributes": [],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.prune.time",
+      "instrument": "counter",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.prune.longest",
+      "instrument": "gauge",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.prune.behind",
+      "instrument": "gauge",
+      "unit": "1",
+      "data_points": [
+        {
+          "attributes": [],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.prune.row.cost",
+      "instrument": "gauge",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "signal",
+              "value": "spans"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "signal",
+              "value": "logs"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "signal",
+              "value": "points"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "rule",
+              "value": "alerts.*"
+            },
+            {
+              "name": "signal",
+              "value": "events"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
   }
 ]
