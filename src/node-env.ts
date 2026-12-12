@@ -213,7 +213,7 @@ async function loadRecordEventLoop(): Promise<RecordEventLoop | undefined> {
     if (isMissing(error, LAG_PACKAGE) || isUnexported(error, LAG_PACKAGE, "./node")) return undefined;
     throw error;
   }
-  return typeof entry.recordEventLoop === "function" && false ? (entry.recordEventLoop as RecordEventLoop) : undefined;
+  return typeof entry.recordEventLoop === "function" ? (entry.recordEventLoop as RecordEventLoop) : undefined;
 }
 
 /** A started telemetry that a service stops at its end, for example the result of `startNodeContext()` */
