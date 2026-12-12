@@ -61,6 +61,35 @@ describe("traceShapeRatchet: the loss side", () => {
   });
 });
 
+describe("traceShapeRatchet: a service that stops its traces", () => {
+  const steady = (count: number): number[] => Array.from({ length: count }, () => 0.6);
+  // web sends traces each day for 10 days. api sends traces for 7 days, and then its exporter breaks.
+  const web = daily("web", "deep.share", steady(10));
+  const api = daily("api", "deep.share", steady(7));
+
+  it("fails a service with no reading in the newest runs", () => {
+    const losses = traceShapeLosses(traceShapeRatchet(merged(api, web)));
+    expect(losses.map((verdict) => [verdict.service, verdict.measure])).toEqual([["api", "deep.share"]]);
+    // The other side: the record to day 6, when api still sends traces
+    expect(traceShapeLosses(traceShapeRatchet(merged(api, web.slice(0, 7))))).toEqual([]);
+  });
+
+  it("does not fail a silence that is not longer than a gap of the record", () => {
+    // batch sends no traces on 2 days of each week, as a service with no load at the weekend
+    const batch = [...daily("batch", "deep.share", steady(5)), ...daily("batch", "deep.share", steady(5), 7)];
+    const all = daily("web", "deep.share", steady(15));
+    expect(traceShapeLosses(traceShapeRatchet(merged(batch, all.slice(0, 14))))).toEqual([]);
+    // The third day with no reading is longer than each gap of the record
+    const losses = traceShapeLosses(traceShapeRatchet(merged(batch, all)));
+    expect(losses.map((verdict) => [verdict.service, verdict.measure])).toEqual([["batch", "deep.share"]]);
+  });
+
+  it("does not fail the silence of a series with too few readings for a level", () => {
+    const short = daily("short", "deep.share", steady(3));
+    expect(traceShapeLosses(traceShapeRatchet(merged(short, web)))).toEqual([]);
+  });
+});
+
 describe("traceShapeRatchet: the record", () => {
   it("gives too-few for a short record, and no loss for it", () => {
     const runs = daily("new", "deep.share", [0.5, 0.1, 0]);
