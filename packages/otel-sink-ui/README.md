@@ -19,6 +19,10 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   axis. Each event of a span has a mark on its bar. A pointer or the focus on a mark shows the name and
   the time of the event. A span opens its details: its times, its ids, its status message and its scope. The details also show its
   attributes, its resource, its events, its links and its log records.
+- the saved view "Shape" of the traces view: the record of the daily checks of the shape of the traces. It comes from
+  the route `trace-shape/ratchet` of a sink with the daily check. Each service shows each measure with its newest value, its level,
+  its limit and its state: gain, hold, loss or too few runs. The services with a loss come first. The view shows the age
+  of the newest check, and marks it stale after 25 hours and 5 minutes.
 - the metrics view: a picker of the metric names of the sink, and one query box for its route `promql`, with example
   queries. The names come from the route `names`. A picked metric fills the box with the query of its largest value
   by service, and runs it. The series show as lines on one chart, with the labels of each series. The time range and the
@@ -76,8 +80,9 @@ it as the error, and the view shows the problems. A 400 answer of the routes `lo
 The bundle needs no `unsafe-eval` in the content security policy of the page. The demo page `dist/bundle/demo.html`
 shows the views on sample data: `?mode=light`, `?tab=traces` and `?now=<ms>` change it. `?trace=<trace id>` opens one
 trace, and `?span=<span id>` opens the details of one of its spans. `?logql=<query>` sends one LogQL query from the logs
-view. `?promql=<query>` opens the metrics view and sends one PromQL query. The options `trace`, `span`, `logql` and
-`promql` of `mount` do the same. With `promql` and no `tab`, the page opens the Metrics tab.
+view. `?promql=<query>` opens the metrics view and sends one PromQL query. `?saved=shape` opens the saved view "Shape"
+of the traces. The options `trace`, `span`, `logql`, `promql` and `saved` of `mount` do the same. With `promql` and no
+`tab`, the page opens the Metrics tab. With `saved` and no `tab`, the page opens the Traces tab.
 
 The demo has no sink. Its sample answers only a small part of each query language, and refuses the other queries:
 

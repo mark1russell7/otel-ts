@@ -32,8 +32,10 @@ RangePreset: dist/model.d.ts#RangePreset
 Resource: dist/model.d.ts#Resource
 SERIES_LIMIT: dist/metrics.d.ts#SERIES_LIMIT
 SEVERITY_LEVELS: dist/model.d.ts#SEVERITY_LEVELS
+SHAPE_STALE_MS: dist/shape.d.ts#SHAPE_STALE_MS
 SPAN_KINDS: dist/traces.d.ts#SPAN_KINDS
 SPAN_STATUS: dist/traces.d.ts#SPAN_STATUS
+SavedView: dist/model.d.ts#SavedView
 Scope: dist/model.d.ts#Scope
 SeriesPoint: dist/model.d.ts#SeriesPoint
 SeriesResult: dist/model.d.ts#SeriesResult
@@ -41,6 +43,11 @@ SeriesRow: dist/model.d.ts#SeriesRow
 SeriesTable: dist/model.d.ts#SeriesTable
 ServiceRow: dist/model.d.ts#ServiceRow
 SeverityLevel: dist/model.d.ts#SeverityLevel
+ShapeAge: dist/shape.d.ts#ShapeAge
+ShapeRecord: dist/shape.d.ts#ShapeRecord
+ShapeService: dist/shape.d.ts#ShapeService
+ShapeState: dist/shape.d.ts#ShapeState
+ShapeVerdict: dist/shape.d.ts#ShapeVerdict
 SinkParams: dist/model.d.ts#SinkParams
 SinkQuery: dist/model.d.ts#SinkQuery
 SinkRoute: dist/model.d.ts#SinkRoute
@@ -88,12 +95,14 @@ readResource: dist/model.d.ts#readResource
 readScope: dist/model.d.ts#readScope
 readSeries: dist/model.d.ts#readSeries
 readServices: dist/model.d.ts#readServices
+readShapeRecord: dist/shape.d.ts#readShapeRecord
 readTrace: dist/traces.d.ts#readTrace
 readTraces: dist/traces.d.ts#readTraces
 resourceEntries: dist/model.d.ts#resourceEntries
 sampleLogs: dist/sample.d.ts#sampleLogs
 sampleQuery: dist/sample.d.ts#sampleQuery
 sampleServices: dist/sample.d.ts#sampleServices
+sampleShapeRecord: dist/sample.d.ts#sampleShapeRecord
 sampleSpans: dist/sample.d.ts#sampleSpans
 sampleTraces: dist/sample.d.ts#sampleTraces
 scopeText: dist/model.d.ts#scopeText
@@ -101,6 +110,10 @@ seriesName: dist/model.d.ts#seriesName
 seriesTable: dist/model.d.ts#seriesTable
 serviceParams: dist/model.d.ts#serviceParams
 severityName: dist/model.d.ts#severityName
+shapeAge: dist/shape.d.ts#shapeAge
+shapeLosses: dist/shape.d.ts#shapeLosses
+shapeServices: dist/shape.d.ts#shapeServices
+shapeValueText: dist/shape.d.ts#shapeValueText
 shortId: dist/traces.d.ts#shortId
 traceParams: dist/traces.d.ts#traceParams
 valueText: dist/model.d.ts#valueText
@@ -257,6 +270,9 @@ export type Resource = Readonly<Record<string, unknown>>;
 ### dist/model.d.ts#SEVERITY_LEVELS
 export declare const SEVERITY_LEVELS: readonly SeverityLevel[];
 
+### dist/model.d.ts#SavedView
+export type SavedView = "search" | "shape";
+
 ### dist/model.d.ts#Scope
 export interface Scope {
     readonly name: string;
@@ -309,7 +325,7 @@ export type SinkParams = Readonly<Record<string, string | number>>;
 export type SinkQuery = (route: SinkRoute, params: SinkParams) => Promise<unknown>;
 
 ### dist/model.d.ts#SinkRoute
-export type SinkRoute = "logs" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "flame";
+export type SinkRoute = "logs" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "flame" | "trace-shape/ratchet";
 
 ### dist/model.d.ts#TabId
 export type TabId = "logs" | "traces" | "metrics" | "profiles";
@@ -407,6 +423,7 @@ export interface MountOptions {
     readonly mode?: ThemeMode | undefined;
     readonly tab?: TabId | undefined;
     readonly trace?: string | undefined;
+    readonly saved?: SavedView | undefined;
     readonly span?: string | undefined;
     readonly now?: (() => number) | undefined;
     readonly logql?: string | undefined;
@@ -425,11 +442,70 @@ export declare const sampleQuery: (nowMs: number) => SinkQuery;
 ### dist/sample.d.ts#sampleServices
 export declare const sampleServices: () => ServiceRow[];
 
+### dist/sample.d.ts#sampleShapeRecord
+export declare const sampleShapeRecord: (nowMs: number) => unknown;
+
 ### dist/sample.d.ts#sampleSpans
 export declare const sampleSpans: (nowMs: number, k: number) => SpanRow[];
 
 ### dist/sample.d.ts#sampleTraces
 export declare const sampleTraces: (nowMs: number) => TraceRow[];
+
+### dist/shape.d.ts#SHAPE_STALE_MS
+export declare const SHAPE_STALE_MS: number;
+
+### dist/shape.d.ts#ShapeAge
+export interface ShapeAge {
+    readonly ms: number | null;
+    readonly text: string;
+    readonly stale: boolean;
+}
+
+### dist/shape.d.ts#ShapeRecord
+export interface ShapeRecord {
+    readonly runs: number;
+    readonly lastMs: number | null;
+    readonly verdicts: readonly ShapeVerdict[];
+}
+
+### dist/shape.d.ts#ShapeService
+export interface ShapeService {
+    readonly service: string;
+    readonly losses: number;
+    readonly verdicts: readonly ShapeVerdict[];
+}
+
+### dist/shape.d.ts#ShapeState
+export type ShapeState = "gain" | "hold" | "loss" | "too-few";
+
+### dist/shape.d.ts#ShapeVerdict
+export interface ShapeVerdict {
+    readonly service: string;
+    readonly measure: string;
+    readonly unit: string;
+    readonly better: "higher" | "lower";
+    readonly atMs: number;
+    readonly state: ShapeState;
+    readonly n: number;
+    readonly value: number;
+    readonly level: number | null;
+    readonly limit: number | null;
+}
+
+### dist/shape.d.ts#readShapeRecord
+export declare const readShapeRecord: (answer: unknown) => ShapeRecord;
+
+### dist/shape.d.ts#shapeAge
+export declare const shapeAge: (record: ShapeRecord, nowMs: number) => ShapeAge;
+
+### dist/shape.d.ts#shapeLosses
+export declare const shapeLosses: (record: ShapeRecord) => readonly ShapeVerdict[];
+
+### dist/shape.d.ts#shapeServices
+export declare const shapeServices: (verdicts: readonly ShapeVerdict[]) => ShapeService[];
+
+### dist/shape.d.ts#shapeValueText
+export declare const shapeValueText: (value: number | null, unit: string) => string;
 
 ### dist/traces.d.ts#LINK_CHECKS
 export declare const LINK_CHECKS = 20;
