@@ -190,8 +190,9 @@ describe("the store", () => {
         const cost = { ms: slowMs };
         const store = timedStore(cost, firstRows + 160, batch);
         try {
-          // The first prune finds only `firstRows` spans past their age, and each delete is slow.
-          const first = store.prune(old + firstRows + DEFAULT_RETENTION.spans.maxAgeMs, { budgetMs: 50 });
+          // The first prune finds only `firstRows` spans past their age, and each delete is slow. It has no budget, so it
+          // ends at its last part, and the next prune starts at the spans.
+          const first = store.prune(old + firstRows + DEFAULT_RETENTION.spans.maxAgeMs);
           expect(first.spans.aged).toBe(firstRows);
           expect(store.pruneStats().rowCostMs.spans).toBeCloseTo(slowMs, 9);
           // Then all spans are past their age, and each delete is fast. Each prune does one delete.
