@@ -107,6 +107,11 @@ RetentionRules: dist/retention.d.ts#RetentionRules
 type RowContext: dist/otlp.d.ts#RowContext
 Rows: dist/store.d.ts#Rows
 SECRET_ANCHORS: dist/shape.d.ts#SECRET_ANCHORS
+SHAPE_CHECK_EVERY_MS: dist/shape-check.d.ts#SHAPE_CHECK_EVERY_MS
+SHAPE_CHECK_LAG_MS: dist/shape-check.d.ts#SHAPE_CHECK_LAG_MS
+SHAPE_CHECK_WINDOW_MS: dist/shape-check.d.ts#SHAPE_CHECK_WINDOW_MS
+SHAPE_RECORD_KEEP: dist/shape-check.d.ts#SHAPE_RECORD_KEEP
+SHAPE_RECORD_RUNS: dist/shape-check.d.ts#SHAPE_RECORD_RUNS
 SIGNALS: dist/retention.d.ts#SIGNALS
 SINK_METRICS: dist/metrics.d.ts#SINK_METRICS
 SLOW_BURN: dist/slo.d.ts#SLOW_BURN
@@ -116,8 +121,11 @@ type ScopeRow: dist/otlp.d.ts#ScopeRow
 ScopeView: dist/query.d.ts#ScopeView
 SeriesView: dist/logql.d.ts#SeriesView
 ServiceView: dist/query.d.ts#ServiceView
+ShapeCheck: dist/shape-check.d.ts#ShapeCheck
+ShapeCheckOptions: dist/shape-check.d.ts#ShapeCheckOptions
 ShapeCount: dist/shape.d.ts#ShapeCount
 ShapeDirection: dist/shape.d.ts#ShapeDirection
+ShapeRecord: dist/shape-check.d.ts#ShapeRecord
 Signal: dist/retention.d.ts#Signal
 SignalPrune: dist/store.d.ts#SignalPrune
 SignalRule: dist/retention.d.ts#SignalRule
@@ -178,6 +186,7 @@ flameWindowProblems: dist/profiles.d.ts#flameWindowProblems
 framePath: dist/profile-otlp.d.ts#framePath
 isOwnEndpoint: dist/index.d.ts#isOwnEndpoint
 labelPaths: dist/logql.d.ts#labelPaths
+lastShapeRun: dist/shape-check.d.ts#lastShapeRun
 linkTarget: dist/links.d.ts#linkTarget
 logRows: dist/otlp.d.ts#logRows
 logWindowProblems: dist/query.d.ts#logWindowProblems
@@ -210,6 +219,9 @@ retentionOf: dist/retention.d.ts#retentionOf
 retentionProblems: dist/retention.d.ts#retentionProblems
 seriesSql: dist/logql.d.ts#seriesSql
 services: dist/query.d.ts#services
+shapeCheck: dist/shape-check.d.ts#shapeCheck
+shapeRecord: dist/shape-check.d.ts#shapeRecord
+shapeRuns: dist/shape-check.d.ts#shapeRuns
 sinkMetrics: dist/metrics.d.ts#sinkMetrics
 sloOf: dist/slo.d.ts#sloOf
 sloProblems: dist/slo.d.ts#sloProblems
@@ -345,6 +357,10 @@ export interface Options {
     readonly pruneEverySeconds?: number | undefined;
     readonly now?: (() => number) | undefined;
     readonly onPruneError?: ((error: unknown, failures: number) => void) | undefined;
+    readonly shapeCheckEverySeconds?: number | undefined;
+    readonly shapeCheck?: ShapeCheckOptions | undefined;
+    readonly onShapeCheck?: ((check: ShapeCheck) => void) | undefined;
+    readonly onShapeCheckError?: ((error: unknown, failures: number) => void) | undefined;
     readonly discovery?: DependencyHandle | undefined;
     readonly identity?: SinkIdentity | undefined;
 }
@@ -517,6 +533,8 @@ export declare const SINK_METRICS: {
     readonly bytes: "otel_sink.store.bytes";
     readonly fileSize: "otel_sink.store.file.size";
     readonly deleted: "otel_sink.store.deleted";
+    readonly shapeLosses: "otel_sink.shape.losses";
+    readonly shapeAge: "otel_sink.shape.age";
 };
 
 ### dist/metrics.d.ts#SinkMetrics
@@ -526,7 +544,7 @@ export interface SinkMetrics {
 }
 
 ### dist/metrics.d.ts#sinkMetrics
-export declare function sinkMetrics(store: () => Store): SinkMetrics;
+export declare function sinkMetrics(store: () => Store, now?: () => number): SinkMetrics;
 
 ### dist/otlp.d.ts#LogRow
 export interface LogRow extends RowContext {
@@ -1044,7 +1062,57 @@ export declare const retentionOf: (json: string) => RetentionRules;
 export declare const retentionProblems: (rules: RetentionRules) => string[];
 
 ### dist/routes.d.ts#QUERY_ROUTES
-export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/coverage", "GET /api/trace-shape", "GET /api/profiles", "GET /api/flame", "GET /api/health"];
+export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/coverage", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/profiles", "GET /api/flame", "GET /api/health"];
+
+### dist/shape-check.d.ts#SHAPE_CHECK_EVERY_MS
+export declare const SHAPE_CHECK_EVERY_MS: number;
+
+### dist/shape-check.d.ts#SHAPE_CHECK_LAG_MS
+export declare const SHAPE_CHECK_LAG_MS: number;
+
+### dist/shape-check.d.ts#SHAPE_CHECK_WINDOW_MS
+export declare const SHAPE_CHECK_WINDOW_MS: number;
+
+### dist/shape-check.d.ts#SHAPE_RECORD_KEEP
+export declare const SHAPE_RECORD_KEEP = 400;
+
+### dist/shape-check.d.ts#SHAPE_RECORD_RUNS
+export declare const SHAPE_RECORD_RUNS = 90;
+
+### dist/shape-check.d.ts#ShapeCheck
+export interface ShapeCheck extends ShapeRecord {
+    readonly run: TraceShapeRun | null;
+}
+
+### dist/shape-check.d.ts#ShapeCheckOptions
+export interface ShapeCheckOptions {
+    readonly windowMs?: number | undefined;
+    readonly lagMs?: number | undefined;
+    readonly everyMs?: number | undefined;
+    readonly runs?: number | undefined;
+    readonly measures?: readonly TraceShapeMeasure[] | undefined;
+    readonly ratchet?: TraceShapeRatchetOptions | undefined;
+}
+
+### dist/shape-check.d.ts#ShapeRecord
+export interface ShapeRecord {
+    readonly runs: number;
+    readonly lastMs: number | null;
+    readonly verdicts: readonly TraceShapeVerdict[];
+    readonly losses: readonly TraceShapeVerdict[];
+}
+
+### dist/shape-check.d.ts#lastShapeRun
+export declare const lastShapeRun: (db: DatabaseSync) => number | null;
+
+### dist/shape-check.d.ts#shapeCheck
+export declare const shapeCheck: (db: DatabaseSync, nowMs: number, options?: ShapeCheckOptions) => ShapeCheck;
+
+### dist/shape-check.d.ts#shapeRecord
+export declare const shapeRecord: (db: DatabaseSync, options?: ShapeCheckOptions) => ShapeRecord;
+
+### dist/shape-check.d.ts#shapeRuns
+export declare const shapeRuns: (db: DatabaseSync, limit?: number) => TraceShapeRun[];
 
 ### dist/shape-ratchet.d.ts#TraceShapeRatchetOptions
 export type TraceShapeRatchetOptions = Pick<RatchetOptions, "window" | "recent" | "k">;

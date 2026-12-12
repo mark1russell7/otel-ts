@@ -87,6 +87,7 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/flame` | The flame graph of the samples of the profiles of the window: a tree of functions from the root, with the `self` and the `total` of each node. `type` and `unit` select the values: the defaults are `cpu` and `nanoseconds`. |
 | `GET /api/coverage` | For each service and each signal: the count and the share of the records that carry each context key. Refer to [Coverage of the context keys](#coverage-of-the-context-keys). |
 | `GET /api/trace-shape` | For each service: the spans of each trace, the spans whose parent is not in the store, the traces across services, the spans with the semantic conventions and the strings with the shape of a token. Refer to [The shape of the traces](#the-shape-of-the-traces). |
+| `GET /api/trace-shape/ratchet` | The ratchet of each measure of the shape over the record of the daily checks, and the losses. Refer to [The daily check of the shape](#the-daily-check-of-the-shape). |
 
 ## The metrics of the sink
 
@@ -98,6 +99,8 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `otel_sink.store.bytes` | The bytes that the store counts for each signal, and for the events of each rule |
 | `otel_sink.store.file.size` | The size of the file in bytes, without its write-ahead log |
 | `otel_sink.store.deleted` | The rows that the store deleted after it opened, with the attribute `reason`: `age` or `size` |
+| `otel_sink.shape.losses` | The measures of the shape with the state `loss` in the record of the daily checks |
+| `otel_sink.shape.age` | The time from the end of the window of the newest daily check, in seconds. It has no value before the first check. |
 
 The attribute `signal` is `spans`, `logs`, `points` or `events`. The events have the attribute `rule` with the pattern of their rule. A failed read of the store adds 1 to `errors` and gives no readings of the store.
 
@@ -292,6 +295,16 @@ type TraceShapeAnswer = {
 - **The losses.** `traceShapeLosses(verdicts)` gives the losses: the gate fails when the list is not empty. A record with fewer than 5 runs of a measure has the state `too-few`, which is not a loss.
 - **The limit.** The parameter `limit` is the most services, in the order of their names. The totals count each trace one time, also when it has spans of a service past the limit.
 - **The cost.** SQLite reads the spans of the window through the index on the time, and the spans of each trace through the index on the trace. The three queries read one snapshot. The time of a query grows with the count of the spans in the window.
+
+## The daily check of the shape
+
+The sink checks the shape of its traces each day and keeps a record of each check. The ratchet of each measure reads this record, so a worse shape is a loss that a gate can read.
+
+- **The worker.** The worker `shape-check` wakes each hour (`shapeCheckEverySeconds`, 3600 by default). It keeps a new run only when the window of the newest run ended 24 hours or more before. Thus a restart of the sink does not add a run.
+- **The window.** A run reads the 24 hours that ended 5 minutes before the run (`SHAPE_CHECK_WINDOW_MS` and `SHAPE_CHECK_LAG_MS`). The lag lets the senders export the parents of the last spans. The windows of two runs do not overlap.
+- **The record.** The table `shape_runs` keeps one row for each measure of each service of each run. The retention rules do not apply to it: a run deletes the runs older than the newest 400 (`SHAPE_RECORD_KEEP`). A window with no spans keeps no row.
+- **The losses.** `GET /api/trace-shape/ratchet` gives `{ runs, lastMs, verdicts, losses }` over the newest 90 runs (`SHAPE_RECORD_RUNS`). The callback `onShapeCheck` gets each new run with its losses, and the metric `otel_sink.shape.losses` counts them. The age of the newest run is the metric `otel_sink.shape.age`.
+- **As a library.** `shapeCheck(db, nowMs)` does one check, `shapeRecord(db)` reads the state of the record, and `shapeRuns(db)` gives the runs from the oldest.
 
 ## Retention
 

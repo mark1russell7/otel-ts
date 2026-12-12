@@ -111,6 +111,10 @@ export const MIGRATIONS: readonly Migration[] = [
    CREATE TRIGGER samples_stack_insert AFTER INSERT ON samples BEGIN UPDATE stacks SET refs = refs + 1 WHERE id = NEW.stack_id; END;
    CREATE TRIGGER samples_stack_delete AFTER DELETE ON samples BEGIN UPDATE stacks SET refs = refs - 1 WHERE id = OLD.stack_id; END;
    CREATE TRIGGER profiles_samples AFTER DELETE ON profiles BEGIN DELETE FROM samples WHERE profile = OLD.id; END;`,
+  // The record of the checks of the shape of the traces: one row for each reading of each run. A run is the end of its
+  // window (`at_ms`). The retention rules do not apply: the check keeps the newest runs (`SHAPE_RECORD_KEEP`).
+  `CREATE TABLE shape_runs (at_ms INTEGER NOT NULL, service TEXT NOT NULL, measure TEXT NOT NULL, value REAL NOT NULL,
+     PRIMARY KEY (at_ms, service, measure)) WITHOUT ROWID;`,
 ];
 
 /** The key of the size of the events of a rule in the table `sizes`: `event:` and the pattern of the rule */

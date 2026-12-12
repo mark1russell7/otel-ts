@@ -38,6 +38,7 @@ import { profileRows, type ProfilesExport } from "./profile-otlp.ts";
 import { flame, flameWindowProblems, profiles, type FlameWindow } from "./profiles.ts";
 import { QUERY_ROUTES } from "./routes.ts";
 import { traceShape } from "./shape.ts";
+import { shapeRecord } from "./shape-check.ts";
 import type { Rows, Store } from "./store.ts";
 
 const unzip = promisify(gunzip);
@@ -376,7 +377,7 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
     ),
   );
   // The metrics of the sink: a pull reader collects them at each request, with no timer and no export.
-  const metrics = sinkMetrics(store);
+  const metrics = sinkMetrics(store, now);
   http.mount(query("GET /api/metrics", () => metrics.readings(now()), now));
   // The error budget of each SLO at the time of the request
   const slos = options.slos ?? [];
@@ -389,6 +390,8 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   http.mount(query("GET /api/coverage", (window, req) => coverage(store().db, { ...coverageWindowOf(req.url, 0), ...window }), now));
   // The shape of the traces of each service: their depth, the orphans, the traces across services, the conventions and the secrets
   http.mount(query("GET /api/trace-shape", (window) => traceShape(store().db, window), now));
+  // The ratchet of each measure of the shape over the record of the daily checks, and its losses
+  http.mount(query("GET /api/trace-shape/ratchet", () => shapeRecord(store().db), now));
   // A LogQL query: log records, or series on a step. Each query compiles to one SQLite query.
   http.mount(query("GET /api/logql", (window, req, nowMs) => logql(store().db, { ...logqlWindowOf(req.url, 0), ...window }, nowMs), now));
   // A PromQL query: series on a step, or one point of each series at a time. Each query compiles to one SQLite query.
