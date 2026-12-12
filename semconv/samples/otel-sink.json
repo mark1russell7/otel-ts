@@ -436,6 +436,73 @@
   },
   {
     "metric": {
+      "name": "otel_sink.prune.holds",
+      "instrument": "counter",
+      "unit": "{hold}",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.prune.hold.end",
+              "value": "none"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.prune.hold.end",
+              "value": "caught-up"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.prune.hold.end",
+              "value": "rounds"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.prune.hold.end",
+              "value": "limit"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.prune.hold.end",
+              "value": "abort"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.prune.hold.time",
+      "instrument": "counter",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
       "name": "otel_sink.shape.losses",
       "instrument": "gauge",
       "unit": "{measure}",

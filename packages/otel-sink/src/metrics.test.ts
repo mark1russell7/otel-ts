@@ -3,7 +3,7 @@ import { logs, metrics, traces } from "./fixtures.test-util.ts";
 import { SINK_METRICS, sinkMetrics } from "./metrics.ts";
 import { logRows, pointRows, spanRows } from "./otlp.ts";
 import { DEFAULT_RETENTION, type RetentionRules } from "./retention.ts";
-import { CHECKPOINT_NOTE_KINDS, openStore, type Store } from "./store.ts";
+import { CHECKPOINT_NOTE_KINDS, HOLD_ENDS, openStore, type Store } from "./store.ts";
 
 const T0 = Date.UTC(2026, 11, 1, 12);
 const DAY = 24 * 60 * 60 * 1000;
@@ -113,19 +113,31 @@ describe("the metrics of the sink", () => {
     }
   });
 
-  it("reads the place of the checkpoints of the log, and the notes of the worker by kind", async () => {
+  it("reads the place of the checkpoints of the log, the notes of the worker by kind, the pages behind and the holds", async () => {
     const store = openStore(":memory:");
     try {
       const commit = await valuesOf(() => store);
       expect(commit.values.get(SINK_METRICS.checkpointWorker)).toBe(0);
       for (const kind of CHECKPOINT_NOTE_KINDS) expect(commit.values.get(`${SINK_METRICS.checkpointNotes}{otel_sink.checkpoint.note="${kind}"}`)).toBe(0);
+      // A store in memory has no log, thus no count of pages behind.
+      expect(commit.values.has(SINK_METRICS.checkpointBehind)).toBe(false);
+      for (const end of HOLD_ENDS) expect(commit.values.get(`${SINK_METRICS.pruneHolds}{otel_sink.prune.hold.end="${end}"}`)).toBe(0);
+      expect(commit.values.get(SINK_METRICS.pruneHoldTime)).toBe(0);
 
       const notes = { behind: 2, "caught-up": 1, slow: 0, fault: 3 };
-      const worker: Store = { ...store, checkpointStats: () => ({ place: "worker", notes, lastNote: undefined, ended: undefined }) };
+      const holds = { none: 0, "caught-up": 7, rounds: 0, limit: 1, abort: 0 };
+      const worker: Store = {
+        ...store,
+        checkpointStats: () => ({ place: "worker", notes, lastNote: undefined, ended: undefined, holds, holdMs: 1500 }),
+        checkpointBehind: () => 12,
+      };
       const read = await valuesOf(() => worker);
       expect(read.errors).toBe(0);
       expect(read.values.get(SINK_METRICS.checkpointWorker)).toBe(1);
       for (const kind of CHECKPOINT_NOTE_KINDS) expect(read.values.get(`${SINK_METRICS.checkpointNotes}{otel_sink.checkpoint.note="${kind}"}`)).toBe(notes[kind]);
+      expect(read.values.get(SINK_METRICS.checkpointBehind)).toBe(12);
+      for (const end of HOLD_ENDS) expect(read.values.get(`${SINK_METRICS.pruneHolds}{otel_sink.prune.hold.end="${end}"}`)).toBe(holds[end]);
+      expect(read.values.get(SINK_METRICS.pruneHoldTime)).toBe(1.5);
     } finally {
       store.close();
     }

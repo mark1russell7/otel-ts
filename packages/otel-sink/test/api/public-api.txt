@@ -12,6 +12,7 @@ type ApiOptions: dist/api.d.ts#ApiOptions
 BURN_WINDOWS: dist/slo.d.ts#BURN_WINDOWS
 BudgetView: dist/slo.d.ts#BudgetView
 CHECKPOINT_NOTE_KINDS: dist/store.d.ts#CHECKPOINT_NOTE_KINDS
+CHECKPOINT_ROUND_MS: dist/index.d.ts#CHECKPOINT_ROUND_MS
 CONVENTION_NAMESPACES: dist/shape.d.ts#CONVENTION_NAMESPACES
 COVERAGE_SIGNALS: dist/coverage.d.ts#COVERAGE_SIGNALS
 CheckpointNoteKind: dist/store.d.ts#CheckpointNoteKind
@@ -36,7 +37,12 @@ Flip: dist/slo.d.ts#Flip
 FlipIndicator: dist/slo.d.ts#FlipIndicator
 Frame: dist/profile-otlp.d.ts#Frame
 HARD_LIMIT_BYTES: dist/retention.d.ts#HARD_LIMIT_BYTES
+HOLD_ENDS: dist/store.d.ts#HOLD_ENDS
+HOLD_MAX_MS: dist/store.d.ts#HOLD_MAX_MS
+HOLD_PAGES: dist/store.d.ts#HOLD_PAGES
 HistogramView: dist/query.d.ts#HistogramView
+Hold: dist/store.d.ts#Hold
+HoldEnd: dist/store.d.ts#HoldEnd
 Indicator: dist/slo.d.ts#Indicator
 KeyCoverage: dist/coverage.d.ts#KeyCoverage
 type KeyValue: @mark1russell7/otel-ts/otlp#KeyValue (external)
@@ -356,6 +362,9 @@ export declare const coverage: (db: DatabaseSync, window: CoverageWindow) => Cov
 ### dist/coverage.d.ts#coverageWindowProblems
 export declare const coverageWindowProblems: (window: CoverageWindow) => string[];
 
+### dist/index.d.ts#CHECKPOINT_ROUND_MS
+export declare const CHECKPOINT_ROUND_MS = 100;
+
 ### dist/index.d.ts#Options
 export interface Options {
     readonly port: number;
@@ -367,6 +376,7 @@ export interface Options {
     readonly pruneEverySeconds?: number | undefined;
     readonly pruneBudgetMs?: number | undefined;
     readonly checkpoints?: "commit" | "worker" | undefined;
+    readonly checkpointEveryMs?: number | undefined;
     readonly now?: (() => number) | undefined;
     readonly onPruneError?: ((error: unknown, failures: number) => void) | undefined;
     readonly shapeCheckEverySeconds?: number | undefined;
@@ -555,6 +565,9 @@ export declare const SINK_METRICS: {
     readonly rowCost: "otel_sink.prune.row.cost";
     readonly checkpointWorker: "otel_sink.checkpoint.worker";
     readonly checkpointNotes: "otel_sink.checkpoint.notes";
+    readonly checkpointBehind: "otel_sink.checkpoint.behind";
+    readonly pruneHolds: "otel_sink.prune.holds";
+    readonly pruneHoldTime: "otel_sink.prune.hold.time";
     readonly shapeLosses: "otel_sink.shape.losses";
     readonly shapeAge: "otel_sink.shape.age";
 };
@@ -1334,10 +1347,32 @@ export interface CheckpointStats {
     };
     readonly lastNote: CheckpointNote | undefined;
     readonly ended: string | undefined;
+    readonly holds: {
+        readonly [end in HoldEnd]: number;
+    };
+    readonly holdMs: number;
 }
 
 ### dist/store.d.ts#FIRST_DELETE_ROWS
 export declare const FIRST_DELETE_ROWS = 64;
+
+### dist/store.d.ts#HOLD_ENDS
+export declare const HOLD_ENDS: readonly HoldEnd[];
+
+### dist/store.d.ts#HOLD_MAX_MS
+export declare const HOLD_MAX_MS = 1000;
+
+### dist/store.d.ts#HOLD_PAGES
+export declare const HOLD_PAGES = 64;
+
+### dist/store.d.ts#Hold
+export interface Hold {
+    readonly ms: number;
+    readonly end: HoldEnd;
+}
+
+### dist/store.d.ts#HoldEnd
+export type HoldEnd = "none" | "caught-up" | "rounds" | "limit" | "abort";
 
 ### dist/store.d.ts#MIGRATIONS
 export declare const MIGRATIONS: readonly Migration[];
@@ -1423,6 +1458,11 @@ export interface Store {
     pruneStats(): PruneStats;
     readonly checkpointsReady: Promise<void>;
     checkpointStats(): CheckpointStats;
+    checkpointBehind(): number | undefined;
+    holdForCheckpoints(options?: {
+        readonly maxMs?: number | undefined;
+        readonly signal?: AbortSignal | undefined;
+    }): Promise<Hold>;
     sizes(): {
         readonly [signal in Signal]: SignalSize;
     } & {

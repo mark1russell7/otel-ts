@@ -18,6 +18,7 @@ const ARM_US: Readonly<Record<PruneArmId, number>> = {
   "no-errors-index": STORE_US - PART_US.errors,
   "cache-64m": STORE_US - PART_US.cache,
   budget: STORE_US * 1.1,
+  "budget-no-hold": STORE_US * 1.08,
   "budget-commit": STORE_US * 1.05,
 };
 

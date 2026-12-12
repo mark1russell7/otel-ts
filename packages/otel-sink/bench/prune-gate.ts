@@ -160,6 +160,8 @@ export interface PruneArm {
   readonly checkpoints?: "commit" | "worker";
   /** The time between two rounds of the worker of checkpoints, in milliseconds */
   readonly checkpointEveryMs?: number;
+  /** The loop holds each prune with work left until the worker copied the log (`holdForCheckpoints`), as the retention worker does. */
+  readonly hold?: boolean;
   /** `full` is one prune with no limit. `budget` is the loop of the retention worker: prunes with a time budget. */
   readonly mode: "full" | "budget";
   /** The part of the delete of a row that the arm takes away, against the arm `against` */
@@ -186,9 +188,11 @@ export const PRUNE_ARMS = {
   "no-service-index": { triggers: [], indexes: ["spans_service_start"], mode: "full", part: "the index spans_service_start" },
   "no-errors-index": { triggers: [], indexes: ["spans_errors"], mode: "full", part: "the index spans_errors" },
   "cache-64m": { triggers: [], indexes: [], cacheKib: 65_536, mode: "full", part: "the misses of the default page cache" },
-  // The loop of the retention worker of the service: the checkpoints of the log run in a worker thread. A round each
-  // 100 ms overlaps the prune, thus the gate sees the deletes while the worker copies the log.
-  budget: { triggers: [], indexes: [], checkpoints: "worker", checkpointEveryMs: 100, mode: "budget" },
+  // The loop of the retention worker of the service: the checkpoints of the log run in a worker thread, a round each
+  // 100 ms, and each prune with work left holds until the worker copied its log.
+  budget: { triggers: [], indexes: [], checkpoints: "worker", checkpointEveryMs: 100, hold: true, mode: "budget" },
+  // The same loop with no hold: the prunes write the log while the worker copies it and syncs the files. Its stop only reports.
+  "budget-no-hold": { triggers: [], indexes: [], checkpoints: "worker", checkpointEveryMs: 100, mode: "budget" },
   // The same loop with the checkpoint at a commit, as the store did before the worker. Its stop only reports.
   "budget-commit": { triggers: [], indexes: [], checkpoints: "commit", mode: "budget" },
 } as const satisfies Readonly<Record<string, PruneArm>>;

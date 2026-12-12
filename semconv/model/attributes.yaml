@@ -116,3 +116,8 @@ groups:
         stability: development
         brief: The kind of a note of the worker of checkpoints. A log that stays large, a log that caught up, a slow checkpoint or a fault.
         examples: ["behind", "caught-up", "slow", "fault"]
+      - id: otel_sink.prune.hold.end
+        type: string
+        stability: development
+        brief: The end of a hold of a prune for the worker of checkpoints. No wait, a log that caught up, two rounds, the time limit or an abort.
+        examples: ["none", "caught-up", "rounds", "limit", "abort"]

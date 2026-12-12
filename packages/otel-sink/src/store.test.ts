@@ -3,9 +3,10 @@ import { logs, metrics, traces, traceId } from "./fixtures.test-util.ts";
 import { logRows, OtlpShapeError, pointRows, spanRows, UNKNOWN_SERVICE, valueOf } from "./otlp.ts";
 import { errors, points, pointWindowProblems, services, slowest, trace, windowProblems } from "./query.ts";
 import { DEFAULT_RETENTION, HARD_LIMIT_BYTES, retentionProblems, type RetentionRules } from "./retention.ts";
-import { FIRST_DELETE_ROWS, openStore } from "./store.ts";
+import { FIRST_DELETE_ROWS, HOLD_PAGES, openStore } from "./store.ts";
 import { isOwnEndpoint } from "./index.ts";
 import { random } from "@mark1russell7/rigor-generators";
+import { hasNoopCheckpoint } from "@mark1russell7/sqlite";
 
 const T0 = Date.UTC(2026, 10, 26, 12);
 const MINUTE = 60_000;
@@ -297,6 +298,69 @@ describe("the store", () => {
       } finally {
         rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
       }
+    });
+
+    it("refuses a bad time of a round and a bad limit of a hold", async () => {
+      for (const everyMs of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) expect(() => openStore(":memory:", { checkpointEveryMs: everyMs })).toThrow(RangeError);
+      const store = openStore(":memory:");
+      for (const maxMs of [-1, Number.NaN, Number.POSITIVE_INFINITY]) await expect(store.holdForCheckpoints({ maxMs })).rejects.toThrow(RangeError);
+      store.close();
+    });
+
+    it("does not hold a prune when a commit does the checkpoints", async () => {
+      const store = openStore(":memory:");
+      const hold = await store.holdForCheckpoints();
+      expect(hold.end).toBe("none");
+      expect(store.checkpointStats().holds).toEqual({ none: 1, "caught-up": 0, rounds: 0, limit: 0, abort: 0 });
+      store.close();
+    });
+
+    /** This function opens a store with the worker of checkpoints in a new folder, with rows that fill more than HOLD_PAGES pages of the log. */
+    const withLog = async (everyMs: number, test: (store: ReturnType<typeof openStore>) => Promise<void>): Promise<void> => {
+      const { mkdtempSync, rmSync } = await import("node:fs");
+      const { tmpdir } = await import("node:os");
+      const { join } = await import("node:path");
+      const folder = mkdtempSync(join(tmpdir(), "otel-sink-"));
+      try {
+        const store = openStore(join(folder, "sink.db"), { checkpoints: "worker", checkpointEveryMs: everyMs });
+        await store.checkpointsReady;
+        expect(store.checkpointStats().place).toBe("worker");
+        store.insert({ spans: spanRows(traces(Array.from({ length: 4000 }, (_, index) => ({ trace: index + 1, span: 1, startMs: T0 + index, durationMs: 1 })))) });
+        if (hasNoopCheckpoint(store.db)) expect(store.checkpointBehind()).toBeGreaterThan(HOLD_PAGES);
+        else expect(store.checkpointBehind()).toBeUndefined();
+        try {
+          await test(store);
+        } finally {
+          store.close();
+          await store.closed;
+        }
+      } finally {
+        rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      }
+    };
+
+    it("holds a prune until the worker copied the log", async () => {
+      await withLog(20, async (store) => {
+        const hold = await store.holdForCheckpoints({ maxMs: 10_000 });
+        if (hasNoopCheckpoint(store.db)) {
+          expect(hold.end).toBe("caught-up");
+          expect(store.checkpointBehind()).toBeLessThanOrEqual(HOLD_PAGES);
+        } else expect(hold.end).toBe("rounds");
+        expect(store.checkpointStats().holdMs).toBe(hold.ms);
+      });
+    });
+
+    it("ends a hold at its limit and at the abort of its signal", async () => {
+      // A round each minute: no round copies the log in the time of the test.
+      await withLog(60_000, async (store) => {
+        const limit = await store.holdForCheckpoints({ maxMs: 30 });
+        expect(limit.end).toBe(hasNoopCheckpoint(store.db) ? "limit" : "rounds");
+        expect(limit.ms).toBeGreaterThanOrEqual(25);
+        const controller = new AbortController();
+        controller.abort();
+        expect((await store.holdForCheckpoints({ signal: controller.signal })).end).toBe("abort");
+        expect(store.checkpointStats().holds).toMatchObject({ abort: 1 });
+      });
     });
   });
 });

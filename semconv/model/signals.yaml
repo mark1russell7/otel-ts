@@ -190,6 +190,33 @@ groups:
       - ref: otel_sink.checkpoint.note
         requirement_level: required
 
+  - id: metric.otel_sink.checkpoint.behind
+    type: metric
+    metric_name: otel_sink.checkpoint.behind
+    stability: development
+    brief: The pages of the write-ahead log that wait for a copy into the file. It has no value on a SQLite with no checkpoint mode NOOP.
+    instrument: gauge
+    unit: "{page}"
+
+  - id: metric.otel_sink.prune.holds
+    type: metric
+    metric_name: otel_sink.prune.holds
+    stability: development
+    brief: The holds of the prunes for the worker of checkpoints after the store opened, by their end.
+    instrument: counter
+    unit: "{hold}"
+    attributes:
+      - ref: otel_sink.prune.hold.end
+        requirement_level: required
+
+  - id: metric.otel_sink.prune.hold.time
+    type: metric
+    metric_name: otel_sink.prune.hold.time
+    stability: development
+    brief: The sum of the times of the holds of the prunes for the worker of checkpoints after the store opened.
+    instrument: counter
+    unit: s
+
   - id: metric.otel_sink.shape.losses
     type: metric
     metric_name: otel_sink.shape.losses

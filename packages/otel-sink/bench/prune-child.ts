@@ -4,12 +4,13 @@
  *
  * - An arm in the mode `full` does one prune with no limit, as the store did before the time budget.
  * - An arm in the mode `budget` does the loop of the retention worker. It does prunes with a time budget until a prune
- *   is done, and the event loop turns between two prunes. The arm `budget` has the worker of checkpoints of the service.
+ *   is done, and the event loop turns between two prunes. The arm `budget` has the worker of checkpoints of the service,
+ *   and it holds each prune with work left until the worker copied the log.
  *
  * The line has `ms` (the sum of the times of the prunes), `rows`, `vacuumMs`, `longestMs`, `calls` and `loopMaxMs`. It
  * also has `steps` (the longest step of each kind over the prunes), `firstMs` (the time of the first prune) and
  * `walBytes` (the size of the write-ahead log after the prunes). Its `checkpoints` gives the place and the notes of the
- * checkpoints.
+ * checkpoints, and `holds` gives the sum of the times of the holds and the count of their ends.
  * A child that deletes another count of rows than the fixture has past their age is an error.
  *
  * Usage: `node bench/prune-child.ts --arm <id> --db <file> --case <id>`
@@ -19,7 +20,7 @@ import { monitorEventLoopDelay } from "node:perf_hooks";
 import { setImmediate as turn } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { createPrinter } from "@mark1russell7/text/print";
-import { openStore, type Pruned, type PruneSteps } from "../src/store.ts";
+import { openStore, type HoldEnd, type Pruned, type PruneSteps } from "../src/store.ts";
 import { AGED_SPANS, BUDGET_BATCHES, BUDGET_MS, isPruneArm, PRUNE_ARMS, PRUNE_NOW_MS, type PruneArm } from "./prune-gate.ts";
 
 const { values } = parseArgs({ options: { arm: { type: "string" }, db: { type: "string" }, case: { type: "string" } }, strict: true });
@@ -44,11 +45,13 @@ else
     calls.push(pruned);
     if (pruned.done) break;
     await turn();
+    if (arm.hold === true) await store.holdForCheckpoints();
   }
 delay.disable();
 // The size of the log before the close: the close of the last connection does a checkpoint.
 const walBytes = statSync(`${values.db}-wal`, { throwIfNoEntry: false })?.size ?? 0;
-const { place, notes } = store.checkpointStats();
+const { place, notes, holds: ends, holdMs } = store.checkpointStats();
+const holds: { readonly ms: number; readonly ends: { readonly [end in HoldEnd]: number } } = { ms: holdMs, ends };
 store.close();
 // The thread of the worker of checkpoints keeps the process alive until it stops.
 await store.closed;
@@ -63,4 +66,4 @@ const loopMaxMs = delay.max / 1e6;
 const kinds = ["statement", "commit", "sweep", "vacuum"] as const;
 const steps = Object.fromEntries(kinds.map((kind) => [kind, Math.max(...calls.map((pruned) => pruned.steps[kind]))])) as unknown as PruneSteps;
 const firstMs = calls[0]?.ms ?? 0;
-createPrinter({ out: process.stdout, err: process.stderr }).line(JSON.stringify({ ms, rows, vacuumMs, longestMs, calls: calls.length, loopMaxMs, steps, firstMs, walBytes, checkpoints: { place, notes } }));
+createPrinter({ out: process.stdout, err: process.stderr }).line(JSON.stringify({ ms, rows, vacuumMs, longestMs, calls: calls.length, loopMaxMs, steps, firstMs, walBytes, checkpoints: { place, notes }, holds }));

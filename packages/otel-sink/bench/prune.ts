@@ -103,7 +103,7 @@ async function measure(job: string, rounds: number): Promise<void> {
     });
     for (const timed of run.children ?? []) {
       const extra = timed.fields?.extra ?? {};
-      out.line(JSON.stringify({ record: "child", job, arm: timed.arm, case: timed.case, round: timed.round, position: timed.position, ms: timed.ms, rows: extra["rows"], vacuumMs: extra["vacuumMs"], longestMs: extra["longestMs"], calls: extra["calls"], loopMaxMs: extra["loopMaxMs"], steps: extra["steps"], firstMs: extra["firstMs"], walBytes: extra["walBytes"], checkpoints: extra["checkpoints"] }));
+      out.line(JSON.stringify({ record: "child", job, arm: timed.arm, case: timed.case, round: timed.round, position: timed.position, ms: timed.ms, rows: extra["rows"], vacuumMs: extra["vacuumMs"], longestMs: extra["longestMs"], calls: extra["calls"], loopMaxMs: extra["loopMaxMs"], steps: extra["steps"], firstMs: extra["firstMs"], walBytes: extra["walBytes"], checkpoints: extra["checkpoints"], holds: extra["holds"] }));
     }
     out.line(JSON.stringify({ record: "env", job, env: run.env, skipped: run.skipped, engines: { node: process.versions.node, sqlite: process.versions["sqlite"] } }));
   } finally {

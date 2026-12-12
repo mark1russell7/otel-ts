@@ -95,6 +95,12 @@ export const PRUNE_BATCHES = 20;
  */
 export const PRUNE_BUDGET_MS = 50;
 
+/**
+ * The time between two rounds of the worker of checkpoints of the service, in milliseconds. A prune with work left waits
+ * for the copy of its log before the next prune. Thus a short round keeps the retention fast.
+ */
+export const CHECKPOINT_ROUND_MS = 100;
+
 /** These are the options of the service. */
 export interface Options {
   /** This number is the port of the API. */
@@ -118,6 +124,8 @@ export interface Options {
    * is `worker`: a worker thread does them, so no commit of a prune holds the intake for the copy and its sync.
    */
   readonly checkpoints?: "commit" | "worker" | undefined;
+  /** This time is the time between two rounds of the worker of checkpoints, in milliseconds. The default is `CHECKPOINT_ROUND_MS`. */
+  readonly checkpointEveryMs?: number | undefined;
   /** This function gives the time in milliseconds since the epoch. The default is `Date.now`. */
   readonly now?: (() => number) | undefined;
   /** This function gets each failure of a prune. The default does nothing: the next prune tries again after its backoff. */
@@ -157,11 +165,14 @@ export const declare = (options: Options): ServiceBuilder => {
     return opened;
   };
   // The prune of the store, on a loop. A throw is a failure, and the loop waits its backoff. Each iteration does at most
-  // PRUNE_BATCHES deletes in the time budget, and gives "more" when the prune is not done. The loop starts the next
-  // iteration on a timer of zero. Thus the intake goes on between two parts, and each part ends in its bound, before the
-  // cap of the drain of each profile.
+  // PRUNE_BATCHES deletes in the time budget. When the prune is not done, the iteration holds until the worker of
+  // checkpoints copied the log of the prune, and it gives "more". The loop then starts the next iteration on a timer of
+  // zero. Thus the intake goes on between two parts, no part writes the log while the worker copies a large log, and
+  // each part ends in its bound, before the cap of the drain of each profile.
   const pruneBudgetMs = options.pruneBudgetMs ?? PRUNE_BUDGET_MS;
   if (!(pruneBudgetMs > 0 && Number.isFinite(pruneBudgetMs))) throw new RangeError(`pruneBudgetMs must be a finite number above 0: ${pruneBudgetMs}`);
+  const checkpointEveryMs = options.checkpointEveryMs ?? CHECKPOINT_ROUND_MS;
+  if (!(checkpointEveryMs > 0 && Number.isFinite(checkpointEveryMs))) throw new RangeError(`checkpointEveryMs must be a finite number above 0: ${checkpointEveryMs}`);
   const retention = workerLoop(
     {
       worker_sleep: s(options.pruneEverySeconds ?? 60),
@@ -171,7 +182,15 @@ export const declare = (options: Options): ServiceBuilder => {
       close_bound: s(0.5),
       concurrency: count(1),
     },
-    { iteration: () => (store().prune(now(), { batches: PRUNE_BATCHES, budgetMs: pruneBudgetMs }).done ? undefined : "more"), onError: options.onPruneError },
+    {
+      iteration: async ({ signal }) => {
+        const current = store();
+        if (current.prune(now(), { batches: PRUNE_BATCHES, budgetMs: pruneBudgetMs }).done) return undefined;
+        await current.holdForCheckpoints({ signal });
+        return "more";
+      },
+      onError: options.onPruneError,
+    },
   );
   // The check of the shape of the traces, on a loop. Each check keeps a run only when the newest run is old enough. Thus
   // a restart of the sink does not add a run. A throw is a failure, and the loop waits its backoff.
@@ -200,7 +219,11 @@ export const declare = (options: Options): ServiceBuilder => {
     { system: null, knobs: {}, operations: {} },
     {
       connect: async () => {
-        opened = openStore(options.path, { rules: options.rules, checkpoints: options.checkpoints ?? "worker" });
+        opened = openStore(options.path, {
+          rules: options.rules,
+          checkpoints: options.checkpoints ?? "worker",
+          checkpointEveryMs,
+        });
         await opened.checkpointsReady;
       },
       close: async () => {

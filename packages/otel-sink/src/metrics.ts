@@ -1,6 +1,6 @@
 /**
  * The metrics of the sink: the rows and the bytes of each signal, the size of the file and the deleted rows. They also
- * give the times of the prunes, the cost of the delete of a row, the place and the notes of the checkpoints, and the
+ * give the times of the prunes and of their holds, the cost of the delete of a row, the state of the checkpoints, and the
  * losses and the age of the record of the checks of the shape.
  * A pull reader of otel-ts (`/pull`) reads them when a caller asks, for example through
  * `GET /api/metrics`. The reader has no timer and no export. Thus the sink does not send telemetry to itself.
@@ -10,7 +10,7 @@ import type { Attributes } from "@opentelemetry/api";
 import { MeterProvider } from "@opentelemetry/sdk-metrics";
 import { SIGNALS, type Signal } from "./retention.ts";
 import { shapeRecord } from "./shape-check.ts";
-import { CHECKPOINT_NOTE_KINDS, type SignalPrune, type SignalSize, type Store } from "./store.ts";
+import { CHECKPOINT_NOTE_KINDS, HOLD_ENDS, type SignalPrune, type SignalSize, type Store } from "./store.ts";
 
 /** The names of the metrics of the sink */
 export const SINK_METRICS = {
@@ -36,6 +36,12 @@ export const SINK_METRICS = {
   checkpointWorker: "otel_sink.checkpoint.worker",
   /** The notes of the worker of checkpoints after the store opened, by kind: `behind`, `caught-up`, `slow` or `fault` */
   checkpointNotes: "otel_sink.checkpoint.notes",
+  /** The pages of the write-ahead log that wait for a copy into the file. No value on a SQLite with no checkpoint mode `NOOP`. */
+  checkpointBehind: "otel_sink.checkpoint.behind",
+  /** The holds of the prunes for the worker of checkpoints after the store opened, by their end */
+  pruneHolds: "otel_sink.prune.holds",
+  /** The sum of the times of the holds of the prunes for the worker of checkpoints, in seconds */
+  pruneHoldTime: "otel_sink.prune.hold.time",
   /** The measures of the shape of the traces with the state `loss` in the record of the checks */
   shapeLosses: "otel_sink.shape.losses",
   /** The time from the end of the window of the newest check of the shape, in seconds. No value when the record has no run. */
@@ -76,6 +82,9 @@ export function sinkMetrics(store: () => Store, now: () => number = Date.now): S
   const rowCost = meter.createObservableGauge(SINK_METRICS.rowCost, { description: "The measured time of the delete of one row", unit: "s" });
   const checkpointWorker = meter.createObservableGauge(SINK_METRICS.checkpointWorker, { description: "1 when only a worker thread does the checkpoints of the log", unit: "1" });
   const checkpointNotes = meter.createObservableCounter(SINK_METRICS.checkpointNotes, { description: "The notes of the worker of checkpoints", unit: "{note}" });
+  const checkpointBehind = meter.createObservableGauge(SINK_METRICS.checkpointBehind, { description: "The pages of the log that wait for a copy into the file", unit: "{page}" });
+  const pruneHolds = meter.createObservableCounter(SINK_METRICS.pruneHolds, { description: "The holds of the prunes for the worker of checkpoints", unit: "{hold}" });
+  const pruneHoldTime = meter.createObservableCounter(SINK_METRICS.pruneHoldTime, { description: "The sum of the times of the holds of the prunes", unit: "s" });
   const shapeLosses = meter.createObservableGauge(SINK_METRICS.shapeLosses, { description: "The measures of the shape with a loss", unit: "{measure}" });
   const shapeAge = meter.createObservableGauge(SINK_METRICS.shapeAge, { description: "The time from the end of the newest check of the shape", unit: "s" });
   meter.addBatchObservableCallback(
@@ -100,11 +109,15 @@ export function sinkMetrics(store: () => Store, now: () => number = Date.now): S
       const checkpoints = opened.checkpointStats();
       result.observe(checkpointWorker, checkpoints.place === "worker" ? 1 : 0);
       for (const kind of CHECKPOINT_NOTE_KINDS) result.observe(checkpointNotes, checkpoints.notes[kind], { "otel_sink.checkpoint.note": kind });
+      const pages = opened.checkpointBehind();
+      if (pages !== undefined) result.observe(checkpointBehind, pages);
+      for (const end of HOLD_ENDS) result.observe(pruneHolds, checkpoints.holds[end], { "otel_sink.prune.hold.end": end });
+      result.observe(pruneHoldTime, checkpoints.holdMs / 1000);
       const shape = shapeRecord(opened.db);
       result.observe(shapeLosses, shape.losses.length);
       if (shape.lastMs !== null) result.observe(shapeAge, Math.max(0, (now() - shape.lastMs) / 1000));
     },
-    [rows, bytes, fileSize, deleted, prunes, pruneTime, pruneLongest, pruneBehind, rowCost, checkpointWorker, checkpointNotes, shapeLosses, shapeAge],
+    [rows, bytes, fileSize, deleted, prunes, pruneTime, pruneLongest, pruneBehind, rowCost, checkpointWorker, checkpointNotes, checkpointBehind, pruneHolds, pruneHoldTime, shapeLosses, shapeAge],
   );
   return { reader, readings: (at) => collectReadings(reader, at) };
 }
