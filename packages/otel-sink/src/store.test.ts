@@ -5,8 +5,9 @@ import { errors, points, pointWindowProblems, services, slowest, trace, windowPr
 import { DEFAULT_RETENTION, HARD_LIMIT_BYTES, retentionProblems, type RetentionRules } from "./retention.ts";
 import { FIRST_DELETE_ROWS, HOLD_PAGES, openStore } from "./store.ts";
 import { isOwnEndpoint } from "./index.ts";
-import { random } from "@mark1russell7/rigor-generators";
+import { random, seedOf, seedsFrom } from "@mark1russell7/rigor-generators";
 import { hasNoopCheckpoint, openDatabase } from "@mark1russell7/sqlite";
+import fc from "fast-check";
 
 const T0 = Date.UTC(2026, 10, 26, 12);
 const MINUTE = 60_000;
@@ -114,13 +115,14 @@ describe("the store", () => {
     const old = T0 - DEFAULT_RETENTION.spans.maxAgeMs - MINUTE;
     /**
      * This function opens a store on a test clock. A temporary trigger moves the clock `costMs` forward at the delete of
-     * each span, so each delete takes a known time.
+     * each span, so each delete takes a known time. A test that changes `costMs.ms` changes the cost of the next deletes.
      */
-    const timedStore = (costMs: number, spans: number, batch?: number) => {
+    const timedStore = (costMs: number | { ms: number }, spans: number, batch?: number) => {
       let time = 0;
+      const cost = typeof costMs === "number" ? { ms: costMs } : costMs;
       const store = openStore(":memory:", { clock: () => time, ...(batch === undefined ? {} : { batch }) });
       store.db.function("tick", () => {
-        time += costMs;
+        time += cost.ms;
         return null;
       });
       store.db.exec("CREATE TEMP TRIGGER spans_tick AFTER DELETE ON main.spans BEGIN SELECT tick(); END");
@@ -171,11 +173,52 @@ describe("the store", () => {
       const store = timedStore(1, 100);
       try {
         store.prune(T0, { budgetMs: 1 });
-        // A budget that holds no row still deletes one row in each prune.
-        expect(store.prune(T0, { budgetMs: 0.5 })).toMatchObject({ spans: { aged: 1, capped: 0 }, done: false, deletes: 1 });
+        // A budget that holds no row still deletes 16 rows in each prune, so the delete measures the cost of a row.
+        expect(store.prune(T0, { budgetMs: 0.5 })).toMatchObject({ spans: { aged: 16, capped: 0 }, done: false, deletes: 1 });
       } finally {
         store.close();
       }
+    });
+
+    it("corrects a row cost that a slow first delete set, so the part gets its full batch again", () => {
+      // A delete of fewer rows than this count does not change a known cost (MEASURE_MIN_ROWS of the store).
+      const measureRows = 16;
+      // A small first delete is mostly the fixed cost of its commit, or it falls in a stall of the kernel. Before the
+      // fix, its cost of a row held each later delete under 16 rows. Thus no later delete changed the cost, and the part
+      // deleted at most 13 rows in each prune, with no end.
+      const corrects = (firstRows: number, slowMs: number, fastMs: number, batch: number): void => {
+        const cost = { ms: slowMs };
+        const store = timedStore(cost, firstRows + 160, batch);
+        try {
+          // The first prune finds only `firstRows` spans past their age, and each delete is slow. It has no budget, so it
+          // ends at its last part, and the next prune starts at the spans.
+          const first = store.prune(old + firstRows + DEFAULT_RETENTION.spans.maxAgeMs);
+          expect(first.spans.aged).toBe(firstRows);
+          expect(store.pruneStats().rowCostMs.spans).toBeCloseTo(slowMs, 9);
+          // Then all spans are past their age, and each delete is fast. Each prune does one delete.
+          cost.ms = fastMs;
+          const rows = [1, 2, 3].map(() => store.prune(T0, { budgetMs: 50, batches: 1 }).spans.aged);
+          expect(rows[0]).toBeGreaterThanOrEqual(measureRows);
+          expect(rows.slice(1)).toEqual([batch, batch]);
+          expect(store.pruneStats().rowCostMs.spans).toBeCloseTo(fastMs, 9);
+        } finally {
+          store.close();
+        }
+      };
+      // The case of the review: 2 rows in 6 ms give 3 ms a row, and then a row takes 0.1 ms.
+      corrects(2, 3, 0.1, 64);
+      const parts = fc.tuple(
+        fc.integer({ min: 1, max: measureRows - 1 }),
+        // 80% of 50 ms holds fewer than 16 rows at a cost above 2.5 ms.
+        fc.double({ min: 2.6, max: 200, noNaN: true }),
+        fc.double({ min: 0.01, max: 0.5, noNaN: true }),
+        fc.integer({ min: measureRows, max: 64 }),
+      );
+      for (const seed of seedsFrom(process.env["SEED"], [seedOf("otel-sink: the row cost after a slow first delete")]))
+        fc.assert(
+          fc.property(parts, ([firstRows, slowMs, fastMs, batch]) => corrects(firstRows, slowMs, fastMs, batch)),
+          { seed, numRuns: 60 },
+        );
     });
 
     it("refuses a budget that is not above 0", () => {
