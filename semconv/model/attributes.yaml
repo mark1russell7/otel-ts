@@ -111,3 +111,29 @@ groups:
         stability: development
         brief: Why the store deleted the rows, by their age or by the size limit.
         examples: ["age", "size"]
+
+  - id: registry.otel_sink.traceql
+    type: attribute_group
+    display_name: TraceQL query attributes
+    brief: The attributes of the span of a TraceQL query of otel-sink.
+    attributes:
+      - id: otel_sink.traceql.traces
+        type: int
+        stability: development
+        brief: The count of the traces in the answer.
+        examples: [3]
+      - id: otel_sink.traceql.scanned_spans
+        type: int
+        stability: development
+        brief: The span rows that the walk of the window read.
+        examples: [1400]
+      - id: otel_sink.traceql.scanned_traces
+        type: int
+        stability: development
+        brief: The traces that the query examined.
+        examples: [120]
+      - id: otel_sink.traceql.complete
+        type: boolean
+        stability: development
+        brief: False when a limit of the scan stopped the walk before the end of the window and before the limit of traces.
+        examples: [true]

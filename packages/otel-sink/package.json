@@ -71,6 +71,7 @@
   },
   "dependencies": {
     "@grafana/lezer-logql": "^0.4.2",
+    "@grafana/lezer-traceql": "^1.0.3",
     "@mark1russell7/otel-ts": "workspace:^",
     "@mark1russell7/rigor-generators": "^0.2.10",
     "@mark1russell7/rigor-statistics": "^0.2.44",
@@ -96,8 +97,10 @@
   },
   "devDependencies": {
     "@mark1russell7/cue": "^2.0.0",
+    "@mark1russell7/rigor-testkit": "^0.2.7",
     "@types/node": "^26.6.5",
     "@vitest/coverage-v8": "^5.0.0",
+    "fast-check": "^4.10.2",
     "typescript": "^7.0.0",
     "vitest": "^5.0.0"
   }
