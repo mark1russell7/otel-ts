@@ -477,8 +477,8 @@ export const traceWalk = (window: TraceWindow): SqlPart => {
     ...(window.status === undefined ? [] : [window.status]),
   ];
   return {
-    sql: `SELECT trace_id FROM spans WHERE start_ns >= ?${filters}${serviceFilter(window)} ORDER BY start_ns DESC`,
-    params: [sinceNs(window), ...params, ...serviceParam(window)],
+    sql: `SELECT trace_id FROM spans WHERE start_ns >= ?${filters}${serviceFilter(window)} GROUP BY trace_id ORDER BY MAX(start_ns) DESC LIMIT ?`,
+    params: [sinceNs(window), ...params, ...serviceParam(window), window.limit],
   };
 };
 
@@ -546,7 +546,7 @@ export const namesQuery = (window: NameWindow): SqlPart => {
   return {
     sql: `SELECT ${source.name} AS name, COUNT(*) AS count, MAX(${source.time}) / 1000000 AS lastMs, json_group_array(DISTINCT service) AS services
        FROM ${source.from} WHERE ${source.name} IS NOT NULL AND ${source.time} >= ?${serviceFilter(window, source.time)}
-       GROUP BY +${source.name} ORDER BY +${source.name} LIMIT ?`,
+       GROUP BY ${source.name} ORDER BY ${source.name} LIMIT ?`,
     params: [sinceNs(window), ...serviceParam(window), window.limit],
   };
 };
