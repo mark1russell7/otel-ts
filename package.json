@@ -283,6 +283,7 @@
     "@vitest/coverage-v8": "^5.0.0",
     "async-browser-context": "^0.3.0",
     "es-module-lexer": "^3.0.5",
+    "esbuild": "^0.28.2",
     "fast-check": "^4.11.0",
     "happy-dom": "^21.0.4",
     "page-lifecycle-tracker": "^0.1.3",

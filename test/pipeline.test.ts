@@ -38,6 +38,7 @@ vi.mock("@grafana/faro-web-sdk", async (importOriginal) => ({
 // No auto-instrumentation: the tests make their own spans
 const QUIET: OtelTsConfig = {
   faro: false,
+  lagMonitors: false,
   instrumentDocumentLoad: false,
   instrumentFetch: false,
   instrumentXhr: false,

@@ -41,8 +41,8 @@ describe("the names of /semconv", () => {
 
   const constants = Object.entries(names).filter(([name]) => name !== "SEMCONV_VERSION");
 
-  it("has the 38 constants of the HTTP, RPC, database and messaging spans", () => {
-    expect(constants).toHaveLength(38);
+  it("has the 39 constants of the HTTP, RPC, database and messaging spans and of the page routes", () => {
+    expect(constants).toHaveLength(39);
   });
 
   it.each(constants)("%s has the value of the conventions", (name, value) => {
@@ -61,6 +61,7 @@ describe("the names of /semconv", () => {
         "ATTR_MESSAGING_OPERATION_NAME",
         "ATTR_MESSAGING_OPERATION_TYPE",
         "ATTR_MESSAGING_SYSTEM",
+        "ATTR_URL_TEMPLATE",
         "DB_SYSTEM_NAME_VALUE_SQLITE",
         "MESSAGING_OPERATION_TYPE_VALUE_CREATE",
         "MESSAGING_OPERATION_TYPE_VALUE_PROCESS",

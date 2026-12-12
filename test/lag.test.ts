@@ -50,6 +50,27 @@ describe("lagDeps", () => {
     expect(scope?.metrics.map((metric) => metric.descriptor.name).sort()).toEqual(["lag_test_counter", "lag_test_histogram"]);
   });
 
+  it("adds the attributes of the options to each value, read at the time of the value", async () => {
+    const { instance, capture } = testInstance();
+    let route = "/cart";
+    const lag = lagDeps(instance, { attributes: () => ({ "url.template": route }) });
+    const histogram = lag.meter.createHistogram("lag_test_histogram", { unit: "ms" });
+    const counter = lag.meter.createCounter("lag_test_counter", { unit: "1" });
+    histogram.record(12, { navigation_type: "navigate" });
+    route = "/checkout";
+    // An attribute of the options replaces the attribute of the monitor with the same key
+    counter.add(1, { "url.template": "/users/8812", from: "active" });
+
+    const { resourceMetrics } = await capture.metricReader.collect();
+    const points = resourceMetrics.scopeMetrics.flatMap((scope) =>
+      scope.metrics.flatMap((metric) => metric.dataPoints.map((point) => [metric.descriptor.name, point.attributes] as const)),
+    );
+    expect(Object.fromEntries(points)).toEqual({
+      lag_test_histogram: { navigation_type: "navigate", "url.template": "/cart" },
+      lag_test_counter: { from: "active", "url.template": "/checkout" },
+    });
+  });
+
   it("gives the diagnostics and the events of lag as log records of the instance", async () => {
     const { instance, capture } = testInstance();
     const lag = lagDeps(instance, { name: "lag-web" });
@@ -90,7 +111,7 @@ describe("lagDeps", () => {
   });
 
   it("connect() runs before the flush of a real instance", async () => {
-    otel = init({ tracing: false, metrics: false, logs: false, faro: false });
+    otel = init({ tracing: false, metrics: false, logs: false, faro: false, lagMonitors: false });
     const monitors = { flush: vi.fn() };
     lagDeps(otel).connect(monitors);
     await otel.forceFlush();

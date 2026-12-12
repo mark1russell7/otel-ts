@@ -31,6 +31,7 @@ vi.mock("@opentelemetry/exporter-logs-otlp-http", async () => {
 // No auto-instrumentation and no Faro: the tests make their own signals
 const QUIET: OtelTsConfig = {
   faro: false,
+  lagMonitors: false,
   instrumentDocumentLoad: false,
   instrumentFetch: false,
   instrumentXhr: false,
