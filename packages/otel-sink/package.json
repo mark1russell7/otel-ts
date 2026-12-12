@@ -72,6 +72,7 @@
   "dependencies": {
     "@grafana/lezer-logql": "^0.4.2",
     "@grafana/lezer-traceql": "^1.0.3",
+    "@mark1russell7/optional": "^1.7.0",
     "@mark1russell7/otel-ts": "workspace:^",
     "@mark1russell7/rigor-generators": "^0.2.10",
     "@mark1russell7/rigor-statistics": "^0.2.44",

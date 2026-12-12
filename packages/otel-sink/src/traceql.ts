@@ -14,6 +14,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { parser } from "@grafana/lezer-traceql";
 import { ATTR_DB_COLLECTION_NAME, ATTR_DB_OPERATION_NAME, ATTR_DB_QUERY_SUMMARY, ATTR_DB_SYSTEM_NAME, ATTR_ERROR_TYPE, DB_SYSTEM_NAME_VALUE_SQLITE } from "@mark1russell7/otel-ts/semconv";
+import { type Fields, readRecord } from "@mark1russell7/optional/read";
 import { readTransaction } from "@mark1russell7/sqlite";
 import { SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
 import { MAX_PATTERN, MAX_PROGRAM, MAX_QUERY } from "./logql.ts";
@@ -216,7 +217,7 @@ const DURATION = /^(\d+(?:\.\d+)?)(ns|us|µs|ms|s|m|h)$/;
 /** The text of a string or a quoted identifier of TraceQL. The grammar has two escapes only: `\"` and `\\`. */
 const unquote = (raw: string): string => (raw.startsWith("`") ? raw.slice(1, -1) : raw.slice(1, -1).replace(/\\(["\\])/g, "$1"));
 
-const fieldOf = (c: Compile, node: Node): TraceqlField => {
+const compileField = (c: Compile, node: Node): TraceqlField => {
   const text = sourceText(c, node).trim();
   if (node.name === "IntrinsicField") {
     const name = INTRINSICS[text];
@@ -335,7 +336,7 @@ const operandOf = (c: Compile, term: Term): Operand => {
     const inner = operandOf(c, term.operand);
     if (inner.kind === "static") return { kind: "static", value: negate(inner.value, term.at) };
   }
-  if (term.t === "leaf" && (term.node.name === "IntrinsicField" || term.node.name === "AttributeField")) return { kind: "field", field: fieldOf(c, term.node) };
+  if (term.t === "leaf" && (term.node.name === "IntrinsicField" || term.node.name === "AttributeField")) return { kind: "field", field: compileField(c, term.node) };
   if (term.t === "leaf" && term.node.name === "Static") return { kind: "static", value: staticOf(c, term.node) };
   if (term.t === "not") throw new TraceqlError("! applies to the next operand: put the comparison in parentheses after !", term.at);
   throw new TraceqlError("each side of a comparison must be a field or a value", term.at);
@@ -405,7 +406,7 @@ const termCondition = (c: Compile, term: Term): TraceqlCondition => {
         if (value.type === "boolean") return { op: "const", value: value.value };
       }
       // A bare attribute is a condition: `{ .cache.hit }` is `{ .cache.hit = true }`.
-      if (term.node.name === "AttributeField") return { op: "compare", compare: "=", field: fieldOf(c, term.node), value: { type: "boolean", value: true } };
+      if (term.node.name === "AttributeField") return { op: "compare", compare: "=", field: compileField(c, term.node), value: { type: "boolean", value: true } };
   }
   throw new TraceqlError("a condition must be a comparison, an attribute or true or false", term.at);
 };
@@ -418,7 +419,7 @@ const selectOf = (c: Compile, node: Node): TraceqlField[] =>
     const [field, ...more] = childrenOf(child);
     if (child.name !== "FieldExpression" || field === undefined || more.length > 0 || (field.name !== "IntrinsicField" && field.name !== "AttributeField"))
       throw new TraceqlError("select takes fields only", child.from);
-    return [fieldOf(c, field)];
+    return [compileField(c, field)];
   });
 
 /** One element of a span set pipeline: a span set filter or a `select` */
@@ -710,11 +711,8 @@ interface StoredSpan extends TraceqlSpan {
 
 type Row = Record<string, unknown>;
 
-const recordOf = (text: unknown): { readonly [key: string]: unknown } => {
-  if (typeof text !== "string") return {};
-  const value: unknown = JSON.parse(text);
-  return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as { readonly [key: string]: unknown }) : {};
-};
+/** The fields of a JSON text of a column. A text that does not give a record gives no fields. */
+const jsonFieldsOf = (text: unknown): Fields => (typeof text === "string" ? (readRecord(JSON.parse(text)) ?? {}) : {});
 
 /** The span of a row. It reads the JSON of the attributes only when the evaluation asks for them. */
 const spanOf = (row: Row): StoredSpan => {
@@ -733,10 +731,10 @@ const spanOf = (row: Row): StoredSpan => {
     durationMs: Number(row["durationMs"]),
     inWindow: Number(row["inWindow"]) === 1,
     get attributes() {
-      return (attributes ??= recordOf(row["attributes"]));
+      return (attributes ??= jsonFieldsOf(row["attributes"]));
     },
     get resource() {
-      return (resource ??= recordOf(row["resource"]));
+      return (resource ??= jsonFieldsOf(row["resource"]));
     },
   };
 };

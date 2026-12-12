@@ -313,6 +313,9 @@ importers:
       '@grafana/lezer-traceql':
         specifier: ^1.0.3
         version: 1.0.3(@lezer/lr@1.4.10)
+      '@mark1russell7/optional':
+        specifier: ^1.7.0
+        version: 1.7.0
       '@mark1russell7/otel-ts':
         specifier: workspace:^
         version: link:../..
