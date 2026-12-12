@@ -1,0 +1,135 @@
+# The query gate of the store of otel-sink. Each run builds a large store of 500k spans and 1M metric points over 3
+# days, and a small store with the newest 8 hours of the same rows. Then it starts one fresh Node process for each arm
+# in each round, with freshRun of rigor-bench in the order arms. Each child times one query: the newest traces with no
+# service filter, or the names of the metrics, in a window of 15 minutes, 1 hour or 6 hours. The rows of each window are
+# the same in the two stores. Time on a shared computer tells nothing, thus the measure runs in CI only.
+#
+# The gate: the median time of each query on the large store is at most 300 ms, and the two stores give the same answer.
+# The growth claim (the large store against the small store) has a margin from 5 runs: a query that reads each row of a
+# table takes approximately 9 times more in the large store. The job changes gives the match, and the job Measure Queries OK
+# gives the result.
+name: Measure Queries
+
+on:
+  # Each pull request starts the workflow. The job changes skips the measure when no file of the gate changes.
+  pull_request:
+  # A person starts a run with more rounds: gh workflow run measure-queries.yml -f rounds=48
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: The count of rounds of each run, a multiple of 6. Each round starts 3 processes for each of the 6 cases.
+        default: "24"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: measure-queries-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pull-requests: read
+    outputs:
+      match: ${{ steps.changes.outputs.match }}
+    steps:
+      - id: changes
+        uses: mark1russell7/template/.github/actions/changes@07b6c23e2b9df1b144b41e230bf37f70a1f86c2c # main
+        with:
+          paths: |
+            packages/otel-sink/src/store.ts
+            packages/otel-sink/src/query.ts
+            packages/otel-sink/src/tables.ts
+            packages/otel-sink/package.json
+            packages/otel-sink/bench/queries*.ts
+            packages/otel-sink/bench/fixture.ts
+            pnpm-lock.yaml
+            .github/workflows/measure-queries.yml
+
+  measure:
+    needs: changes
+    if: needs.changes.outputs.match == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      # At most 3 jobs at a time: the runners are shared with other repositories.
+      max-parallel: 3
+      matrix:
+        run: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+      - uses: mark1russell7/template/.github/actions/pnpm-install@07b6c23e2b9df1b144b41e230bf37f70a1f86c2c # main
+      # The children run the source of the store with the type strip of Node.js, so the measure needs no build.
+      - name: Measure the queries on 500k spans and 1M points
+        working-directory: packages/otel-sink
+        env:
+          RUN: ${{ matrix.run }}
+          ROUNDS: ${{ inputs.rounds || '24' }}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/queries"
+          node bench/queries.ts measure "$RUN" "$ROUNDS" | tee "$GITHUB_WORKSPACE/queries/records.jsonl"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: measure-queries-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.run }}
+          path: queries/
+          if-no-files-found: error
+          retention-days: 90
+
+  verdict:
+    needs: [changes, measure]
+    if: needs.changes.outputs.match == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+      - uses: mark1russell7/template/.github/actions/pnpm-install@07b6c23e2b9df1b144b41e230bf37f70a1f86c2c # main
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: measure-queries-${{ github.run_id }}-${{ github.run_attempt }}-*
+          path: queries/
+      - name: Read the queries over the five runs
+        working-directory: packages/otel-sink
+        # The margin of the growth claim comes from the 5 jobs of run 48951566092 (12-12): the worst log ratio (0.0218)
+        # plus the spread (0.0052) gives a log limit of 0.027, a ratio of 1.0274. The old statements gave 8.9 to 11.4 for
+        # the trace search and 1.46 to 7.4 for the names in the flip run 48951314124.
+        env:
+          QUERIES_GROWTH_MARGIN: "1.0274"
+        run: node bench/queries.ts verdict "$GITHUB_WORKSPACE/queries"
+
+  measure-ok:
+    name: Measure Queries OK
+    if: ${{ !cancelled() }}
+    needs: [changes, measure, verdict]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: mark1russell7/template/.github/actions/gate-summary@07b6c23e2b9df1b144b41e230bf37f70a1f86c2c # main
+        with:
+          needs: ${{ toJSON(needs) }}
+
+          # The kind of the gate for the readers of the gates: a limit of the time of a query of rigor-bench is a speed gate.
+          gate: speed

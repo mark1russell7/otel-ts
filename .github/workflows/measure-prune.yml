@@ -48,6 +48,7 @@ jobs:
             packages/otel-sink/src/store.ts
             packages/otel-sink/package.json
             packages/otel-sink/bench/prune*.ts
+            packages/otel-sink/bench/fixture.ts
             pnpm-lock.yaml
             .github/workflows/measure-prune.yml
 
