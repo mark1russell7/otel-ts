@@ -50,6 +50,7 @@ export * from "./logql.ts";
 export * from "./promql.ts";
 export * from "./retention.ts";
 export * from "./slo.ts";
+export * from "./shape.ts";
 export * from "./store.ts";
 
 const s = (value: number) => ({ value, unit: "s" });
