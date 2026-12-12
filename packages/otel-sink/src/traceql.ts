@@ -1,12 +1,17 @@
 /**
  * TraceQL queries over the spans of the store. The grammar of Grafana (`@grafana/lezer-traceql`) parses the query.
- * Then the query compiles to a plan: data, with no SQL. A pure function runs the plan on the spans of one trace, and
- * the store read gives it the spans of each trace of the window.
+ * Then the query compiles to a plan: data, with no SQL. A pure function runs the plan on the spans of one trace. The
+ * store read gives it the spans of each trace of the window.
  *
- * The sink supports a subset of TraceQL: span sets `{ }` with conditions on `name`, `status`, `kind`, `duration`,
- * `statusMessage` and the attributes of the span and of its resource; `&&`, `||` and `!` in a span set; `&&`, `||`, `>`
- * (child) and `|` between span sets; and `select`. A query with a different operation gets a `TraceqlError` with its
- * position.
+ * The sink supports a subset of TraceQL:
+ * - span sets `{ }` with conditions on `name`, `status`, `kind`, `duration`, `statusMessage` and the attributes of the
+ *   span and of its resource
+ * - `&&`, `||` and `!` in a span set
+ * - `&&`, `||`, `>` (child) and `|` between span sets
+ * - `select`.
+ *
+ * A query with a different operation gets a `TraceqlError` with its position. As in Tempo, `&&` and `||` have one
+ * precedence and group from the left, in a span set and between span sets.
  *
  * The access rule is an input: the spans of the services of `hidden` are not in the store for the query. A hidden span
  * matches no condition, is the parent of no span, and is not in the counts of a trace.
@@ -270,9 +275,12 @@ const negate = (value: TraceqlStatic, position: number): TraceqlStatic => {
 
 /**
  * An expression of a span set filter, grouped again. In TraceQL, as in Tempo, `!` and `-` apply to the next operand
- * only, a comparison comes before `&&`, `&&` comes before `||`, and each operator groups from the left. The grammar of
- * Grafana gives `!` and `-` the lowest precedence: its tree of `.a = -1 && .b` is `.a = -(1 && .b)`. Thus the compile
- * reads the parts of the tree in the order of the text, and groups them again.
+ * only. A comparison comes before `&&` and `||`. `&&` and `||` have one precedence, and each operator groups from the
+ * left. Thus `.a || .b && .c` is `(.a || .b) && .c`: the grammar of Tempo has `%left AND OR` on one line.
+ *
+ * The grammar of Grafana gives `!` and `-` the lowest precedence: its tree of `.a = -1 && .b` is `.a = -(1 && .b)`. It
+ * also gives `&&` a higher precedence than `||`. Thus the compile reads the parts of the tree in the order of the text,
+ * and groups them again.
  */
 type Term =
   | { readonly t: "leaf"; readonly at: number; readonly node: Node }
@@ -325,9 +333,8 @@ const termOf = (c: Compile, node: Node): Term => {
     return left;
   };
   const compare = binary(unary, ["FieldOp"], (op, left, right) => ({ t: "compare", at: left.at, op, left, right }));
-  const and = binary(compare, ["And"], (_, left, right) => ({ t: "and", at: left.at, left, right }));
-  const or = binary(and, ["Or"], (_, left, right) => ({ t: "or", at: left.at, left, right }));
-  return or();
+  const logic = binary(compare, ["And", "Or"], (op, left, right) => ({ t: op.name === "And" ? "and" : "or", at: left.at, left, right }));
+  return logic();
 };
 
 const operandOf = (c: Compile, term: Term): Operand => {
@@ -442,7 +449,54 @@ const piped = (left: Pipeline, right: Pipeline, position: number): Pipeline => {
   return { set: right.set === null ? left.set : { op: "pipe", left: left.set, right: right.set }, select: [...left.select, ...right.select] };
 };
 
-const OPERATORS: { readonly [name: string]: "and" | "or" | "child" } = { And: "and", Or: "or", Gt: "child" };
+/** The operators between span sets, other than `&&`, `||` and `|`, that the sink supports */
+const OPERATORS: { readonly [name: string]: "child" } = { Gt: "child" };
+
+/** The operators between span sets that have one precedence in Tempo */
+const LOGIC = new Map<string, "and" | "or">([
+  ["And", "and"],
+  ["Or", "or"],
+]);
+
+/** A chain of `&&` and `||` between span sets: its operands and its operators, in the order of the text */
+interface Chain {
+  readonly operands: Node[];
+  readonly operators: ("and" | "or")[];
+}
+
+/** This function adds the operands and the operators of a chain to `chain`. A group in parentheses is one operand. */
+const chainOf = (node: Node, chain: Chain): Chain => {
+  const kids = childrenOf(node);
+  const [left, opNode, right] = kids;
+  const op = opNode === undefined ? undefined : LOGIC.get(opNode.name);
+  if (node.name !== "SpansetPipelineExpression" || kids.length !== 3 || left === undefined || right === undefined || op === undefined) {
+    chain.operands.push(node);
+    return chain;
+  }
+  chainOf(left, chain);
+  chain.operators.push(op);
+  return chainOf(right, chain);
+};
+
+/**
+ * A chain of `&&` and `||` between span sets, grouped again. Tempo gives `&&` and `||` one precedence and groups them
+ * from the left. Thus `{ a } || { b } && { c }` is `({ a } || { b }) && { c }`. In the two grammars, `>` binds more
+ * tightly than `&&` and `||`, and `|` binds less tightly.
+ *
+ * The grammar of Grafana gives `&&` a higher precedence than `||`. Its tree of the same query is
+ * `{ a } || ({ b } && { c })`. Thus the compile reads the operands of the chain in the order of the text, and groups
+ * them again from the left.
+ */
+const logicOf = (c: Compile, node: Node): Pipeline => {
+  const { operands, operators } = chainOf(node, { operands: [], operators: [] });
+  const [first, ...rest] = operands;
+  if (first === undefined) throw unsupported(c, node);
+  return rest.reduce((left, rightNode, i) => {
+    const right = pipelineOf(c, rightNode);
+    if (left.set === null || right.set === null) throw new TraceqlError("select must come after |", (left.set === null ? first : rightNode).from);
+    return { set: { op: operators[i]!, left: left.set, right: right.set }, select: [...left.select, ...right.select] };
+  }, pipelineOf(c, first));
+};
 
 const pipelineOf = (c: Compile, node: Node): Pipeline => {
   if (node.name === "SpansetPipeline") {
@@ -456,6 +510,7 @@ const pipelineOf = (c: Compile, node: Node): Pipeline => {
   if (kids.length === 1) return pipelineOf(c, kids[0]!);
   if (kids.length === 3) {
     const [leftNode, opNode, rightNode] = kids as [Node, Node, Node];
+    if (LOGIC.has(opNode.name)) return logicOf(c, node);
     const left = pipelineOf(c, leftNode);
     const right = pipelineOf(c, rightNode);
     if (opNode.name === "Pipe") return piped(left, right, leftNode.from);

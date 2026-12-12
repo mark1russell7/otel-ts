@@ -204,7 +204,9 @@ The sink supports these parts of TraceQL:
 - **Operators between span sets**: `&&`, `||`, `>` (child), and the pipeline `|`.
 - **`select(...)`** of fields, after a pipeline.
 
-In a span set, `!` and `-` apply to the next operand, a comparison comes before `&&`, and `&&` comes before `||`. Thus `.a && !.b || .c` is `(.a && (!.b)) || .c`. Put a comparison after `!` in parentheses: `!(name = "a")`. The sink refuses `!name = "a"`.
+In a span set, `!` and `-` apply to the next operand, and a comparison comes before `&&` and `||`. Thus `.a && !.b || .c` is `(.a && (!.b)) || .c`. Put a comparison after `!` in parentheses: `!(name = "a")`. The sink refuses `!name = "a"`.
+
+As in Tempo, `&&` and `||` have one precedence and group from the left, in a span set and between span sets. Thus `.a || .b && .c` is `(.a || .b) && .c`, and `{ .a } || { .b } && { .c }` is `({ .a } || { .b }) && { .c }`. Use parentheses for a different order. `>` comes before `&&` and `||`, and the pipeline `|` comes after them.
 
 A condition with a missing field, or with a value of a different type, is false. This rule also applies to `!=`. `= nil` is true for a missing attribute. `=~` and `!~` match the whole text with the syntax of RE2.
 
