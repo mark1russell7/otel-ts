@@ -28,6 +28,8 @@ import {
   type Migration,
 } from "@mark1russell7/sqlite";
 import { sqliteTrace } from "@mark1russell7/sqlite/otel";
+import { context } from "@opentelemetry/api";
+import { suppressTracing } from "@opentelemetry/core";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
@@ -846,65 +848,69 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     checkpointsReady,
     closed: closedPromise,
     insert(rows) {
-      const touched = new Set<string>();
-      transaction(db, () => {
-        const ids = contextIds(new Map());
-        for (const r of rows.spans ?? []) {
-          const [resourceId, scopeId] = ids(r);
-          insertSpan.run(
-            r.traceId,
-            r.spanId,
-            r.parentId,
-            r.service,
-            r.name,
-            r.kind,
-            r.startNs,
-            r.endNs,
-            r.status,
-            r.attributes,
-            resourceId,
-            scopeId,
-            r.statusMessage ?? null,
-            r.events ?? null,
-            spanBytes(r),
-          );
-          for (const link of r.links ?? []) insertLink.run(r.traceId, r.spanId, link.traceId, link.spanId, link.attributes);
-        }
-        for (const r of rows.logs ?? []) {
-          const rule = r.eventName === null ? undefined : eventRuleOf(rules.events ?? [], r.eventName);
-          const [resourceId, scopeId] = ids(r);
-          if (rule === undefined) insertLog.run(r.timeNs, r.service, r.severity, r.body, r.traceId, r.spanId, r.attributes, r.eventName, resourceId, scopeId, logBytes(r));
-          else {
-            insertEvent.run(r.timeNs, r.service, r.severity, r.body, r.traceId, r.spanId, r.attributes, r.eventName, resourceId, scopeId, rule.pattern, logBytes(r));
-            touched.add(rule.pattern);
+      // The writes of an export make no span. Two sinks can send their own spans to each other, and a span for each
+      // write then makes a new export for each export.
+      context.with(suppressTracing(context.active()), () => {
+        const touched = new Set<string>();
+        transaction(db, () => {
+          const ids = contextIds(new Map());
+          for (const r of rows.spans ?? []) {
+            const [resourceId, scopeId] = ids(r);
+            insertSpan.run(
+              r.traceId,
+              r.spanId,
+              r.parentId,
+              r.service,
+              r.name,
+              r.kind,
+              r.startNs,
+              r.endNs,
+              r.status,
+              r.attributes,
+              resourceId,
+              scopeId,
+              r.statusMessage ?? null,
+              r.events ?? null,
+              spanBytes(r),
+            );
+            for (const link of r.links ?? []) insertLink.run(r.traceId, r.spanId, link.traceId, link.spanId, link.attributes);
           }
-        }
-        for (const r of rows.points ?? []) {
-          const [resourceId, scopeId] = ids(r);
-          insertPoint.run(r.timeNs, r.service, r.metric, r.attributes, r.value, r.histogram, resourceId, scopeId, pointBytes(r));
-        }
-        // The ids of the stacks of one insert stay in `stackIds`, so each stack costs one lookup for each insert
-        const stackIds = new Map<string, number>();
-        const stackId = (stack: StackRow): number => {
-          const known = stackIds.get(stack.hash);
-          if (known !== undefined) return known;
-          addStack.run(stack.hash, stack.frames);
-          const id = Number(readStack.get(stack.hash)?.["id"]);
-          stackIds.set(stack.hash, id);
-          return id;
-        };
-        for (const r of rows.profiles ?? []) {
-          const [resourceId, scopeId] = ids(r);
-          const profile = insertProfile.run(r.profileId, r.service, r.timeNs, r.durationNs, r.sampleType, r.sampleUnit, r.period, resourceId, scopeId, profileBytes(r)).lastInsertRowid;
-          for (const sample of r.samples) insertSample.run(profile, stackId(sample.stack), sample.count, sample.total, sample.offsetsUs);
+          for (const r of rows.logs ?? []) {
+            const rule = r.eventName === null ? undefined : eventRuleOf(rules.events ?? [], r.eventName);
+            const [resourceId, scopeId] = ids(r);
+            if (rule === undefined) insertLog.run(r.timeNs, r.service, r.severity, r.body, r.traceId, r.spanId, r.attributes, r.eventName, resourceId, scopeId, logBytes(r));
+            else {
+              insertEvent.run(r.timeNs, r.service, r.severity, r.body, r.traceId, r.spanId, r.attributes, r.eventName, resourceId, scopeId, rule.pattern, logBytes(r));
+              touched.add(rule.pattern);
+            }
+          }
+          for (const r of rows.points ?? []) {
+            const [resourceId, scopeId] = ids(r);
+            insertPoint.run(r.timeNs, r.service, r.metric, r.attributes, r.value, r.histogram, resourceId, scopeId, pointBytes(r));
+          }
+          // The ids of the stacks of one insert stay in `stackIds`, so each stack costs one lookup for each insert
+          const stackIds = new Map<string, number>();
+          const stackId = (stack: StackRow): number => {
+            const known = stackIds.get(stack.hash);
+            if (known !== undefined) return known;
+            addStack.run(stack.hash, stack.frames);
+            const id = Number(readStack.get(stack.hash)?.["id"]);
+            stackIds.set(stack.hash, id);
+            return id;
+          };
+          for (const r of rows.profiles ?? []) {
+            const [resourceId, scopeId] = ids(r);
+            const profile = insertProfile.run(r.profileId, r.service, r.timeNs, r.durationNs, r.sampleType, r.sampleUnit, r.period, resourceId, scopeId, profileBytes(r)).lastInsertRowid;
+            for (const sample of r.samples) insertSample.run(profile, stackId(sample.stack), sample.count, sample.total, sample.offsetsUs);
+          }
+        });
+        for (const signal of SIGNALS) if ((rows[signal]?.length ?? 0) > 0) cap(signalParts[signal], unbounded());
+        if ((rows.profiles?.length ?? 0) > 0) cap(profilePart, unbounded());
+        for (const pattern of touched) {
+          const part = eventPartOf.get(pattern);
+          if (part !== undefined) cap(part, unbounded());
         }
       });
-      for (const signal of SIGNALS) if ((rows[signal]?.length ?? 0) > 0) cap(signalParts[signal], unbounded());
-      if ((rows.profiles?.length ?? 0) > 0) cap(profilePart, unbounded());
-      for (const pattern of touched) {
-        const part = eventPartOf.get(pattern);
-        if (part !== undefined) cap(part, unbounded());
-      }
     },
     prune(nowMs, limits = {}) {
       const { batches = Number.POSITIVE_INFINITY, budgetMs = Number.POSITIVE_INFINITY } = typeof limits === "number" ? { batches: limits } : limits;
