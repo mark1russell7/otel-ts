@@ -196,6 +196,7 @@ class TestReader extends MetricReader {
 describe("startRuntimeMetrics", () => {
   afterEach(() => {
     vi.doUnmock(RUNTIME_METRICS_PACKAGE);
+    vi.doUnmock("@mark1russell7/lag/node");
     vi.resetModules();
   });
 
@@ -215,10 +216,14 @@ describe("startRuntimeMetrics", () => {
     await provider.shutdown();
   });
 
-  it("gives undefined when the package is not installed, and the error of another failed load", async () => {
+  it("gives undefined when the packages are not installed, and the error of another failed load", async () => {
     const missing = Object.assign(new Error(`Cannot find package '${RUNTIME_METRICS_PACKAGE}'`), { code: "ERR_MODULE_NOT_FOUND" });
     vi.doMock(RUNTIME_METRICS_PACKAGE, () => {
       throw missing;
+    });
+    // A lag that records the blocks would give a recording. The file event-loop-blocks.test.ts tests that part.
+    vi.doMock("@mark1russell7/lag/node", () => {
+      throw Object.assign(new Error("Cannot find package '@mark1russell7/lag'"), { code: "ERR_MODULE_NOT_FOUND" });
     });
     vi.resetModules();
     const fresh = await import("../../src/node-env.js");

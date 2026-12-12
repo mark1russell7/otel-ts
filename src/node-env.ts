@@ -6,8 +6,9 @@
  * - `loadOtelEnv()` reads the `OTEL_*` variables of a file in the folder of the service.
  * - `spanProcessorsFromEnv()`, `meterProviderFromEnv()` and `loggerProviderFromEnv()` load the exporters of the entry
  *   `/node/export` only when `OTEL_EXPORTER_OTLP_ENDPOINT` has a value.
- * - `startRuntimeMetrics()` records the metrics of the Node runtime, for example the delay of the event loop.
- *   `withRuntimeMetrics()` starts them for a started context, and its `shutdown()` stops the two.
+ * - `startRuntimeMetrics()` records the metrics of the Node runtime, for example the delay of the event loop. When lag is
+ *   installed, it also records the blocks of the event loop. `withRuntimeMetrics()` starts them for a started context,
+ *   and its `shutdown()` stops the two.
  *
  * ```ts no-run
  * import { join } from "node:path";
@@ -34,13 +35,19 @@
  */
 import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
-import type { MeterProvider } from "@opentelemetry/api";
+import type { Meter, MeterProvider } from "@opentelemetry/api";
 import type { SpanProcessor } from "@opentelemetry/sdk-trace";
 import type { NodeLoggerProviderFactory } from "./node-logger.js";
 import type { NodeMeterProviderFactory } from "./node-meter.js";
 
 /** The optional peer package of the metrics of the Node runtime */
 export const RUNTIME_METRICS_PACKAGE = "@opentelemetry/instrumentation-runtime-node";
+
+/** The optional peer package of the blocks of the event loop. `startRuntimeMetrics()` loads its entry `/node`. */
+const LAG_PACKAGE = "@mark1russell7/lag";
+
+/** The name of the meter of the blocks. The entry `/lag` gives the monitors of a page a meter with the same name. */
+const LAG_METER = "lag";
 
 /** What `loadOtelEnv()` did with the variables of a settings file */
 export interface OtelEnvLoad {
@@ -131,35 +138,82 @@ export interface RuntimeMetrics {
 }
 
 /**
- * Record the metrics of the Node runtime with the optional peer `@opentelemetry/instrumentation-runtime-node`. The
- * metrics are the delay of the event loop (`nodejs.eventloop.delay.*`), its use (`nodejs.eventloop.utilization`), the
- * collections of the heap (`v8js.gc.duration`) and the memory of the heap. The names are those of the semantic conventions.
+ * Record the metrics of the Node runtime with two optional peers. Each one records when it is installed:
+ *
+ * - `@opentelemetry/instrumentation-runtime-node` records the delay of the event loop (`nodejs.eventloop.delay.*`), its
+ *   use (`nodejs.eventloop.utilization`), the collections of the heap (`v8js.gc.duration`) and the memory of the heap.
+ *   The names are those of the semantic conventions.
+ * - `recordEventLoop()` of `@mark1russell7/lag/node` records the blocks of the event loop on the meter `lag`. A block is a
+ *   gap of more than 50 ms between two ticks of a timer: the long task of a service. `lag.event_loop.blocks` counts the
+ *   blocks, and `lag.event_loop.block.duration` gets the duration of each block in seconds. The semantic conventions have
+ *   no name for a block. An older lag with no `recordEventLoop()` records nothing.
  *
  * The metrics go to `meterProvider`. The default is the global meter provider, which `startNodeContext()` sets with its
- * option `meterProvider`. With no meter provider, the instrumentation records nothing, so call this function only with
- * one. When the package is not installed, the function gives `undefined` and records nothing.
+ * option `meterProvider`. With no meter provider, the metrics record nothing, so call this function only with one. When
+ * neither package is installed, the function gives `undefined` and records nothing.
  */
 export async function startRuntimeMetrics(meterProvider?: MeterProvider): Promise<RuntimeMetrics | undefined> {
-  let entry: typeof import("@opentelemetry/instrumentation-runtime-node");
+  // The two loads start nothing. Thus a failed load leaves nothing to stop.
+  const [runtime, recordEventLoop] = await Promise.all([loadRuntimeInstrumentation(), loadRecordEventLoop()]);
+  if (runtime === undefined && recordEventLoop === undefined) return undefined;
+  const provider = meterProvider ?? (await import("@opentelemetry/api")).metrics.getMeterProvider();
+  const stops: Array<() => void> = [];
+  // The first call stops each started recording. The list is then empty, so a second call does nothing.
+  const stop = (): void => {
+    for (const stopOne of stops.splice(0).reverse()) stopOne();
+  };
   try {
-    entry = await import("@opentelemetry/instrumentation-runtime-node");
+    if (runtime !== undefined) {
+      // A new instrumentation is enabled at once. It records nothing until it has a meter provider.
+      const instrumentation = new runtime.RuntimeNodeInstrumentation();
+      instrumentation.setMeterProvider(provider);
+      stops.push(() => instrumentation.disable());
+    }
+    if (recordEventLoop !== undefined) {
+      const blocks = recordEventLoop(provider.getMeter(LAG_METER));
+      stops.push(() => blocks.stop());
+    }
+  } catch (error) {
+    stop();
+    throw error;
+  }
+  return { stop };
+}
+
+/** The module of `@opentelemetry/instrumentation-runtime-node`, or `undefined` when the package is not installed */
+async function loadRuntimeInstrumentation(): Promise<typeof import("@opentelemetry/instrumentation-runtime-node") | undefined> {
+  try {
+    return await import("@opentelemetry/instrumentation-runtime-node");
   } catch (error) {
     const { isMissing } = await import("./node-peer.js");
     if (isMissing(error, RUNTIME_METRICS_PACKAGE)) return undefined;
     throw error;
   }
-  const provider = meterProvider ?? (await import("@opentelemetry/api")).metrics.getMeterProvider();
-  // A new instrumentation is enabled at once. It records nothing until it has a meter provider.
-  const instrumentation = new entry.RuntimeNodeInstrumentation();
-  instrumentation.setMeterProvider(provider);
-  let stopped = false;
-  return {
-    stop: () => {
-      if (stopped) return;
-      stopped = true;
-      instrumentation.disable();
-    },
-  };
+}
+
+/** The function `recordEventLoop()` of lag: it records the blocks of the event loop on `meter` until its `stop()`. */
+type RecordEventLoop = (meter: Meter) => { stop(): void };
+
+/** The part of the entry `@mark1russell7/lag/node` that `startRuntimeMetrics()` uses. An older lag does not have it. */
+interface LagNodeEntry {
+  readonly recordEventLoop?: unknown;
+}
+
+/**
+ * The function `recordEventLoop()` of `@mark1russell7/lag/node`, or `undefined` when lag is not installed. An older lag has
+ * no entry `/node`, or an entry with no `recordEventLoop()`. Then the function also gives `undefined`.
+ */
+async function loadRecordEventLoop(): Promise<RecordEventLoop | undefined> {
+  let entry: LagNodeEntry;
+  try {
+    // The types of the entry come from the installed lag, which can be a version with no `recordEventLoop()`.
+    entry = (await import("@mark1russell7/lag/node")) as unknown as LagNodeEntry;
+  } catch (error) {
+    const { isMissing, isUnexported } = await import("./node-peer.js");
+    if (isMissing(error, LAG_PACKAGE) || isUnexported(error, LAG_PACKAGE, "./node")) return undefined;
+    throw error;
+  }
+  return typeof entry.recordEventLoop === "function" ? (entry.recordEventLoop as RecordEventLoop) : undefined;
 }
 
 /** A started telemetry that a service stops at its end, for example the result of `startNodeContext()` */

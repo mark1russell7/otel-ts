@@ -28,7 +28,7 @@ The package depends only on `@opentelemetry/api` and `@mark1russell7/text`. Each
 | `./incoming-span` | none |
 | `./node` | `@opentelemetry/context-async-hooks`, `@opentelemetry/core`, `@opentelemetry/exporter-logs-otlp-http` (on demand), `@opentelemetry/exporter-logs-otlp-proto` (on demand), `@opentelemetry/exporter-trace-otlp-http` (on demand), `@opentelemetry/exporter-trace-otlp-proto` (on demand), `@opentelemetry/instrumentation`, `@opentelemetry/resources`, `@opentelemetry/sdk-logs`, `@opentelemetry/sdk-metrics`, `@opentelemetry/sdk-node`, `@opentelemetry/sdk-trace`, `@opentelemetry/semantic-conventions` |
 | `./node/context` | `@opentelemetry/context-async-hooks`, `@opentelemetry/core`, `@opentelemetry/resources`, `@opentelemetry/sdk-trace`, `@opentelemetry/semantic-conventions` |
-| `./node/env` | `@opentelemetry/instrumentation-runtime-node` (on demand), `@opentelemetry/resources`, `@opentelemetry/sdk-trace` |
+| `./node/env` | `@mark1russell7/lag` (on demand), `@opentelemetry/instrumentation-runtime-node` (on demand), `@opentelemetry/resources`, `@opentelemetry/sdk-trace` |
 | `./node/export` | `@opentelemetry/exporter-logs-otlp-http` (on demand), `@opentelemetry/exporter-logs-otlp-proto` (on demand), `@opentelemetry/exporter-metrics-otlp-http` (on demand), `@opentelemetry/exporter-metrics-otlp-proto` (on demand), `@opentelemetry/exporter-trace-otlp-http` (on demand), `@opentelemetry/exporter-trace-otlp-proto` (on demand), `@opentelemetry/resources`, `@opentelemetry/sdk-logs`, `@opentelemetry/sdk-metrics`, `@opentelemetry/sdk-trace` |
 | `./node/testing` | none |
 | `./lag` | `@mark1russell7/lag`, `page-lifecycle-tracker` |
@@ -741,7 +741,7 @@ const context = startNodeContext({
   ...(meterProvider === undefined ? {} : { meterProvider }),
   ...(loggerProvider === undefined ? {} : { loggerProvider }),
 });
-// The delay of the event loop and the other metrics of the Node runtime
+// The delay of the event loop, the other metrics of the Node runtime and, with lag, the blocks of the event loop
 export const telemetry = meterProvider === undefined ? context : withRuntimeMetrics(context);
 ```
 
@@ -749,8 +749,10 @@ export const telemetry = meterProvider === undefined ? context : withRuntimeMetr
 - `spanProcessorsFromEnv()` gives no processor with no value in `OTEL_EXPORTER_OTLP_ENDPOINT`, and then it does not load `/node/export`. With an endpoint, install the packages of `./node/export`. Of the exporters, install only the exporter of each signal and protocol that the variables name.
 - `meterProviderFromEnv()` gives the meter provider of `exportMeterProvider()` in the same way: `undefined` with no endpoint or with `OTEL_METRICS_EXPORTER=none`.
 - `loggerProviderFromEnv()` gives the logger provider of `exportLoggerProvider()` in the same way: `undefined` with no endpoint or with `OTEL_LOGS_EXPORTER=none`. Each record of `logs.getLogger(name).emit()` then goes to the endpoint with its severity and the ids of the trace of its call.
-- `startRuntimeMetrics()` records the metrics of the Node runtime on the global meter provider, with the optional peer `@opentelemetry/instrumentation-runtime-node`. The metrics are the delay and the use of the event loop (`nodejs.eventloop.delay.p99`, `nodejs.eventloop.utilization`), the collections of the heap (`v8js.gc.duration`) and the memory of the heap. With no package, it gives `undefined`. Call `runtime.stop()` before `telemetry.shutdown()`.
-- `withRuntimeMetrics(context)` starts these metrics for a started context, and gives a context. Its `shutdown()` stops the metrics, then `context`. It is for a host that takes its context synchronously. When the start of the metrics fails, the service goes on, and `shutdown()` gives that error after it stops `context`.
+- `startRuntimeMetrics()` records the metrics of the Node runtime on the global meter provider, with the optional peer `@opentelemetry/instrumentation-runtime-node`. The metrics are the delay and the use of the event loop (`nodejs.eventloop.delay.p99`, `nodejs.eventloop.utilization`), the collections of the heap (`v8js.gc.duration`) and the memory of the heap.
+- When the optional peer `@mark1russell7/lag` is installed, `startRuntimeMetrics()` also starts `recordEventLoop()` of its entry `/node`, on the meter `lag`. A block is a gap of more than 50 ms between two ticks of a timer: the long task of a service. `lag.event_loop.blocks` counts the blocks, and `lag.event_loop.block.duration` gets the duration of each block in seconds. An older lag with no `recordEventLoop()` records no block.
+- With neither package, `startRuntimeMetrics()` gives `undefined`. Call `runtime.stop()` before `telemetry.shutdown()`.
+- `withRuntimeMetrics(context)` starts these metrics for a started context, and gives a context. Its `shutdown()` stops `context`, then the metrics. Thus the last export of `context` has the last reading of the metrics. It is for a host that takes its context synchronously. When the start of the metrics fails, the service goes on, and `shutdown()` gives that error after it stops `context`.
 - A file in the folder of the service keeps the endpoint in that service. A global variable also reaches the other programs of the computer, for example a local collector at that endpoint.
 - These functions are not in `/node/context`, because that entry has a memory gate for a small service.
 

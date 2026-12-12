@@ -165,8 +165,9 @@ describe("the module graph of each entry", () => {
     }
   });
 
-  it("@mark1russell7/otel-ts/lag imports lag and the API only, and no other entry imports lag", () => {
-    // lag is an optional peer: only an app that imports this entry installs it (decision D7)
+  it("@mark1russell7/otel-ts/lag imports lag and the API only, and no other entry imports lag statically", () => {
+    // lag is an optional peer: only an app that imports this entry installs it (decision D7). The entry /node/env loads
+    // the entry /node of lag only on demand, and only when lag is installed.
     expect(runtimePackages("src/lag.ts")).toEqual(["@mark1russell7/lag", "@opentelemetry/api"]);
     for (const entry of ["src/index.ts", "src/zone.ts", "src/core.ts", "src/context.ts", "src/node.ts", "src/node-context.ts", "src/node-env.ts", "src/node-export.ts", "src/node-testing.ts"]) {
       expect(runtimePackages(entry), entry).not.toContain("@mark1russell7/lag");
@@ -283,14 +284,14 @@ function allPackages(entry: string): string[] {
 /**
  * The packages that the module graph of the source file `entry` loads on demand. `node-exporters.ts` loads the OTLP
  * exporters of the traces and the logs, and `node-metric-exporters.ts` loads those of the metrics. `node-env.ts` loads
- * the instrumentation of the runtime metrics.
+ * the instrumentation of the runtime metrics and the blocks of the event loop of lag.
  */
 function onDemandPackages(entry: string): string[] {
   const files = runtimeFiles(entry);
   const signals: OtlpSignal[] = [];
   if (files.includes("node-exporters.ts")) signals.push("traces", "logs");
   if (files.includes("node-metric-exporters.ts")) signals.push("metrics");
-  const instrumentations = files.includes("node-env.ts") ? [RUNTIME_METRICS_PACKAGE] : [];
+  const instrumentations = files.includes("node-env.ts") ? [RUNTIME_METRICS_PACKAGE, "@mark1russell7/lag"] : [];
   return [...signals.flatMap((signal) => Object.values(OTLP_EXPORTER_PACKAGES[signal])), ...instrumentations].sort();
 }
 

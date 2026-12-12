@@ -32,6 +32,20 @@ export function isMissing(error: unknown, name: string, depth = 0): boolean {
 }
 
 /**
+ * True when `error` is the error of an import of the subpath `subpath` of the package `name`, for example `./node`. The
+ * installed version of the package does not export that subpath: it is an older version. The function also reads up to 4
+ * causes, as `isMissing()` does.
+ */
+export function isUnexported(error: unknown, name: string, subpath: string, depth = 0): boolean {
+  if (!(error instanceof Error) || depth > 4) return false;
+  const code = (error as NodeJS.ErrnoException).code;
+  // The message names the package.json file of the package. On Windows, that path has backslashes.
+  const message = error.message.replaceAll("\\", "/");
+  if (code === "ERR_PACKAGE_PATH_NOT_EXPORTED" && message.includes(`'${subpath}'`) && message.includes(name)) return true;
+  return isUnexported(error.cause, name, subpath, depth + 1);
+}
+
+/**
  * This function loads the peer package `name` with `import()`, so a later `loadPeer()` of `name` gives its ES module
  * and loads no CommonJS copy. A second call of the same package does nothing. A missing package is an error that
  * names the package and the setting that needs it.
