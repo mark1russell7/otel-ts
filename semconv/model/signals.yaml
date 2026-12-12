@@ -170,3 +170,22 @@ groups:
       - ref: rule
         requirement_level:
           conditionally_required: When the signal is events.
+
+  - id: metric.otel_sink.checkpoint.worker
+    type: metric
+    metric_name: otel_sink.checkpoint.worker
+    stability: development
+    brief: 1 when only a worker thread does the checkpoints of the write-ahead log, else 0. At 0, a commit of the store does them.
+    instrument: gauge
+    unit: "1"
+
+  - id: metric.otel_sink.checkpoint.notes
+    type: metric
+    metric_name: otel_sink.checkpoint.notes
+    stability: development
+    brief: The notes of the worker of checkpoints after the store opened, by kind.
+    instrument: counter
+    unit: "{note}"
+    attributes:
+      - ref: otel_sink.checkpoint.note
+        requirement_level: required

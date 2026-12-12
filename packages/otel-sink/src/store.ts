@@ -12,7 +12,18 @@
  * A profile is a row of the table `profiles`, with a row in `samples` for each of its stacks. The table `stacks` keeps
  * each stack once. The profiles have a rule of their own (`profileRuleOf`), and the prune deletes a stack with no samples.
  */
-import { migrate, openDatabase, transaction, type Migration } from "@mark1russell7/sqlite";
+import {
+  DEFAULT_AUTOCHECKPOINT_PAGES,
+  migrate,
+  openDatabase,
+  setAutocheckpoint,
+  startCheckpointWorker,
+  transaction,
+  type CheckpointNote,
+  type CheckpointWorker,
+  type Migration,
+} from "@mark1russell7/sqlite";
+import { resolve } from "node:path";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import type { LogRow, PointRow, ResourceRow, RowContext, ScopeRow, SpanLinkRow, SpanRow } from "./otlp.ts";
 import type { ProfileRow, SampleRow, StackRow } from "./profile-otlp.ts";
@@ -204,6 +215,33 @@ export interface PruneStats {
   readonly rowCostMs: RowCosts;
 }
 
+/**
+ * The place of the checkpoints of the write-ahead log of a store.
+ *
+ * - `commit`: the commit that takes the log past 1000 pages does the checkpoint, on the thread of the store.
+ * - `starting`: the worker thread starts. Until its start, the commits do the checkpoints.
+ * - `worker`: only the worker thread does the checkpoints. No commit of the store holds the thread for the copy and its sync.
+ */
+export type CheckpointPlace = "commit" | "starting" | "worker";
+
+/** The kinds of the notes of the worker of checkpoints */
+export type CheckpointNoteKind = CheckpointNote["kind"];
+
+/** The kinds of the notes of the worker of checkpoints, in a fixed order */
+export const CHECKPOINT_NOTE_KINDS: readonly CheckpointNoteKind[] = ["behind", "caught-up", "slow", "fault"];
+
+/** The state of the checkpoints of a store. The counts are in memory, thus they start at 0 when the store opens again. */
+export interface CheckpointStats {
+  /** The place of the checkpoints at the time of the call. A worker that ends with no stop gives the place `commit` again. */
+  readonly place: CheckpointPlace;
+  /** The count of the notes of the worker by kind: `behind`, `caught-up`, `slow` and `fault` */
+  readonly notes: { readonly [kind in CheckpointNoteKind]: number };
+  /** The last note of the worker, or `undefined` */
+  readonly lastNote: CheckpointNote | undefined;
+  /** The text of the end of a worker that ended with no stop or did not start, or `undefined` */
+  readonly ended: string | undefined;
+}
+
 /** The rows of one export */
 export interface Rows {
   readonly spans?: readonly SpanRow[];
@@ -232,6 +270,13 @@ export interface Store {
   prune(nowMs: number, limits?: number | PruneLimits): Pruned;
   /** This method gives the times of the prunes and the measured cost of a row of each part. */
   pruneStats(): PruneStats;
+  /**
+   * This promise resolves when the checkpoints are at their place: at once for `commit`, and at the start of the worker for
+   * `worker`. It also resolves when the worker does not start. Then the commits keep the checkpoints.
+   */
+  readonly checkpointsReady: Promise<void>;
+  /** This method gives the place of the checkpoints of the write-ahead log, and the notes of the worker. */
+  checkpointStats(): CheckpointStats;
   /** This method gives the count and the size of the rows of each signal, and of the events of each rule by its pattern. */
   sizes(): { readonly [signal in Signal]: SignalSize } & { readonly profiles: SignalSize; readonly events: { readonly [pattern: string]: SignalSize } };
   /**
@@ -242,7 +287,10 @@ export interface Store {
   deleted(): { readonly [signal in Signal]: SignalPrune } & { readonly profiles: SignalPrune; readonly events: { readonly [pattern: string]: SignalPrune } };
   /** This method gives the size of the file in bytes, without its write-ahead log. */
   fileBytes(): number;
+  /** This method closes the connection, and it stops the worker of checkpoints. A second call does nothing. */
   close(): void;
+  /** This promise resolves after the close, when the worker of checkpoints stopped and its thread holds no file. */
+  readonly closed: Promise<void>;
 }
 
 /** The options of `openStore` */
@@ -252,15 +300,26 @@ export interface StoreOptions {
   readonly batch?: number | undefined;
   /** The clock of the times of a prune, in milliseconds. Only differences of its values count. The default is `performance.now`. */
   readonly clock?: (() => number) | undefined;
+  /**
+   * The place of the checkpoints of the write-ahead log. With `worker`, a worker thread copies the log into the file, and
+   * no commit of the store does a checkpoint. Thus no delete of a prune holds the thread for the copy and its sync. The
+   * default is `commit`. A store of `:memory:` has no log file, so it keeps `commit`.
+   */
+  readonly checkpoints?: "commit" | "worker" | undefined;
+  /** The time between two rounds of the worker of checkpoints, in milliseconds. The default is `CHECKPOINT_EVERY_MS` of the SQLite package. */
+  readonly checkpointEveryMs?: number | undefined;
 }
+
+/** This function gives the text of the end of a worker of checkpoints. */
+const endText = (error: unknown): string => (error === undefined ? "the worker of checkpoints exited" : error instanceof Error ? error.message : String(error));
 
 /** The rows of the first delete of a part with no measured cost, in a prune with a time budget */
 export const FIRST_DELETE_ROWS = 64;
 
-/** The pages of the first step of the page free of a prune with a time budget, before the store has a measured cost of a page */
+/** The pages of the first step of the page free, when the store has no measured cost of a page yet */
 const FIRST_VACUUM_PAGES = 64;
 
-/** The part of the budget that a delete may plan to use. The rest is a margin for the error of the measured cost. */
+/** The part of the budget that a delete plans to use. The rest is a margin for the error of the measured cost. */
 const BUDGET_FILL = 0.8;
 
 /** The weight of the newest measure in the moving mean of the cost of a row */
@@ -626,9 +685,60 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
   let cursor = 0;
 
   let closed = false;
+
+  // The checkpoints of the log. The worker gets the absolute path, and it opens its own connection at each round.
+  const checkpointing = { place: "commit" as CheckpointPlace, notes: { behind: 0, "caught-up": 0, slow: 0, fault: 0 }, lastNote: undefined as CheckpointNote | undefined, ended: undefined as string | undefined };
+  let worker: CheckpointWorker | undefined;
+  let checkpointsReady = Promise.resolve();
+  let markClosed = (): void => undefined;
+  const closedPromise = new Promise<void>((resolveClosed) => {
+    markClosed = resolveClosed;
+  });
+  const place: unknown = options.checkpoints ?? "commit";
+  if (place !== "commit" && place !== "worker") {
+    db.close();
+    throw new RangeError(`The option checkpoints is commit or worker, not ${JSON.stringify(place)}.`);
+  }
+  if (place === "worker" && path !== ":memory:") {
+    checkpointing.place = "starting";
+    const started = startCheckpointWorker({
+      files: [resolve(path)],
+      everyMs: options.checkpointEveryMs,
+      onNote: (note) => {
+        checkpointing.notes[note.kind]++;
+        checkpointing.lastNote = note;
+      },
+      // A worker that ends with no stop, or does not start: the commits do the checkpoints again, so the log has a bound.
+      onEnd: (error) => {
+        if (closed || worker !== started) return;
+        worker = undefined;
+        setAutocheckpoint(db, DEFAULT_AUTOCHECKPOINT_PAGES);
+        checkpointing.place = "commit";
+        checkpointing.ended = endText(error);
+      },
+    });
+    worker = started;
+    checkpointsReady = started.ready.then(
+      () => {
+        if (closed || worker !== started) return;
+        setAutocheckpoint(db, 0);
+        checkpointing.place = "worker";
+      },
+      // A worker that does not start: the commits keep the checkpoints, because the store did not turn them off.
+      (error: unknown) => {
+        if (closed || worker !== started) return;
+        worker = undefined;
+        checkpointing.place = "commit";
+        checkpointing.ended = endText(error);
+      },
+    );
+  }
+
   return {
     db,
     rules,
+    checkpointsReady,
+    closed: closedPromise,
     insert(rows) {
       const touched = new Set<string>();
       transaction(db, () => {
@@ -740,6 +850,9 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
       stats.behind = !budget.complete;
       return { ...result, profiles, events, done: budget.complete, ms, deletes: budget.deletes, vacuumMs, steps: { ...budget.steps } };
     },
+    checkpointStats() {
+      return { ...checkpointing, notes: { ...checkpointing.notes } };
+    },
     pruneStats() {
       const costOf = (part: Part): number | undefined => rowCosts.get(part.sizeKey);
       return {
@@ -779,7 +892,11 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     close() {
       if (closed) return;
       closed = true;
+      // The stop does not wait for a checkpoint in progress. SQLite keeps the file good when a checkpoint stops.
+      const stopping = worker?.stop().catch(() => undefined);
+      worker = undefined;
       db.close();
+      void Promise.resolve(stopping).then(markClosed);
     },
   };
 };

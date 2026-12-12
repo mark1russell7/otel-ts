@@ -1,14 +1,15 @@
 /**
- * One child of the prune gate (see `prune-gate.ts`): it opens a copy of a fixture file, prunes the spans past their age,
- * and prints one JSON line. `prune.ts` starts it through `freshRun` of rigor-bench, after a fresh copy of the file.
+ * One child of the prune gate (refer to `prune-gate.ts`). It opens a copy of a fixture file, prunes the spans past their
+ * age and prints one JSON line. `prune.ts` starts it through `freshRun` of rigor-bench, after a fresh copy of the file.
  *
  * - An arm in the mode `full` does one prune with no limit, as the store did before the time budget.
- * - The arm `budget` does the loop of the retention worker: prunes with a time budget, and a turn of the event loop
- *   between two prunes, until a prune is done.
+ * - An arm in the mode `budget` does the loop of the retention worker. It does prunes with a time budget until a prune
+ *   is done, and the event loop turns between two prunes. The arm `budget` has the worker of checkpoints of the service.
  *
  * The line has `ms` (the sum of the times of the prunes), `rows`, `vacuumMs`, `longestMs`, `calls` and `loopMaxMs`. It
  * also has `steps` (the longest step of each kind over the prunes), `firstMs` (the time of the first prune) and
- * `walBytes` (the size of the write-ahead log after the prunes).
+ * `walBytes` (the size of the write-ahead log after the prunes). Its `checkpoints` gives the place and the notes of the
+ * checkpoints.
  * A child that deletes another count of rows than the fixture has past their age is an error.
  *
  * Usage: `node bench/prune-child.ts --arm <id> --db <file> --case <id>`
@@ -18,7 +19,6 @@ import { monitorEventLoopDelay } from "node:perf_hooks";
 import { setImmediate as turn } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { createPrinter } from "@mark1russell7/text/print";
-import { setAutocheckpoint } from "@mark1russell7/sqlite";
 import { openStore, type Pruned, type PruneSteps } from "../src/store.ts";
 import { AGED_SPANS, BUDGET_BATCHES, BUDGET_MS, isPruneArm, PRUNE_ARMS, PRUNE_NOW_MS, type PruneArm } from "./prune-gate.ts";
 
@@ -27,9 +27,11 @@ const id = values.arm ?? "";
 if (!isPruneArm(id) || values.db === undefined) throw new RangeError(`Usage: node bench/prune-child.ts --arm <${Object.keys(PRUNE_ARMS).join(" | ")}> --db <file> --case <id>`);
 const arm: PruneArm = PRUNE_ARMS[id];
 
-const store = openStore(values.db);
+const store = openStore(values.db, { checkpoints: arm.checkpoints, checkpointEveryMs: arm.checkpointEveryMs });
 if (arm.cacheKib !== undefined) store.db.exec(`PRAGMA cache_size = -${arm.cacheKib}`);
-if (arm.autocheckpointPages !== undefined) setAutocheckpoint(store.db, arm.autocheckpointPages);
+// The service starts its retention worker after the start of the worker of checkpoints.
+await store.checkpointsReady;
+if (arm.checkpoints === "worker" && store.checkpointStats().place !== "worker") throw new Error(`the arm ${id} has no worker of checkpoints: ${store.checkpointStats().ended ?? "no end"}`);
 
 // The resolution of 1 ms is the smallest. The histogram gives the longest delay of a timer of the event loop.
 const delay = monitorEventLoopDelay({ resolution: 1 });
@@ -46,7 +48,10 @@ else
 delay.disable();
 // The size of the log before the close: the close of the last connection does a checkpoint.
 const walBytes = statSync(`${values.db}-wal`, { throwIfNoEntry: false })?.size ?? 0;
+const { place, notes } = store.checkpointStats();
 store.close();
+// The thread of the worker of checkpoints keeps the process alive until it stops.
+await store.closed;
 
 const rows = calls.reduce((sum, pruned) => sum + pruned.spans.aged, 0);
 if (rows !== AGED_SPANS) throw new Error(`the arm ${id} deleted ${rows} spans, not the ${AGED_SPANS} spans past their age of the fixture`);
@@ -58,4 +63,4 @@ const loopMaxMs = delay.max / 1e6;
 const kinds = ["statement", "commit", "sweep", "vacuum"] as const;
 const steps = Object.fromEntries(kinds.map((kind) => [kind, Math.max(...calls.map((pruned) => pruned.steps[kind]))])) as unknown as PruneSteps;
 const firstMs = calls[0]?.ms ?? 0;
-createPrinter({ out: process.stdout, err: process.stderr }).line(JSON.stringify({ ms, rows, vacuumMs, longestMs, calls: calls.length, loopMaxMs, steps, firstMs, walBytes }));
+createPrinter({ out: process.stdout, err: process.stderr }).line(JSON.stringify({ ms, rows, vacuumMs, longestMs, calls: calls.length, loopMaxMs, steps, firstMs, walBytes, checkpoints: { place, notes } }));

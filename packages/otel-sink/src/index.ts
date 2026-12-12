@@ -110,6 +110,11 @@ export interface Options {
   readonly pruneEverySeconds?: number | undefined;
   /** This time is the budget of one iteration of the retention worker, in milliseconds. The default is `PRUNE_BUDGET_MS`. */
   readonly pruneBudgetMs?: number | undefined;
+  /**
+   * This value is the place of the checkpoints of the write-ahead log (the option `checkpoints` of `openStore`). The default
+   * is `worker`: a worker thread does them, so no commit of a prune holds the intake for the copy and its sync.
+   */
+  readonly checkpoints?: "commit" | "worker" | undefined;
   /** This function gives the time in milliseconds since the epoch. The default is `Date.now`. */
   readonly now?: (() => number) | undefined;
   /** This function gets each failure of a prune. The default does nothing: the next prune tries again after its backoff. */
@@ -160,12 +165,15 @@ export const declare = (options: Options): ServiceBuilder => {
     "store",
     { system: null, knobs: {}, operations: {} },
     {
-      connect: () => {
-        opened = openStore(options.path, { rules: options.rules });
+      connect: async () => {
+        opened = openStore(options.path, { rules: options.rules, checkpoints: options.checkpoints ?? "worker" });
+        await opened.checkpointsReady;
       },
-      close: () => {
-        opened?.close();
+      close: async () => {
+        const current = opened;
         opened = undefined;
+        current?.close();
+        await current?.closed;
       },
     },
   );

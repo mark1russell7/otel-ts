@@ -5,7 +5,7 @@
  * Usage:
  * - `node bench/prune.ts measure <job> [rounds]` builds the fixture of each arm in a temporary folder. Then it runs the
  *   arms with `freshRun()` in the order `arms`, with a fresh copy of the fixture before each child. It writes one JSON
- *   line for each child, the plans of the statements of the delete of a span row, and one line with the computer.
+ *   line for each child and the plans of the statements of the delete of a span row. A last line gives the computer.
  * - `node bench/prune.ts verdict <folder>` reads each `records.jsonl` in the folder. The stop gate decides the check.
  *   The margins of the time claims come from the variables `PRUNE_STORE_MARGIN` (the arm `store` against the arm
  *   `bare`) and `PRUNE_BUDGET_MARGIN` (the arm `budget` against the arm `store`), each a ratio above 1, for example
@@ -103,7 +103,7 @@ async function measure(job: string, rounds: number): Promise<void> {
     });
     for (const timed of run.children ?? []) {
       const extra = timed.fields?.extra ?? {};
-      out.line(JSON.stringify({ record: "child", job, arm: timed.arm, case: timed.case, round: timed.round, position: timed.position, ms: timed.ms, rows: extra["rows"], vacuumMs: extra["vacuumMs"], longestMs: extra["longestMs"], calls: extra["calls"], loopMaxMs: extra["loopMaxMs"], steps: extra["steps"], firstMs: extra["firstMs"], walBytes: extra["walBytes"] }));
+      out.line(JSON.stringify({ record: "child", job, arm: timed.arm, case: timed.case, round: timed.round, position: timed.position, ms: timed.ms, rows: extra["rows"], vacuumMs: extra["vacuumMs"], longestMs: extra["longestMs"], calls: extra["calls"], loopMaxMs: extra["loopMaxMs"], steps: extra["steps"], firstMs: extra["firstMs"], walBytes: extra["walBytes"], checkpoints: extra["checkpoints"] }));
     }
     out.line(JSON.stringify({ record: "env", job, env: run.env, skipped: run.skipped, engines: { node: process.versions.node, sqlite: process.versions["sqlite"] } }));
   } finally {

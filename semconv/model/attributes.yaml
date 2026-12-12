@@ -111,3 +111,8 @@ groups:
         stability: development
         brief: Why the store deleted the rows, by their age or by the size limit.
         examples: ["age", "size"]
+      - id: otel_sink.checkpoint.note
+        type: string
+        stability: development
+        brief: The kind of a note of the worker of checkpoints. A log that stays large, a log that caught up, a slow checkpoint or a fault.
+        examples: ["behind", "caught-up", "slow", "fault"]

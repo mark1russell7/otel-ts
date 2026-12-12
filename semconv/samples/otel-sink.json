@@ -375,5 +375,63 @@
         }
       ]
     }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.checkpoint.worker",
+      "instrument": "gauge",
+      "unit": "1",
+      "data_points": [
+        {
+          "attributes": [],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.checkpoint.notes",
+      "instrument": "counter",
+      "unit": "{note}",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.checkpoint.note",
+              "value": "behind"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.checkpoint.note",
+              "value": "caught-up"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.checkpoint.note",
+              "value": "slow"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.checkpoint.note",
+              "value": "fault"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
   }
 ]

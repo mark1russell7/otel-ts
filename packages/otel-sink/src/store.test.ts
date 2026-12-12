@@ -253,6 +253,52 @@ describe("the store", () => {
       rmSync(folder, { recursive: true, force: true });
     }
   });
+
+  describe("the checkpoints of the write-ahead log", () => {
+    const autocheckpoint = (store: ReturnType<typeof openStore>): number => Number(store.db.prepare("PRAGMA wal_autocheckpoint").get()?.["wal_autocheckpoint"]);
+
+    it("refuses an unknown place of the checkpoints", () => {
+      expect(() => openStore(":memory:", { checkpoints: "thread" as "worker" })).toThrow(RangeError);
+    });
+
+    it("keeps the checkpoints at a commit by default, and in a store in memory", async () => {
+      const store = openStore(":memory:", { checkpoints: "worker" });
+      await store.checkpointsReady;
+      expect(store.checkpointStats()).toMatchObject({ place: "commit", notes: { behind: 0, "caught-up": 0, slow: 0, fault: 0 } });
+      store.close();
+      await store.closed;
+    });
+
+    it("moves the checkpoints to a worker thread, so no commit does a checkpoint", async () => {
+      const { mkdtempSync, rmSync } = await import("node:fs");
+      const { tmpdir } = await import("node:os");
+      const { join } = await import("node:path");
+      const folder = mkdtempSync(join(tmpdir(), "otel-sink-"));
+      try {
+        const path = join(folder, "sink.db");
+        const commit = openStore(path);
+        expect(commit.checkpointStats().place).toBe("commit");
+        expect(autocheckpoint(commit)).toBeGreaterThan(0);
+        commit.close();
+        await commit.closed;
+
+        const store = openStore(path, { checkpoints: "worker", checkpointEveryMs: 20 });
+        expect(store.checkpointStats().place).toBe("starting");
+        await store.checkpointsReady;
+        expect(store.checkpointStats()).toMatchObject({ place: "worker", ended: undefined });
+        expect(autocheckpoint(store)).toBe(0);
+        store.insert({ spans: spanRows(traces([{ trace: 1, span: 1, startMs: T0, durationMs: 1 }])) });
+        expect(store.sizes().spans.rows).toBe(1);
+        store.close();
+        store.close();
+        await store.closed;
+        // The stopped thread holds no file, thus the folder goes.
+        rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      } finally {
+        rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      }
+    });
+  });
 });
 
 describe("the queries", () => {

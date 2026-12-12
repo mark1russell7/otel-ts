@@ -3,7 +3,7 @@ import { logs, metrics, traces } from "./fixtures.test-util.ts";
 import { SINK_METRICS, sinkMetrics } from "./metrics.ts";
 import { logRows, pointRows, spanRows } from "./otlp.ts";
 import { DEFAULT_RETENTION, type RetentionRules } from "./retention.ts";
-import { openStore, type Store } from "./store.ts";
+import { CHECKPOINT_NOTE_KINDS, openStore, type Store } from "./store.ts";
 
 const T0 = Date.UTC(2026, 11, 1, 12);
 const DAY = 24 * 60 * 60 * 1000;
@@ -108,6 +108,24 @@ describe("the metrics of the sink", () => {
       expect(after.values.get(SINK_METRICS.pruneBehind)).toBe(1);
       expect(after.values.get(`${SINK_METRICS.rowCost}{signal="spans"}`)).toBeCloseTo(0.002, 9);
       expect(after.values.has(`${SINK_METRICS.rowCost}{signal="logs"}`)).toBe(false);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("reads the place of the checkpoints of the log, and the notes of the worker by kind", async () => {
+    const store = openStore(":memory:");
+    try {
+      const commit = await valuesOf(() => store);
+      expect(commit.values.get(SINK_METRICS.checkpointWorker)).toBe(0);
+      for (const kind of CHECKPOINT_NOTE_KINDS) expect(commit.values.get(`${SINK_METRICS.checkpointNotes}{otel_sink.checkpoint.note="${kind}"}`)).toBe(0);
+
+      const notes = { behind: 2, "caught-up": 1, slow: 0, fault: 3 };
+      const worker: Store = { ...store, checkpointStats: () => ({ place: "worker", notes, lastNote: undefined, ended: undefined }) };
+      const read = await valuesOf(() => worker);
+      expect(read.errors).toBe(0);
+      expect(read.values.get(SINK_METRICS.checkpointWorker)).toBe(1);
+      for (const kind of CHECKPOINT_NOTE_KINDS) expect(read.values.get(`${SINK_METRICS.checkpointNotes}{otel_sink.checkpoint.note="${kind}"}`)).toBe(notes[kind]);
     } finally {
       store.close();
     }

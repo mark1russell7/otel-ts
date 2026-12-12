@@ -11,8 +11,12 @@ type AnyValue: @mark1russell7/otel-ts/otlp#AnyValue (external)
 type ApiOptions: dist/api.d.ts#ApiOptions
 BURN_WINDOWS: dist/slo.d.ts#BURN_WINDOWS
 BudgetView: dist/slo.d.ts#BudgetView
+CHECKPOINT_NOTE_KINDS: dist/store.d.ts#CHECKPOINT_NOTE_KINDS
 CONVENTION_NAMESPACES: dist/shape.d.ts#CONVENTION_NAMESPACES
 COVERAGE_SIGNALS: dist/coverage.d.ts#COVERAGE_SIGNALS
+CheckpointNoteKind: dist/store.d.ts#CheckpointNoteKind
+CheckpointPlace: dist/store.d.ts#CheckpointPlace
+CheckpointStats: dist/store.d.ts#CheckpointStats
 CoverageSignal: dist/coverage.d.ts#CoverageSignal
 CoverageView: dist/coverage.d.ts#CoverageView
 CoverageWindow: dist/coverage.d.ts#CoverageWindow
@@ -99,6 +103,7 @@ PromqlPlan: dist/promql.d.ts#PromqlPlan
 PromqlWindow: dist/promql.d.ts#PromqlWindow
 PruneLimits: dist/store.d.ts#PruneLimits
 PruneStats: dist/store.d.ts#PruneStats
+PruneSteps: dist/store.d.ts#PruneSteps
 Pruned: dist/store.d.ts#Pruned
 QUERY_ROUTES: dist/routes.d.ts#QUERY_ROUTES
 RECEIVER_ROUTES: dist/api.d.ts#RECEIVER_ROUTES
@@ -344,6 +349,7 @@ export interface Options {
     readonly slos?: readonly Slo[] | undefined;
     readonly pruneEverySeconds?: number | undefined;
     readonly pruneBudgetMs?: number | undefined;
+    readonly checkpoints?: "commit" | "worker" | undefined;
     readonly now?: (() => number) | undefined;
     readonly onPruneError?: ((error: unknown, failures: number) => void) | undefined;
     readonly discovery?: DependencyHandle | undefined;
@@ -526,6 +532,8 @@ export declare const SINK_METRICS: {
     readonly pruneLongest: "otel_sink.prune.longest";
     readonly pruneBehind: "otel_sink.prune.behind";
     readonly rowCost: "otel_sink.prune.row.cost";
+    readonly checkpointWorker: "otel_sink.checkpoint.worker";
+    readonly checkpointNotes: "otel_sink.checkpoint.notes";
 };
 
 ### dist/metrics.d.ts#SinkMetrics
@@ -1211,6 +1219,25 @@ export declare const sloOf: (json: string) => Slo[];
 ### dist/slo.d.ts#sloProblems
 export declare const sloProblems: (slos: readonly Slo[], rules: RetentionRules) => string[];
 
+### dist/store.d.ts#CHECKPOINT_NOTE_KINDS
+export declare const CHECKPOINT_NOTE_KINDS: readonly CheckpointNoteKind[];
+
+### dist/store.d.ts#CheckpointNoteKind
+export type CheckpointNoteKind = CheckpointNote["kind"];
+
+### dist/store.d.ts#CheckpointPlace
+export type CheckpointPlace = "commit" | "starting" | "worker";
+
+### dist/store.d.ts#CheckpointStats
+export interface CheckpointStats {
+    readonly place: CheckpointPlace;
+    readonly notes: {
+        readonly [kind in CheckpointNoteKind]: number;
+    };
+    readonly lastNote: CheckpointNote | undefined;
+    readonly ended: string | undefined;
+}
+
 ### dist/store.d.ts#FIRST_DELETE_ROWS
 export declare const FIRST_DELETE_ROWS = 64;
 
@@ -1296,6 +1323,8 @@ export interface Store {
     insert(rows: Rows): void;
     prune(nowMs: number, limits?: number | PruneLimits): Pruned;
     pruneStats(): PruneStats;
+    readonly checkpointsReady: Promise<void>;
+    checkpointStats(): CheckpointStats;
     sizes(): {
         readonly [signal in Signal]: SignalSize;
     } & {
@@ -1314,6 +1343,7 @@ export interface Store {
     };
     fileBytes(): number;
     close(): void;
+    readonly closed: Promise<void>;
 }
 
 ### dist/store.d.ts#StoreOptions
@@ -1321,6 +1351,8 @@ export interface StoreOptions {
     readonly rules?: RetentionRules | undefined;
     readonly batch?: number | undefined;
     readonly clock?: (() => number) | undefined;
+    readonly checkpoints?: "commit" | "worker" | undefined;
+    readonly checkpointEveryMs?: number | undefined;
 }
 
 ### dist/store.d.ts#TIME_COLUMN

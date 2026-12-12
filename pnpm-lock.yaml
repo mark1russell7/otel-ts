@@ -323,8 +323,8 @@ importers:
         specifier: ^0.13.9
         version: 0.13.9(@grpc/grpc-js@1.14.7)(@mark1russell7/otel-ts@+)(@opentelemetry/api@1.10.0)(@opentelemetry/instrumentation-runtime-node@0.38.0(@opentelemetry/api@1.10.0))(ws@8.23.1)(zod@4.6.7)
       '@mark1russell7/sqlite':
-        specifier: ^0.7.1
-        version: 0.7.4
+        specifier: ^0.8.1
+        version: 0.8.2(@opentelemetry/api@1.10.0)
       '@mark1russell7/text':
         specifier: ^0.0.30
         version: 0.0.30
@@ -1415,9 +1415,14 @@ packages:
       react:
         optional: true
 
-  '@mark1russell7/sqlite@0.7.4':
-    resolution: {integrity: sha512-IxkRm99TwIL7ZXuFHZZ9wTuO7sjmmjPorPNPiu2n0jL1W5OtU6nvev1iQ5bW6NRuch8pmBEVduGiMeiEsEzX2w==}
+  '@mark1russell7/sqlite@0.8.2':
+    resolution: {integrity: sha512-0JECk84vhpaMihRqLpHKQe0URqfm9Nmdbl01RMfdGVIKJAIGj1zYy4JPx3RLjHuZmV34Fcf1gk2XUpDJbqJqcA==}
     engines: {node: '>=22.13'}
+    peerDependencies:
+      '@opentelemetry/api': ^1.9.0
+    peerDependenciesMeta:
+      '@opentelemetry/api':
+        optional: true
 
   '@mark1russell7/text@0.0.28':
     resolution: {integrity: sha512-U8yHa7xHpvb//aLjTyowHF4hksms/VKGyDKsyj+2sQcmFZWEUfluUilbhVsj7TxruMb/yv8tp65TtU8ZFAWgbw==}
@@ -5065,7 +5070,9 @@ snapshots:
       '@types/react': 19.3.3
       react: 19.3.1
 
-  '@mark1russell7/sqlite@0.7.4': {}
+  '@mark1russell7/sqlite@0.8.2(@opentelemetry/api@1.10.0)':
+    optionalDependencies:
+      '@opentelemetry/api': 1.10.0
 
   '@mark1russell7/text@0.0.28': {}
 

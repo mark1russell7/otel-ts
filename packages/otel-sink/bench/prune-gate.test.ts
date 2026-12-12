@@ -18,12 +18,12 @@ const ARM_US: Readonly<Record<PruneArmId, number>> = {
   "no-errors-index": STORE_US - PART_US.errors,
   "cache-64m": STORE_US - PART_US.cache,
   budget: STORE_US * 1.1,
-  "budget-no-checkpoint": STORE_US * 1.05,
+  "budget-commit": STORE_US * 1.05,
 };
 
 /**
  * Made-up children of `jobs` jobs: each arm takes the time of its cost, with a small noise of the round, and a vacuum of
- * 100 ms. The arm `budget` stops the event loop for `stopMs`, and the arm `budget-no-checkpoint` for twice `stopMs`.
+ * 100 ms. The arm `budget` stops the event loop for `stopMs`, and the arm `budget-commit` for twice `stopMs`.
  */
 function children(jobs: number, rounds: number, stopMs: number): ChildRecord[] {
   const records: ChildRecord[] = [];
@@ -83,7 +83,7 @@ describe("pruneRead", () => {
     // The gate reads only the arm `budget`. The arm with no checkpoint at a commit only reports, also beyond the limit.
     const within = pruneRead(children(2, 3, STOP_LIMIT_MS));
     expect(within.stop).toBe("within");
-    const other = within.stops.find((item) => item.arm === "budget-no-checkpoint" && item.job === "2");
+    const other = within.stops.find((item) => item.arm === "budget-commit" && item.job === "2");
     expect(other).toMatchObject({ longestMs: 2 * STOP_LIMIT_MS, firstMs: STOP_LIMIT_MS, walBytes: 3 * 2 ** 20 });
     // The longest step of each kind is the most over the rounds of the job.
     expect(other?.steps).toEqual({ statement: STOP_LIMIT_MS + 2, commit: STOP_LIMIT_MS / 2 + 2, sweep: 1, vacuum: 0.5 });

@@ -1,14 +1,14 @@
 /**
- * The read of the prune gate of the store: the time of a prune of 100k spans, the cost of each part of the delete of one
- * span row, and the longest stop of the event loop in a prune with a time budget.
+ * The read of the prune gate of the store. It gives the time of a prune of 100k spans and the cost of each part of the
+ * delete of one span row. It also gives the longest stop of the event loop in a prune with a time budget.
  *
  * Each job of CI runs the arms of `freshRun` of rigor-bench (`bench/prune.ts`) in the order `arms`. Each arm of each
  * round is a fresh child (`bench/prune-child.ts`) on a fresh copy of a fixture file. The base arm `bare` has no delete
  * trigger and no index of the spans but the index on the time. Each other arm takes away one part of the delete of a
  * span row, or keeps all of them. Thus the difference of the times of two arms in one round is the cost of one part.
  *
- * - The cost of a part is the median over the rounds of a job of (time of `store` - time of the arm) / rows, for the
- *   time of the deletes without the free of the pages. The read gives it for each job and the median of the jobs.
+ * - The cost of a part is the median over the rounds of a job of (time of `store` - time of the arm) / rows. The
+ *   times are of the deletes, without the free of the pages. The read gives it for each job and the median of the jobs.
  * - The stop gate is a limit of the product: no prune of the arm `budget` stops the event loop for more than
  *   `STOP_LIMIT_MS`. It decides the check from the first run.
  * - The time gates (`store` against `bare`, and `budget` against `store`) only report until they have a margin. With
@@ -106,8 +106,8 @@ export function* fixtureSpans(seed: string = FIXTURE_SEED, chunk = 1000): Genera
 }
 
 /**
- * The statements of the delete of one span row: the delete of the prune and the statements of its triggers, with the
- * values of a row as parameters. `EXPLAIN QUERY PLAN` of each gives its reads.
+ * The statements of the delete of one span row: the delete of the prune and the statements of its triggers. The
+ * parameters are the values of a row. `EXPLAIN QUERY PLAN` of each gives its reads.
  */
 export const DELETE_STATEMENTS = {
   "the delete of the spans past their age": "DELETE FROM spans WHERE rowid IN (SELECT rowid FROM spans WHERE start_ns < ? ORDER BY start_ns LIMIT ?)",
@@ -156,8 +156,10 @@ export interface PruneArm {
   readonly indexes: readonly string[];
   /** The page cache of the connection in KiB, or the default of SQLite (2 MiB) */
   readonly cacheKib?: number;
-  /** The pragma `wal_autocheckpoint` of the connection in pages, or the default of the store. The value 0 turns the checkpoint at a commit off. */
-  readonly autocheckpointPages?: number;
+  /** The place of the checkpoints of the write-ahead log (the option `checkpoints` of `openStore`): `commit` by default */
+  readonly checkpoints?: "commit" | "worker";
+  /** The time between two rounds of the worker of checkpoints, in milliseconds */
+  readonly checkpointEveryMs?: number;
   /** `full` is one prune with no limit. `budget` is the loop of the retention worker: prunes with a time budget. */
   readonly mode: "full" | "budget";
   /** The part of the delete of a row that the arm takes away, against the arm `against` */
@@ -184,9 +186,11 @@ export const PRUNE_ARMS = {
   "no-service-index": { triggers: [], indexes: ["spans_service_start"], mode: "full", part: "the index spans_service_start" },
   "no-errors-index": { triggers: [], indexes: ["spans_errors"], mode: "full", part: "the index spans_errors" },
   "cache-64m": { triggers: [], indexes: [], cacheKib: 65_536, mode: "full", part: "the misses of the default page cache" },
-  budget: { triggers: [], indexes: [], mode: "budget" },
-  // The loop of the arm `budget` with no checkpoint of the write-ahead log at a commit. The close does the checkpoint.
-  "budget-no-checkpoint": { triggers: [], indexes: [], autocheckpointPages: 0, mode: "budget" },
+  // The loop of the retention worker of the service: the checkpoints of the log run in a worker thread. A round each
+  // 100 ms overlaps the prune, thus the gate sees the deletes while the worker copies the log.
+  budget: { triggers: [], indexes: [], checkpoints: "worker", checkpointEveryMs: 100, mode: "budget" },
+  // The same loop with the checkpoint at a commit, as the store did before the worker. Its stop only reports.
+  "budget-commit": { triggers: [], indexes: [], checkpoints: "commit", mode: "budget" },
 } as const satisfies Readonly<Record<string, PruneArm>>;
 
 /** The id of an arm */
@@ -285,7 +289,7 @@ export interface JobStop {
 
 /** The read of the gate over the jobs */
 export interface PruneRead {
-  /** The cost of each part of the delete of a span row, with the parts of the base arm and of the free of the pages */
+  /** The cost of each part of the delete of a span row, also of the parts of the base arm and of the page free */
   readonly costs: readonly PartCost[];
   /** The A/A noise of a cost: the median over the rounds of |time of `bare` - time of its copy| / rows, in microseconds */
   readonly noise: PartCost;
