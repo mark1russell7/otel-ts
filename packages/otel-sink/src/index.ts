@@ -95,12 +95,6 @@ export const PRUNE_BATCHES = 20;
  */
 export const PRUNE_BUDGET_MS = 50;
 
-/**
- * The time between two rounds of the worker of checkpoints of the service, in milliseconds. A prune with work left waits
- * for the copy of its log before the next prune. Thus a short round keeps the retention fast.
- */
-export const CHECKPOINT_ROUND_MS = 100;
-
 /** These are the options of the service. */
 export interface Options {
   /** This number is the port of the API. */
@@ -124,8 +118,6 @@ export interface Options {
    * is `worker`: a worker thread does them, so no commit of a prune holds the intake for the copy and its sync.
    */
   readonly checkpoints?: "commit" | "worker" | undefined;
-  /** This time is the time between two rounds of the worker of checkpoints, in milliseconds. The default is `CHECKPOINT_ROUND_MS`. */
-  readonly checkpointEveryMs?: number | undefined;
   /** This function gives the time in milliseconds since the epoch. The default is `Date.now`. */
   readonly now?: (() => number) | undefined;
   /** This function gets each failure of a prune. The default does nothing: the next prune tries again after its backoff. */
@@ -165,14 +157,12 @@ export const declare = (options: Options): ServiceBuilder => {
     return opened;
   };
   // The prune of the store, on a loop. A throw is a failure, and the loop waits its backoff. Each iteration does at most
-  // PRUNE_BATCHES deletes in the time budget. When the prune is not done, the iteration holds until the worker of
-  // checkpoints copied the log of the prune, and it gives "more". The loop then starts the next iteration on a timer of
-  // zero. Thus the intake goes on between two parts, no part writes the log while the worker copies a large log, and
-  // each part ends in its bound, before the cap of the drain of each profile.
+  // PRUNE_BATCHES deletes in the time budget, in a pause of the worker of checkpoints (Store.pruneStep). When the prune
+  // is not done, the iteration holds until the worker copied the log of the prune, and it gives "more". The loop then
+  // starts the next iteration on a timer of zero. Thus the intake goes on between two parts, no copy and no sync of the
+  // worker share the disk with a delete, and each part ends in its bound, before the cap of the drain of each profile.
   const pruneBudgetMs = options.pruneBudgetMs ?? PRUNE_BUDGET_MS;
   if (!(pruneBudgetMs > 0 && Number.isFinite(pruneBudgetMs))) throw new RangeError(`pruneBudgetMs must be a finite number above 0: ${pruneBudgetMs}`);
-  const checkpointEveryMs = options.checkpointEveryMs ?? CHECKPOINT_ROUND_MS;
-  if (!(checkpointEveryMs > 0 && Number.isFinite(checkpointEveryMs))) throw new RangeError(`checkpointEveryMs must be a finite number above 0: ${checkpointEveryMs}`);
   const retention = workerLoop(
     {
       worker_sleep: s(options.pruneEverySeconds ?? 60),
@@ -184,10 +174,8 @@ export const declare = (options: Options): ServiceBuilder => {
     },
     {
       iteration: async ({ signal }) => {
-        const current = store();
-        if (current.prune(now(), { batches: PRUNE_BATCHES, budgetMs: pruneBudgetMs }).done) return undefined;
-        await current.holdForCheckpoints({ signal });
-        return "more";
+        const step = await store().pruneStep(now(), { batches: PRUNE_BATCHES, budgetMs: pruneBudgetMs }, { signal });
+        return step.pruned.done ? undefined : "more";
       },
       onError: options.onPruneError,
     },
@@ -222,7 +210,6 @@ export const declare = (options: Options): ServiceBuilder => {
         opened = openStore(options.path, {
           rules: options.rules,
           checkpoints: options.checkpoints ?? "worker",
-          checkpointEveryMs,
         });
         await opened.checkpointsReady;
       },

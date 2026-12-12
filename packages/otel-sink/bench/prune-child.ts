@@ -4,13 +4,13 @@
  *
  * - An arm in the mode `full` does one prune with no limit, as the store did before the time budget.
  * - An arm in the mode `budget` does the loop of the retention worker. It does prunes with a time budget until a prune
- *   is done, and the event loop turns between two prunes. The arm `budget` has the worker of checkpoints of the service,
- *   and it holds each prune with work left until the worker copied the log.
+ *   is done, and the event loop turns between two prunes. The arm `budget` has the worker of checkpoints of the service.
+ *   It does each prune as a `pruneStep`: in a pause of the worker, with a hold after a prune with work left.
  *
  * The line has `ms` (the sum of the times of the prunes), `rows`, `vacuumMs`, `longestMs`, `calls` and `loopMaxMs`. It
  * also has `steps` (the longest step of each kind over the prunes), `firstMs` (the time of the first prune) and
  * `walBytes` (the size of the write-ahead log after the prunes). Its `checkpoints` gives the place and the notes of the
- * checkpoints, and `holds` gives the sum of the times of the holds and the count of their ends.
+ * checkpoints. Its `holds` gives the sum of the times of the holds and the count of their ends.
  * A child that deletes another count of rows than the fixture has past their age is an error.
  *
  * Usage: `node bench/prune-child.ts --arm <id> --db <file> --case <id>`
@@ -41,11 +41,13 @@ delay.enable();
 if (arm.mode === "full") calls.push(store.prune(PRUNE_NOW_MS));
 else
   for (;;) {
-    const pruned = store.prune(PRUNE_NOW_MS, { batches: BUDGET_BATCHES, budgetMs: BUDGET_MS });
+    const limits = { batches: BUDGET_BATCHES, budgetMs: BUDGET_MS };
+    // The time of a step is the time of its prune: the pause and the hold do not stop the event loop.
+    const pruned = arm.loop === "step" ? (await store.pruneStep(PRUNE_NOW_MS, limits)).pruned : store.prune(PRUNE_NOW_MS, limits);
     calls.push(pruned);
     if (pruned.done) break;
     await turn();
-    if (arm.hold === true) await store.holdForCheckpoints();
+    if (arm.loop === "hold") await store.holdForCheckpoints();
   }
 delay.disable();
 // The size of the log before the close: the close of the last connection does a checkpoint.

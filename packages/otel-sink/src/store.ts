@@ -23,6 +23,7 @@ import {
   startCheckpointWorker,
   transaction,
   type CheckpointNote,
+  type CheckpointOutcome,
   type CheckpointWorker,
   type Migration,
 } from "@mark1russell7/sqlite";
@@ -241,16 +242,16 @@ export const CHECKPOINT_NOTE_KINDS: readonly CheckpointNoteKind[] = ["behind", "
 /**
  * The end of a hold of a prune for the worker of checkpoints.
  *
- * - `none`: the worker does not do the checkpoints. Thus the hold did not wait.
- * - `caught-up`: the log had `HOLD_PAGES` pages or fewer that wait for a copy.
- * - `rounds`: the SQLite of the store has no mode `NOOP`. Thus the hold waited two rounds of the worker.
+ * - `none`: the worker does not do the checkpoints, or it ended. Thus the hold did not wait.
+ * - `caught-up`: after a round of the worker, the log had `HOLD_PAGES` pages or fewer that wait for a copy.
+ * - `fault`: the checkpoint of the round failed. The notes of the worker count the faults.
  * - `limit`: the hold stopped at its longest time, and the log had more pages that wait for a copy.
  * - `abort`: the signal of the caller aborted.
  */
-export type HoldEnd = "none" | "caught-up" | "rounds" | "limit" | "abort";
+export type HoldEnd = "none" | "caught-up" | "fault" | "limit" | "abort";
 
 /** The ends of a hold, in a fixed order */
-export const HOLD_ENDS: readonly HoldEnd[] = ["none", "caught-up", "rounds", "limit", "abort"];
+export const HOLD_ENDS: readonly HoldEnd[] = ["none", "caught-up", "fault", "limit", "abort"];
 
 /** One hold of a prune for the worker of checkpoints */
 export interface Hold {
@@ -269,8 +270,17 @@ export const HOLD_PAGES = 64;
 /** The longest hold of a prune for the worker of checkpoints, in milliseconds. Thus a slow worker does not stop the prunes. */
 export const HOLD_MAX_MS = 1000;
 
-/** The time between two reads of the log in a hold, in milliseconds */
+/** The time between two rounds of a hold, when a reader stopped the copy of the first round, in milliseconds */
 const HOLD_READ_MS = 5;
+
+/** The hold of a prune that is done: the step does not hold */
+const NO_HOLD: Hold = { ms: 0, end: "none" };
+
+/** One step of the retention: one prune, and the hold after it */
+export interface PruneStep {
+  readonly pruned: Pruned;
+  readonly hold: Hold;
+}
 
 /** The state of the checkpoints of a store. The counts are in memory, thus they start at 0 when the store opens again. */
 export interface CheckpointStats {
@@ -329,12 +339,22 @@ export interface Store {
    */
   checkpointBehind(): number | undefined;
   /**
-   * This method holds the next prune until the worker of checkpoints copied the log of the last prune. It waits until the
-   * log has `HOLD_PAGES` pages or fewer that wait for a copy, or for at most `maxMs` (`HOLD_MAX_MS` by default). Thus
-   * no prune writes the log while the worker copies a large log and syncs the file. A store with its checkpoints at a
-   * commit does not wait.
+   * This method holds the next prune until the worker of checkpoints copied the log of the last prune. It asks the worker
+   * for a round, until the log has `HOLD_PAGES` pages or fewer that wait for a copy. It waits for at most `maxMs`
+   * (`HOLD_MAX_MS` by default). Thus no prune writes a large log that waits for a copy. A store with its checkpoints at
+   * a commit does not wait.
    */
   holdForCheckpoints(options?: { readonly maxMs?: number | undefined; readonly signal?: AbortSignal | undefined }): Promise<Hold>;
+  /**
+   * This method does one prune in a pause of the worker of checkpoints. Then it holds the next prune with
+   * `holdForCheckpoints`, when the prune is not done. Thus no copy and no sync of the worker share the disk with a delete.
+   * A store with its checkpoints at a commit only prunes.
+   */
+  pruneStep(
+    nowMs: number,
+    limits?: number | PruneLimits,
+    options?: { readonly maxHoldMs?: number | undefined; readonly signal?: AbortSignal | undefined },
+  ): Promise<PruneStep>;
   /** This method gives the count and the size of the rows of each signal, and of the events of each rule by its pattern. */
   sizes(): { readonly [signal in Signal]: SignalSize } & { readonly profiles: SignalSize; readonly events: { readonly [pattern: string]: SignalSize } };
   /**
@@ -746,8 +766,10 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
 
   // The checkpoints of the log. The worker gets the absolute path, and it opens its own connection at each round.
   const checkpointing = { place: "commit" as CheckpointPlace, notes: { behind: 0, "caught-up": 0, slow: 0, fault: 0 }, lastNote: undefined as CheckpointNote | undefined, ended: undefined as string | undefined };
-  const holds = { ends: { none: 0, "caught-up": 0, rounds: 0, limit: 0, abort: 0 } as Record<HoldEnd, number>, ms: 0 };
+  const holds = { ends: { none: 0, "caught-up": 0, fault: 0, limit: 0, abort: 0 } as Record<HoldEnd, number>, ms: 0 };
   const everyMs = options.checkpointEveryMs ?? CHECKPOINT_EVERY_MS;
+  // The path of the file in the outcomes of the worker: the worker writes "/" between the folders.
+  const workerPath = resolve(path).replaceAll("\\", "/");
   // An older SQLite does a PASSIVE checkpoint for the mode NOOP, thus the store reads the counts only with the mode.
   const noop = hasNoopCheckpoint(db);
   const behind = (): number | undefined => {
@@ -810,7 +832,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     );
   }
 
-  return {
+  const store: Store = {
     db,
     rules,
     checkpointsReady,
@@ -939,20 +961,40 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         holds.ms += ms;
         return { ms, end: cause };
       };
-      if (closed || checkpointing.place !== "worker") return end("none");
-      if (!noop) {
-        // With no count of the log, two rounds of the worker give it the time of one copy of the log of the prune.
-        await wait(Math.min(maxMs, 2 * everyMs), signal);
-        return end(signal?.aborted === true ? "abort" : "rounds");
-      }
       for (;;) {
-        const pages = behind();
-        if (pages !== undefined && pages <= HOLD_PAGES) return end("caught-up");
+        const current = worker;
+        if (closed || current === undefined || checkpointing.place !== "worker") return end("none");
         if (signal?.aborted === true) return end("abort");
-        if (performance.now() - start >= maxMs) return end("limit");
-        await wait(Math.min(HOLD_READ_MS, Math.max(0, maxMs - (performance.now() - start))), signal);
-        if (closed || checkpointing.place !== "worker") return end("none");
+        let outcomes: readonly CheckpointOutcome[];
+        try {
+          outcomes = await current.round();
+        } catch {
+          // The worker ended. Its end gives the checkpoints to the commits again.
+          return end("none");
+        }
+        // A file with no log file gets no checkpoint, and it has no page that waits for a copy.
+        const outcome = outcomes.find((each) => each.path === workerPath);
+        if (outcome === undefined) return end("caught-up");
+        if (outcome.kind === "fault") return end("fault");
+        if (outcome.log - outcome.checkpointed <= HOLD_PAGES) return end("caught-up");
+        // A reader of the store stopped the copy at its snapshot. The next round copies past it when the read ends. An
+        // abort ends the wait, and the next pass of the loop ends the hold.
+        const left = maxMs - (performance.now() - start);
+        if (left <= 0) return end("limit");
+        await wait(Math.min(HOLD_READ_MS, left), signal);
       }
+    },
+    async pruneStep(nowMs, limits, { maxHoldMs, signal } = {}) {
+      const current = checkpointing.place === "worker" ? worker : undefined;
+      // A worker that ended gives no pause. Then the commits do the checkpoints, and the prune goes on.
+      await current?.pause().catch(() => undefined);
+      let pruned: Pruned;
+      try {
+        pruned = store.prune(nowMs, limits);
+      } finally {
+        current?.resume();
+      }
+      return { pruned, hold: pruned.done ? NO_HOLD : await store.holdForCheckpoints({ maxMs: maxHoldMs, signal }) };
     },
     pruneStats() {
       const costOf = (part: Part): number | undefined => rowCosts.get(part.sizeKey);
@@ -1000,6 +1042,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
       void Promise.resolve(stopping).then(markClosed);
     },
   };
+  return store;
 };
 
 /**

@@ -119,5 +119,5 @@ groups:
       - id: otel_sink.prune.hold.end
         type: string
         stability: development
-        brief: The end of a hold of a prune for the worker of checkpoints. No wait, a log that caught up, two rounds, the time limit or an abort.
-        examples: ["none", "caught-up", "rounds", "limit", "abort"]
+        brief: The end of a hold of a prune for the worker of checkpoints. No wait, a log that caught up, a fault, the time limit or an abort.
+        examples: ["none", "caught-up", "fault", "limit", "abort"]

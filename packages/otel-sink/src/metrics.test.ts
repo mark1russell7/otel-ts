@@ -125,7 +125,7 @@ describe("the metrics of the sink", () => {
       expect(commit.values.get(SINK_METRICS.pruneHoldTime)).toBe(0);
 
       const notes = { behind: 2, "caught-up": 1, slow: 0, fault: 3 };
-      const holds = { none: 0, "caught-up": 7, rounds: 0, limit: 1, abort: 0 };
+      const holds = { none: 0, "caught-up": 7, fault: 2, limit: 1, abort: 0 };
       const worker: Store = {
         ...store,
         checkpointStats: () => ({ place: "worker", notes, lastNote: undefined, ended: undefined, holds, holdMs: 1500 }),

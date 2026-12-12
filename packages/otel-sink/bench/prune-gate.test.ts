@@ -1,7 +1,7 @@
 import { armOrder } from "@mark1russell7/rigor-bench";
 import { describe, expect, it } from "vitest";
 import { openStore } from "../src/store.ts";
-import { AA_ARM, AGED_SPANS, deletePlans, fixtureSpans, KEPT_SPANS, PRUNE_ARMS, PRUNE_NOW_MS, pruneRead, STOP_LIMIT_MS, type ChildRecord, type PruneArmId } from "./prune-gate.ts";
+import { AA_ARM, AGED_SPANS, deletePlans, fixtureSpans, KEPT_SPANS, PRUNE_ARMS, PRUNE_NOW_MS, pruneRead, STOP_LIMIT_MS, WAL_LIMIT_BYTES, type ChildRecord, type PruneArmId } from "./prune-gate.ts";
 
 const ROWS = AGED_SPANS;
 /** The made-up cost of each part of the delete of a row, in microseconds */
@@ -18,7 +18,7 @@ const ARM_US: Readonly<Record<PruneArmId, number>> = {
   "no-errors-index": STORE_US - PART_US.errors,
   "cache-64m": STORE_US - PART_US.cache,
   budget: STORE_US * 1.1,
-  "budget-no-hold": STORE_US * 1.08,
+  "budget-no-pause": STORE_US * 1.08,
   "budget-commit": STORE_US * 1.05,
 };
 
@@ -93,6 +93,19 @@ describe("pruneRead", () => {
     expect(old.stops[0]?.steps).toBeUndefined();
     const noBudget = children(1, 2, 60).filter((child) => child.arm !== "budget");
     expect(pruneRead(noBudget).stop).toBe("no read");
+  });
+
+  it("passes the gate of the size of the log at the limit, and blocks it above the limit", () => {
+    const withLog = (bytes: number | undefined): ChildRecord[] =>
+      children(1, 2, 60).map((child) => (child.arm === "budget" ? { ...child, walBytes: bytes } : child));
+    expect(pruneRead(children(1, 2, 60)).wal).toBe("within");
+    expect(pruneRead(withLog(WAL_LIMIT_BYTES)).wal).toBe("within");
+    expect(pruneRead(withLog(WAL_LIMIT_BYTES + 1)).wal).toBe("beyond");
+    // The gate reads only the arm `budget`: a large log of another arm only reports.
+    const other = children(1, 2, 60).map((child) => (child.arm === "budget-no-pause" ? { ...child, walBytes: 8 * WAL_LIMIT_BYTES } : child));
+    expect(pruneRead(other).wal).toBe("within");
+    // A child with no size of the log gives no read.
+    expect(pruneRead(children(1, 2, 60).map(({ walBytes: _walBytes, ...child }) => child)).wal).toBe("no read");
   });
 
   it("gives the margin of each time claim from 5 jobs, and no margin from 4", () => {

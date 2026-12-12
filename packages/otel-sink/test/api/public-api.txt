@@ -12,7 +12,6 @@ type ApiOptions: dist/api.d.ts#ApiOptions
 BURN_WINDOWS: dist/slo.d.ts#BURN_WINDOWS
 BudgetView: dist/slo.d.ts#BudgetView
 CHECKPOINT_NOTE_KINDS: dist/store.d.ts#CHECKPOINT_NOTE_KINDS
-CHECKPOINT_ROUND_MS: dist/index.d.ts#CHECKPOINT_ROUND_MS
 CONVENTION_NAMESPACES: dist/shape.d.ts#CONVENTION_NAMESPACES
 COVERAGE_SIGNALS: dist/coverage.d.ts#COVERAGE_SIGNALS
 CheckpointNoteKind: dist/store.d.ts#CheckpointNoteKind
@@ -109,6 +108,7 @@ PromqlPlan: dist/promql.d.ts#PromqlPlan
 PromqlWindow: dist/promql.d.ts#PromqlWindow
 PruneLimits: dist/store.d.ts#PruneLimits
 PruneStats: dist/store.d.ts#PruneStats
+PruneStep: dist/store.d.ts#PruneStep
 PruneSteps: dist/store.d.ts#PruneSteps
 Pruned: dist/store.d.ts#Pruned
 QUERY_ROUTES: dist/routes.d.ts#QUERY_ROUTES
@@ -362,9 +362,6 @@ export declare const coverage: (db: DatabaseSync, window: CoverageWindow) => Cov
 ### dist/coverage.d.ts#coverageWindowProblems
 export declare const coverageWindowProblems: (window: CoverageWindow) => string[];
 
-### dist/index.d.ts#CHECKPOINT_ROUND_MS
-export declare const CHECKPOINT_ROUND_MS = 100;
-
 ### dist/index.d.ts#Options
 export interface Options {
     readonly port: number;
@@ -376,7 +373,6 @@ export interface Options {
     readonly pruneEverySeconds?: number | undefined;
     readonly pruneBudgetMs?: number | undefined;
     readonly checkpoints?: "commit" | "worker" | undefined;
-    readonly checkpointEveryMs?: number | undefined;
     readonly now?: (() => number) | undefined;
     readonly onPruneError?: ((error: unknown, failures: number) => void) | undefined;
     readonly shapeCheckEverySeconds?: number | undefined;
@@ -1372,7 +1368,7 @@ export interface Hold {
 }
 
 ### dist/store.d.ts#HoldEnd
-export type HoldEnd = "none" | "caught-up" | "rounds" | "limit" | "abort";
+export type HoldEnd = "none" | "caught-up" | "fault" | "limit" | "abort";
 
 ### dist/store.d.ts#MIGRATIONS
 export declare const MIGRATIONS: readonly Migration[];
@@ -1391,6 +1387,12 @@ export interface PruneStats {
     readonly lastMs: number;
     readonly behind: boolean;
     readonly rowCostMs: RowCosts;
+}
+
+### dist/store.d.ts#PruneStep
+export interface PruneStep {
+    readonly pruned: Pruned;
+    readonly hold: Hold;
 }
 
 ### dist/store.d.ts#PruneSteps
@@ -1463,6 +1465,10 @@ export interface Store {
         readonly maxMs?: number | undefined;
         readonly signal?: AbortSignal | undefined;
     }): Promise<Hold>;
+    pruneStep(nowMs: number, limits?: number | PruneLimits, options?: {
+        readonly maxHoldMs?: number | undefined;
+        readonly signal?: AbortSignal | undefined;
+    }): Promise<PruneStep>;
     sizes(): {
         readonly [signal in Signal]: SignalSize;
     } & {

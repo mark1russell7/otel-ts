@@ -31,6 +31,7 @@ import {
   PRUNE_CASES,
   pruneRead,
   STOP_LIMIT_MS,
+  WAL_LIMIT_BYTES,
   type ChildRecord,
   type PruneArm,
   type PruneArmId,
@@ -157,7 +158,10 @@ function verdict(folder: string): void {
   }
   out.line(JSON.stringify({ record: "run limit", jobs, derived: read.derived }));
 
-  const cases: { case: string; outcome: string }[] = [{ case: "longest stop", outcome: read.stop }];
+  const cases: { case: string; outcome: string }[] = [
+    { case: "longest stop", outcome: read.stop },
+    { case: "log size", outcome: read.wal },
+  ];
   for (const claim of ["store", "budget"] as const) {
     const gate = read.gates[claim];
     const derived = read.derived[claim];
@@ -171,7 +175,8 @@ function verdict(folder: string): void {
   }
   const gated = read.stops.filter((stop) => stop.arm === "budget");
   const worst = gated.length === 0 ? undefined : Math.max(...gated.map((stop) => Math.max(stop.longestMs, stop.loopMaxMs)));
-  const reason = `the longest stop of the event loop in a prune with a time budget is ${worst?.toFixed(1) ?? "no read"} ms, and the limit is ${STOP_LIMIT_MS} ms, over ${jobs} jobs`;
+  const walWorst = gated.length === 0 || gated.some((stop) => stop.walBytes === undefined) ? undefined : Math.max(...gated.map((stop) => stop.walBytes ?? 0));
+  const reason = `the longest stop of the event loop in a prune with a time budget is ${worst?.toFixed(1) ?? "no read"} ms, and the limit is ${STOP_LIMIT_MS} ms. The largest log is ${walWorst === undefined ? "no read" : `${(walWorst / 2 ** 20).toFixed(1)} MiB`}, and the limit is ${WAL_LIMIT_BYTES / 2 ** 20} MiB, over ${jobs} jobs`;
   writeGateLine(gateLine(cases, { title: "otel-sink prune", enforced: true, reason }));
   const blocked = cases.some((item) => item.outcome === "beyond");
   const noRead = cases.some((item) => item.outcome === "no read" || item.outcome === "cannot decide");

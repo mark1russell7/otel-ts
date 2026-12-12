@@ -6,8 +6,8 @@
 #
 # The read gives the cost of each part of the delete of one span row: the triggers of the size, the links and the
 # references, the indexes of the spans and the page cache. The gate: no prune of the arm budget (the loop of the
-# retention worker, 50 ms for each prune) stops the event loop for more than 100 ms. The time claims (store against
-# bare, budget against store) only report until 5 runs give their margins.
+# retention worker, 50 ms for each prune) stops the event loop for more than 100 ms, and no child of it leaves a log of
+# more than 20 MiB. The time claims (store against bare, budget against store) only report until 5 runs give their margins.
 # The job changes gives the match, and the job Measure Prune OK gives the result.
 name: Measure Prune
 

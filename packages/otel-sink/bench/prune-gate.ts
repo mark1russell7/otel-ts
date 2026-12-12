@@ -11,6 +11,8 @@
  *   times are of the deletes, without the free of the pages. The read gives it for each job and the median of the jobs.
  * - The stop gate is a limit of the product: no prune of the arm `budget` stops the event loop for more than
  *   `STOP_LIMIT_MS`. It decides the check from the first run.
+ * - The gate of the log: no child of the arm `budget` leaves a write-ahead log larger than `WAL_LIMIT_BYTES`. Thus a
+ *   prune that does not wait for the copies of the worker fails the check.
  * - The time gates (`store` against `bare`, and `budget` against `store`) only report until they have a margin. With
  *   5 jobs or more, the read gives the margin of each: `runLimit()` over the log ratio of each job.
  */
@@ -144,6 +146,12 @@ export const MIN_PRUNE_JOBS = 5;
 /** The longest stop of the event loop by a prune of the arm `budget`, in milliseconds: the limit of the product */
 export const STOP_LIMIT_MS = 100;
 
+/**
+ * The largest write-ahead log after the prunes of the arm `budget`, in bytes. With the hold, run 48930119126 gave 8.8 to
+ * 14.3 MiB in 5 jobs: the worst plus the spread is 19.8 MiB. With no hold, the log grew to 126 to 145 MiB.
+ */
+export const WAL_LIMIT_BYTES = 20 * 2 ** 20;
+
 /** The time budget of each prune of the arm `budget`: the default of the retention worker, `PRUNE_BUDGET_MS` */
 export const BUDGET_MS = 50;
 
@@ -158,10 +166,17 @@ export interface PruneArm {
   readonly cacheKib?: number;
   /** The place of the checkpoints of the write-ahead log (the option `checkpoints` of `openStore`): `commit` by default */
   readonly checkpoints?: "commit" | "worker";
-  /** The time between two rounds of the worker of checkpoints, in milliseconds */
+  /** The time between two rounds of the timer of the worker of checkpoints, in milliseconds: the default of the store by default */
   readonly checkpointEveryMs?: number;
-  /** The loop holds each prune with work left until the worker copied the log (`holdForCheckpoints`), as the retention worker does. */
-  readonly hold?: boolean;
+  /**
+   * The loop of an arm with a time budget:
+   * - `step`: each prune is a `pruneStep` of the store, as the retention worker does. The prune runs in a pause of the
+   *   worker of checkpoints, and a prune with work left holds until the worker copied the log.
+   * - `hold`: each prune with work left holds until the worker copied the log, with no pause. Thus a round of the timer
+   *   can copy the log and sync the file during a prune.
+   * - no loop: each prune only prunes.
+   */
+  readonly loop?: "step" | "hold";
   /** `full` is one prune with no limit. `budget` is the loop of the retention worker: prunes with a time budget. */
   readonly mode: "full" | "budget";
   /** The part of the delete of a row that the arm takes away, against the arm `against` */
@@ -188,11 +203,12 @@ export const PRUNE_ARMS = {
   "no-service-index": { triggers: [], indexes: ["spans_service_start"], mode: "full", part: "the index spans_service_start" },
   "no-errors-index": { triggers: [], indexes: ["spans_errors"], mode: "full", part: "the index spans_errors" },
   "cache-64m": { triggers: [], indexes: [], cacheKib: 65_536, mode: "full", part: "the misses of the default page cache" },
-  // The loop of the retention worker of the service: the checkpoints of the log run in a worker thread, a round each
-  // 100 ms, and each prune with work left holds until the worker copied its log.
-  budget: { triggers: [], indexes: [], checkpoints: "worker", checkpointEveryMs: 100, hold: true, mode: "budget" },
-  // The same loop with no hold: the prunes write the log while the worker copies it and syncs the files. Its stop only reports.
-  "budget-no-hold": { triggers: [], indexes: [], checkpoints: "worker", checkpointEveryMs: 100, mode: "budget" },
+  // The loop of the retention worker of the service: the checkpoints of the log run in a worker thread, each prune runs
+  // in a pause of the worker, and each prune with work left holds until a round of the worker copied its log.
+  budget: { triggers: [], indexes: [], checkpoints: "worker", loop: "step", mode: "budget" },
+  // The same loop with no pause and a round of the timer each 100 ms, as the store did before the pause. A round of the
+  // timer can copy the log and sync the file during a prune. Its stop only reports: it is the flip of the pause.
+  "budget-no-pause": { triggers: [], indexes: [], checkpoints: "worker", checkpointEveryMs: 100, loop: "hold", mode: "budget" },
   // The same loop with the checkpoint at a commit, as the store did before the worker. Its stop only reports.
   "budget-commit": { triggers: [], indexes: [], checkpoints: "commit", mode: "budget" },
 } as const satisfies Readonly<Record<string, PruneArm>>;
@@ -301,6 +317,8 @@ export interface PruneRead {
   readonly stops: readonly JobStop[];
   /** The outcome of the stop gate: `within`, `beyond`, or `no read` with no child of the arm `budget` */
   readonly stop: "within" | "beyond" | "no read";
+  /** The outcome of the gate of the size of the log (`WAL_LIMIT_BYTES`): `no read` when a child of the arm `budget` gives no size */
+  readonly wal: "within" | "beyond" | "no read";
   /** The margin of each time claim that the jobs give, on a log scale. It is `undefined` with fewer than 5 jobs. */
   readonly derived: { readonly store: RunLimit | undefined; readonly budget: RunLimit | undefined };
   /** The verdict of each time claim with a margin */
@@ -437,6 +455,8 @@ export function pruneRead(children: readonly ChildRecord[], margins: PruneMargin
   const gated = stops.filter((item) => item.arm === "budget");
   const worst = gated.length === 0 ? undefined : Math.max(...gated.map((item) => Math.max(item.longestMs, item.loopMaxMs)));
   const stop = worst === undefined ? "no read" : worst <= STOP_LIMIT_MS ? "within" : "beyond";
+  const walWorst = gated.length === 0 ? undefined : largest(gated.map((item) => item.walBytes));
+  const wal = walWorst === undefined ? "no read" : walWorst <= WAL_LIMIT_BYTES ? "within" : "beyond";
 
   const derive = (claim: "store" | "budget"): RunLimit | undefined => {
     const byJob = new Map<string, number>();
@@ -447,5 +467,5 @@ export function pruneRead(children: readonly ChildRecord[], margins: PruneMargin
     const margin = margins[claim];
     return margin === undefined || records[claim].length === 0 ? undefined : notSlowerVerdict(records[claim], { margin });
   };
-  return { costs, noise, ratios, stops, stop, derived: { store: derive("store"), budget: derive("budget") }, gates: { store: verdict("store"), budget: verdict("budget") } };
+  return { costs, noise, ratios, stops, stop, wal, derived: { store: derive("store"), budget: derive("budget") }, gates: { store: verdict("store"), budget: verdict("budget") } };
 }

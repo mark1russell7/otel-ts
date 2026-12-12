@@ -462,7 +462,7 @@
           "attributes": [
             {
               "name": "otel_sink.prune.hold.end",
-              "value": "rounds"
+              "value": "fault"
             }
           ],
           "value": 0

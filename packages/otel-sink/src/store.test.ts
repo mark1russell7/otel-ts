@@ -311,26 +311,43 @@ describe("the store", () => {
       const store = openStore(":memory:");
       const hold = await store.holdForCheckpoints();
       expect(hold.end).toBe("none");
-      expect(store.checkpointStats().holds).toEqual({ none: 1, "caught-up": 0, rounds: 0, limit: 0, abort: 0 });
+      expect(store.checkpointStats().holds).toEqual({ none: 1, "caught-up": 0, fault: 0, limit: 0, abort: 0 });
+      // A prune step of a store with no worker only prunes.
+      store.insert({ spans: spanRows(traces([{ trace: 1, span: 1, startMs: T0, durationMs: 1 }])) });
+      const step = await store.pruneStep(T0 + 30 * 24 * 60 * MINUTE);
+      expect(step.pruned.done).toBe(true);
+      expect(step.hold).toEqual({ ms: 0, end: "none" });
+      expect(store.sizes().spans.rows).toBe(0);
       store.close();
     });
 
-    /** This function opens a store with the worker of checkpoints in a new folder, with rows that fill more than HOLD_PAGES pages of the log. */
-    const withLog = async (everyMs: number, test: (store: ReturnType<typeof openStore>) => Promise<void>): Promise<void> => {
+    /**
+     * This function opens a store with the worker of checkpoints in a new folder, with rows that fill more than HOLD_PAGES
+     * pages of the log. The worker does a round each minute, thus no round of its timer comes in the time of a test. With
+     * `reader`, a second connection keeps a read transaction from before the rows. Thus no checkpoint copies past it.
+     */
+    const withLog = async (test: (store: ReturnType<typeof openStore>) => Promise<void>, reader = false): Promise<void> => {
       const { mkdtempSync, rmSync } = await import("node:fs");
       const { tmpdir } = await import("node:os");
       const { join } = await import("node:path");
+      const { DatabaseSync } = await import("node:sqlite");
       const folder = mkdtempSync(join(tmpdir(), "otel-sink-"));
       try {
-        const store = openStore(join(folder, "sink.db"), { checkpoints: "worker", checkpointEveryMs: everyMs });
+        const path = join(folder, "sink.db");
+        const store = openStore(path, { checkpoints: "worker", checkpointEveryMs: 60_000 });
         await store.checkpointsReady;
         expect(store.checkpointStats().place).toBe("worker");
+        const read = reader ? new DatabaseSync(path) : undefined;
+        read?.exec("BEGIN");
+        read?.prepare("SELECT count(*) FROM spans").get();
         store.insert({ spans: spanRows(traces(Array.from({ length: 4000 }, (_, index) => ({ trace: index + 1, span: 1, startMs: T0 + index, durationMs: 1 })))) });
         if (hasNoopCheckpoint(store.db)) expect(store.checkpointBehind()).toBeGreaterThan(HOLD_PAGES);
         else expect(store.checkpointBehind()).toBeUndefined();
         try {
           await test(store);
         } finally {
+          read?.exec("COMMIT");
+          read?.close();
           store.close();
           await store.closed;
         }
@@ -339,27 +356,44 @@ describe("the store", () => {
       }
     };
 
-    it("holds a prune until the worker copied the log", async () => {
-      await withLog(20, async (store) => {
+    it("holds a prune until a round on request of the worker copied the log, also with no round of the timer", async () => {
+      await withLog(async (store) => {
         const hold = await store.holdForCheckpoints({ maxMs: 10_000 });
-        if (hasNoopCheckpoint(store.db)) {
-          expect(hold.end).toBe("caught-up");
-          expect(store.checkpointBehind()).toBeLessThanOrEqual(HOLD_PAGES);
-        } else expect(hold.end).toBe("rounds");
+        expect(hold.end).toBe("caught-up");
+        if (hasNoopCheckpoint(store.db)) expect(store.checkpointBehind()).toBeLessThanOrEqual(HOLD_PAGES);
         expect(store.checkpointStats().holdMs).toBe(hold.ms);
       });
     });
 
-    it("ends a hold at its limit and at the abort of its signal", async () => {
-      // A round each minute: no round copies the log in the time of the test.
-      await withLog(60_000, async (store) => {
+    it("ends a hold at its limit when a reader stops the copy, and at the abort of its signal", async () => {
+      await withLog(async (store) => {
         const limit = await store.holdForCheckpoints({ maxMs: 30 });
-        expect(limit.end).toBe(hasNoopCheckpoint(store.db) ? "limit" : "rounds");
+        expect(limit.end).toBe("limit");
         expect(limit.ms).toBeGreaterThanOrEqual(25);
         const controller = new AbortController();
         controller.abort();
         expect((await store.holdForCheckpoints({ signal: controller.signal })).end).toBe("abort");
-        expect(store.checkpointStats().holds).toMatchObject({ abort: 1 });
+        expect(store.checkpointStats().holds).toMatchObject({ limit: 1, abort: 1 });
+      }, true);
+    });
+
+    it("prunes in a step with a hold when work is left, and with no hold at the end", async () => {
+      await withLog(async (store) => {
+        const late = T0 + 30 * 24 * 60 * MINUTE;
+        // One delete takes the spans. The next part has no delete left, so the prune has work left.
+        const first = await store.pruneStep(late, { batches: 1 });
+        expect(first.pruned.done).toBe(false);
+        expect(first.pruned.spans.aged).toBe(4000);
+        expect(first.hold.end).toBe("caught-up");
+        let last = first;
+        for (let step = 0; step < 10 && !last.pruned.done; step++) last = await store.pruneStep(late, { batches: 20 });
+        expect(last.pruned.done).toBe(true);
+        expect(last.hold).toEqual({ ms: 0, end: "none" });
+        expect(store.sizes().spans.rows).toBe(0);
+        // Each step with work left held once, and the last step did not hold.
+        const holds = store.checkpointStats().holds;
+        expect(holds["caught-up"] + holds.limit + holds.fault).toBeGreaterThan(0);
+        expect(holds.none).toBe(0);
       });
     });
   });
