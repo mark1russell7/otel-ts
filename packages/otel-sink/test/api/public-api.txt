@@ -161,6 +161,14 @@ StackRow: dist/profile-otlp.d.ts#StackRow
 Store: dist/store.d.ts#Store
 StoreOptions: dist/store.d.ts#StoreOptions
 TIME_COLUMN: dist/store.d.ts#TIME_COLUMN
+TRACEQL_KINDS: dist/traceql.d.ts#TRACEQL_KINDS
+TRACEQL_MAX_HIDDEN: dist/traceql.d.ts#TRACEQL_MAX_HIDDEN
+TRACEQL_MAX_SET_SPANS: dist/traceql.d.ts#TRACEQL_MAX_SET_SPANS
+TRACEQL_SCAN_SPANS: dist/traceql.d.ts#TRACEQL_SCAN_SPANS
+TRACEQL_SCAN_TRACES: dist/traceql.d.ts#TRACEQL_SCAN_TRACES
+TRACEQL_SET_SPANS: dist/traceql.d.ts#TRACEQL_SET_SPANS
+TRACEQL_STATUSES: dist/traceql.d.ts#TRACEQL_STATUSES
+TRACEQL_TRACE_SPANS: dist/traceql.d.ts#TRACEQL_TRACE_SPANS
 TRACE_ID: dist/query.d.ts#TRACE_ID
 TRACE_ID_KEY: dist/coverage.d.ts#TRACE_ID_KEY
 TRACE_SHAPE_MEASURES: dist/shape.d.ts#TRACE_SHAPE_MEASURES
@@ -175,6 +183,19 @@ TraceShapeVerdict: dist/shape-ratchet.d.ts#TraceShapeVerdict
 TraceShapeView: dist/shape.d.ts#TraceShapeView
 TraceView: dist/query.d.ts#TraceView
 TraceWindow: dist/query.d.ts#TraceWindow
+TraceqlAnswer: dist/traceql.d.ts#TraceqlAnswer
+TraceqlCompareOp: dist/traceql.d.ts#TraceqlCompareOp
+TraceqlCondition: dist/traceql.d.ts#TraceqlCondition
+TraceqlError: dist/traceql.d.ts#TraceqlError
+TraceqlField: dist/traceql.d.ts#TraceqlField
+TraceqlIntrinsic: dist/traceql.d.ts#TraceqlIntrinsic
+TraceqlPlan: dist/traceql.d.ts#TraceqlPlan
+TraceqlSpan: dist/traceql.d.ts#TraceqlSpan
+TraceqlSpanView: dist/traceql.d.ts#TraceqlSpanView
+TraceqlSpanset: dist/traceql.d.ts#TraceqlSpanset
+TraceqlStatic: dist/traceql.d.ts#TraceqlStatic
+TraceqlTraceView: dist/traceql.d.ts#TraceqlTraceView
+TraceqlWindow: dist/traceql.d.ts#TraceqlWindow
 type TracesExport: @mark1russell7/otel-ts/otlp#TracesExport (external)
 UNKNOWN_SERVICE: dist/otlp.d.ts#UNKNOWN_SERVICE
 type Value: dist/otlp.d.ts#Value
@@ -185,6 +206,7 @@ attributesOf: dist/otlp.d.ts#attributesOf
 budget: dist/slo.d.ts#budget
 compileLogql: dist/logql.d.ts#compileLogql
 compilePromql: dist/promql.d.ts#compilePromql
+compileTraceql: dist/traceql.d.ts#compileTraceql
 coverage: dist/coverage.d.ts#coverage
 coverageWindowOf: dist/api.d.ts#coverageWindowOf
 coverageWindowProblems: dist/coverage.d.ts#coverageWindowProblems
@@ -252,6 +274,15 @@ traceShapeReadings: dist/shape.d.ts#traceShapeReadings
 traceWalk: dist/query.d.ts#traceWalk
 traceWindowOf: dist/api.d.ts#traceWindowOf
 traceWindowProblems: dist/query.d.ts#traceWindowProblems
+traceql: dist/traceql.d.ts#traceql
+traceqlFieldText: dist/traceql.d.ts#traceqlFieldText
+traceqlHolds: dist/traceql.d.ts#traceqlHolds
+traceqlLeaves: dist/traceql.d.ts#traceqlLeaves
+traceqlSpans: dist/traceql.d.ts#traceqlSpans
+traceqlText: dist/traceql.d.ts#traceqlText
+traceqlValue: dist/traceql.d.ts#traceqlValue
+traceqlWindowOf: dist/api.d.ts#traceqlWindowOf
+traceqlWindowProblems: dist/traceql.d.ts#traceqlWindowProblems
 valueOf: dist/otlp.d.ts#valueOf
 windowOf: dist/api.d.ts#windowOf
 windowProblems: dist/query.d.ts#windowProblems
@@ -313,6 +344,9 @@ export declare const receiver: (store: () => Store) => RequestHandler;
 
 ### dist/api.d.ts#traceWindowOf
 export declare const traceWindowOf: (url: string | undefined, nowMs: number) => TraceWindow;
+
+### dist/api.d.ts#traceqlWindowOf
+export declare const traceqlWindowOf: (url: string | undefined, nowMs: number) => TraceqlWindow;
 
 ### dist/api.d.ts#windowOf
 export declare const windowOf: (url: string | undefined, nowMs: number) => Window;
@@ -1093,7 +1127,7 @@ export declare const retentionOf: (json: string) => RetentionRules;
 export declare const retentionProblems: (rules: RetentionRules) => string[];
 
 ### dist/routes.d.ts#QUERY_ROUTES
-export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/coverage", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/profiles", "GET /api/flame", "GET /api/health"];
+export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/traceql", "GET /api/coverage", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/profiles", "GET /api/flame", "GET /api/health"];
 
 ### dist/shape-check.d.ts#SHAPE_CHECK_EVERY_MS
 export declare const SHAPE_CHECK_EVERY_MS: number;
@@ -1509,3 +1543,188 @@ export declare const eventSizeKey: (pattern: string) => string;
 
 ### dist/store.d.ts#openStore
 export declare const openStore: (path: string, options?: StoreOptions) => Store;
+
+### dist/traceql.d.ts#TRACEQL_KINDS
+export declare const TRACEQL_KINDS: readonly ["unspecified", "internal", "server", "client", "producer", "consumer"];
+
+### dist/traceql.d.ts#TRACEQL_MAX_HIDDEN
+export declare const TRACEQL_MAX_HIDDEN = 100;
+
+### dist/traceql.d.ts#TRACEQL_MAX_SET_SPANS
+export declare const TRACEQL_MAX_SET_SPANS = 100;
+
+### dist/traceql.d.ts#TRACEQL_SCAN_SPANS
+export declare const TRACEQL_SCAN_SPANS = 100000;
+
+### dist/traceql.d.ts#TRACEQL_SCAN_TRACES
+export declare const TRACEQL_SCAN_TRACES = 2000;
+
+### dist/traceql.d.ts#TRACEQL_SET_SPANS
+export declare const TRACEQL_SET_SPANS = 3;
+
+### dist/traceql.d.ts#TRACEQL_STATUSES
+export declare const TRACEQL_STATUSES: readonly ["unset", "ok", "error"];
+
+### dist/traceql.d.ts#TRACEQL_TRACE_SPANS
+export declare const TRACEQL_TRACE_SPANS = 5000;
+
+### dist/traceql.d.ts#TraceqlAnswer
+export interface TraceqlAnswer {
+    readonly traces: readonly TraceqlTraceView[];
+    readonly scannedSpans: number;
+    readonly scannedTraces: number;
+    readonly complete: boolean;
+}
+
+### dist/traceql.d.ts#TraceqlCompareOp
+export type TraceqlCompareOp = "=" | "!=" | ">" | ">=" | "<" | "<=" | "=~" | "!~";
+
+### dist/traceql.d.ts#TraceqlCondition
+export type TraceqlCondition = {
+    readonly op: "and" | "or";
+    readonly left: TraceqlCondition;
+    readonly right: TraceqlCondition;
+} | {
+    readonly op: "not";
+    readonly operand: TraceqlCondition;
+} | {
+    readonly op: "compare";
+    readonly compare: TraceqlCompareOp;
+    readonly field: TraceqlField;
+    readonly value: TraceqlStatic;
+} | {
+    readonly op: "const";
+    readonly value: boolean;
+};
+
+### dist/traceql.d.ts#TraceqlError
+export declare class TraceqlError extends Error {
+    readonly position: number;
+    constructor(message: string, position: number);
+}
+
+### dist/traceql.d.ts#TraceqlField
+export type TraceqlField = {
+    readonly kind: "intrinsic";
+    readonly name: TraceqlIntrinsic;
+} | {
+    readonly kind: "attribute";
+    readonly scope: "any" | "span" | "resource";
+    readonly key: string;
+};
+
+### dist/traceql.d.ts#TraceqlIntrinsic
+export type TraceqlIntrinsic = "name" | "status" | "kind" | "duration" | "statusMessage";
+
+### dist/traceql.d.ts#TraceqlPlan
+export interface TraceqlPlan {
+    readonly spans: TraceqlSpanset;
+    readonly select: readonly TraceqlField[];
+}
+
+### dist/traceql.d.ts#TraceqlSpan
+export interface TraceqlSpan {
+    readonly spanId: string;
+    readonly parentId: string | null;
+    readonly service: string;
+    readonly name: string;
+    readonly kind: number;
+    readonly status: number;
+    readonly statusMessage: string;
+    readonly durationNs: number;
+    readonly attributes: {
+        readonly [key: string]: unknown;
+    };
+    readonly resource: {
+        readonly [key: string]: unknown;
+    };
+}
+
+### dist/traceql.d.ts#TraceqlSpanView
+export interface TraceqlSpanView {
+    readonly spanId: string;
+    readonly parentId: string | null;
+    readonly service: string;
+    readonly name: string;
+    readonly startMs: number;
+    readonly durationMs: number;
+    readonly status: number;
+    readonly kind: number;
+    readonly selected: {
+        readonly [field: string]: unknown;
+    };
+}
+
+### dist/traceql.d.ts#TraceqlSpanset
+export type TraceqlSpanset = {
+    readonly op: "filter";
+    readonly where: TraceqlCondition;
+} | {
+    readonly op: "and" | "or" | "child" | "pipe";
+    readonly left: TraceqlSpanset;
+    readonly right: TraceqlSpanset;
+};
+
+### dist/traceql.d.ts#TraceqlStatic
+export type TraceqlStatic = {
+    readonly type: "string";
+    readonly value: string;
+} | {
+    readonly type: "number";
+    readonly value: number;
+} | {
+    readonly type: "duration";
+    readonly value: number;
+} | {
+    readonly type: "boolean";
+    readonly value: boolean;
+} | {
+    readonly type: "status";
+    readonly value: (typeof TRACEQL_STATUSES)[number];
+} | {
+    readonly type: "kind";
+    readonly value: (typeof TRACEQL_KINDS)[number];
+} | {
+    readonly type: "nil";
+};
+
+### dist/traceql.d.ts#TraceqlTraceView
+export interface TraceqlTraceView extends TraceView {
+    readonly matched: number;
+    readonly spanSet: readonly TraceqlSpanView[];
+    readonly partial: boolean;
+}
+
+### dist/traceql.d.ts#TraceqlWindow
+export interface TraceqlWindow extends Window {
+    readonly query: string;
+    readonly hidden?: readonly string[] | undefined;
+    readonly spans?: number | undefined;
+}
+
+### dist/traceql.d.ts#compileTraceql
+export declare const compileTraceql: (query: string) => TraceqlPlan;
+
+### dist/traceql.d.ts#traceql
+export declare const traceql: (db: DatabaseSync, window: TraceqlWindow) => TraceqlAnswer;
+
+### dist/traceql.d.ts#traceqlFieldText
+export declare const traceqlFieldText: (field: TraceqlField) => string;
+
+### dist/traceql.d.ts#traceqlHolds
+export declare const traceqlHolds: (condition: TraceqlCondition, span: TraceqlSpan) => boolean;
+
+### dist/traceql.d.ts#traceqlLeaves
+export declare const traceqlLeaves: (set: TraceqlSpanset) => TraceqlCondition[];
+
+### dist/traceql.d.ts#traceqlSpans
+export declare const traceqlSpans: <S extends TraceqlSpan>(set: TraceqlSpanset, spans: readonly S[]) => S[];
+
+### dist/traceql.d.ts#traceqlText
+export declare const traceqlText: (plan: TraceqlPlan) => string;
+
+### dist/traceql.d.ts#traceqlValue
+export declare const traceqlValue: (field: TraceqlField, span: TraceqlSpan) => unknown;
+
+### dist/traceql.d.ts#traceqlWindowProblems
+export declare const traceqlWindowProblems: (window: TraceqlWindow) => string[];

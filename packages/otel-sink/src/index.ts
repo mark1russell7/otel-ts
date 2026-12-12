@@ -7,7 +7,7 @@ import { type ShapeCheck, type ShapeCheckOptions, shapeCheck } from "./shape-che
 import { sloProblems, type Slo } from "./slo.ts";
 import { openStore, type Store } from "./store.ts";
 
-export { attachApi, coverageWindowOf, eventWindowOf, flameWindowOf, logqlWindowOf, nameWindowOf, pointWindowOf, promqlWindowOf, receiver, traceWindowOf, windowOf, MAX_BODY_BYTES, QUERY_ROUTES, RECEIVER_ROUTES, type ApiOptions, type SinkIdentity } from "./api.ts";
+export { attachApi, coverageWindowOf, eventWindowOf, flameWindowOf, logqlWindowOf, nameWindowOf, pointWindowOf, promqlWindowOf, receiver, traceqlWindowOf, traceWindowOf, windowOf, MAX_BODY_BYTES, QUERY_ROUTES, RECEIVER_ROUTES, type ApiOptions, type SinkIdentity } from "./api.ts";
 export * from "./coverage.ts";
 export * from "./metrics.ts";
 // The names one by one: `resourceOf` and `scopeOf` of the module are for the converter of profiles only.
@@ -49,6 +49,7 @@ export * from "./query.ts";
 export * from "./links.ts";
 export * from "./logql.ts";
 export * from "./promql.ts";
+export * from "./traceql.ts";
 export * from "./retention.ts";
 export * from "./slo.ts";
 export * from "./shape.ts";

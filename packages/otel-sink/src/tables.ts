@@ -4,7 +4,7 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { RE2JS } from "re2js";
-import type { LogView, ResourceView, ScopeView, Window } from "./query.ts";
+import type { LogView, ResourceView, ScopeView, TraceView, Window } from "./query.ts";
 
 /** This function gives the nanoseconds of a time in milliseconds, as an integer. */
 export const nanosOf = (ms: number): bigint => BigInt(Math.floor(ms)) * 1_000_000n;
@@ -116,4 +116,40 @@ export const logOf = (row: Row, contexts: Contexts): LogView => ({
 export const logsOf = (db: DatabaseSync, rows: readonly Row[]): LogView[] => {
   const contexts = contextsOf(db, rows);
   return rows.map((row) => logOf(row, contexts));
+};
+
+/** The SQL of a filter that cuts the spans of hidden services, and its parameters. No hidden service gives no filter. */
+export const hiddenFilter = (hidden: readonly string[], column = "service"): { readonly sql: string; readonly params: string[] } =>
+  hidden.length === 0 ? { sql: "", params: [] } : { sql: ` AND ${column} NOT IN (SELECT value FROM json_each(?))`, params: [JSON.stringify(hidden)] };
+
+/**
+ * This function gives the view of each trace of the ids, the newest first. The spans of the services of `hidden` are
+ * not in the view: not in the counts, not in the services and not the root. A trace with only hidden spans has no view.
+ */
+export const tracesOf = (db: DatabaseSync, ids: readonly string[], hidden: readonly string[] = []): TraceView[] => {
+  if (ids.length === 0) return [];
+  const rootCut = hiddenFilter(hidden, "r.service");
+  const cut = hiddenFilter(hidden, "t.service");
+  // The root span sorts first: no parent, then the earliest start.
+  const root = (column: string): string =>
+    `(SELECT ${column} FROM spans r WHERE r.trace_id = t.trace_id${rootCut.sql} ORDER BY r.parent_id IS NOT NULL, r.start_ns LIMIT 1)`;
+  return db
+    .prepare(
+      `SELECT t.trace_id AS traceId, ${root("service")} AS service, ${root("name")} AS name, MIN(t.start_ns) / 1000000 AS startMs,
+         (MAX(t.end_ns) - MIN(t.start_ns)) / 1e6 AS durationMs, COUNT(*) AS spans, SUM(t.status = 2) AS failed,
+         json_group_array(DISTINCT t.service) AS services
+       FROM spans t WHERE t.trace_id IN (SELECT value FROM json_each(?))${cut.sql}
+       GROUP BY t.trace_id ORDER BY startMs DESC`,
+    )
+    .all(...rootCut.params, ...rootCut.params, JSON.stringify(ids), ...cut.params)
+    .map((row) => ({
+      traceId: String(row["traceId"]),
+      service: String(row["service"]),
+      name: String(row["name"]),
+      startMs: Number(row["startMs"]),
+      durationMs: Number(row["durationMs"]),
+      spans: Number(row["spans"]),
+      failed: Number(row["failed"]),
+      services: (JSON.parse(String(row["services"])) as string[]).sort(),
+    }));
 };

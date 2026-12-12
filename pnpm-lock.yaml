@@ -219,7 +219,7 @@ importers:
         version: 0.3.23(esbuild@0.28.2)
       '@mark1russell7/rigor-testkit':
         specifier: ^0.2.0
-        version: 0.2.7(@mark1russell7/rigor-generators@0.2.10)(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.2(@opentelemetry/api@1.10.0))
+        version: 0.2.7(@mark1russell7/rigor-generators@0.2.10)(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.2(@opentelemetry/api@1.10.0))(fast-check@4.11.0)
       '@opentelemetry/api-logs':
         specifier: ^0.223.0
         version: 0.223.2
@@ -310,6 +310,12 @@ importers:
       '@grafana/lezer-logql':
         specifier: ^0.4.2
         version: 0.4.2(@lezer/lr@1.4.10)
+      '@grafana/lezer-traceql':
+        specifier: ^1.0.3
+        version: 1.0.3(@lezer/lr@1.4.10)
+      '@mark1russell7/optional':
+        specifier: ^1.7.0
+        version: 1.7.0
       '@mark1russell7/otel-ts':
         specifier: workspace:^
         version: link:../..
@@ -383,12 +389,18 @@ importers:
       '@mark1russell7/rigor-bench':
         specifier: ^0.3.2
         version: 0.3.23(esbuild@0.28.2)
+      '@mark1russell7/rigor-testkit':
+        specifier: ^0.2.7
+        version: 0.2.7(@mark1russell7/rigor-generators@0.2.10)(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.2(@opentelemetry/api@1.10.0))(fast-check@4.11.0)
       '@types/node':
         specifier: ^26.6.5
         version: 26.6.11
       '@vitest/coverage-v8':
         specifier: ^5.0.0
         version: 5.1.2(vitest@5.1.2)
+      fast-check:
+        specifier: ^4.10.2
+        version: 4.11.0
       typescript:
         specifier: ^7.0.0
         version: 7.0.2
@@ -1069,6 +1081,12 @@ packages:
 
   '@grafana/lezer-logql@0.4.2':
     resolution: {integrity: sha512-oFL37nFgQq3xWN8A7rIKQ2nrftq8l3i0U6TcbtLNlrzn7aVxmPCYaibRjnYDXZQ64QhFkcWVhspXWwSguZsyzQ==}
+    engines: {node: '>=24', npm: '>=11.12.1'}
+    peerDependencies:
+      '@lezer/lr': 1.4.10
+
+  '@grafana/lezer-traceql@1.0.3':
+    resolution: {integrity: sha512-oxpcldWyv+fDvfbOPj/KhABtDrZL7zk4ujOD02ZbZvwKcv7pft/e41PHzgjPhZ4Zkurw/SeKmLB1/hN40Q6TzQ==}
     engines: {node: '>=24', npm: '>=11.12.1'}
     peerDependencies:
       '@lezer/lr': 1.4.10
@@ -2680,6 +2698,10 @@ packages:
     resolution: {integrity: sha512-KfYbmpRm0VbLjEvVa9yGwCi9GI34xvi7A/HXYWQO65CSD2u3MczUJSuwXKFIxlGsgBQizV9q5J9NHj4VG0n+pA==}
     engines: {node: '>=12.0.0'}
 
+  fast-check@4.11.0:
+    resolution: {integrity: sha512-V4Uc238rhQOdQlc+Gz7JG6SGBtrWnWL8d/6RyiBeCMcNKMhF6DZ0KkAVHJSyNV5r4lA0PmIpZ6iRpTVoz4qjoA==}
+    engines: {node: '>=12.17.0'}
+
   fast-deep-equal@3.1.3:
     resolution: {integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==}
 
@@ -3242,6 +3264,9 @@ packages:
   punycode@2.3.1:
     resolution: {integrity: sha512-vYt7UD1U9Wg6138shLtLOvdAu+8DsC/ilFtEVHcH+wydcSpNE20AfSOduf6MkRFahL5FY7X1oU7nKVZFtfq8Fg==}
     engines: {node: '>=6'}
+
+  pure-rand@8.4.2:
+    resolution: {integrity: sha512-vvuOGgcuPJAirlHvuQw1TrOiw7ptaIXXmIbNuiNOY6lNGJJH49PQ1Kj4nd783nPdQhQdicgOjVI2yI/9BD6/Ng==}
 
   qified@0.10.1:
     resolution: {integrity: sha512-+Owyggi9IxT1ePKGafcI87ubSmxol6smwJ+RAHDQlx9+9cPwFWDiKFFCPuWhr9ignlGpZ9vDQLw67N4dcTVFEA==}
@@ -4692,6 +4717,10 @@ snapshots:
     dependencies:
       '@lezer/lr': 1.4.10
 
+  '@grafana/lezer-traceql@1.0.3(@lezer/lr@1.4.10)':
+    dependencies:
+      '@lezer/lr': 1.4.10
+
   '@grafana/react-data-grid@7.0.0-beta.60(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       react: 19.3.1
@@ -5034,7 +5063,7 @@ snapshots:
     dependencies:
       '@mark1russell7/rigor-generators': 0.2.10
 
-  '@mark1russell7/rigor-testkit@0.2.7(@mark1russell7/rigor-generators@0.2.10)(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.2(@opentelemetry/api@1.10.0))':
+  '@mark1russell7/rigor-testkit@0.2.7(@mark1russell7/rigor-generators@0.2.10)(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.2(@opentelemetry/api@1.10.0))(fast-check@4.11.0)':
     optionalDependencies:
       '@mark1russell7/rigor-generators': 0.2.10
       '@opentelemetry/api': 1.10.0
@@ -5042,6 +5071,7 @@ snapshots:
       '@opentelemetry/sdk-logs': 3.1.2(@opentelemetry/api@1.10.0)
       '@opentelemetry/sdk-metrics': 3.1.2(@opentelemetry/api@1.10.0)
       '@opentelemetry/sdk-trace': 3.1.2(@opentelemetry/api@1.10.0)
+      fast-check: 4.11.0
 
   '@mark1russell7/service@0.13.9(@grpc/grpc-js@1.14.7)(@mark1russell7/otel-ts@+)(@opentelemetry/api@1.10.0)(@opentelemetry/instrumentation-runtime-node@0.38.0(@opentelemetry/api@1.10.0))(ws@8.23.1)(zod@4.6.7)':
     dependencies:
@@ -6315,6 +6345,10 @@ snapshots:
 
   expect-type@1.4.0: {}
 
+  fast-check@4.11.0:
+    dependencies:
+      pure-rand: 8.4.2
+
   fast-deep-equal@3.1.3: {}
 
   fast-json-stable-stringify@2.1.0: {}
@@ -6811,6 +6845,8 @@ snapshots:
   protocol-buffers-schema@3.6.1: {}
 
   punycode@2.3.1: {}
+
+  pure-rand@8.4.2: {}
 
   qified@0.10.1:
     dependencies:

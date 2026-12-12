@@ -34,6 +34,7 @@ import { LINKS } from "./links.ts";
 import { budget, type Slo } from "./slo.ts";
 import { logql, LogqlError, logqlWindowProblems, type LogqlWindow } from "./logql.ts";
 import { promql, PromqlError, promqlWindowProblems, type PromqlWindow } from "./promql.ts";
+import { traceql, TraceqlError, traceqlWindowProblems, type TraceqlWindow } from "./traceql.ts";
 import { profileRows, type ProfilesExport } from "./profile-otlp.ts";
 import { flame, flameWindowProblems, profiles, type FlameWindow } from "./profiles.ts";
 import { QUERY_ROUTES } from "./routes.ts";
@@ -277,6 +278,23 @@ export const promqlWindowOf = (url: string | undefined, nowMs: number): PromqlWi
   };
 };
 
+/**
+ * This function gives the window of a TraceQL query: the window, `query`, `spans` and `hidden` of the query string.
+ * `hidden` is a list of services with a comma between two services. A query string can also give `hidden` more than one
+ * time. The caller sets `hidden` from its access rule: a reader does not see the spans of these services.
+ */
+export const traceqlWindowOf = (url: string | undefined, nowMs: number): TraceqlWindow => {
+  const query = new URL(url ?? "/", "http://sink").searchParams;
+  const spans = query.get("spans");
+  const hidden = query.getAll("hidden").flatMap((list) => list.split(","));
+  return {
+    ...windowOf(url, nowMs),
+    query: query.get("query") ?? "",
+    ...(spans === null || spans === "" ? {} : { spans: Number(spans) }),
+    ...(hidden.length === 0 ? {} : { hidden }),
+  };
+};
+
 /** This function gives the window of a flame graph: the window, `type` and `unit` of the query string. */
 export const flameWindowOf = (url: string | undefined, nowMs: number): FlameWindow => {
   const query = new URL(url ?? "/", "http://sink").searchParams;
@@ -311,6 +329,7 @@ const problemsOf = (route: (typeof QUERY_ROUTES)[number], url: string | undefine
   if (route === "GET /api/coverage") return coverageWindowProblems(coverageWindowOf(url, nowMs));
   if (route === "GET /api/logql") return logqlWindowProblems(logqlWindowOf(url, nowMs), nowMs);
   if (route === "GET /api/promql") return promqlWindowProblems(promqlWindowOf(url, nowMs), nowMs);
+  if (route === "GET /api/traceql") return traceqlWindowProblems(traceqlWindowOf(url, nowMs));
   if (route === "GET /api/flame") return flameWindowProblems(flameWindowOf(url, nowMs));
   return windowProblems(window);
 };
@@ -320,7 +339,7 @@ const traceIdOf = (url: string | undefined): string => new URL(url ?? "/", "http
 /**
  * This function gives the handler of one query route. It answers 400 with the problems of bad parameters, and else
  * 200 with the answer as JSON. The answer can be a promise. Each query goes through the service. Thus the drain waits for it, and the shutdown can
- * cut it. A LogQL or PromQL query that the sink cannot run also gets 400, with the position of the problem in the query.
+ * cut it. A LogQL, PromQL or TraceQL query that the sink cannot run also gets 400, with the position of the problem in the query.
  */
 const query = (
   route: (typeof QUERY_ROUTES)[number],
@@ -338,7 +357,7 @@ const query = (
       try {
         return { status: 200, body: await answer(window, req, nowMs) };
       } catch (error) {
-        if (error instanceof LogqlError || error instanceof PromqlError) return { status: 400, body: { problems: [error.message], position: error.position } };
+        if (error instanceof LogqlError || error instanceof PromqlError || error instanceof TraceqlError) return { status: 400, body: { problems: [error.message], position: error.position } };
         throw error;
       }
     },
@@ -396,6 +415,7 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   http.mount(query("GET /api/logql", (window, req, nowMs) => logql(store().db, { ...logqlWindowOf(req.url, 0), ...window }, nowMs), now));
   // A PromQL query: series on a step, or one point of each series at a time. Each query compiles to one SQLite query.
   http.mount(query("GET /api/promql", (window, req, nowMs) => promql(store().db, { ...promqlWindowOf(req.url, 0), ...window }, nowMs), now));
+  http.mount(query("GET /api/traceql", (window, req) => traceql(store().db, { ...traceqlWindowOf(req.url, 0), ...window }), now));
   // The profiles of a window, and the flame graph of their samples
   http.mount(query("GET /api/profiles", (window) => profiles(store().db, window), now));
   http.mount(query("GET /api/flame", (window, req) => flame(store().db, { ...flameWindowOf(req.url, 0), ...window }), now));
