@@ -55,6 +55,7 @@ beforeAll(() => {
   };
   otel = init({
     faroCollectorUrl: collector,
+    lagMonitors: false,
     metrics: false,
     logs: false,
     instrumentDocumentLoad: false,

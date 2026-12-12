@@ -4,7 +4,9 @@
  * the events, the spans and the flush by hand.
  *
  * The adapters are the adapters of lag. This entry only gives them the providers of the instance.
- * `@mark1russell7/lag` is an optional peer dependency: only an app that imports this entry needs it.
+ * `@mark1russell7/lag` is an optional peer dependency: an app that imports this entry needs it, and an app of the
+ * main entries needs it for the monitors that `init()` starts in a page. An app that starts the monitors itself, as in
+ * the example, gives `lagMonitors: false` to `init()`.
  *
  * @example
  * ```ts
@@ -12,7 +14,7 @@
  * import { lagDeps } from "@mark1russell7/otel-ts/lag";
  * import { createBrowserDeps, setupAllMonitors } from "@mark1russell7/lag";
  *
- * const otel = init({ serviceName: "checkout-web" });
+ * const otel = init({ serviceName: "checkout-web", lagMonitors: false });
  * const lag = lagDeps(otel);
  * const monitors = setupAllMonitors(createBrowserDeps(window, lag));
  * lag.connect(monitors);
@@ -20,12 +22,15 @@
  *
  * @packageDocumentation
  */
-import { ROOT_CONTEXT, trace, type Tracer } from "@opentelemetry/api";
+import { ROOT_CONTEXT, trace, type Attributes, type Context, type Tracer } from "@opentelemetry/api";
 import {
   createOtelEventSink,
   createOtelLoggerAdapter,
   createOtelSpanSink,
+  type Counter,
   type EventSink,
+  type Histogram,
+  type InstrumentOptions,
   type Logger,
   type Meter,
   type SpanSink,
@@ -38,6 +43,12 @@ export interface LagDepsOptions {
   name?: string;
   /** The tracer of the spans of the monitors. Default: the global tracer of `name`. */
   tracer?: Tracer;
+  /**
+   * The attributes of each value of the meter, read at the time of the value, for example the route of the page.
+   * They replace an attribute of the same key from the monitor. Give only attributes with a closed set of values: each
+   * new value makes a new series. Default: no attributes.
+   */
+  attributes?: () => Attributes;
 }
 
 /** The monitors of lag, as `connect` needs them: the result of `setupAllMonitors()` fits. */
@@ -47,7 +58,7 @@ export interface LagFlushTarget {
 
 /** The OpenTelemetry dependencies of the monitors of lag. Give them to `createBrowserDeps()` of lag. */
 export interface LagDeps {
-  /** The meter of the instance, with the name of the options */
+  /** The meter of the instance, with the name and the attributes of the options */
   readonly meter: Meter;
   /** The diagnostics of lag, as log records of the instance */
   readonly logger: Logger;
@@ -74,11 +85,32 @@ export function lagDeps(
 ): LagDeps {
   const name = options.name ?? "lag";
   const logger = instance.getLogger(name);
+  const meter = instance.getMeter(name);
   return {
-    meter: instance.getMeter(name),
+    meter: options.attributes ? withAttributes(meter, options.attributes) : meter,
     logger: createOtelLoggerAdapter(logger),
     events: createOtelEventSink(logger),
     spans: createOtelSpanSink(options.tracer ?? trace.getTracer(name), { trace, ROOT_CONTEXT }),
     connect: (monitors) => instance.onBeforeFlush(() => monitors.flush()),
+  };
+}
+
+/** A meter that adds the attributes of `read()` to each value of its instruments */
+function withAttributes(meter: Meter, read: () => Attributes): Meter {
+  return {
+    createHistogram: <A extends Attributes>(name: string, options: InstrumentOptions): Histogram<A> => {
+      const histogram = meter.createHistogram(name, options);
+      return {
+        record: (value: number, attributes?: Attributes, context?: Context) =>
+          histogram.record(value, { ...attributes, ...read() }, context),
+      };
+    },
+    createCounter: <A extends Attributes>(name: string, options: InstrumentOptions): Counter<A> => {
+      const counter = meter.createCounter(name, options);
+      return {
+        add: (value: number, attributes?: Attributes, context?: Context) =>
+          counter.add(value, { ...attributes, ...read() }, context),
+      };
+    },
   };
 }

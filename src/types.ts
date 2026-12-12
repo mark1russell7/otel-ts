@@ -140,6 +140,18 @@ export interface OtelTsConfig<Name extends ContextManagerName = ContextManagerNa
   /** Enable long-task instrumentation. Default: true */
   instrumentLongTask?: boolean;
 
+  // --- The monitors of lag ---
+
+  /**
+   * Start the browser monitors of `@mark1russell7/lag` in a page: the lag of the main thread, the long animation
+   * frames, the Web Vitals (INP, LCP, CLS) and the changes of the page lifecycle. Default: true. Needs a DOM.
+   *
+   * Their metrics go to the meter provider of the instance, with the route of the page in `url.template`. The code
+   * of lag loads on demand after `init()`, so the entry chunk of an app does not have it. Give `false` when the app
+   * starts the monitors itself with the entry `/lag`.
+   */
+  lagMonitors?: boolean | LagMonitorsOptions;
+
   // --- Faro ---
 
   /**
@@ -187,6 +199,24 @@ export interface OtelTsConfig<Name extends ContextManagerName = ContextManagerNa
   debug?: boolean;
 }
 
+/**
+ * The options of the monitors of lag that `init()` starts in a page. Each series of the monitors has the route of the
+ * page in `url.template`. Its values are a closed set, so the number of series stays small: an id in a path does not
+ * make a new series.
+ */
+export interface LagMonitorsOptions {
+  /**
+   * The closed set of the values of `url.template`: the routes of the app. A route that is not in the set becomes
+   * `_OTHER`. Default: no routes, so each series has `_OTHER`.
+   */
+  readonly routes?: readonly string[];
+  /**
+   * The route of the page at the time of a value, for example the route template of the router of the app
+   * (`/users/:id`). Default: `location.pathname`.
+   */
+  readonly route?: () => string | undefined;
+}
+
 export interface ResolvedConfig {
   endpoint: string;
   serviceName: string;
@@ -207,6 +237,8 @@ export interface ResolvedConfig {
   instrumentXhr: boolean;
   instrumentUserInteraction: boolean;
   instrumentLongTask: boolean;
+  /** The options of the monitors of lag, or undefined when they are off */
+  lagMonitors: LagMonitorsOptions | undefined;
   faro: boolean;
   faroCollectorUrl: string | undefined;
   faroAppName: string | undefined;

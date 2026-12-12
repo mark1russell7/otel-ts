@@ -1,7 +1,7 @@
 import { context, logs, propagation, trace } from "@opentelemetry/api";
 import { MeterProvider } from "@opentelemetry/sdk-metrics";
 import { LoggerProvider } from "@opentelemetry/sdk-logs";
-import type { FlushCause, OtelTsConfig, OtelTsInstance, ResolvedConfig } from "./types.js";
+import type { FlushCause, LagMonitorsOptions, OtelTsConfig, OtelTsInstance, ResolvedConfig } from "./types.js";
 import { buildResource } from "./resource.js";
 import { createSessionTracker } from "./session.js";
 import type { SessionIdReader } from "./session-processors.js";
@@ -58,6 +58,7 @@ function resolveConfig(
     instrumentXhr: config.instrumentXhr ?? true,
     instrumentUserInteraction: config.instrumentUserInteraction ?? true,
     instrumentLongTask: config.instrumentLongTask ?? true,
+    lagMonitors: lagMonitorsOf(config.lagMonitors),
     faro: config.faro ?? true,
     faroCollectorUrl: config.faroCollectorUrl,
     faroAppName: config.faroAppName,
@@ -65,6 +66,12 @@ function resolveConfig(
     contextAttributes: config.contextAttributes ?? true,
     debug: config.debug ?? false,
   };
+}
+
+/** The options of the monitors of lag: on by default, off only with `false` */
+function lagMonitorsOf(option: OtelTsConfig["lagMonitors"]): LagMonitorsOptions | undefined {
+  if (option === false) return undefined;
+  return option === undefined || option === true ? {} : option;
 }
 
 /** Session IDs for this instance: tracked and rotated, or one fixed ID */
@@ -189,6 +196,8 @@ function startInstance(
     log.error(message, error);
   });
   let shutdownPromise: Promise<void> | undefined;
+  // The monitors of lag in a page, after their code loads
+  let pageLag: { stop(): void } | undefined;
 
   const forceFlush = async (cause: FlushCause = {}): Promise<void> => {
     // Shut-down providers can't flush; wait for their final flush instead
@@ -203,6 +212,8 @@ function startInstance(
       // ??= in case a listener called shutdown() itself
       shutdownPromise ??= (async () => {
         removeLifecycleHandlers();
+        // After the flush listeners, so the final values of the monitors are in the final export
+        pageLag?.stop();
         await Promise.allSettled(providers.map((p) => p.shutdown()));
         releaseContext(releaseRegistration);
       })();
@@ -225,10 +236,11 @@ function startInstance(
       metrics: resolved.metrics,
       logs: resolved.logs,
       faro: Boolean(faroUrl),
+      lagMonitors: Boolean(resolved.lagMonitors),
     });
   }
 
-  return {
+  const instance: OtelTsInstance = {
     // A call of the app has no page event
     shutdown: () => shutdown(),
     forceFlush: () => forceFlush(),
@@ -237,4 +249,19 @@ function startInstance(
     getMeter: (name: string) => meterProvider.getMeter(name),
     getLogger: (name: string) => loggerProvider.getLogger(name),
   };
+
+  // The monitors of lag need a page. Their code loads on demand, so the entry chunk of an app does not have it, and
+  // init() does not wait for it.
+  const lagMonitors = resolved.lagMonitors;
+  if (lagMonitors && hasDom()) {
+    void import("./page-lag.js")
+      .then(({ startPageLag }) => {
+        if (!shutdownPromise) pageLag = startPageLag(instance, lagMonitors);
+      })
+      .catch((error: unknown) => {
+        log.error("The monitors of lag did not start", error);
+      });
+  }
+
+  return instance;
 }

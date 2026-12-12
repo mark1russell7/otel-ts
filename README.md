@@ -21,9 +21,9 @@ The package depends only on `@opentelemetry/api` and `@mark1russell7/text`. Each
 <!-- entry-peers:start -->
 | Entry | The packages to install with it |
 | --- | --- |
-| `.` | `@grafana/faro-web-sdk`, `@opentelemetry/auto-instrumentations-web`, `@opentelemetry/core`, `@opentelemetry/exporter-logs-otlp-http`, `@opentelemetry/exporter-metrics-otlp-http`, `@opentelemetry/exporter-trace-otlp-http`, `@opentelemetry/instrumentation`, `@opentelemetry/instrumentation-long-task`, `@opentelemetry/resources`, `@opentelemetry/sdk-logs`, `@opentelemetry/sdk-metrics`, `@opentelemetry/sdk-trace`, `@opentelemetry/semantic-conventions`, `async-browser-context`, `page-lifecycle-tracker` |
-| `./zone` | `@grafana/faro-web-sdk`, `@opentelemetry/auto-instrumentations-web`, `@opentelemetry/context-zone`, `@opentelemetry/core`, `@opentelemetry/exporter-logs-otlp-http`, `@opentelemetry/exporter-metrics-otlp-http`, `@opentelemetry/exporter-trace-otlp-http`, `@opentelemetry/instrumentation`, `@opentelemetry/instrumentation-long-task`, `@opentelemetry/resources`, `@opentelemetry/sdk-logs`, `@opentelemetry/sdk-metrics`, `@opentelemetry/sdk-trace`, `@opentelemetry/semantic-conventions`, `page-lifecycle-tracker` |
-| `./core` | `@grafana/faro-web-sdk`, `@opentelemetry/auto-instrumentations-web`, `@opentelemetry/core`, `@opentelemetry/exporter-logs-otlp-http`, `@opentelemetry/exporter-metrics-otlp-http`, `@opentelemetry/exporter-trace-otlp-http`, `@opentelemetry/instrumentation`, `@opentelemetry/instrumentation-long-task`, `@opentelemetry/resources`, `@opentelemetry/sdk-logs`, `@opentelemetry/sdk-metrics`, `@opentelemetry/sdk-trace`, `@opentelemetry/semantic-conventions`, `page-lifecycle-tracker` |
+| `.` | `@grafana/faro-web-sdk`, `@mark1russell7/lag` (on demand), `@opentelemetry/auto-instrumentations-web`, `@opentelemetry/core`, `@opentelemetry/exporter-logs-otlp-http`, `@opentelemetry/exporter-metrics-otlp-http`, `@opentelemetry/exporter-trace-otlp-http`, `@opentelemetry/instrumentation`, `@opentelemetry/instrumentation-long-task`, `@opentelemetry/resources`, `@opentelemetry/sdk-logs`, `@opentelemetry/sdk-metrics`, `@opentelemetry/sdk-trace`, `@opentelemetry/semantic-conventions`, `async-browser-context`, `page-lifecycle-tracker` |
+| `./zone` | `@grafana/faro-web-sdk`, `@mark1russell7/lag` (on demand), `@opentelemetry/auto-instrumentations-web`, `@opentelemetry/context-zone`, `@opentelemetry/core`, `@opentelemetry/exporter-logs-otlp-http`, `@opentelemetry/exporter-metrics-otlp-http`, `@opentelemetry/exporter-trace-otlp-http`, `@opentelemetry/instrumentation`, `@opentelemetry/instrumentation-long-task`, `@opentelemetry/resources`, `@opentelemetry/sdk-logs`, `@opentelemetry/sdk-metrics`, `@opentelemetry/sdk-trace`, `@opentelemetry/semantic-conventions`, `page-lifecycle-tracker` |
+| `./core` | `@grafana/faro-web-sdk`, `@mark1russell7/lag` (on demand), `@opentelemetry/auto-instrumentations-web`, `@opentelemetry/core`, `@opentelemetry/exporter-logs-otlp-http`, `@opentelemetry/exporter-metrics-otlp-http`, `@opentelemetry/exporter-trace-otlp-http`, `@opentelemetry/instrumentation`, `@opentelemetry/instrumentation-long-task`, `@opentelemetry/resources`, `@opentelemetry/sdk-logs`, `@opentelemetry/sdk-metrics`, `@opentelemetry/sdk-trace`, `@opentelemetry/semantic-conventions`, `page-lifecycle-tracker` |
 | `./context` | none |
 | `./incoming-span` | none |
 | `./node` | `@opentelemetry/context-async-hooks`, `@opentelemetry/core`, `@opentelemetry/exporter-logs-otlp-http` (on demand), `@opentelemetry/exporter-logs-otlp-proto` (on demand), `@opentelemetry/exporter-trace-otlp-http` (on demand), `@opentelemetry/exporter-trace-otlp-proto` (on demand), `@opentelemetry/instrumentation`, `@opentelemetry/resources`, `@opentelemetry/sdk-logs`, `@opentelemetry/sdk-metrics`, `@opentelemetry/sdk-node`, `@opentelemetry/sdk-trace`, `@opentelemetry/semantic-conventions` |
@@ -45,7 +45,7 @@ The package depends only on `@opentelemetry/api` and `@mark1russell7/text`. Each
 | `./node/profile` | none |
 <!-- entry-peers:end -->
 
-An entry loads a package marked (on demand) only when the variables name its signal and its protocol.
+An entry loads a package marked (on demand) only when the variables name its signal and its protocol. The main entries load `@mark1russell7/lag` only in a page, after `init()`, when the option `lagMonitors` is not `false`. The bundler of an app resolves each `import()`, so an app of the main entries installs lag also with `lagMonitors: false`.
 
 For example, a Node service that imports `/node/context` installs these packages:
 
@@ -108,6 +108,7 @@ meter.createHistogram("checkout.duration", { unit: "ms" }).record(120);
 | `instrumentXhr` | `boolean` | `true` | Records a span for each `XMLHttpRequest` request. |
 | `instrumentUserInteraction` | `boolean` | `true` | Records user-interaction spans. This instrumentation needs a DOM. |
 | `instrumentLongTask` | `boolean` | `true` | Records long-task spans. |
+| `lagMonitors` | `boolean | LagMonitorsOptions` | `true` | Starts the browser monitors of `@mark1russell7/lag` in a page, with the route of the page on each series. Refer to [The monitors of lag](#the-monitors-of-lag). |
 | `faro` | `boolean` | `true` | Starts Grafana Faro. Faro also needs `faroCollectorUrl` and a DOM. Refer to [Grafana Faro](#grafana-faro). |
 | `faroCollectorUrl` | `string` | Not set | The Faro collector URL. Without this URL, Faro does not start. |
 | `faroAppName` | `string` | The `serviceName` value | The Faro app name. |
@@ -572,12 +573,42 @@ Values that a monitor keeps until a checkpoint can go out in each flush. Record 
 import { init } from "@mark1russell7/otel-ts";
 import { createBrowserDeps, setupAllMonitors } from "@mark1russell7/lag";
 
-const otel = init({ serviceName: "checkout-web" });
+const otel = init({ serviceName: "checkout-web", lagMonitors: false });
 const monitors = setupAllMonitors(createBrowserDeps(window, { /* options */ }));
 otel.onBeforeFlush(() => monitors.flush());
 ```
 
 ### The monitors of lag
+
+In a page, `init()` starts the browser monitors of [`@mark1russell7/lag`](https://www.npmjs.com/package/@mark1russell7/lag). They record the lag of the main thread, the long animation frames, the Web Vitals (INP, LCP, CLS and others) and the changes of the page lifecycle. Their metrics go to the meter provider of the instance, so the OTLP export sends them with the other metrics. Their events and their spans go to the logger and the tracer of the instance.
+
+The code of lag loads with `import()` after `init()` returns. Thus the entry chunk of an app does not have it, and the start of the page does not wait for it. When the code does not load, otel-ts emits a diagnostic record of severity ERROR.
+
+Each series of the monitors has the route of the page in the attribute `url.template`. Its values are a closed set, so the number of series stays small:
+
+```ts
+import { init } from "@mark1russell7/otel-ts";
+
+init({
+  serviceName: "checkout-web",
+  lagMonitors: {
+    // The closed set of the values of url.template
+    routes: ["/", "/cart", "/checkout", "/users/:id"],
+    // The route template of the router of the app. Default: location.pathname
+    route: () => currentRouteTemplate(),
+  },
+});
+```
+
+- A route that is not in `routes` becomes `_OTHER`. With no `routes`, each series has `_OTHER`.
+- The value comes from `route()` at the time of the value.
+- A series has no id attribute, because an id makes a new series for each session or page view.
+- The events and the spans of the monitors have the id of the page view (`lag.page_view.id`). The log records of the instance have `session.id`.
+- The OpenTelemetry SDK for JavaScript does not record exemplars yet. Thus a metric value has no link to these ids.
+
+Give `lagMonitors: false` to start no monitor, for example when the app starts the monitors itself.
+
+#### Start the monitors yourself
 
 The entry `@mark1russell7/otel-ts/lag` connects the monitors of `@mark1russell7/lag` to an instance in one call. `lagDeps()` gives the meter, the logger, the event sink and the span sink of the instance, with the name `lag`. `connect()` adds the `onBeforeFlush()` listener of the example above.
 
@@ -586,13 +617,13 @@ import { init } from "@mark1russell7/otel-ts";
 import { lagDeps } from "@mark1russell7/otel-ts/lag";
 import { createBrowserDeps, setupAllMonitors } from "@mark1russell7/lag";
 
-const otel = init({ serviceName: "checkout-web" });
-const lag = lagDeps(otel);
+const otel = init({ serviceName: "checkout-web", lagMonitors: false });
+const lag = lagDeps(otel, { attributes: () => ({ "url.template": currentRouteTemplate() }) });
 const monitors = setupAllMonitors(createBrowserDeps(window, lag));
 lag.connect(monitors);
 ```
 
-The spans go to the global tracer, which is the tracer of the instance when tracing is on. The option `tracer` gives another tracer, and the option `name` gives another name. `@mark1russell7/lag` 0.4.2 or later is an optional peer dependency. Only an app that imports this entry needs it.
+The spans go to the global tracer, which is the tracer of the instance when tracing is on. The option `tracer` gives another tracer, and the option `name` gives another name. The option `attributes` adds its attributes to each value of the meter. Give only attributes with a closed set of values. `@mark1russell7/lag` 0.4.2 or later is an optional peer dependency. An app that imports this entry or a main entry needs it.
 
 The listener gets the cause of the flush. For a page hide, `cause.transition` is the transition of the lifecycle state. For a call of `forceFlush()` or `shutdown()`, `cause.transition` is undefined.
 

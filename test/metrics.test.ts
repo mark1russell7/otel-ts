@@ -58,7 +58,7 @@ vi.mock("../src/faro.js", () => ({ setupFaro: vi.fn() }));
 let otel: OtelTsInstance | undefined;
 
 function start(config?: OtelTsConfig): OtelTsInstance {
-  otel = init({ tracing: false, logs: false, faro: false, ...config });
+  otel = init({ tracing: false, logs: false, faro: false, lagMonitors: false, ...config });
   return otel;
 }
 

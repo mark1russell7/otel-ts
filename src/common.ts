@@ -12,6 +12,7 @@ export type {
   ContextManagerName,
   FlushCause,
   HistogramAggregation,
+  LagMonitorsOptions,
   MetricsTemporality,
   OtelTsInstance,
 } from "./types.js";

@@ -46,7 +46,8 @@ const allProviders = Object.values(providers);
 let instance: OtelTsInstance | undefined;
 
 function start(config?: OtelTsConfig): OtelTsInstance {
-  instance = init(config);
+  // The monitors of lag have their own tests (lag-page.test.ts): the fake providers here have no meter
+  instance = init({ lagMonitors: false, ...config });
   return instance;
 }
 

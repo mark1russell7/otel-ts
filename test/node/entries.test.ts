@@ -166,11 +166,16 @@ describe("the module graph of each entry", () => {
   });
 
   it("@mark1russell7/otel-ts/lag imports lag and the API only, and no other entry imports lag statically", () => {
-    // lag is an optional peer: only an app that imports this entry installs it (decision D7). The entry /node/env loads
-    // the entry /node of lag only on demand, and only when lag is installed.
+    // lag is an optional peer (decision D7). The entry /node/env loads the entry /node of lag only on demand, and only
+    // when lag is installed. init() of the main entries loads the monitors of lag (page-lag.ts) only on demand, in a page.
     expect(runtimePackages("src/lag.ts")).toEqual(["@mark1russell7/lag", "@opentelemetry/api"]);
+    expect(runtimePackages("src/page-lag.ts")).toEqual(["@mark1russell7/lag", "@opentelemetry/api"]);
     for (const entry of ["src/index.ts", "src/zone.ts", "src/core.ts", "src/context.ts", "src/node.ts", "src/node-context.ts", "src/node-env.ts", "src/node-export.ts", "src/node-testing.ts"]) {
       expect(runtimePackages(entry), entry).not.toContain("@mark1russell7/lag");
+      expect(runtimeFiles(entry), entry).not.toContain("page-lag.ts");
+    }
+    for (const entry of ["src/index.ts", "src/zone.ts", "src/core.ts"]) {
+      expect(runtimeFiles(entry), entry).toContain("init.ts");
     }
   });
 
@@ -284,7 +289,8 @@ function allPackages(entry: string): string[] {
 /**
  * The packages that the module graph of the source file `entry` loads on demand. `node-exporters.ts` loads the OTLP
  * exporters of the traces and the logs, and `node-metric-exporters.ts` loads those of the metrics. `node-env.ts` loads
- * the instrumentation of the runtime metrics and the blocks of the event loop of lag.
+ * the instrumentation of the runtime metrics and the blocks of the event loop of lag. `init.ts` loads the module graph
+ * of `page-lag.ts`: the monitors of lag in a page.
  */
 function onDemandPackages(entry: string): string[] {
   const files = runtimeFiles(entry);
@@ -292,7 +298,9 @@ function onDemandPackages(entry: string): string[] {
   if (files.includes("node-exporters.ts")) signals.push("traces", "logs");
   if (files.includes("node-metric-exporters.ts")) signals.push("metrics");
   const instrumentations = files.includes("node-env.ts") ? [RUNTIME_METRICS_PACKAGE, "@mark1russell7/lag"] : [];
-  return [...signals.flatMap((signal) => Object.values(OTLP_EXPORTER_PACKAGES[signal])), ...instrumentations].sort();
+  const pageMonitors = files.includes("init.ts") ? runtimePackages("src/page-lag.ts") : [];
+  const packages = [...signals.flatMap((signal) => Object.values(OTLP_EXPORTER_PACKAGES[signal])), ...instrumentations, ...pageMonitors];
+  return [...new Set(packages)].sort();
 }
 
 /** The table of the README between the marks `entry-peers`: the packages that a program installs with each entry. */

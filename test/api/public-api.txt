@@ -14,6 +14,7 @@ DEFAULT_SERVICE_NAME: dist/constants.d.ts#DEFAULT_SERVICE_NAME
 DEFAULT_SERVICE_VERSION: dist/constants.d.ts#DEFAULT_SERVICE_VERSION
 type FlushCause: dist/types.d.ts#FlushCause
 type HistogramAggregation: dist/types.d.ts#HistogramAggregation
+type LagMonitorsOptions: dist/types.d.ts#LagMonitorsOptions
 type MetricsTemporality: dist/types.d.ts#MetricsTemporality
 OtelTsConfig: dist/index.d.ts#OtelTsConfig
 type OtelTsInstance: dist/types.d.ts#OtelTsInstance
@@ -33,6 +34,7 @@ DEFAULT_SERVICE_NAME: dist/constants.d.ts#DEFAULT_SERVICE_NAME
 DEFAULT_SERVICE_VERSION: dist/constants.d.ts#DEFAULT_SERVICE_VERSION
 type FlushCause: dist/types.d.ts#FlushCause
 type HistogramAggregation: dist/types.d.ts#HistogramAggregation
+type LagMonitorsOptions: dist/types.d.ts#LagMonitorsOptions
 type MetricsTemporality: dist/types.d.ts#MetricsTemporality
 OtelTsConfig: dist/zone.d.ts#OtelTsConfig
 type OtelTsInstance: dist/types.d.ts#OtelTsInstance
@@ -52,6 +54,7 @@ DEFAULT_SERVICE_NAME: dist/constants.d.ts#DEFAULT_SERVICE_NAME
 DEFAULT_SERVICE_VERSION: dist/constants.d.ts#DEFAULT_SERVICE_VERSION
 type FlushCause: dist/types.d.ts#FlushCause
 type HistogramAggregation: dist/types.d.ts#HistogramAggregation
+type LagMonitorsOptions: dist/types.d.ts#LagMonitorsOptions
 type MetricsTemporality: dist/types.d.ts#MetricsTemporality
 OtelTsConfig: dist/core.d.ts#OtelTsConfig
 type OtelTsInstance: dist/types.d.ts#OtelTsInstance
@@ -316,6 +319,7 @@ ATTR_URL_FULL: dist/semconv.d.ts#ATTR_URL_FULL
 ATTR_URL_PATH: dist/semconv.d.ts#ATTR_URL_PATH
 ATTR_URL_QUERY: dist/semconv.d.ts#ATTR_URL_QUERY
 ATTR_URL_SCHEME: dist/semconv.d.ts#ATTR_URL_SCHEME
+ATTR_URL_TEMPLATE: dist/semconv.d.ts#ATTR_URL_TEMPLATE
 DB_SYSTEM_NAME_VALUE_SQLITE: dist/semconv.d.ts#DB_SYSTEM_NAME_VALUE_SQLITE
 ERROR_TYPE_VALUE_OTHER: dist/semconv.d.ts#ERROR_TYPE_VALUE_OTHER
 HTTP_REQUEST_METHOD_VALUE_OTHER: dist/semconv.d.ts#HTTP_REQUEST_METHOD_VALUE_OTHER
@@ -729,6 +733,7 @@ export interface LagDeps {
 export interface LagDepsOptions {
     name?: string;
     tracer?: Tracer;
+    attributes?: () => Attributes;
 }
 
 ### dist/lag.d.ts#LagFlushTarget
@@ -1489,6 +1494,9 @@ export declare const ATTR_URL_QUERY = "url.query";
 ### dist/semconv.d.ts#ATTR_URL_SCHEME
 export declare const ATTR_URL_SCHEME = "url.scheme";
 
+### dist/semconv.d.ts#ATTR_URL_TEMPLATE
+export declare const ATTR_URL_TEMPLATE = "url.template";
+
 ### dist/semconv.d.ts#DB_SYSTEM_NAME_VALUE_SQLITE
 export declare const DB_SYSTEM_NAME_VALUE_SQLITE = "sqlite";
 
@@ -1593,6 +1601,12 @@ export interface FlushCause {
 
 ### dist/types.d.ts#HistogramAggregation
 export type HistogramAggregation = "explicit" | "exponential";
+
+### dist/types.d.ts#LagMonitorsOptions
+export interface LagMonitorsOptions {
+    readonly routes?: readonly string[];
+    readonly route?: () => string | undefined;
+}
 
 ### dist/types.d.ts#MetricsTemporality
 export type MetricsTemporality = "cumulative" | "delta";

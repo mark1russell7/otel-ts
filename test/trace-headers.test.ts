@@ -40,6 +40,7 @@ afterEach(async () => {
 function start(config: OtelTsConfig = {}): void {
   otel = init({
     faro: false,
+    lagMonitors: false,
     metrics: false,
     logs: false,
     instrumentDocumentLoad: false,

@@ -69,6 +69,38 @@ jobs:
           path: ${{ runner.temp }}/sink-ui-shots
           if-no-files-found: warn
 
+  # The bundle size of the browser entries (bench/entry-size.ts): the start chunks and the lazy chunks of an app bundle
+  # of each entry, with the sizes before the change of a pull request (its base, in .base) and after it. The sizes go to
+  # the summary of the run. The job fails when a start chunk has the code of the monitors of lag: init() loads it with
+  # import(), after the start of the page.
+  entry-size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .base
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@07b6c23e2b9df1b144b41e230bf37f70a1f86c2c # main
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: mark1russell7/template/.github/actions/pnpm-install@07b6c23e2b9df1b144b41e230bf37f70a1f86c2c # main
+      - env:
+          BASE_TREE: ${{ github.event_name == 'pull_request' && '.base' || '' }}
+        run: node bench/entry-size.ts $BASE_TREE
+
   # The semantic conventions (README, "Semantic conventions"): OpenTelemetry Weaver checks the registry of
   # semconv/model, then compares each file of pinned samples in semconv/samples with it. A violation fails the job.
   semconv:
@@ -99,7 +131,7 @@ jobs:
   ci-ok:
     name: CI OK
     if: ${{ !cancelled() }}
-    needs: [ci, site, sink-ui, semconv]
+    needs: [ci, site, sink-ui, entry-size, semconv]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions: {}

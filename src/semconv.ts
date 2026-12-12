@@ -52,6 +52,8 @@ export const ATTR_URL_PATH = "url.path";
 export const ATTR_URL_QUERY = "url.query";
 /** The scheme of the URL, with no `:`, for example `https` */
 export const ATTR_URL_SCHEME = "url.scheme";
+/** The template of the path, with few values, for example `/users/{id}`. The route of a page on its metrics. Development. */
+export const ATTR_URL_TEMPLATE = "url.template";
 
 // RPC
 

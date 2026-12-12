@@ -29,7 +29,7 @@ afterEach(async () => {
 });
 
 function start(contextManager?: ContextManagerOption): void {
-  otel = init({ faro: false, metrics: false, logs: false, contextManager });
+  otel = init({ faro: false, metrics: false, logs: false, lagMonitors: false, contextManager });
 }
 
 /** The manager that init() registered */

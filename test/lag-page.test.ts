@@ -7,10 +7,13 @@
  * attribute: an id makes one series for each session or page view.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import fc from "fast-check";
 import { context, propagation, trace, type Attributes } from "@opentelemetry/api";
 import type { MeterProvider } from "@opentelemetry/sdk-metrics";
+import { seedOf } from "@mark1russell7/rigor-generators";
 import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
 import { init, type OtelTsInstance } from "../src/index.js";
+import { ROUTE_OTHER, routeReader } from "../src/page-lag.js";
 import { resetVisibility, setVisibility } from "./support/page.js";
 
 /** The meter provider that the mock of `setupMetrics()` gives to `init()` */
@@ -130,9 +133,8 @@ describe("the monitors of lag in the page start", () => {
   it("export each series with the route of the page in url.template and with no id attribute", async () => {
     const { collect } = capture();
     history.replaceState(null, "", "/checkout");
-    // The option of the routes: the closed set of the values of url.template. A plain object, so the file compiles with each version of the config.
-    const config = { tracing: false, logs: false, faro: false, lagMonitors: { routes: ["/", "/checkout"] } };
-    otel = init(config);
+    // The option of the routes: the closed set of the values of url.template
+    otel = init({ tracing: false, logs: false, faro: false, lagMonitors: { routes: ["/", "/checkout"] } });
 
     // The monitors load after init() returns: the page start does not wait for their code
     await vi.waitFor(() => expect(FakePerformanceObserver.observed()).toContain("long-animation-frame"), { timeout: 10_000 });
@@ -171,4 +173,71 @@ describe("the monitors of lag in the page start", () => {
     await vi.waitFor(() => expect(FakePerformanceObserver.observed()).toContain("long-animation-frame"), { timeout: 10_000 });
     expect(FakePerformanceObserver.observed()).toEqual(expect.arrayContaining(["event", "layout-shift", "largest-contentful-paint"]));
   }, 20_000);
+
+  it("give _OTHER to a route that is not in the closed set", async () => {
+    const { collect } = capture();
+    history.replaceState(null, "", "/orders/8812");
+    otel = init({ tracing: false, logs: false, faro: false, lagMonitors: { routes: ["/", "/orders"] } });
+    await vi.waitFor(() => expect(FakePerformanceObserver.observed()).toContain("long-animation-frame"), { timeout: 10_000 });
+
+    FakePerformanceObserver.deliver({ entryType: "long-animation-frame", name: "long-animation-frame", startTime: 50, duration: 120, blockingDuration: 70, renderStart: 0, scripts: [] });
+    const points = (await collect()).filter((point) => point.name === "lag_loaf_blocking_histogram");
+
+    expect(points).not.toEqual([]);
+    for (const point of points) expect(point.attributes["url.template"]).toBe(ROUTE_OTHER);
+  }, 20_000);
+
+  it("start no monitor with lagMonitors false", async () => {
+    const { collect } = capture();
+    otel = init({ tracing: false, logs: false, faro: false, lagMonitors: false });
+    // The code of the monitors is in the module cache after this import, so a start would come before the timer
+    await import("../src/page-lag.js");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(FakePerformanceObserver.observed()).toEqual([]);
+    expect(await collect()).toEqual([]);
+  });
+
+  it("stop the monitors at shutdown()", async () => {
+    capture();
+    otel = init({ tracing: false, logs: false, faro: false });
+    await vi.waitFor(() => expect(FakePerformanceObserver.observed()).toContain("long-animation-frame"), { timeout: 10_000 });
+
+    await otel.shutdown();
+    expect(FakePerformanceObserver.observed()).toEqual([]);
+  }, 20_000);
+
+  it("start no monitor when shutdown() comes before their code loads", async () => {
+    capture();
+    otel = init({ tracing: false, logs: false, faro: false });
+    await otel.shutdown();
+    await import("../src/page-lag.js");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(FakePerformanceObserver.observed()).toEqual([]);
+  });
+});
+
+describe("the route of the page", () => {
+  it("is a value of the closed set, else _OTHER", () => {
+    const path = fc.oneof(fc.constantFrom("/", "/checkout", "/users/:id"), fc.webPath(), fc.string());
+    fc.assert(
+      fc.property(fc.uniqueArray(path, { maxLength: 5 }), path, (routes, current) => {
+        const route = routeReader({ routes, route: () => current })();
+        expect(route).toBe(routes.includes(current) ? current : ROUTE_OTHER);
+      }),
+      { seed: seedOf("otel-ts page lag: the route is a value of the closed set"), numRuns: 200 },
+    );
+  });
+
+  it("is _OTHER when the reader gives no route or throws", () => {
+    expect(routeReader({ routes: ["/"], route: () => undefined })()).toBe(ROUTE_OTHER);
+    expect(routeReader({ routes: ["/"], route: () => { throw new Error("no router"); } })()).toBe(ROUTE_OTHER);
+  });
+
+  it("is the path of the page by default", () => {
+    history.replaceState(null, "", "/checkout");
+    expect(routeReader({ routes: ["/checkout"] })()).toBe("/checkout");
+    expect(routeReader({})()).toBe(ROUTE_OTHER);
+  });
 });
