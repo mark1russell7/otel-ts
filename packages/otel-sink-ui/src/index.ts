@@ -6,4 +6,5 @@
 export * from "./model.ts";
 export * from "./metrics.ts";
 export * from "./traces.ts";
-export { sampleLogs, sampleQuery, sampleServices, sampleSpans, sampleTraces } from "./sample.ts";
+export * from "./shape.ts";
+export { sampleLogs, sampleQuery, sampleServices, sampleShapeRecord, sampleSpans, sampleTraces } from "./sample.ts";

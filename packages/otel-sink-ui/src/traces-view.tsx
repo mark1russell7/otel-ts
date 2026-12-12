@@ -2,7 +2,7 @@
  * The traces view. It searches the traces by span name, least duration and status, and shows a bar of each duration.
  * One trace shows as a waterfall of its spans, with a mark at each event of a span. A span opens its details: its times,
  * its attributes, its resource, its events, its links and its log records. A link opens the trace that it names, and the
- * trace view lists the spans of other traces that link to it.
+ * trace view lists the spans of other traces that link to it. The saved view "Shape" shows the daily checks of the shape.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
 import { Alert, Badge, type BadgeColor, Button, EmptyState, Input, RadioButtonGroup, Tooltip } from "@grafana/ui";
@@ -27,9 +27,10 @@ import {
   type TraceRow,
   type WaterfallRow,
 } from "./traces.ts";
-import { attributeEntries, scopeText, severityName, type LogRow, type SinkQuery, type TimeRange } from "./model.ts";
+import { attributeEntries, scopeText, severityName, type LogRow, type SavedView, type SinkQuery, type TimeRange } from "./model.ts";
 import { DetailHeading, LinkTo, Pairs, ResourceBlock, type Pair } from "./details.tsx";
 import { colorsOf, timeText, useLoad, useWidth } from "./shared.ts";
+import { ShapeView } from "./shape-view.tsx";
 
 /** The status filters of the search */
 const STATUS_FILTERS = [
@@ -51,6 +52,10 @@ interface TracesProps {
   readonly service: string;
   readonly theme: GrafanaTheme2;
   readonly reload: number;
+  /** The clock of the age of the record of the shape checks. The default is `Date.now`. */
+  readonly now?: (() => number) | undefined;
+  /** The first saved view of the search: the traces (the default) or the shape */
+  readonly saved?: SavedView | undefined;
   /** The open trace, or undefined for the search */
   readonly traceId: string | undefined;
   /** This function opens a trace, with the details of one of its spans when `spanId` is given, or the search for undefined. */
@@ -59,29 +64,51 @@ interface TracesProps {
   readonly span?: string | undefined;
 }
 
+const SAVED_VIEWS: { readonly label: string; readonly value: SavedView }[] = [
+  { label: "Search", value: "search" },
+  { label: "Shape", value: "shape" },
+];
+
 /** The traces view: the search, or the open trace */
 export const TracesView = (props: TracesProps): ReactNode =>
   props.traceId === undefined ? <TraceSearch {...props} /> : <TraceDetailView key={props.traceId} {...props} traceId={props.traceId} />;
 
 /** The search: the filters and the traces, newest first */
-const TraceSearch = ({ query, range, service, theme, reload, onTrace }: TracesProps): ReactNode => {
+const TraceSearch = (props: TracesProps): ReactNode => {
+  const [saved, setSaved] = useState<SavedView>(props.saved ?? "search");
+  const [ref, width] = useWidth();
+  const narrow = width > 0 && width < 640;
+  return (
+    <div ref={ref}>
+      <div style={{ marginTop: 12 }}>
+        <RadioButtonGroup aria-label="Saved view" options={SAVED_VIEWS} value={saved} onChange={setSaved} size="sm" />
+      </div>
+      {saved === "shape" ? (
+        <ShapeView query={props.query} theme={props.theme} reload={props.reload} now={props.now ?? Date.now} narrow={narrow} />
+      ) : (
+        <TraceList {...props} narrow={narrow} />
+      )}
+    </div>
+  );
+};
+
+/** The search of the traces: the filters and the traces, newest first */
+const TraceList = ({ query, range, service, theme, reload, onTrace, narrow }: TracesProps & { readonly narrow: boolean }): ReactNode => {
   const [draft, setDraft] = useState({ name: "", minMs: "" });
   const [filter, setFilter] = useState({ name: "", minMs: "" });
   const [status, setStatus] = useState(-1);
-  const [ref, width] = useWidth();
   const minMs = filter.minMs === "" ? undefined : Number(filter.minMs);
   const load = useLoad(
     async () => readTraces(await query("traces", traceParams({ range, service, name: filter.name, minMs, status: status < 0 ? undefined : status }))),
     [query, range.fromMs, range.toMs, service, filter.name, filter.minMs, status, reload],
   );
-  const narrow = width > 0 && width < 640;
   const rows = load.state === "done" ? load.data : [];
   const longest = Math.max(1, ...rows.map((r) => r.durationMs));
   const colors = useMemo(() => serviceColors(rows.flatMap((r) => r.services), theme), [rows, theme]);
   const apply = (): void => setFilter(draft);
   const muted: CSSProperties = { color: colorsOf(theme).muted };
   return (
-    <div ref={ref} data-view="traces">
+    <div data-view="traces">
       <form
         style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", margin: "12px 0" }}
         onSubmit={(event) => {

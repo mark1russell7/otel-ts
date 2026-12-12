@@ -88,7 +88,7 @@ writeFileSync(
 import { mount, sampleQuery } from "./otel-sink-ui.js";
 const p = new URLSearchParams(location.search);
 const now = Number(p.get("now")) || Date.now();
-mount(document.getElementById("root"), { query: sampleQuery(now), mode: p.get("mode") === "light" ? "light" : "dark", tab: p.get("tab") ?? undefined, trace: p.get("trace") ?? undefined, span: p.get("span") ?? undefined, logql: p.get("logql") ?? undefined, promql: p.get("promql") ?? undefined, now: () => now });
+mount(document.getElementById("root"), { query: sampleQuery(now), mode: p.get("mode") === "light" ? "light" : "dark", tab: p.get("tab") ?? undefined, trace: p.get("trace") ?? undefined, saved: p.get("saved") === "shape" ? "shape" : undefined, span: p.get("span") ?? undefined, logql: p.get("logql") ?? undefined, promql: p.get("promql") ?? undefined, now: () => now });
 </script>
 </body>
 </html>

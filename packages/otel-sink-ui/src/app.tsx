@@ -20,6 +20,7 @@ import {
   serviceParams,
   severityName,
   type LogRow,
+  type SavedView,
   type SinkQuery,
   type TimeRange,
   type TabId,
@@ -38,10 +39,12 @@ export interface AppProps {
   readonly mode?: ThemeMode | undefined;
   /** The clock of the time ranges. The default is `Date.now`. */
   readonly now?: (() => number) | undefined;
-  /** The first tab. The default is the metrics when `promql` is given, else the logs. */
+  /** The first tab. The default is the metrics when `promql` is given, the traces when `saved` is `shape`, else the logs. */
   readonly tab?: TabId | undefined;
   /** The trace that the traces view opens first, for a link to one trace */
   readonly trace?: string | undefined;
+  /** The saved view that the traces view opens first. With `shape` and no `tab`, the page opens the traces. */
+  readonly saved?: SavedView | undefined;
   /** The span of that trace whose details are open first */
   readonly span?: string | undefined;
   /** The LogQL query that the logs view runs first, in its LogQL mode */
@@ -336,10 +339,10 @@ const BOX_SIZING = [
 ].join("\n");
 
 /** The page: the frame and the selected view */
-export const App = ({ query, mode: initialMode = "dark", now = Date.now, tab: initialTab, trace, span, logql, promql }: AppProps): ReactNode => {
+export const App = ({ query, mode: initialMode = "dark", now = Date.now, tab: initialTab, trace, saved, span, logql, promql }: AppProps): ReactNode => {
   const [mode, setMode] = useState<ThemeMode>(initialMode);
   const theme = useMemo(() => createTheme({ colors: { mode } }), [mode]);
-  const [tab, setTab] = useState<TabId>(initialTab ?? (promql === undefined ? "logs" : "metrics"));
+  const [tab, setTab] = useState<TabId>(initialTab ?? (promql !== undefined ? "metrics" : saved === "shape" ? "traces" : "logs"));
   // The last PromQL query stays when the tab changes, and runs again in the metrics view.
   const [metricsQuery, setMetricsQuery] = useState(promql);
   const [preset, setPreset] = useState("1h");
@@ -411,6 +414,8 @@ export const App = ({ query, mode: initialMode = "dark", now = Date.now, tab: in
             service={service}
             theme={theme}
             reload={reload}
+            now={now}
+            saved={saved}
             traceId={target.traceId}
             span={target.span}
             onTrace={(id, spanId) => setTarget({ traceId: id, span: spanId })}

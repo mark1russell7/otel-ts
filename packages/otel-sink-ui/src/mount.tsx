@@ -5,7 +5,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app.tsx";
-import type { SinkQuery, TabId, ThemeMode } from "./model.ts";
+import type { SavedView, SinkQuery, TabId, ThemeMode } from "./model.ts";
 
 /** The options of a mount */
 export interface MountOptions {
@@ -13,10 +13,12 @@ export interface MountOptions {
   readonly query: SinkQuery;
   /** The first theme. The default is dark. */
   readonly mode?: ThemeMode | undefined;
-  /** The first tab. The default is the metrics when `promql` is given, else the logs. */
+  /** The first tab. The default is the metrics when `promql` is given, the traces when `saved` is `shape`, else the logs. */
   readonly tab?: TabId | undefined;
   /** The trace that the traces view opens first, for a link to one trace */
   readonly trace?: string | undefined;
+  /** The saved view that the traces view opens first. With `shape` and no `tab`, the page opens the traces. */
+  readonly saved?: SavedView | undefined;
   /** The span of that trace whose details are open first */
   readonly span?: string | undefined;
   /** The clock of the time ranges. The default is `Date.now`. */
@@ -32,7 +34,7 @@ export const mount = (element: Element, options: MountOptions): (() => void) => 
   const root = createRoot(element);
   root.render(
     <StrictMode>
-      <App query={options.query} mode={options.mode} tab={options.tab} trace={options.trace} span={options.span} now={options.now} logql={options.logql} promql={options.promql} />
+      <App query={options.query} mode={options.mode} tab={options.tab} trace={options.trace} saved={options.saved} span={options.span} now={options.now} logql={options.logql} promql={options.promql} />
     </StrictMode>,
   );
   return () => root.unmount();
