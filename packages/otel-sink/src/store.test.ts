@@ -6,7 +6,7 @@ import { DEFAULT_RETENTION, HARD_LIMIT_BYTES, retentionProblems, type RetentionR
 import { FIRST_DELETE_ROWS, HOLD_PAGES, openStore } from "./store.ts";
 import { isOwnEndpoint } from "./index.ts";
 import { random } from "@mark1russell7/rigor-generators";
-import { hasNoopCheckpoint } from "@mark1russell7/sqlite";
+import { hasNoopCheckpoint, openDatabase } from "@mark1russell7/sqlite";
 
 const T0 = Date.UTC(2026, 10, 26, 12);
 const MINUTE = 60_000;
@@ -330,14 +330,13 @@ describe("the store", () => {
       const { mkdtempSync, rmSync } = await import("node:fs");
       const { tmpdir } = await import("node:os");
       const { join } = await import("node:path");
-      const { DatabaseSync } = await import("node:sqlite");
       const folder = mkdtempSync(join(tmpdir(), "otel-sink-"));
       try {
         const path = join(folder, "sink.db");
         const store = openStore(path, { checkpoints: "worker", checkpointEveryMs: 60_000 });
         await store.checkpointsReady;
         expect(store.checkpointStats().place).toBe("worker");
-        const read = reader ? new DatabaseSync(path) : undefined;
+        const read = reader ? openDatabase(path, { busyTimeoutMs: 5000 }) : undefined;
         read?.exec("BEGIN");
         read?.prepare("SELECT count(*) FROM spans").get();
         store.insert({ spans: spanRows(traces(Array.from({ length: 4000 }, (_, index) => ({ trace: index + 1, span: 1, startMs: T0 + index, durationMs: 1 })))) });
