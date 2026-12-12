@@ -11,6 +11,7 @@ type AnyValue: @mark1russell7/otel-ts/otlp#AnyValue (external)
 type ApiOptions: dist/api.d.ts#ApiOptions
 BURN_WINDOWS: dist/slo.d.ts#BURN_WINDOWS
 BudgetView: dist/slo.d.ts#BudgetView
+CONVENTION_NAMESPACES: dist/shape.d.ts#CONVENTION_NAMESPACES
 COVERAGE_SIGNALS: dist/coverage.d.ts#COVERAGE_SIGNALS
 CoverageSignal: dist/coverage.d.ts#CoverageSignal
 CoverageView: dist/coverage.d.ts#CoverageView
@@ -105,6 +106,7 @@ ResourceView: dist/query.d.ts#ResourceView
 RetentionRules: dist/retention.d.ts#RetentionRules
 type RowContext: dist/otlp.d.ts#RowContext
 Rows: dist/store.d.ts#Rows
+SECRET_ANCHORS: dist/shape.d.ts#SECRET_ANCHORS
 SIGNALS: dist/retention.d.ts#SIGNALS
 SINK_METRICS: dist/metrics.d.ts#SINK_METRICS
 SLOW_BURN: dist/slo.d.ts#SLOW_BURN
@@ -114,6 +116,8 @@ type ScopeRow: dist/otlp.d.ts#ScopeRow
 ScopeView: dist/query.d.ts#ScopeView
 SeriesView: dist/logql.d.ts#SeriesView
 ServiceView: dist/query.d.ts#ServiceView
+ShapeCount: dist/shape.d.ts#ShapeCount
+ShapeDirection: dist/shape.d.ts#ShapeDirection
 Signal: dist/retention.d.ts#Signal
 SignalPrune: dist/store.d.ts#SignalPrune
 SignalRule: dist/retention.d.ts#SignalRule
@@ -135,7 +139,13 @@ StoreOptions: dist/store.d.ts#StoreOptions
 TIME_COLUMN: dist/store.d.ts#TIME_COLUMN
 TRACE_ID: dist/query.d.ts#TRACE_ID
 TRACE_ID_KEY: dist/coverage.d.ts#TRACE_ID_KEY
+TRACE_SHAPE_MEASURES: dist/shape.d.ts#TRACE_SHAPE_MEASURES
 TraceDetail: dist/query.d.ts#TraceDetail
+TraceShape: dist/shape.d.ts#TraceShape
+TraceShapeMeasure: dist/shape.d.ts#TraceShapeMeasure
+TraceShapeOptions: dist/shape.d.ts#TraceShapeOptions
+TraceShapeReading: dist/shape.d.ts#TraceShapeReading
+TraceShapeView: dist/shape.d.ts#TraceShapeView
 TraceView: dist/query.d.ts#TraceView
 TraceWindow: dist/query.d.ts#TraceWindow
 type TracesExport: @mark1russell7/otel-ts/otlp#TracesExport (external)
@@ -204,6 +214,8 @@ slowest: dist/query.d.ts#slowest
 spanRows: dist/otlp.d.ts#spanRows
 trace: dist/query.d.ts#trace
 traceSearch: dist/query.d.ts#traceSearch
+traceShape: dist/shape.d.ts#traceShape
+traceShapeReadings: dist/shape.d.ts#traceShapeReadings
 traceWalk: dist/query.d.ts#traceWalk
 traceWindowOf: dist/api.d.ts#traceWindowOf
 traceWindowProblems: dist/query.d.ts#traceWindowProblems
@@ -1027,7 +1039,76 @@ export declare const retentionOf: (json: string) => RetentionRules;
 export declare const retentionProblems: (rules: RetentionRules) => string[];
 
 ### dist/routes.d.ts#QUERY_ROUTES
-export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/coverage", "GET /api/profiles", "GET /api/flame", "GET /api/health"];
+export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/coverage", "GET /api/trace-shape", "GET /api/profiles", "GET /api/flame", "GET /api/health"];
+
+### dist/shape.d.ts#CONVENTION_NAMESPACES
+export declare const CONVENTION_NAMESPACES: readonly string[];
+
+### dist/shape.d.ts#SECRET_ANCHORS
+export declare const SECRET_ANCHORS: Readonly<Record<string, readonly string[]>>;
+
+### dist/shape.d.ts#ShapeCount
+export interface ShapeCount {
+    readonly count: number;
+    readonly share: number;
+}
+
+### dist/shape.d.ts#ShapeDirection
+export type ShapeDirection = "higher" | "lower";
+
+### dist/shape.d.ts#TRACE_SHAPE_MEASURES
+export declare const TRACE_SHAPE_MEASURES: readonly TraceShapeMeasure[];
+
+### dist/shape.d.ts#TraceShape
+export interface TraceShape {
+    readonly traces: number;
+    readonly crossService: number;
+    readonly services: readonly TraceShapeView[];
+}
+
+### dist/shape.d.ts#TraceShapeMeasure
+export interface TraceShapeMeasure {
+    readonly id: string;
+    readonly unit: string;
+    readonly better: ShapeDirection;
+    readonly margin: number;
+    readonly read: (view: TraceShapeView) => number;
+}
+
+### dist/shape.d.ts#TraceShapeOptions
+export interface TraceShapeOptions {
+    readonly namespaces?: readonly string[] | undefined;
+    readonly shapes?: readonly SecretShape[] | undefined;
+}
+
+### dist/shape.d.ts#TraceShapeReading
+export interface TraceShapeReading {
+    readonly service: string;
+    readonly measure: string;
+    readonly value: number;
+}
+
+### dist/shape.d.ts#TraceShapeView
+export interface TraceShapeView {
+    readonly service: string;
+    readonly spans: number;
+    readonly traces: number;
+    readonly spansPerTrace: {
+        readonly p50: number;
+        readonly p90: number;
+    };
+    readonly deep: ShapeCount;
+    readonly crossService: ShapeCount;
+    readonly orphans: ShapeCount;
+    readonly conventions: ShapeCount;
+    readonly secrets: number;
+}
+
+### dist/shape.d.ts#traceShape
+export declare const traceShape: (db: DatabaseSync, window: Window, options?: TraceShapeOptions) => TraceShape;
+
+### dist/shape.d.ts#traceShapeReadings
+export declare const traceShapeReadings: (shape: TraceShape, measures?: readonly TraceShapeMeasure[]) => TraceShapeReading[];
 
 ### dist/slo.d.ts#BURN_WINDOWS
 export declare const BURN_WINDOWS: Readonly<Record<string, number>>;
