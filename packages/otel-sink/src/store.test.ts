@@ -154,6 +154,18 @@ describe("the store", () => {
       }
     });
 
+    it("gives the longest step of each kind: the statement apart from its commit", () => {
+      const store = timedStore(1, 100);
+      try {
+        // The trigger moves the clock in the statement only. Thus the statement of 64 rows takes 64 ms, and its commit 0 ms.
+        expect(store.prune(T0, { budgetMs: 50 }).steps).toEqual({ statement: FIRST_DELETE_ROWS, commit: 0, sweep: 0, vacuum: 0 });
+        // A prune with no limit frees the pages in one step.
+        expect(store.prune(T0).steps).toEqual({ statement: 100 - FIRST_DELETE_ROWS, commit: 0, sweep: 0, vacuum: 0 });
+      } finally {
+        store.close();
+      }
+    });
+
     it("always does its first delete, so each prune deletes rows while rows are past their age", () => {
       const store = timedStore(1, 100);
       try {

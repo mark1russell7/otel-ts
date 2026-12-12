@@ -14,12 +14,12 @@ name: Measure Prune
 on:
   # Each pull request starts the workflow. The job changes skips the measure when no file of the gate changes.
   pull_request:
-  # A person starts a run with more rounds: gh workflow run measure-prune.yml -f rounds=44
+  # A person starts a run with more rounds: gh workflow run measure-prune.yml -f rounds=48
   workflow_dispatch:
     inputs:
       rounds:
-        description: The count of rounds of each run, a multiple of 22. Each round starts 11 processes.
-        default: "22"
+        description: The count of rounds of each run, a multiple of 24. Each round starts 12 processes.
+        default: "24"
 
 permissions:
   contents: read
@@ -77,7 +77,7 @@ jobs:
         working-directory: packages/otel-sink
         env:
           RUN: ${{ matrix.run }}
-          ROUNDS: ${{ inputs.rounds || '22' }}
+          ROUNDS: ${{ inputs.rounds || '24' }}
         run: |
           mkdir -p "$GITHUB_WORKSPACE/prune"
           node bench/prune.ts measure "$RUN" "$ROUNDS" | tee "$GITHUB_WORKSPACE/prune/records.jsonl"

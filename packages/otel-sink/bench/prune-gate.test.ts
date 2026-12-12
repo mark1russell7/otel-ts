@@ -18,9 +18,13 @@ const ARM_US: Readonly<Record<PruneArmId, number>> = {
   "no-errors-index": STORE_US - PART_US.errors,
   "cache-64m": STORE_US - PART_US.cache,
   budget: STORE_US * 1.1,
+  "budget-no-checkpoint": STORE_US * 1.05,
 };
 
-/** Made-up children of `jobs` jobs: each arm takes the time of its cost, with a small noise of the round, and a vacuum of 100 ms. */
+/**
+ * Made-up children of `jobs` jobs: each arm takes the time of its cost, with a small noise of the round, and a vacuum of
+ * 100 ms. The arm `budget` stops the event loop for `stopMs`, and the arm `budget-no-checkpoint` for twice `stopMs`.
+ */
 function children(jobs: number, rounds: number, stopMs: number): ChildRecord[] {
   const records: ChildRecord[] = [];
   const arms = [...(Object.keys(PRUNE_ARMS) as PruneArmId[]), AA_ARM];
@@ -30,8 +34,24 @@ function children(jobs: number, rounds: number, stopMs: number): ChildRecord[] {
         const us = arm === AA_ARM ? PART_US.bare : ARM_US[arm as PruneArmId];
         const noise = 1 + (((round * 7 + job * 3 + position) % 5) - 2) * 0.001;
         const deleteMs = (us * ROWS * noise) / 1000;
-        const budget = arm === "budget";
-        records.push({ record: "child", job: String(job), arm, case: "spans-100k", round, position, ms: deleteMs + 100, rows: ROWS, vacuumMs: 100, longestMs: budget ? stopMs : deleteMs + 100, calls: budget ? 900 : 1, loopMaxMs: budget ? stopMs : 0 });
+        const budget = arm !== AA_ARM && PRUNE_ARMS[arm as PruneArmId].mode === "budget";
+        const stop = arm === "budget" ? stopMs : 2 * stopMs;
+        const steps = { statement: stop / 2 + round, commit: stop / 4 + job, sweep: 1, vacuum: 0.5 };
+        records.push({
+          record: "child",
+          job: String(job),
+          arm,
+          case: "spans-100k",
+          round,
+          position,
+          ms: deleteMs + 100,
+          rows: ROWS,
+          vacuumMs: 100,
+          longestMs: budget ? stop : deleteMs + 100,
+          calls: budget ? 900 : 1,
+          loopMaxMs: budget ? stop : 0,
+          ...(budget ? { steps, firstMs: stop / 2, walBytes: 2 ** 20 * (round + 1) } : {}),
+        });
       }
   return records;
 }
@@ -60,6 +80,16 @@ describe("pruneRead", () => {
     const beyond = pruneRead(children(1, 2, STOP_LIMIT_MS + 1));
     expect(beyond.stop).toBe("beyond");
     expect(beyond.stops[0]?.longestMs).toBe(STOP_LIMIT_MS + 1);
+    // The gate reads only the arm `budget`. The arm with no checkpoint at a commit only reports, also beyond the limit.
+    const within = pruneRead(children(2, 3, STOP_LIMIT_MS));
+    expect(within.stop).toBe("within");
+    const other = within.stops.find((item) => item.arm === "budget-no-checkpoint" && item.job === "2");
+    expect(other).toMatchObject({ longestMs: 2 * STOP_LIMIT_MS, firstMs: STOP_LIMIT_MS, walBytes: 3 * 2 ** 20 });
+    // The longest step of each kind is the most over the rounds of the job.
+    expect(other?.steps).toEqual({ statement: STOP_LIMIT_MS + 2, commit: STOP_LIMIT_MS / 2 + 2, sweep: 1, vacuum: 0.5 });
+    // A child with no steps gives no read of the steps.
+    const old = pruneRead(children(1, 2, 60).map(({ steps: _steps, ...child }) => child));
+    expect(old.stops[0]?.steps).toBeUndefined();
     const noBudget = children(1, 2, 60).filter((child) => child.arm !== "budget");
     expect(pruneRead(noBudget).stop).toBe("no read");
   });

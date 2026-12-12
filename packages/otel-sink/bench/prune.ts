@@ -103,7 +103,7 @@ async function measure(job: string, rounds: number): Promise<void> {
     });
     for (const timed of run.children ?? []) {
       const extra = timed.fields?.extra ?? {};
-      out.line(JSON.stringify({ record: "child", job, arm: timed.arm, case: timed.case, round: timed.round, position: timed.position, ms: timed.ms, rows: extra["rows"], vacuumMs: extra["vacuumMs"], longestMs: extra["longestMs"], calls: extra["calls"], loopMaxMs: extra["loopMaxMs"] }));
+      out.line(JSON.stringify({ record: "child", job, arm: timed.arm, case: timed.case, round: timed.round, position: timed.position, ms: timed.ms, rows: extra["rows"], vacuumMs: extra["vacuumMs"], longestMs: extra["longestMs"], calls: extra["calls"], loopMaxMs: extra["loopMaxMs"], steps: extra["steps"], firstMs: extra["firstMs"], walBytes: extra["walBytes"] }));
     }
     out.line(JSON.stringify({ record: "env", job, env: run.env, skipped: run.skipped, engines: { node: process.versions.node, sqlite: process.versions["sqlite"] } }));
   } finally {
@@ -147,7 +147,14 @@ function verdict(folder: string): void {
   out.line(JSON.stringify({ record: "noise", ...read.noise }));
   out.line(`${read.noise.part}: ${read.noise.us.toFixed(2)} us for each span row. A cost under it is not a measure.`);
   for (const item of read.ratios) out.line(JSON.stringify({ record: "ratio", ...item }));
-  for (const stop of read.stops) out.line(JSON.stringify({ record: "stop", ...stop }));
+  for (const stop of read.stops) {
+    out.line(JSON.stringify({ record: "stop", ...stop }));
+    const steps = stop.steps === undefined ? "no read" : (Object.entries(stop.steps) as [string, number][]).map(([kind, ms]) => `${kind} ${ms.toFixed(1)}`).join(", ");
+    const wal = stop.walBytes === undefined ? "no read" : `${(stop.walBytes / 2 ** 20).toFixed(1)} MiB`;
+    out.line(
+      `${stop.arm} in job ${stop.job}: the longest prune is ${stop.longestMs.toFixed(1)} ms. The longest step of each kind in ms: ${steps}. The first prune: ${stop.firstMs?.toFixed(1) ?? "no read"} ms. The log after the prunes: ${wal}.`,
+    );
+  }
   out.line(JSON.stringify({ record: "run limit", jobs, derived: read.derived }));
 
   const cases: { case: string; outcome: string }[] = [{ case: "longest stop", outcome: read.stop }];
@@ -162,7 +169,8 @@ function verdict(folder: string): void {
     out.line(`${claim}: ${gate.outcome}. ${gate.reason}`);
     cases.push({ case: `${claim} time`, outcome: gate.outcome === "pass" ? "within" : gate.outcome === "block" ? "beyond" : "cannot decide" });
   }
-  const worst = read.stops.length === 0 ? undefined : Math.max(...read.stops.map((stop) => Math.max(stop.longestMs, stop.loopMaxMs)));
+  const gated = read.stops.filter((stop) => stop.arm === "budget");
+  const worst = gated.length === 0 ? undefined : Math.max(...gated.map((stop) => Math.max(stop.longestMs, stop.loopMaxMs)));
   const reason = `the longest stop of the event loop in a prune with a time budget is ${worst?.toFixed(1) ?? "no read"} ms, and the limit is ${STOP_LIMIT_MS} ms, over ${jobs} jobs`;
   writeGateLine(gateLine(cases, { title: "otel-sink prune", enforced: true, reason }));
   const blocked = cases.some((item) => item.outcome === "beyond");

@@ -6,16 +6,20 @@
  * - The arm `budget` does the loop of the retention worker: prunes with a time budget, and a turn of the event loop
  *   between two prunes, until a prune is done.
  *
- * The line has `ms` (the sum of the times of the prunes), `rows`, `vacuumMs`, `longestMs`, `calls` and `loopMaxMs`.
+ * The line has `ms` (the sum of the times of the prunes), `rows`, `vacuumMs`, `longestMs`, `calls` and `loopMaxMs`. It
+ * also has `steps` (the longest step of each kind over the prunes), `firstMs` (the time of the first prune) and
+ * `walBytes` (the size of the write-ahead log after the prunes).
  * A child that deletes another count of rows than the fixture has past their age is an error.
  *
  * Usage: `node bench/prune-child.ts --arm <id> --db <file> --case <id>`
  */
+import { statSync } from "node:fs";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { setImmediate as turn } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { createPrinter } from "@mark1russell7/text/print";
-import { openStore, type Pruned } from "../src/store.ts";
+import { setAutocheckpoint } from "@mark1russell7/sqlite";
+import { openStore, type Pruned, type PruneSteps } from "../src/store.ts";
 import { AGED_SPANS, BUDGET_BATCHES, BUDGET_MS, isPruneArm, PRUNE_ARMS, PRUNE_NOW_MS, type PruneArm } from "./prune-gate.ts";
 
 const { values } = parseArgs({ options: { arm: { type: "string" }, db: { type: "string" }, case: { type: "string" } }, strict: true });
@@ -25,6 +29,7 @@ const arm: PruneArm = PRUNE_ARMS[id];
 
 const store = openStore(values.db);
 if (arm.cacheKib !== undefined) store.db.exec(`PRAGMA cache_size = -${arm.cacheKib}`);
+if (arm.autocheckpointPages !== undefined) setAutocheckpoint(store.db, arm.autocheckpointPages);
 
 // The resolution of 1 ms is the smallest. The histogram gives the longest delay of a timer of the event loop.
 const delay = monitorEventLoopDelay({ resolution: 1 });
@@ -39,6 +44,8 @@ else
     await turn();
   }
 delay.disable();
+// The size of the log before the close: the close of the last connection does a checkpoint.
+const walBytes = statSync(`${values.db}-wal`, { throwIfNoEntry: false })?.size ?? 0;
 store.close();
 
 const rows = calls.reduce((sum, pruned) => sum + pruned.spans.aged, 0);
@@ -48,4 +55,7 @@ const vacuumMs = calls.reduce((sum, pruned) => sum + pruned.vacuumMs, 0);
 const longestMs = Math.max(...calls.map((pruned) => pruned.ms));
 // A histogram with no sample gives 0 as its max.
 const loopMaxMs = delay.max / 1e6;
-createPrinter({ out: process.stdout, err: process.stderr }).line(JSON.stringify({ ms, rows, vacuumMs, longestMs, calls: calls.length, loopMaxMs }));
+const kinds = ["statement", "commit", "sweep", "vacuum"] as const;
+const steps = Object.fromEntries(kinds.map((kind) => [kind, Math.max(...calls.map((pruned) => pruned.steps[kind]))])) as unknown as PruneSteps;
+const firstMs = calls[0]?.ms ?? 0;
+createPrinter({ out: process.stdout, err: process.stderr }).line(JSON.stringify({ ms, rows, vacuumMs, longestMs, calls: calls.length, loopMaxMs, steps, firstMs, walBytes }));

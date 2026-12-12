@@ -1233,6 +1233,14 @@ export interface PruneStats {
     readonly rowCostMs: RowCosts;
 }
 
+### dist/store.d.ts#PruneSteps
+export interface PruneSteps {
+    readonly statement: number;
+    readonly commit: number;
+    readonly sweep: number;
+    readonly vacuum: number;
+}
+
 ### dist/store.d.ts#Pruned
 export type Pruned = {
     readonly [signal in Signal]: SignalPrune;
@@ -1245,6 +1253,7 @@ export type Pruned = {
     readonly ms: number;
     readonly deletes: number;
     readonly vacuumMs: number;
+    readonly steps: PruneSteps;
 };
 
 ### dist/store.d.ts#ROW_OVERHEAD

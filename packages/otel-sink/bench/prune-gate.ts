@@ -19,6 +19,7 @@ import { caseRatios, notSlowerVerdict, runLimit, type JobRecords, type NotSlower
 import { canonicalJson, random, sha256Hex } from "@mark1russell7/rigor-generators";
 import { median } from "@mark1russell7/rigor-statistics";
 import type { SpanRow } from "../src/otlp.ts";
+import type { PruneSteps } from "../src/store.ts";
 
 /** The case of the bench: a prune of the spans past their age, in a file that also holds spans in their age */
 export const PRUNE_CASES = ["spans-100k"] as const;
@@ -155,6 +156,8 @@ export interface PruneArm {
   readonly indexes: readonly string[];
   /** The page cache of the connection in KiB, or the default of SQLite (2 MiB) */
   readonly cacheKib?: number;
+  /** The pragma `wal_autocheckpoint` of the connection in pages, or the default of the store. The value 0 turns the checkpoint at a commit off. */
+  readonly autocheckpointPages?: number;
   /** `full` is one prune with no limit. `budget` is the loop of the retention worker: prunes with a time budget. */
   readonly mode: "full" | "budget";
   /** The part of the delete of a row that the arm takes away, against the arm `against` */
@@ -182,6 +185,8 @@ export const PRUNE_ARMS = {
   "no-errors-index": { triggers: [], indexes: ["spans_errors"], mode: "full", part: "the index spans_errors" },
   "cache-64m": { triggers: [], indexes: [], cacheKib: 65_536, mode: "full", part: "the misses of the default page cache" },
   budget: { triggers: [], indexes: [], mode: "budget" },
+  // The loop of the arm `budget` with no checkpoint of the write-ahead log at a commit. The close does the checkpoint.
+  "budget-no-checkpoint": { triggers: [], indexes: [], autocheckpointPages: 0, mode: "budget" },
 } as const satisfies Readonly<Record<string, PruneArm>>;
 
 /** The id of an arm */
@@ -224,6 +229,12 @@ export interface ChildRecord {
   readonly calls: number;
   /** The longest delay of the event loop during the prunes, from `monitorEventLoopDelay` */
   readonly loopMaxMs: number;
+  /** The longest step of each kind over the prunes */
+  readonly steps?: PruneSteps | undefined;
+  /** The time of the first prune */
+  readonly firstMs?: number | undefined;
+  /** The size of the write-ahead log after the prunes, in bytes */
+  readonly walBytes?: number | undefined;
 }
 
 /** This function tells if a parsed line is the record of a child. */
@@ -253,15 +264,23 @@ export interface ClaimRatio {
   readonly rounds: number;
 }
 
-/** The longest stop of the event loop in the arm `budget` of one job */
+/** The longest stop of the event loop in one arm with a time budget in one job */
 export interface JobStop {
   readonly job: string;
+  /** The arm. The stop gate reads only the arm `budget`. */
+  readonly arm: string;
   /** The longest prune call */
   readonly longestMs: number;
   /** The longest delay of the event loop */
   readonly loopMaxMs: number;
   /** The most prune calls of one child */
   readonly calls: number;
+  /** The longest step of each kind over the children, when the children give it */
+  readonly steps: PruneSteps | undefined;
+  /** The longest first prune of a child, when the children give it */
+  readonly firstMs: number | undefined;
+  /** The largest write-ahead log after the prunes of a child in bytes, when the children give it */
+  readonly walBytes: number | undefined;
 }
 
 /** The read of the gate over the jobs */
@@ -341,6 +360,27 @@ const partCost = (part: string, jobs: Map<string, JobRounds>, a: string, b: stri
   return each.length === 0 ? undefined : { part, us: median(each), jobs: each };
 };
 
+/** This function gives the largest value of a field of the children, or `undefined` when a child does not give it. */
+const largest = (values: readonly (number | undefined)[]): number | undefined => (values.some((value) => value === undefined) ? undefined : Math.max(...(values as number[])));
+
+/** This function gives the stop of one arm with a time budget in one job. */
+const jobStop = (job: string, arm: string, children: readonly ChildRecord[]): JobStop => {
+  const kinds = ["statement", "commit", "sweep", "vacuum"] as const;
+  const steps = children.every((child) => child.steps !== undefined)
+    ? (Object.fromEntries(kinds.map((kind) => [kind, Math.max(...children.map((child) => child.steps?.[kind] ?? 0))])) as unknown as PruneSteps)
+    : undefined;
+  return {
+    job,
+    arm,
+    longestMs: Math.max(...children.map((child) => child.longestMs)),
+    loopMaxMs: Math.max(...children.map((child) => child.loopMaxMs)),
+    calls: Math.max(...children.map((child) => child.calls)),
+    steps,
+    firstMs: largest(children.map((child) => child.firstMs)),
+    walBytes: largest(children.map((child) => child.walBytes)),
+  };
+};
+
 /** This function gives the microseconds of one row of a time in milliseconds. */
 const usPerRow = (ms: number, rows: number): number => (ms * 1000) / rows;
 
@@ -380,16 +420,14 @@ export function pruneRead(children: readonly ChildRecord[], margins: PruneMargin
       for (const item of caseRatios(candidate)) ratios.push({ job, claim, ratio: item.ratio, aaRatio, rounds: item.rounds });
       records[claim].push({ job, candidate, aa });
     }
-    const budgets = [...rounds.values()].flatMap((byRound) => [...byRound.values()].flatMap((arms) => [...arms.values()].filter((child) => child.arm === "budget")));
-    if (budgets.length > 0)
-      stops.push({
-        job,
-        longestMs: Math.max(...budgets.map((child) => child.longestMs)),
-        loopMaxMs: Math.max(...budgets.map((child) => child.loopMaxMs)),
-        calls: Math.max(...budgets.map((child) => child.calls)),
-      });
+    for (const [arm, spec] of Object.entries(PRUNE_ARMS) as [PruneArmId, PruneArm][]) {
+      if (spec.mode !== "budget") continue;
+      const budgets = [...rounds.values()].flatMap((byRound) => [...byRound.values()].flatMap((arms) => [...arms.values()].filter((child) => child.arm === arm)));
+      if (budgets.length > 0) stops.push(jobStop(job, arm, budgets));
+    }
   }
-  const worst = stops.length === 0 ? undefined : Math.max(...stops.map((item) => Math.max(item.longestMs, item.loopMaxMs)));
+  const gated = stops.filter((item) => item.arm === "budget");
+  const worst = gated.length === 0 ? undefined : Math.max(...gated.map((item) => Math.max(item.longestMs, item.loopMaxMs)));
   const stop = worst === undefined ? "no read" : worst <= STOP_LIMIT_MS ? "within" : "beyond";
 
   const derive = (claim: "store" | "budget"): RunLimit | undefined => {

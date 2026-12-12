@@ -145,7 +145,24 @@ export type Pruned = { readonly [signal in Signal]: SignalPrune } & {
   readonly deletes: number;
   /** The part of `ms` that the free of the empty pages took, in milliseconds */
   readonly vacuumMs: number;
+  /** The longest step of each kind in the prune. The budget check comes between two steps, so it cannot stop one step. */
+  readonly steps: PruneSteps;
 };
+
+/**
+ * The longest step of each kind in one prune, in milliseconds. A kind with no step in the prune has 0.
+ *
+ * - `statement`: one delete statement with its triggers, from the start of its transaction.
+ * - `commit`: the commit of one delete. It holds the checkpoint of the write-ahead log when the commit starts one.
+ * - `sweep`: the delete of the resources, the scopes and the stacks that no row uses, in one transaction.
+ * - `vacuum`: one step of the free of the empty pages.
+ */
+export interface PruneSteps {
+  readonly statement: number;
+  readonly commit: number;
+  readonly sweep: number;
+  readonly vacuum: number;
+}
 
 /**
  * The limits of one prune. A prune stops at the first limit that it reaches, and then `done` is false. The next prune
@@ -463,8 +480,15 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     /** The count of the deletes of the prune */
     deletes: number;
     complete: boolean;
+    /** The longest step of each kind */
+    readonly steps: { -readonly [kind in keyof PruneSteps]: number };
   }
-  const unbounded = (): Budget => ({ left: Number.POSITIVE_INFINITY, deadline: Number.POSITIVE_INFINITY, deletes: 0, complete: true });
+  const noSteps = (): Budget["steps"] => ({ statement: 0, commit: 0, sweep: 0, vacuum: 0 });
+  const unbounded = (): Budget => ({ left: Number.POSITIVE_INFINITY, deadline: Number.POSITIVE_INFINITY, deletes: 0, complete: true, steps: noSteps() });
+  /** This function keeps the longest step of a kind. */
+  const step = (budget: Budget, kind: keyof PruneSteps, ms: number): void => {
+    if (ms > budget.steps[kind]) budget.steps[kind] = ms;
+  };
 
   /** The measured cost of the delete of one row, by the key of the size row of each part, in milliseconds */
   const rowCosts = new Map<string, number>();
@@ -494,11 +518,24 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     return most;
   };
 
-  /** This function runs one delete in its transaction, and adds its time to the measured cost of a row of the part. */
-  const timedDelete = (part: Part, run: () => { changes: number | bigint }): number => {
+  /**
+   * This function runs one delete in its transaction, and adds its time to the measured cost of a row of the part. It
+   * keeps the time of the statement and the time of the commit as two steps of the budget.
+   */
+  const timedDelete = (part: Part, budget: Budget, run: () => { changes: number | bigint }): number => {
     const start = clock();
-    const changes = Number(transaction(db, run).changes);
-    const ms = clock() - start;
+    let ran = start;
+    const changes = Number(
+      transaction(db, () => {
+        const result = run();
+        ran = clock();
+        return result;
+      }).changes,
+    );
+    const end = clock();
+    step(budget, "statement", ran - start);
+    step(budget, "commit", end - ran);
+    const ms = end - start;
     const known = rowCosts.get(part.sizeKey);
     if (changes >= MEASURE_MIN_ROWS || (changes > 0 && known === undefined)) rowCosts.set(part.sizeKey, movingMean(known, ms / changes));
     return changes;
@@ -528,7 +565,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     for (;;) {
       const most = take(part, budget);
       if (most === 0) return deleted;
-      const changes = timedDelete(part, () => part.deleteAged.run(...part.params, cutoff, most));
+      const changes = timedDelete(part, budget, () => part.deleteAged.run(...part.params, cutoff, most));
       count(part, "aged", changes);
       deleted += changes;
       if (changes < most) return deleted;
@@ -544,7 +581,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
       const most = take(part, budget);
       if (most === 0) return deleted;
       const oldest = Math.min(most, rows, Math.max(1, Math.ceil(excess / (bytes / rows))));
-      const changes = timedDelete(part, () => part.deleteOldest.run(...part.params, oldest));
+      const changes = timedDelete(part, budget, () => part.deleteOldest.run(...part.params, oldest));
       count(part, "capped", changes);
       deleted += changes;
     }
@@ -557,7 +594,9 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
    */
   const vacuum = (budget: Budget): void => {
     if (!Number.isFinite(budget.deadline)) {
+      const start = clock();
       db.exec("PRAGMA incremental_vacuum");
+      step(budget, "vacuum", clock() - start);
       return;
     }
     let before = Number.POSITIVE_INFINITY;
@@ -570,7 +609,9 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
       const pages = unitsIn(left, pageCost, FIRST_VACUUM_PAGES, free);
       const start = clock();
       db.exec(`PRAGMA incremental_vacuum(${pages})`);
-      pageCost = movingMean(pageCost, (clock() - start) / pages);
+      const ms = clock() - start;
+      step(budget, "vacuum", ms);
+      pageCost = movingMean(pageCost, ms / pages);
     }
   };
 
@@ -654,7 +695,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
       if (!(batches >= 1)) throw new RangeError(`batches must be 1 or more: ${batches}`);
       if (!(budgetMs > 0)) throw new RangeError(`budgetMs must be more than 0: ${budgetMs}`);
       const start = clock();
-      const budget: Budget = { left: batches, deadline: start + budgetMs, deletes: 0, complete: true };
+      const budget: Budget = { left: batches, deadline: start + budgetMs, deletes: 0, complete: true, steps: noSteps() };
       const none = (): SignalPrune => ({ aged: 0, capped: 0 });
       const result = { spans: none(), logs: none(), points: none() } as Record<Signal, SignalPrune>;
       let profiles = none();
@@ -677,11 +718,13 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
       // reads its whole table, so it runs only after a delete of rows.
       if (unusedContext || unusedStacks) {
         const stacks = unusedStacks;
+        const sweepStart = clock();
         transaction(db, () => {
           sweepResources.run();
           sweepScopes.run();
           if (stacks) sweepStacks.run();
         });
+        step(budget, "sweep", clock() - sweepStart);
         unusedContext = false;
         unusedStacks = false;
       }
@@ -695,7 +738,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
       stats.longestMs = Math.max(stats.longestMs, ms);
       stats.lastMs = ms;
       stats.behind = !budget.complete;
-      return { ...result, profiles, events, done: budget.complete, ms, deletes: budget.deletes, vacuumMs };
+      return { ...result, profiles, events, done: budget.complete, ms, deletes: budget.deletes, vacuumMs, steps: { ...budget.steps } };
     },
     pruneStats() {
       const costOf = (part: Part): number | undefined => rowCosts.get(part.sizeKey);
