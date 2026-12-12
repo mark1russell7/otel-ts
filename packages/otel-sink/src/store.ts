@@ -27,6 +27,7 @@ import {
   type CheckpointWorker,
   type Migration,
 } from "@mark1russell7/sqlite";
+import { sqliteTrace } from "@mark1russell7/sqlite/otel";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
@@ -469,9 +470,16 @@ const profileBytes = (row: ProfileRow): number =>
   contextBytes(row) +
   row.samples.reduce((sum, sample) => sum + sampleBytes(sample), 0);
 
+/** The name of the database in the spans of its statements (`db.namespace`): a name, not the path of the file */
+const NAMESPACE = "otel-sink";
+
 /**
  * This function opens the store at a path, or in memory at `:memory:`. It makes the folder and the tables when they are
  * not there. It throws when the rules have problems.
+ *
+ * Each statement and each transaction of the connection gets a CLIENT span of SQLite under the active span. A statement
+ * that the store prepares at its open gets no span when the store opens before the SDK starts. The service starts the
+ * SDK first. The queries prepare their statements at each call.
  */
 export const openStore = (path: string, options: StoreOptions = {}): Store => {
   const given = options.rules ?? DEFAULT_RETENTION;
@@ -483,7 +491,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
   if (!Number.isSafeInteger(batch) || batch < 1) throw new RangeError(`batch must be a whole number from 1: ${batch}`);
   const clock = options.clock ?? (() => performance.now());
 
-  const db = openDatabase(path, { synchronous: "NORMAL", busyTimeoutMs: 5000, makeFolder: path !== ":memory:" });
+  const db = openDatabase(path, { synchronous: "NORMAL", busyTimeoutMs: 5000, makeFolder: path !== ":memory:", trace: sqliteTrace({ namespace: NAMESPACE }) });
   try {
     // Only a file with no tables takes this pragma. Thus it must come before the first step of the schema.
     db.exec("PRAGMA auto_vacuum = INCREMENTAL");
