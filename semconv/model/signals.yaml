@@ -125,6 +125,98 @@ groups:
       - ref: reason
         requirement_level: required
 
+  - id: metric.otel_sink.prune.count
+    type: metric
+    metric_name: otel_sink.prune.count
+    stability: development
+    brief: The prunes of the store after it opened.
+    instrument: counter
+    unit: "{prune}"
+
+  - id: metric.otel_sink.prune.time
+    type: metric
+    metric_name: otel_sink.prune.time
+    stability: development
+    brief: The sum of the times of the prunes of the store after it opened.
+    instrument: counter
+    unit: s
+
+  - id: metric.otel_sink.prune.longest
+    type: metric
+    metric_name: otel_sink.prune.longest
+    stability: development
+    brief: The longest prune after the store opened, thus the longest stop of the intake by a prune.
+    instrument: gauge
+    unit: s
+
+  - id: metric.otel_sink.prune.behind
+    type: metric
+    metric_name: otel_sink.prune.behind
+    stability: development
+    brief: 1 when the last prune stopped at a limit with work left, else 0.
+    instrument: gauge
+    unit: "1"
+
+  - id: metric.otel_sink.prune.row.cost
+    type: metric
+    metric_name: otel_sink.prune.row.cost
+    stability: development
+    brief: The measured time of the delete of one row of each signal, and of the events of each rule.
+    instrument: gauge
+    unit: s
+    attributes:
+      - ref: signal
+        requirement_level: required
+      - ref: rule
+        requirement_level:
+          conditionally_required: When the signal is events.
+
+  - id: metric.otel_sink.checkpoint.worker
+    type: metric
+    metric_name: otel_sink.checkpoint.worker
+    stability: development
+    brief: 1 when only a worker thread does the checkpoints of the write-ahead log, else 0. At 0, a commit of the store does them.
+    instrument: gauge
+    unit: "1"
+
+  - id: metric.otel_sink.checkpoint.notes
+    type: metric
+    metric_name: otel_sink.checkpoint.notes
+    stability: development
+    brief: The notes of the worker of checkpoints after the store opened, by kind.
+    instrument: counter
+    unit: "{note}"
+    attributes:
+      - ref: otel_sink.checkpoint.note
+        requirement_level: required
+
+  - id: metric.otel_sink.checkpoint.behind
+    type: metric
+    metric_name: otel_sink.checkpoint.behind
+    stability: development
+    brief: The pages of the write-ahead log that wait for a copy into the file. It has no value on a SQLite with no checkpoint mode NOOP.
+    instrument: gauge
+    unit: "{page}"
+
+  - id: metric.otel_sink.prune.holds
+    type: metric
+    metric_name: otel_sink.prune.holds
+    stability: development
+    brief: The holds of the prunes for the worker of checkpoints after the store opened, by their end.
+    instrument: counter
+    unit: "{hold}"
+    attributes:
+      - ref: otel_sink.prune.hold.end
+        requirement_level: required
+
+  - id: metric.otel_sink.prune.hold.time
+    type: metric
+    metric_name: otel_sink.prune.hold.time
+    stability: development
+    brief: The sum of the times of the holds of the prunes for the worker of checkpoints after the store opened.
+    instrument: counter
+    unit: s
+
   - id: metric.otel_sink.shape.losses
     type: metric
     metric_name: otel_sink.shape.losses

@@ -329,8 +329,8 @@ importers:
         specifier: ^0.13.9
         version: 0.13.9(@grpc/grpc-js@1.14.7)(@mark1russell7/otel-ts@+)(@opentelemetry/api@1.10.0)(@opentelemetry/instrumentation-runtime-node@0.38.0(@opentelemetry/api@1.10.0))(ws@8.23.1)(zod@4.6.7)
       '@mark1russell7/sqlite':
-        specifier: ^0.7.1
-        version: 0.7.4
+        specifier: ^0.8.3
+        version: 0.8.3(@opentelemetry/api@1.10.0)
       '@mark1russell7/text':
         specifier: ^0.0.30
         version: 0.0.30
@@ -386,6 +386,9 @@ importers:
       '@mark1russell7/cue':
         specifier: ^2.0.0
         version: 2.1.5
+      '@mark1russell7/rigor-bench':
+        specifier: ^0.3.2
+        version: 0.3.23(esbuild@0.28.2)
       '@mark1russell7/rigor-testkit':
         specifier: ^0.2.7
         version: 0.2.7(@mark1russell7/rigor-generators@0.2.10)(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.2(@opentelemetry/api@1.10.0))(fast-check@4.11.0)
@@ -1430,9 +1433,14 @@ packages:
       react:
         optional: true
 
-  '@mark1russell7/sqlite@0.7.4':
-    resolution: {integrity: sha512-IxkRm99TwIL7ZXuFHZZ9wTuO7sjmmjPorPNPiu2n0jL1W5OtU6nvev1iQ5bW6NRuch8pmBEVduGiMeiEsEzX2w==}
+  '@mark1russell7/sqlite@0.8.3':
+    resolution: {integrity: sha512-n575TujV65xGbCq+ty4KGQudq2rU0vOO4n321q37NXet2vIjv3o2JoWEp53YU1ctxxMViKwBu8mQEm1sdl+/Vg==}
     engines: {node: '>=22.13'}
+    peerDependencies:
+      '@opentelemetry/api': ^1.9.0
+    peerDependenciesMeta:
+      '@opentelemetry/api':
+        optional: true
 
   '@mark1russell7/text@0.0.28':
     resolution: {integrity: sha512-U8yHa7xHpvb//aLjTyowHF4hksms/VKGyDKsyj+2sQcmFZWEUfluUilbhVsj7TxruMb/yv8tp65TtU8ZFAWgbw==}
@@ -5092,7 +5100,9 @@ snapshots:
       '@types/react': 19.3.3
       react: 19.3.1
 
-  '@mark1russell7/sqlite@0.7.4': {}
+  '@mark1russell7/sqlite@0.8.3(@opentelemetry/api@1.10.0)':
+    optionalDependencies:
+      '@opentelemetry/api': 1.10.0
 
   '@mark1russell7/text@0.0.28': {}
 

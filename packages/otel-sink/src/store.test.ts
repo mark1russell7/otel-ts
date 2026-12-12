@@ -3,8 +3,10 @@ import { logs, metrics, traces, traceId } from "./fixtures.test-util.ts";
 import { logRows, OtlpShapeError, pointRows, spanRows, UNKNOWN_SERVICE, valueOf } from "./otlp.ts";
 import { errors, points, pointWindowProblems, services, slowest, trace, windowProblems } from "./query.ts";
 import { DEFAULT_RETENTION, HARD_LIMIT_BYTES, retentionProblems, type RetentionRules } from "./retention.ts";
-import { openStore } from "./store.ts";
+import { FIRST_DELETE_ROWS, HOLD_PAGES, openStore } from "./store.ts";
 import { isOwnEndpoint } from "./index.ts";
+import { random } from "@mark1russell7/rigor-generators";
+import { hasNoopCheckpoint, openDatabase } from "@mark1russell7/sqlite";
 
 const T0 = Date.UTC(2026, 10, 26, 12);
 const MINUTE = 60_000;
@@ -108,6 +110,112 @@ describe("the store", () => {
     }
   });
 
+  describe("a prune with a time budget", () => {
+    const old = T0 - DEFAULT_RETENTION.spans.maxAgeMs - MINUTE;
+    /**
+     * This function opens a store on a test clock. A temporary trigger moves the clock `costMs` forward at the delete of
+     * each span, so each delete takes a known time.
+     */
+    const timedStore = (costMs: number, spans: number, batch?: number) => {
+      let time = 0;
+      const store = openStore(":memory:", { clock: () => time, ...(batch === undefined ? {} : { batch }) });
+      store.db.function("tick", () => {
+        time += costMs;
+        return null;
+      });
+      store.db.exec("CREATE TEMP TRIGGER spans_tick AFTER DELETE ON main.spans BEGIN SELECT tick(); END");
+      store.insert({ spans: spanRows(traces(Array.from({ length: spans }, (_, i) => ({ trace: i + 1, span: 1, startMs: old + i, durationMs: 1 })))) });
+      return store;
+    };
+
+    it("stops at its budget with work left, and the next prunes end the work", () => {
+      const store = timedStore(1, 1000);
+      try {
+        // The first delete has no measure: it deletes FIRST_DELETE_ROWS rows, and it is past the budget.
+        const first = store.prune(T0, { budgetMs: 50 });
+        expect(first).toMatchObject({ spans: { aged: FIRST_DELETE_ROWS, capped: 0 }, done: false, deletes: 1, ms: FIRST_DELETE_ROWS });
+        expect(store.pruneStats().rowCostMs.spans).toBe(1);
+        // With the measure, each delete ends in the budget: 80% of 50 ms is 40 rows.
+        const second = store.prune(T0, { budgetMs: 50 });
+        expect(second).toMatchObject({ spans: { aged: 40, capped: 0 }, done: false, deletes: 1, ms: 40 });
+        let aged = FIRST_DELETE_ROWS + 40;
+        let prunes = 2;
+        for (;;) {
+          const next = store.prune(T0, { budgetMs: 50 });
+          expect(next.ms).toBeLessThanOrEqual(50);
+          aged += next.spans.aged;
+          prunes++;
+          if (next.done) break;
+        }
+        expect(aged).toBe(1000);
+        expect(store.sizes().spans.rows).toBe(0);
+        expect(store.pruneStats()).toMatchObject({ prunes, longestMs: FIRST_DELETE_ROWS, behind: false });
+      } finally {
+        store.close();
+      }
+    });
+
+    it("gives the longest step of each kind: the statement apart from its commit", () => {
+      const store = timedStore(1, 100);
+      try {
+        // The trigger moves the clock in the statement only. Thus the statement of 64 rows takes 64 ms, and its commit 0 ms.
+        expect(store.prune(T0, { budgetMs: 50 }).steps).toEqual({ statement: FIRST_DELETE_ROWS, commit: 0, sweep: 0, vacuum: 0 });
+        // A prune with no limit frees the pages in one step.
+        expect(store.prune(T0).steps).toEqual({ statement: 100 - FIRST_DELETE_ROWS, commit: 0, sweep: 0, vacuum: 0 });
+      } finally {
+        store.close();
+      }
+    });
+
+    it("always does its first delete, so each prune deletes rows while rows are past their age", () => {
+      const store = timedStore(1, 100);
+      try {
+        store.prune(T0, { budgetMs: 1 });
+        // A budget that holds no row still deletes one row in each prune.
+        expect(store.prune(T0, { budgetMs: 0.5 })).toMatchObject({ spans: { aged: 1, capped: 0 }, done: false, deletes: 1 });
+      } finally {
+        store.close();
+      }
+    });
+
+    it("refuses a budget that is not above 0", () => {
+      const store = openStore(":memory:");
+      try {
+        for (const budgetMs of [0, -1, Number.NaN]) expect(() => store.prune(T0, { budgetMs })).toThrow(RangeError);
+        expect(() => store.prune(T0, { batches: 0 })).toThrow(RangeError);
+      } finally {
+        store.close();
+      }
+    });
+
+    it("gives the same rows as one prune with no limit, and each prune ends in its budget plus the first delete of a part", () => {
+      for (let seed = 1; seed <= 25; seed++) {
+        const draw = random(seed);
+        const costMs = 0.05 + draw.next() * 2;
+        const spans = 1 + Math.floor(draw.next() * 400);
+        const batch = 1 + Math.floor(draw.next() * 200);
+        const budgetMs = 1 + draw.next() * 60;
+        const timed = timedStore(costMs, spans, batch);
+        const plain = timedStore(costMs, spans, batch);
+        try {
+          const nowMs = old + Math.floor(draw.next() * spans) + 1 + DEFAULT_RETENTION.spans.maxAgeMs;
+          plain.prune(nowMs);
+          for (let prunes = 0; ; prunes++) {
+            expect(prunes, `seed ${seed}`).toBeLessThan(2 * spans + 4);
+            const next = timed.prune(nowMs, { budgetMs });
+            expect(next.ms, `seed ${seed}`).toBeLessThanOrEqual(budgetMs + FIRST_DELETE_ROWS * costMs + 1e-6);
+            if (next.done) break;
+          }
+          expect(timed.deleted(), `seed ${seed}`).toEqual(plain.deleted());
+          expect(timed.sizes(), `seed ${seed}`).toEqual(plain.sizes());
+        } finally {
+          timed.close();
+          plain.close();
+        }
+      }
+    });
+  });
+
   it("holds the size of each signal at its cap at each insert, and deletes the oldest rows first", () => {
     const rules: RetentionRules = { ...DEFAULT_RETENTION, spans: { maxAgeMs: DEFAULT_RETENTION.spans.maxAgeMs, maxBytes: 4000 } };
     const store = openStore(":memory:", { rules, batch: 7 });
@@ -145,6 +253,148 @@ describe("the store", () => {
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
+  });
+
+  describe("the checkpoints of the write-ahead log", () => {
+    const autocheckpoint = (store: ReturnType<typeof openStore>): number => Number(store.db.prepare("PRAGMA wal_autocheckpoint").get()?.["wal_autocheckpoint"]);
+
+    it("refuses an unknown place of the checkpoints", () => {
+      expect(() => openStore(":memory:", { checkpoints: "thread" as "worker" })).toThrow(RangeError);
+    });
+
+    it("keeps the checkpoints at a commit by default, and in a store in memory", async () => {
+      const store = openStore(":memory:", { checkpoints: "worker" });
+      await store.checkpointsReady;
+      expect(store.checkpointStats()).toMatchObject({ place: "commit", notes: { behind: 0, "caught-up": 0, slow: 0, fault: 0 } });
+      store.close();
+      await store.closed;
+    });
+
+    it("moves the checkpoints to a worker thread, so no commit does a checkpoint", async () => {
+      const { mkdtempSync, rmSync } = await import("node:fs");
+      const { tmpdir } = await import("node:os");
+      const { join } = await import("node:path");
+      const folder = mkdtempSync(join(tmpdir(), "otel-sink-"));
+      try {
+        const path = join(folder, "sink.db");
+        const commit = openStore(path);
+        expect(commit.checkpointStats().place).toBe("commit");
+        expect(autocheckpoint(commit)).toBeGreaterThan(0);
+        commit.close();
+        await commit.closed;
+
+        const store = openStore(path, { checkpoints: "worker", checkpointEveryMs: 20 });
+        expect(store.checkpointStats().place).toBe("starting");
+        await store.checkpointsReady;
+        expect(store.checkpointStats()).toMatchObject({ place: "worker", ended: undefined });
+        expect(autocheckpoint(store)).toBe(0);
+        store.insert({ spans: spanRows(traces([{ trace: 1, span: 1, startMs: T0, durationMs: 1 }])) });
+        expect(store.sizes().spans.rows).toBe(1);
+        store.close();
+        store.close();
+        await store.closed;
+        // The stopped thread holds no file, thus the folder goes.
+        rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      } finally {
+        rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      }
+    });
+
+    it("refuses a bad time of a round and a bad limit of a hold", async () => {
+      for (const everyMs of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) expect(() => openStore(":memory:", { checkpointEveryMs: everyMs })).toThrow(RangeError);
+      const store = openStore(":memory:");
+      for (const maxMs of [-1, Number.NaN, Number.POSITIVE_INFINITY]) await expect(store.holdForCheckpoints({ maxMs })).rejects.toThrow(RangeError);
+      store.close();
+    });
+
+    it("does not hold a prune when a commit does the checkpoints", async () => {
+      const store = openStore(":memory:");
+      const hold = await store.holdForCheckpoints();
+      expect(hold.end).toBe("none");
+      expect(store.checkpointStats().holds).toEqual({ none: 1, "caught-up": 0, fault: 0, limit: 0, abort: 0 });
+      // A prune step of a store with no worker only prunes.
+      store.insert({ spans: spanRows(traces([{ trace: 1, span: 1, startMs: T0, durationMs: 1 }])) });
+      const step = await store.pruneStep(T0 + 30 * 24 * 60 * MINUTE);
+      expect(step.pruned.done).toBe(true);
+      expect(step.hold).toEqual({ ms: 0, end: "none" });
+      expect(store.sizes().spans.rows).toBe(0);
+      store.close();
+    });
+
+    /**
+     * This function opens a store with the worker of checkpoints in a new folder, with rows that fill more than HOLD_PAGES
+     * pages of the log. The worker does a round each minute, thus no round of its timer comes in the time of a test. With
+     * `reader`, a second connection keeps a read transaction from before the rows. Thus no checkpoint copies past it.
+     */
+    const withLog = async (test: (store: ReturnType<typeof openStore>) => Promise<void>, reader = false): Promise<void> => {
+      const { mkdtempSync, rmSync } = await import("node:fs");
+      const { tmpdir } = await import("node:os");
+      const { join } = await import("node:path");
+      const folder = mkdtempSync(join(tmpdir(), "otel-sink-"));
+      try {
+        const path = join(folder, "sink.db");
+        const store = openStore(path, { checkpoints: "worker", checkpointEveryMs: 60_000 });
+        await store.checkpointsReady;
+        expect(store.checkpointStats().place).toBe("worker");
+        const read = reader ? openDatabase(path, { busyTimeoutMs: 5000 }) : undefined;
+        read?.exec("BEGIN");
+        read?.prepare("SELECT count(*) FROM spans").get();
+        store.insert({ spans: spanRows(traces(Array.from({ length: 4000 }, (_, index) => ({ trace: index + 1, span: 1, startMs: T0 + index, durationMs: 1 })))) });
+        if (hasNoopCheckpoint(store.db)) expect(store.checkpointBehind()).toBeGreaterThan(HOLD_PAGES);
+        else expect(store.checkpointBehind()).toBeUndefined();
+        try {
+          await test(store);
+        } finally {
+          read?.exec("COMMIT");
+          read?.close();
+          store.close();
+          await store.closed;
+        }
+      } finally {
+        rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      }
+    };
+
+    it("holds a prune until a round on request of the worker copied the log, also with no round of the timer", async () => {
+      await withLog(async (store) => {
+        const hold = await store.holdForCheckpoints({ maxMs: 10_000 });
+        expect(hold.end).toBe("caught-up");
+        if (hasNoopCheckpoint(store.db)) expect(store.checkpointBehind()).toBeLessThanOrEqual(HOLD_PAGES);
+        expect(store.checkpointStats().holdMs).toBe(hold.ms);
+      });
+    });
+
+    it("ends a hold at its limit when a reader stops the copy, and at the abort of its signal", async () => {
+      await withLog(async (store) => {
+        const limit = await store.holdForCheckpoints({ maxMs: 30 });
+        expect(limit.end).toBe("limit");
+        expect(limit.ms).toBeGreaterThanOrEqual(25);
+        const controller = new AbortController();
+        controller.abort();
+        expect((await store.holdForCheckpoints({ signal: controller.signal })).end).toBe("abort");
+        expect(store.checkpointStats().holds).toMatchObject({ limit: 1, abort: 1 });
+      }, true);
+    });
+
+    it("prunes in a step with a hold when work is left, and with no hold at the end", async () => {
+      await withLog(async (store) => {
+        const late = T0 + 30 * 24 * 60 * MINUTE;
+        // One delete takes the spans. The next part has no delete left, so the prune has work left.
+        const first = await store.pruneStep(late, { batches: 1 });
+        expect(first.pruned.done).toBe(false);
+        expect(first.pruned.spans.aged).toBe(4000);
+        expect(first.hold.end).toBe("caught-up");
+        let last = first;
+        for (let step = 0; step < 10 && !last.pruned.done; step++) last = await store.pruneStep(late, { batches: 20 });
+        expect(last.pruned.done).toBe(true);
+        expect(last.hold).toEqual({ ms: 0, end: "none" });
+        expect(store.sizes().spans.rows).toBe(0);
+        // Each step with work left held once, and the last step did not hold.
+        const holds = store.checkpointStats().holds;
+        expect(holds["caught-up"] + holds.limit + holds.fault).toBeGreaterThan(0);
+        expect(holds.none).toBe(0);
+      });
+    });
   });
 });
 

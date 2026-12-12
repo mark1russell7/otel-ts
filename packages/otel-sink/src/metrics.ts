@@ -1,5 +1,6 @@
 /**
- * The metrics of the sink: the rows and the bytes of each signal, the size of the file, the deleted rows, and the
+ * The metrics of the sink: the rows and the bytes of each signal, the size of the file and the deleted rows. They also
+ * give the times of the prunes and of their holds, the cost of the delete of a row, the state of the checkpoints, and the
  * losses and the age of the record of the checks of the shape.
  * A pull reader of otel-ts (`/pull`) reads them when a caller asks, for example through
  * `GET /api/metrics`. The reader has no timer and no export. Thus the sink does not send telemetry to itself.
@@ -9,7 +10,7 @@ import type { Attributes } from "@opentelemetry/api";
 import { MeterProvider } from "@opentelemetry/sdk-metrics";
 import { SIGNALS, type Signal } from "./retention.ts";
 import { shapeRecord } from "./shape-check.ts";
-import type { SignalPrune, SignalSize, Store } from "./store.ts";
+import { CHECKPOINT_NOTE_KINDS, HOLD_ENDS, type SignalPrune, type SignalSize, type Store } from "./store.ts";
 
 /** The names of the metrics of the sink */
 export const SINK_METRICS = {
@@ -21,6 +22,26 @@ export const SINK_METRICS = {
   fileSize: "otel_sink.store.file.size",
   /** The rows that the store deleted after it opened, by signal and by the reason: `age` or `size` */
   deleted: "otel_sink.store.deleted",
+  /** The count of the prunes after the store opened */
+  prunes: "otel_sink.prune.count",
+  /** The sum of the times of the prunes after the store opened, in seconds */
+  pruneTime: "otel_sink.prune.time",
+  /** The longest prune after the store opened, in seconds: the longest stop of the intake by a prune */
+  pruneLongest: "otel_sink.prune.longest",
+  /** 1 when the last prune stopped at a limit with work left, else 0 */
+  pruneBehind: "otel_sink.prune.behind",
+  /** The measured time of the delete of one row, in seconds, by signal: the work of the triggers and the indexes of the row */
+  rowCost: "otel_sink.prune.row.cost",
+  /** 1 when only a worker thread does the checkpoints of the write-ahead log, else 0: then a commit of the store does them */
+  checkpointWorker: "otel_sink.checkpoint.worker",
+  /** The notes of the worker of checkpoints after the store opened, by kind: `behind`, `caught-up`, `slow` or `fault` */
+  checkpointNotes: "otel_sink.checkpoint.notes",
+  /** The pages of the write-ahead log that wait for a copy into the file. No value on a SQLite with no checkpoint mode `NOOP`. */
+  checkpointBehind: "otel_sink.checkpoint.behind",
+  /** The holds of the prunes for the worker of checkpoints after the store opened, by their end */
+  pruneHolds: "otel_sink.prune.holds",
+  /** The sum of the times of the holds of the prunes for the worker of checkpoints, in seconds */
+  pruneHoldTime: "otel_sink.prune.hold.time",
   /** The measures of the shape of the traces with the state `loss` in the record of the checks */
   shapeLosses: "otel_sink.shape.losses",
   /** The time from the end of the window of the newest check of the shape, in seconds. No value when the record has no run. */
@@ -54,6 +75,16 @@ export function sinkMetrics(store: () => Store, now: () => number = Date.now): S
   const bytes = meter.createObservableGauge(SINK_METRICS.bytes, { description: "The bytes of the rows of each signal", unit: "By" });
   const fileSize = meter.createObservableGauge(SINK_METRICS.fileSize, { description: "The size of the SQLite file", unit: "By" });
   const deleted = meter.createObservableCounter(SINK_METRICS.deleted, { description: "The rows that the store deleted after it opened", unit: "{row}" });
+  const prunes = meter.createObservableCounter(SINK_METRICS.prunes, { description: "The prunes after the store opened", unit: "{prune}" });
+  const pruneTime = meter.createObservableCounter(SINK_METRICS.pruneTime, { description: "The sum of the times of the prunes", unit: "s" });
+  const pruneLongest = meter.createObservableGauge(SINK_METRICS.pruneLongest, { description: "The longest prune: the longest stop of the intake by a prune", unit: "s" });
+  const pruneBehind = meter.createObservableGauge(SINK_METRICS.pruneBehind, { description: "1 when the last prune stopped at a limit with work left", unit: "1" });
+  const rowCost = meter.createObservableGauge(SINK_METRICS.rowCost, { description: "The measured time of the delete of one row", unit: "s" });
+  const checkpointWorker = meter.createObservableGauge(SINK_METRICS.checkpointWorker, { description: "1 when only a worker thread does the checkpoints of the log", unit: "1" });
+  const checkpointNotes = meter.createObservableCounter(SINK_METRICS.checkpointNotes, { description: "The notes of the worker of checkpoints", unit: "{note}" });
+  const checkpointBehind = meter.createObservableGauge(SINK_METRICS.checkpointBehind, { description: "The pages of the log that wait for a copy into the file", unit: "{page}" });
+  const pruneHolds = meter.createObservableCounter(SINK_METRICS.pruneHolds, { description: "The holds of the prunes for the worker of checkpoints", unit: "{hold}" });
+  const pruneHoldTime = meter.createObservableCounter(SINK_METRICS.pruneHoldTime, { description: "The sum of the times of the holds of the prunes", unit: "s" });
   const shapeLosses = meter.createObservableGauge(SINK_METRICS.shapeLosses, { description: "The measures of the shape with a loss", unit: "{measure}" });
   const shapeAge = meter.createObservableGauge(SINK_METRICS.shapeAge, { description: "The time from the end of the newest check of the shape", unit: "s" });
   meter.addBatchObservableCallback(
@@ -68,11 +99,25 @@ export function sinkMetrics(store: () => Store, now: () => number = Date.now): S
         result.observe(deleted, prune.aged, { ...attributes, reason: "age" });
         result.observe(deleted, prune.capped, { ...attributes, reason: "size" });
       }
+      const stats = opened.pruneStats();
+      result.observe(prunes, stats.prunes);
+      result.observe(pruneTime, stats.totalMs / 1000);
+      result.observe(pruneLongest, stats.longestMs / 1000);
+      result.observe(pruneBehind, stats.behind ? 1 : 0);
+      // A part with no delete of rows yet has no measure, thus no reading.
+      for (const [attributes, cost] of partsOf<number | undefined>(stats.rowCostMs)) if (cost !== undefined) result.observe(rowCost, cost / 1000, attributes);
+      const checkpoints = opened.checkpointStats();
+      result.observe(checkpointWorker, checkpoints.place === "worker" ? 1 : 0);
+      for (const kind of CHECKPOINT_NOTE_KINDS) result.observe(checkpointNotes, checkpoints.notes[kind], { "otel_sink.checkpoint.note": kind });
+      const pages = opened.checkpointBehind();
+      if (pages !== undefined) result.observe(checkpointBehind, pages);
+      for (const end of HOLD_ENDS) result.observe(pruneHolds, checkpoints.holds[end], { "otel_sink.prune.hold.end": end });
+      result.observe(pruneHoldTime, checkpoints.holdMs / 1000);
       const shape = shapeRecord(opened.db);
       result.observe(shapeLosses, shape.losses.length);
       if (shape.lastMs !== null) result.observe(shapeAge, Math.max(0, (now() - shape.lastMs) / 1000));
     },
-    [rows, bytes, fileSize, deleted, shapeLosses, shapeAge],
+    [rows, bytes, fileSize, deleted, prunes, pruneTime, pruneLongest, pruneBehind, rowCost, checkpointWorker, checkpointNotes, checkpointBehind, pruneHolds, pruneHoldTime, shapeLosses, shapeAge],
   );
   return { reader, readings: (at) => collectReadings(reader, at) };
 }

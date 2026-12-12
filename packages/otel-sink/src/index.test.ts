@@ -3,7 +3,7 @@ import { embeddedProcess, lint, localDev } from "@mark1russell7/service";
 import type { Rule, Scenario } from "@mark1russell7/service";
 import { describe, expect, it } from "vitest";
 import { freePort, logs, metrics, traceId, traces } from "./fixtures.test-util.ts";
-import { DEFAULT_RETENTION, MAX_BODY_BYTES, PROFILES, declare } from "./index.ts";
+import { DEFAULT_RETENTION, MAX_BODY_BYTES, PROFILES, PRUNE_BUDGET_MS, declare } from "./index.ts";
 
 const s = (value: number) => ({ value, unit: "s" });
 
@@ -73,6 +73,15 @@ describe("the declaration of the service", () => {
       ]);
     });
   }
+});
+
+describe("the time budget of a prune", () => {
+  it("refuses a budget that is not a finite number above 0", () => {
+    for (const pruneBudgetMs of [0, -5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => declare({ port: 0, probePort: 0, profile: localDev, path: ":memory:", pruneBudgetMs })).toThrow(RangeError);
+    }
+    expect(() => declare({ port: 0, probePort: 0, profile: localDev, path: ":memory:", pruneBudgetMs: PRUNE_BUDGET_MS })).not.toThrow();
+  });
 });
 
 describe("the lifecycle of the service", () => {

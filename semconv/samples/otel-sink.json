@@ -277,6 +277,232 @@
   },
   {
     "metric": {
+      "name": "otel_sink.prune.count",
+      "instrument": "counter",
+      "unit": "{prune}",
+      "data_points": [
+        {
+          "attributes": [],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.prune.time",
+      "instrument": "counter",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.prune.longest",
+      "instrument": "gauge",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.prune.behind",
+      "instrument": "gauge",
+      "unit": "1",
+      "data_points": [
+        {
+          "attributes": [],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.prune.row.cost",
+      "instrument": "gauge",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "signal",
+              "value": "spans"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "signal",
+              "value": "logs"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "signal",
+              "value": "points"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "rule",
+              "value": "alerts.*"
+            },
+            {
+              "name": "signal",
+              "value": "events"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.checkpoint.worker",
+      "instrument": "gauge",
+      "unit": "1",
+      "data_points": [
+        {
+          "attributes": [],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.checkpoint.notes",
+      "instrument": "counter",
+      "unit": "{note}",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.checkpoint.note",
+              "value": "behind"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.checkpoint.note",
+              "value": "caught-up"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.checkpoint.note",
+              "value": "slow"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.checkpoint.note",
+              "value": "fault"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.prune.holds",
+      "instrument": "counter",
+      "unit": "{hold}",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.prune.hold.end",
+              "value": "none"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.prune.hold.end",
+              "value": "caught-up"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.prune.hold.end",
+              "value": "fault"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.prune.hold.end",
+              "value": "limit"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.prune.hold.end",
+              "value": "abort"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.prune.hold.time",
+      "instrument": "counter",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
       "name": "otel_sink.shape.losses",
       "instrument": "gauge",
       "unit": "{measure}",

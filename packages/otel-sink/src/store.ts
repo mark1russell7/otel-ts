@@ -12,7 +12,23 @@
  * A profile is a row of the table `profiles`, with a row in `samples` for each of its stacks. The table `stacks` keeps
  * each stack once. The profiles have a rule of their own (`profileRuleOf`), and the prune deletes a stack with no samples.
  */
-import { migrate, openDatabase, transaction, type Migration } from "@mark1russell7/sqlite";
+import {
+  CHECKPOINT_EVERY_MS,
+  checkpoint,
+  DEFAULT_AUTOCHECKPOINT_PAGES,
+  hasNoopCheckpoint,
+  migrate,
+  openDatabase,
+  setAutocheckpoint,
+  startCheckpointWorker,
+  transaction,
+  type CheckpointNote,
+  type CheckpointOutcome,
+  type CheckpointWorker,
+  type Migration,
+} from "@mark1russell7/sqlite";
+import { resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import type { LogRow, PointRow, ResourceRow, RowContext, ScopeRow, SpanLinkRow, SpanRow } from "./otlp.ts";
 import type { ProfileRow, SampleRow, StackRow } from "./profile-otlp.ts";
@@ -135,12 +151,152 @@ export interface SignalPrune {
   readonly capped: number;
 }
 
-/** The result of a prune: the rows that it deleted for each signal and for the events of each rule, and if it is done */
+/**
+ * The result of a prune: the rows that it deleted for each signal and for the events of each rule, and if it is done.
+ * It also gives the time of the prune and the count of its deletes.
+ */
 export type Pruned = { readonly [signal in Signal]: SignalPrune } & {
   readonly profiles: SignalPrune;
   readonly events: { readonly [pattern: string]: SignalPrune };
   readonly done: boolean;
+  /** The time of the prune on the clock of the store, in milliseconds. The thread did no other work in this time. */
+  readonly ms: number;
+  /** The count of the deletes of the prune. Each check of a part is one delete, also when it deletes nothing. */
+  readonly deletes: number;
+  /** The part of `ms` that the free of the empty pages took, in milliseconds */
+  readonly vacuumMs: number;
+  /** The longest step of each kind in the prune. The budget check comes between two steps, so it cannot stop one step. */
+  readonly steps: PruneSteps;
 };
+
+/**
+ * The longest step of each kind in one prune, in milliseconds. A kind with no step in the prune has 0.
+ *
+ * - `statement`: one delete statement with its triggers, from the start of its transaction.
+ * - `commit`: the commit of one delete. It holds the checkpoint of the write-ahead log when the commit starts one.
+ * - `sweep`: the delete of the resources, the scopes and the stacks that no row uses, in one transaction.
+ * - `vacuum`: one step of the free of the empty pages.
+ */
+export interface PruneSteps {
+  readonly statement: number;
+  readonly commit: number;
+  readonly sweep: number;
+  readonly vacuum: number;
+}
+
+/**
+ * The limits of one prune. A prune stops at the first limit that it reaches, and then `done` is false. The next prune
+ * starts at the part where it stopped.
+ */
+export interface PruneLimits {
+  /** The most deletes of the prune. The default is no bound. */
+  readonly batches?: number | undefined;
+  /**
+   * The time budget of the prune, in milliseconds. The prune gives each delete the count of rows that the measured cost
+   * of a row lets end in the budget. It starts no delete after the budget. The first delete of each prune always runs,
+   * so each prune makes progress. The default is no bound.
+   */
+  readonly budgetMs?: number | undefined;
+}
+
+/** The measured cost of a prune, for each part of the store */
+export type RowCosts = { readonly [signal in Signal]: number | undefined } & {
+  readonly profiles: number | undefined;
+  readonly events: { readonly [pattern: string]: number | undefined };
+};
+
+/** The times of the prunes after the store opened. The values are in memory, thus they start at 0 when the store opens again. */
+export interface PruneStats {
+  /** The count of the prunes */
+  readonly prunes: number;
+  /** The sum of the times of the prunes, in milliseconds */
+  readonly totalMs: number;
+  /** The longest prune, in milliseconds: the longest time that one prune held the thread */
+  readonly longestMs: number;
+  /** The time of the last prune, in milliseconds */
+  readonly lastMs: number;
+  /** The value is true when the last prune stopped at a limit with work left */
+  readonly behind: boolean;
+  /**
+   * The measured time of the delete of one row of each part, in milliseconds: a moving mean over the deletes. It holds
+   * the work of the triggers and the indexes of the row. A part with no measure has `undefined`.
+   */
+  readonly rowCostMs: RowCosts;
+}
+
+/**
+ * The place of the checkpoints of the write-ahead log of a store.
+ *
+ * - `commit`: the commit that takes the log past 1000 pages does the checkpoint, on the thread of the store.
+ * - `starting`: the worker thread starts. Until its start, the commits do the checkpoints.
+ * - `worker`: only the worker thread does the checkpoints. No commit of the store holds the thread for the copy and its sync.
+ */
+export type CheckpointPlace = "commit" | "starting" | "worker";
+
+/** The kinds of the notes of the worker of checkpoints */
+export type CheckpointNoteKind = CheckpointNote["kind"];
+
+/** The kinds of the notes of the worker of checkpoints, in a fixed order */
+export const CHECKPOINT_NOTE_KINDS: readonly CheckpointNoteKind[] = ["behind", "caught-up", "slow", "fault"];
+
+/**
+ * The end of a hold of a prune for the worker of checkpoints.
+ *
+ * - `none`: the worker does not do the checkpoints, or it ended. Thus the hold did not wait.
+ * - `caught-up`: after a round of the worker, the log had `HOLD_PAGES` pages or fewer that wait for a copy.
+ * - `fault`: the checkpoint of the round failed. The notes of the worker count the faults.
+ * - `limit`: the hold stopped at its longest time, and the log had more pages that wait for a copy.
+ * - `abort`: the signal of the caller aborted.
+ */
+export type HoldEnd = "none" | "caught-up" | "fault" | "limit" | "abort";
+
+/** The ends of a hold, in a fixed order */
+export const HOLD_ENDS: readonly HoldEnd[] = ["none", "caught-up", "fault", "limit", "abort"];
+
+/** One hold of a prune for the worker of checkpoints */
+export interface Hold {
+  /** The time of the hold, in milliseconds */
+  readonly ms: number;
+  /** The cause of the end of the hold */
+  readonly end: HoldEnd;
+}
+
+/**
+ * The pages of the log that a hold leaves to the worker of checkpoints: 256 KiB with pages of 4 KiB. A prune then starts
+ * with almost no copy left, and the log starts again at its first page.
+ */
+export const HOLD_PAGES = 64;
+
+/** The longest hold of a prune for the worker of checkpoints, in milliseconds. Thus a slow worker does not stop the prunes. */
+export const HOLD_MAX_MS = 1000;
+
+/** The time between two rounds of a hold, when a reader stopped the copy of the first round, in milliseconds */
+const HOLD_READ_MS = 5;
+
+/** The hold of a prune that is done: the step does not hold */
+const NO_HOLD: Hold = { ms: 0, end: "none" };
+
+/** One step of the retention: one prune, and the hold after it */
+export interface PruneStep {
+  readonly pruned: Pruned;
+  readonly hold: Hold;
+}
+
+/** The state of the checkpoints of a store. The counts are in memory, thus they start at 0 when the store opens again. */
+export interface CheckpointStats {
+  /** The place of the checkpoints at the time of the call. A worker that ends with no stop gives the place `commit` again. */
+  readonly place: CheckpointPlace;
+  /** The count of the notes of the worker by kind: `behind`, `caught-up`, `slow` and `fault` */
+  readonly notes: { readonly [kind in CheckpointNoteKind]: number };
+  /** The last note of the worker, or `undefined` */
+  readonly lastNote: CheckpointNote | undefined;
+  /** The text of the end of a worker that ended with no stop or did not start, or `undefined` */
+  readonly ended: string | undefined;
+  /** The count of the holds of the prunes for the worker, by their end */
+  readonly holds: { readonly [end in HoldEnd]: number };
+  /** The sum of the times of the holds, in milliseconds */
+  readonly holdMs: number;
+}
 
 /** The rows of one export */
 export interface Rows {
@@ -160,12 +316,45 @@ export interface Store {
   insert(rows: Rows): void;
   /**
    * This method deletes the rows past the age of each signal at `nowMs`, then the oldest rows past each size. Each
-   * delete is one transaction of at most `batch` rows. The prune stops after `batches` deletes (no bound by default),
-   * and then `done` is false. Thus a caller can let other work go between two parts of a long prune. The next prune
-   * starts at the signal or the event rule where the last one stopped. Thus each rule gets its turn, also when one
-   * budget does not reach all the rules.
+   * delete is one transaction of at most `batch` rows. The prune stops at its limits (no bound by default), and then
+   * `done` is false. A number is the limit `batches`. With a time budget, the prune sizes each delete from the measured
+   * cost of a row. Thus a caller can let other work go between two parts of a long prune, for example the intake. The
+   * next prune starts at the signal or the event rule where the last one stopped. Thus each rule gets its turn, also
+   * when one budget does not reach all the rules. With a time budget, the prune also frees the empty pages of the file
+   * in its budget only, and the next prune frees the rest.
    */
-  prune(nowMs: number, batches?: number): Pruned;
+  prune(nowMs: number, limits?: number | PruneLimits): Pruned;
+  /** This method gives the times of the prunes and the measured cost of a row of each part. */
+  pruneStats(): PruneStats;
+  /**
+   * This promise resolves when the checkpoints are at their place: at once for `commit`, and at the start of the worker for
+   * `worker`. It also resolves when the worker does not start. Then the commits keep the checkpoints.
+   */
+  readonly checkpointsReady: Promise<void>;
+  /** This method gives the place of the checkpoints of the write-ahead log, the notes of the worker and the holds. */
+  checkpointStats(): CheckpointStats;
+  /**
+   * This method gives the pages of the write-ahead log that wait for a copy into the file. It gives `undefined` when the
+   * SQLite of the store has no checkpoint mode `NOOP`, or after the close.
+   */
+  checkpointBehind(): number | undefined;
+  /**
+   * This method holds the next prune until the worker of checkpoints copied the log of the last prune. It asks the worker
+   * for a round, until the log has `HOLD_PAGES` pages or fewer that wait for a copy. It waits for at most `maxMs`
+   * (`HOLD_MAX_MS` by default). Thus no prune writes a large log that waits for a copy. A store with its checkpoints at
+   * a commit does not wait.
+   */
+  holdForCheckpoints(options?: { readonly maxMs?: number | undefined; readonly signal?: AbortSignal | undefined }): Promise<Hold>;
+  /**
+   * This method does one prune in a pause of the worker of checkpoints. Then it holds the next prune with
+   * `holdForCheckpoints`, when the prune is not done. Thus no copy and no sync of the worker share the disk with a delete.
+   * A store with its checkpoints at a commit only prunes.
+   */
+  pruneStep(
+    nowMs: number,
+    limits?: number | PruneLimits,
+    options?: { readonly maxHoldMs?: number | undefined; readonly signal?: AbortSignal | undefined },
+  ): Promise<PruneStep>;
   /** This method gives the count and the size of the rows of each signal, and of the events of each rule by its pattern. */
   sizes(): { readonly [signal in Signal]: SignalSize } & { readonly profiles: SignalSize; readonly events: { readonly [pattern: string]: SignalSize } };
   /**
@@ -176,15 +365,58 @@ export interface Store {
   deleted(): { readonly [signal in Signal]: SignalPrune } & { readonly profiles: SignalPrune; readonly events: { readonly [pattern: string]: SignalPrune } };
   /** This method gives the size of the file in bytes, without its write-ahead log. */
   fileBytes(): number;
+  /** This method closes the connection, and it stops the worker of checkpoints. A second call does nothing. */
   close(): void;
+  /** This promise resolves after the close, when the worker of checkpoints stopped and its thread holds no file. */
+  readonly closed: Promise<void>;
 }
 
 /** The options of `openStore` */
 export interface StoreOptions {
   readonly rules?: RetentionRules | undefined;
-  /** The most rows that one delete of the prune by size removes. The default is 5000. */
+  /** The most rows that one delete of the prune removes. The default is 5000. */
   readonly batch?: number | undefined;
+  /** The clock of the times of a prune, in milliseconds. Only differences of its values count. The default is `performance.now`. */
+  readonly clock?: (() => number) | undefined;
+  /**
+   * The place of the checkpoints of the write-ahead log. With `worker`, a worker thread copies the log into the file, and
+   * no commit of the store does a checkpoint. Thus no delete of a prune holds the thread for the copy and its sync. The
+   * default is `commit`. A store of `:memory:` has no log file, so it keeps `commit`.
+   */
+  readonly checkpoints?: "commit" | "worker" | undefined;
+  /** The time between two rounds of the worker of checkpoints, in milliseconds. The default is `CHECKPOINT_EVERY_MS` of the SQLite package. */
+  readonly checkpointEveryMs?: number | undefined;
 }
+
+/** This function gives the text of the end of a worker of checkpoints. */
+const endText = (error: unknown): string => (error === undefined ? "the worker of checkpoints exited" : error instanceof Error ? error.message : String(error));
+
+/** The rows of the first delete of a part with no measured cost, in a prune with a time budget */
+export const FIRST_DELETE_ROWS = 64;
+
+/** The pages of the first step of the page free, when the store has no measured cost of a page yet */
+const FIRST_VACUUM_PAGES = 64;
+
+/** The part of the budget that a delete plans to use. The rest is a margin for the error of the measured cost. */
+const BUDGET_FILL = 0.8;
+
+/** The weight of the newest measure in the moving mean of the cost of a row */
+const COST_WEIGHT = 0.3;
+
+/**
+ * A delete of fewer rows than this count changes the measured cost only when the part has no measure. The fixed cost of
+ * a transaction is a large part of a small delete, so its cost of a row is too high.
+ */
+const MEASURE_MIN_ROWS = 16;
+
+/** This function gives the count of units that end in `leftMs` at `costMs` each, from 1 to `most`. */
+const unitsIn = (leftMs: number, costMs: number | undefined, first: number, most: number): number => {
+  if (costMs === undefined || !(costMs > 0)) return Math.max(1, Math.min(first, most));
+  return Math.max(1, Math.min(most, Math.floor((leftMs * BUDGET_FILL) / costMs)));
+};
+
+/** This function adds one measure to a moving mean. */
+const movingMean = (mean: number | undefined, value: number): number => (mean === undefined ? value : mean + COST_WEIGHT * (value - mean));
 
 const textBytes = (text: string | null): number => (text === null ? 0 : Buffer.byteLength(text, "utf8"));
 
@@ -249,6 +481,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
   const rules: RetentionRules = { ...given, profiles: profileRule };
   const batch = options.batch ?? 5000;
   if (!Number.isSafeInteger(batch) || batch < 1) throw new RangeError(`batch must be a whole number from 1: ${batch}`);
+  const clock = options.clock ?? (() => performance.now());
 
   const db = openDatabase(path, { synchronous: "NORMAL", busyTimeoutMs: 5000, makeFolder: path !== ":memory:" });
   try {
@@ -286,6 +519,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
   const readScope = db.prepare("SELECT id FROM scopes WHERE name = ? AND version = ?");
   const sweepResources = db.prepare("DELETE FROM resources WHERE refs <= 0");
   const sweepScopes = db.prepare("DELETE FROM scopes WHERE refs <= 0");
+  const freePages = db.prepare("PRAGMA freelist_count");
 
   /**
    * This function gives the ids of the resource and the scope of each row, in the transaction of an insert. It adds a
@@ -372,20 +606,93 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     return { rows: Number(row?.["rows"] ?? 0), bytes: Number(row?.["bytes"] ?? 0) };
   };
 
-  /** A budget of deletes. Each delete takes one unit of it. `complete` is false when a prune stopped with work left. */
+  /**
+   * The budget of one prune. Each delete takes one unit of `left`. With a deadline, no delete starts after it, except
+   * the first delete of the prune. `complete` is false when a prune stopped with work left.
+   */
   interface Budget {
     left: number;
+    /** The time on the clock after which no delete starts, or infinity */
+    readonly deadline: number;
+    /** The count of the deletes of the prune */
+    deletes: number;
     complete: boolean;
+    /** The longest step of each kind */
+    readonly steps: { -readonly [kind in keyof PruneSteps]: number };
   }
-  const unbounded = (): Budget => ({ left: Number.POSITIVE_INFINITY, complete: true });
+  const noSteps = (): Budget["steps"] => ({ statement: 0, commit: 0, sweep: 0, vacuum: 0 });
+  const unbounded = (): Budget => ({ left: Number.POSITIVE_INFINITY, deadline: Number.POSITIVE_INFINITY, deletes: 0, complete: true, steps: noSteps() });
+  /** This function keeps the longest step of a kind. */
+  const step = (budget: Budget, kind: keyof PruneSteps, ms: number): void => {
+    if (ms > budget.steps[kind]) budget.steps[kind] = ms;
+  };
+
+  /** The measured cost of the delete of one row, by the key of the size row of each part, in milliseconds */
+  const rowCosts = new Map<string, number>();
+  /** The measured cost of the free of one page, in milliseconds */
+  let pageCost: number | undefined;
+
+  /**
+   * This function takes one delete of a part from the budget. It gives the most rows of the delete: all of `batch`, or
+   * the rows that end in the time that is left. At a limit, it gives 0 and marks the prune as not complete. With a time
+   * budget, a delete after the first starts only when the time that is left holds `MEASURE_MIN_ROWS` rows. Thus the end
+   * of a budget is not a row of small deletes, each with the fixed cost of its transaction.
+   */
+  const take = (part: Part, budget: Budget): number => {
+    let most = batch;
+    if (budget.left > 0 && Number.isFinite(budget.deadline)) {
+      const left = budget.deadline - clock();
+      const cost = rowCosts.get(part.sizeKey);
+      const fits = left > 0 && (cost === undefined || (left * BUDGET_FILL) / cost >= Math.min(MEASURE_MIN_ROWS, batch));
+      most = budget.deletes === 0 || fits ? unitsIn(left, cost, FIRST_DELETE_ROWS, batch) : 0;
+    }
+    if (budget.left <= 0 || most === 0) {
+      budget.complete = false;
+      return 0;
+    }
+    budget.left--;
+    budget.deletes++;
+    return most;
+  };
+
+  /**
+   * This function runs one delete in its transaction, and adds its time to the measured cost of a row of the part. It
+   * keeps the time of the statement and the time of the commit as two steps of the budget.
+   */
+  const timedDelete = (part: Part, budget: Budget, run: () => { changes: number | bigint }): number => {
+    const start = clock();
+    let ran = start;
+    const changes = Number(
+      transaction(db, () => {
+        const result = run();
+        ran = clock();
+        return result;
+      }).changes,
+    );
+    const end = clock();
+    step(budget, "statement", ran - start);
+    step(budget, "commit", end - ran);
+    const ms = end - start;
+    const known = rowCosts.get(part.sizeKey);
+    if (changes >= MEASURE_MIN_ROWS || (changes > 0 && known === undefined)) rowCosts.set(part.sizeKey, movingMean(known, ms / changes));
+    return changes;
+  };
 
   /** The rows that the store deleted after it opened, by the key of the size row of each part */
   const totals = new Map<string, { aged: number; capped: number }>();
+  /**
+   * A delete can leave a resource, a scope or a stack that no row uses. The next prune deletes them. The first prune
+   * after the open also sweeps, for a delete of an earlier process that stopped before its sweep.
+   */
+  let unusedContext = true;
+  let unusedStacks = true;
   const count = (part: Part, reason: "aged" | "capped", rows: number): void => {
     if (rows === 0) return;
     const total = totals.get(part.sizeKey) ?? { aged: 0, capped: 0 };
     total[reason] += rows;
     totals.set(part.sizeKey, total);
+    unusedContext = true;
+    if (part === profilePart) unusedStacks = true;
   };
   const totalOf = (part: Part): SignalPrune => ({ aged: totals.get(part.sizeKey)?.aged ?? 0, capped: totals.get(part.sizeKey)?.capped ?? 0 });
 
@@ -393,15 +700,12 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     const cutoff = BigInt(Math.floor(nowMs - part.maxAgeMs)) * 1_000_000n;
     let deleted = 0;
     for (;;) {
-      if (budget.left <= 0) {
-        budget.complete = false;
-        return deleted;
-      }
-      budget.left--;
-      const changes = Number(transaction(db, () => part.deleteAged.run(...part.params, cutoff, batch)).changes);
+      const most = take(part, budget);
+      if (most === 0) return deleted;
+      const changes = timedDelete(part, budget, () => part.deleteAged.run(...part.params, cutoff, most));
       count(part, "aged", changes);
       deleted += changes;
-      if (changes < batch) return deleted;
+      if (changes < most) return deleted;
     }
   };
 
@@ -411,17 +715,45 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
       const { rows, bytes } = size(part.sizeKey);
       const excess = bytes - part.maxBytes;
       if (excess <= 0 || rows === 0) return deleted;
-      if (budget.left <= 0) {
-        budget.complete = false;
-        return deleted;
-      }
-      budget.left--;
-      const oldest = Math.min(batch, rows, Math.max(1, Math.ceil(excess / (bytes / rows))));
-      const changes = Number(transaction(db, () => part.deleteOldest.run(...part.params, oldest)).changes);
+      const most = take(part, budget);
+      if (most === 0) return deleted;
+      const oldest = Math.min(most, rows, Math.max(1, Math.ceil(excess / (bytes / rows))));
+      const changes = timedDelete(part, budget, () => part.deleteOldest.run(...part.params, oldest));
       count(part, "capped", changes);
       deleted += changes;
     }
   };
+
+  /**
+   * This function frees the empty pages of the file. With no deadline, it frees each one. With a deadline, it frees the
+   * pages in steps that end in the budget, and it leaves the rest to the next prune. The store uses an empty page again
+   * before the file grows, so a page that waits costs no space.
+   */
+  const vacuum = (budget: Budget): void => {
+    if (!Number.isFinite(budget.deadline)) {
+      const start = clock();
+      db.exec("PRAGMA incremental_vacuum");
+      step(budget, "vacuum", clock() - start);
+      return;
+    }
+    let before = Number.POSITIVE_INFINITY;
+    for (;;) {
+      const free = Number(freePages.get()?.["freelist_count"] ?? 0);
+      const left = budget.deadline - clock();
+      // A step that frees no page ends the loop, for example in a file with no incremental vacuum.
+      if (free === 0 || free >= before || left <= 0) return;
+      before = free;
+      const pages = unitsIn(left, pageCost, FIRST_VACUUM_PAGES, free);
+      const start = clock();
+      db.exec(`PRAGMA incremental_vacuum(${pages})`);
+      const ms = clock() - start;
+      step(budget, "vacuum", ms);
+      pageCost = movingMean(pageCost, ms / pages);
+    }
+  };
+
+  /** The times of the prunes after the store opened */
+  const stats = { prunes: 0, totalMs: 0, longestMs: 0, lastMs: 0, behind: false };
 
   /** Each part in the order of a prune: the signals, the profiles, then the event rules */
   const parts: readonly (readonly [string, Part])[] = [...SIGNALS.map((signal) => [signal, signalParts[signal]] as const), ["profiles", profilePart], ...eventParts];
@@ -431,9 +763,80 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
   let cursor = 0;
 
   let closed = false;
-  return {
+
+  // The checkpoints of the log. The worker gets the absolute path, and it opens its own connection at each round.
+  const checkpointing = { place: "commit" as CheckpointPlace, notes: { behind: 0, "caught-up": 0, slow: 0, fault: 0 }, lastNote: undefined as CheckpointNote | undefined, ended: undefined as string | undefined };
+  const holds = { ends: { none: 0, "caught-up": 0, fault: 0, limit: 0, abort: 0 } as Record<HoldEnd, number>, ms: 0 };
+  const everyMs = options.checkpointEveryMs ?? CHECKPOINT_EVERY_MS;
+  // The path of the file in the outcomes of the worker: the worker writes "/" between the folders.
+  const workerPath = resolve(path).replaceAll("\\", "/");
+  // An older SQLite does a PASSIVE checkpoint for the mode NOOP, thus the store reads the counts only with the mode.
+  const noop = hasNoopCheckpoint(db);
+  const behind = (): number | undefined => {
+    if (!noop || closed) return undefined;
+    const counts = checkpoint(db, "NOOP");
+    // A count of -1 comes from a checkpoint of the worker at the same time: the read gives no count.
+    return counts.log < 0 || counts.checkpointed < 0 ? undefined : Math.max(0, counts.log - counts.checkpointed);
+  };
+  // The hold waits on real timers, thus it measures its time on the real clock, not on the clock of the prunes.
+  const wait = async (ms: number, signal: AbortSignal | undefined): Promise<void> => {
+    await sleep(ms, undefined, { signal }).catch(() => undefined);
+  };
+  let worker: CheckpointWorker | undefined;
+  let checkpointsReady = Promise.resolve();
+  let markClosed = (): void => undefined;
+  const closedPromise = new Promise<void>((resolveClosed) => {
+    markClosed = resolveClosed;
+  });
+  const place: unknown = options.checkpoints ?? "commit";
+  if (place !== "commit" && place !== "worker") {
+    db.close();
+    throw new RangeError(`The option checkpoints is commit or worker, not ${JSON.stringify(place)}.`);
+  }
+  if (!(everyMs > 0 && Number.isFinite(everyMs))) {
+    db.close();
+    throw new RangeError(`The option checkpointEveryMs is a finite number above 0, not ${everyMs}.`);
+  }
+  if (place === "worker" && path !== ":memory:") {
+    checkpointing.place = "starting";
+    const started = startCheckpointWorker({
+      files: [resolve(path)],
+      everyMs: options.checkpointEveryMs,
+      onNote: (note) => {
+        checkpointing.notes[note.kind]++;
+        checkpointing.lastNote = note;
+      },
+      // A worker that ends with no stop, or does not start: the commits do the checkpoints again, so the log has a bound.
+      onEnd: (error) => {
+        if (closed || worker !== started) return;
+        worker = undefined;
+        setAutocheckpoint(db, DEFAULT_AUTOCHECKPOINT_PAGES);
+        checkpointing.place = "commit";
+        checkpointing.ended = endText(error);
+      },
+    });
+    worker = started;
+    checkpointsReady = started.ready.then(
+      () => {
+        if (closed || worker !== started) return;
+        setAutocheckpoint(db, 0);
+        checkpointing.place = "worker";
+      },
+      // A worker that does not start: the commits keep the checkpoints, because the store did not turn them off.
+      (error: unknown) => {
+        if (closed || worker !== started) return;
+        worker = undefined;
+        checkpointing.place = "commit";
+        checkpointing.ended = endText(error);
+      },
+    );
+  }
+
+  const store: Store = {
     db,
     rules,
+    checkpointsReady,
+    closed: closedPromise,
     insert(rows) {
       const touched = new Set<string>();
       transaction(db, () => {
@@ -495,9 +898,12 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         if (part !== undefined) cap(part, unbounded());
       }
     },
-    prune(nowMs, batches = Number.POSITIVE_INFINITY) {
+    prune(nowMs, limits = {}) {
+      const { batches = Number.POSITIVE_INFINITY, budgetMs = Number.POSITIVE_INFINITY } = typeof limits === "number" ? { batches: limits } : limits;
       if (!(batches >= 1)) throw new RangeError(`batches must be 1 or more: ${batches}`);
-      const budget: Budget = { left: batches, complete: true };
+      if (!(budgetMs > 0)) throw new RangeError(`budgetMs must be more than 0: ${budgetMs}`);
+      const start = clock();
+      const budget: Budget = { left: batches, deadline: start + budgetMs, deletes: 0, complete: true, steps: noSteps() };
       const none = (): SignalPrune => ({ aged: 0, capped: 0 });
       const result = { spans: none(), logs: none(), points: none() } as Record<Signal, SignalPrune>;
       let profiles = none();
@@ -516,14 +922,92 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         }
       }
       if (budget.complete) cursor = 0;
-      // The resources, the scopes and the stacks that no row uses: the triggers count the rows of each one
-      transaction(db, () => {
-        sweepResources.run();
-        sweepScopes.run();
-        sweepStacks.run();
-      });
-      db.exec("PRAGMA incremental_vacuum");
-      return { ...result, profiles, events, done: budget.complete };
+      // The resources, the scopes and the stacks that no row uses: the triggers count the rows of each one. Each sweep
+      // reads its whole table, so it runs only after a delete of rows.
+      if (unusedContext || unusedStacks) {
+        const stacks = unusedStacks;
+        const sweepStart = clock();
+        transaction(db, () => {
+          sweepResources.run();
+          sweepScopes.run();
+          if (stacks) sweepStacks.run();
+        });
+        step(budget, "sweep", clock() - sweepStart);
+        unusedContext = false;
+        unusedStacks = false;
+      }
+      const vacuumStart = clock();
+      vacuum(budget);
+      const end = clock();
+      const vacuumMs = end - vacuumStart;
+      const ms = end - start;
+      stats.prunes++;
+      stats.totalMs += ms;
+      stats.longestMs = Math.max(stats.longestMs, ms);
+      stats.lastMs = ms;
+      stats.behind = !budget.complete;
+      return { ...result, profiles, events, done: budget.complete, ms, deletes: budget.deletes, vacuumMs, steps: { ...budget.steps } };
+    },
+    checkpointStats() {
+      return { ...checkpointing, notes: { ...checkpointing.notes }, holds: { ...holds.ends }, holdMs: holds.ms };
+    },
+    checkpointBehind: behind,
+    async holdForCheckpoints({ maxMs = HOLD_MAX_MS, signal } = {}) {
+      if (!(maxMs >= 0 && Number.isFinite(maxMs))) throw new RangeError(`maxMs must be a finite number of 0 or more: ${maxMs}`);
+      const start = performance.now();
+      const end = (cause: HoldEnd): Hold => {
+        const ms = performance.now() - start;
+        holds.ends[cause]++;
+        holds.ms += ms;
+        return { ms, end: cause };
+      };
+      for (;;) {
+        const current = worker;
+        if (closed || current === undefined || checkpointing.place !== "worker") return end("none");
+        if (signal?.aborted === true) return end("abort");
+        let outcomes: readonly CheckpointOutcome[];
+        try {
+          outcomes = await current.round();
+        } catch {
+          // The worker ended. Its end gives the checkpoints to the commits again.
+          return end("none");
+        }
+        // A file with no log file gets no checkpoint, and it has no page that waits for a copy.
+        const outcome = outcomes.find((each) => each.path === workerPath);
+        if (outcome === undefined) return end("caught-up");
+        if (outcome.kind === "fault") return end("fault");
+        if (outcome.log - outcome.checkpointed <= HOLD_PAGES) return end("caught-up");
+        // A reader of the store stopped the copy at its snapshot. The next round copies past it when the read ends. An
+        // abort ends the wait, and the next pass of the loop ends the hold.
+        const left = maxMs - (performance.now() - start);
+        if (left <= 0) return end("limit");
+        await wait(Math.min(HOLD_READ_MS, left), signal);
+      }
+    },
+    async pruneStep(nowMs, limits, { maxHoldMs, signal } = {}) {
+      const current = checkpointing.place === "worker" ? worker : undefined;
+      // A worker that ended gives no pause. Then the commits do the checkpoints, and the prune goes on.
+      await current?.pause().catch(() => undefined);
+      let pruned: Pruned;
+      try {
+        pruned = store.prune(nowMs, limits);
+      } finally {
+        current?.resume();
+      }
+      return { pruned, hold: pruned.done ? NO_HOLD : await store.holdForCheckpoints({ maxMs: maxHoldMs, signal }) };
+    },
+    pruneStats() {
+      const costOf = (part: Part): number | undefined => rowCosts.get(part.sizeKey);
+      return {
+        ...stats,
+        rowCostMs: {
+          spans: costOf(signalParts.spans),
+          logs: costOf(signalParts.logs),
+          points: costOf(signalParts.points),
+          profiles: costOf(profilePart),
+          events: Object.fromEntries(eventParts.map(([pattern, part]) => [pattern, costOf(part)])),
+        },
+      };
     },
     sizes() {
       return {
@@ -551,9 +1035,14 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     close() {
       if (closed) return;
       closed = true;
+      // The stop does not wait for a checkpoint in progress. SQLite keeps the file good when a checkpoint stops.
+      const stopping = worker?.stop().catch(() => undefined);
+      worker = undefined;
       db.close();
+      void Promise.resolve(stopping).then(markClosed);
     },
   };
+  return store;
 };
 
 /**

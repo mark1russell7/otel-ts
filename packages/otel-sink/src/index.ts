@@ -90,6 +90,12 @@ export const isOwnEndpoint = (endpoint: string | undefined, port: number): boole
 /** The most deletes of one iteration of the retention worker. Each delete is one transaction of at most 5000 rows. */
 export const PRUNE_BATCHES = 20;
 
+/**
+ * The time budget of one iteration of the retention worker, in milliseconds. The store is synchronous, so the intake
+ * stops for the time of each iteration. Between two iterations, the worker gives the event loop a turn.
+ */
+export const PRUNE_BUDGET_MS = 50;
+
 /** These are the options of the service. */
 export interface Options {
   /** This number is the port of the API. */
@@ -106,6 +112,13 @@ export interface Options {
   readonly slos?: readonly Slo[] | undefined;
   /** This time is the sleep of the retention worker between two prunes, in seconds. The default is 60. */
   readonly pruneEverySeconds?: number | undefined;
+  /** This time is the budget of one iteration of the retention worker, in milliseconds. The default is `PRUNE_BUDGET_MS`. */
+  readonly pruneBudgetMs?: number | undefined;
+  /**
+   * This value is the place of the checkpoints of the write-ahead log (the option `checkpoints` of `openStore`). The default
+   * is `worker`: a worker thread does them, so no commit of a prune holds the intake for the copy and its sync.
+   */
+  readonly checkpoints?: "commit" | "worker" | undefined;
   /** This function gives the time in milliseconds since the epoch. The default is `Date.now`. */
   readonly now?: (() => number) | undefined;
   /** This function gets each failure of a prune. The default does nothing: the next prune tries again after its backoff. */
@@ -145,8 +158,12 @@ export const declare = (options: Options): ServiceBuilder => {
     return opened;
   };
   // The prune of the store, on a loop. A throw is a failure, and the loop waits its backoff. Each iteration does at most
-  // PRUNE_BATCHES deletes, and gives "more" when the prune is not done. Thus the intake goes on between two parts, and
-  // each part ends in its bound, before the cap of the drain of each profile.
+  // PRUNE_BATCHES deletes in the time budget, in a pause of the worker of checkpoints (Store.pruneStep). When the prune
+  // is not done, the iteration holds until the worker copied the log of the prune, and it gives "more". The loop then
+  // starts the next iteration on a timer of zero. Thus the intake goes on between two parts, no copy and no sync of the
+  // worker share the disk with a delete, and each part ends in its bound, before the cap of the drain of each profile.
+  const pruneBudgetMs = options.pruneBudgetMs ?? PRUNE_BUDGET_MS;
+  if (!(pruneBudgetMs > 0 && Number.isFinite(pruneBudgetMs))) throw new RangeError(`pruneBudgetMs must be a finite number above 0: ${pruneBudgetMs}`);
   const retention = workerLoop(
     {
       worker_sleep: s(options.pruneEverySeconds ?? 60),
@@ -156,7 +173,13 @@ export const declare = (options: Options): ServiceBuilder => {
       close_bound: s(0.5),
       concurrency: count(1),
     },
-    { iteration: () => (store().prune(now(), PRUNE_BATCHES).done ? undefined : "more"), onError: options.onPruneError },
+    {
+      iteration: async ({ signal }) => {
+        const step = await store().pruneStep(now(), { batches: PRUNE_BATCHES, budgetMs: pruneBudgetMs }, { signal });
+        return step.pruned.done ? undefined : "more";
+      },
+      onError: options.onPruneError,
+    },
   );
   // The check of the shape of the traces, on a loop. Each check keeps a run only when the newest run is old enough. Thus
   // a restart of the sink does not add a run. A throw is a failure, and the loop waits its backoff.
@@ -184,12 +207,18 @@ export const declare = (options: Options): ServiceBuilder => {
     "store",
     { system: null, knobs: {}, operations: {} },
     {
-      connect: () => {
-        opened = openStore(options.path, { rules: options.rules });
+      connect: async () => {
+        opened = openStore(options.path, {
+          rules: options.rules,
+          checkpoints: options.checkpoints ?? "worker",
+        });
+        await opened.checkpointsReady;
       },
-      close: () => {
-        opened?.close();
+      close: async () => {
+        const current = opened;
         opened = undefined;
+        current?.close();
+        await current?.closed;
       },
     },
   );

@@ -11,8 +11,12 @@ type AnyValue: @mark1russell7/otel-ts/otlp#AnyValue (external)
 type ApiOptions: dist/api.d.ts#ApiOptions
 BURN_WINDOWS: dist/slo.d.ts#BURN_WINDOWS
 BudgetView: dist/slo.d.ts#BudgetView
+CHECKPOINT_NOTE_KINDS: dist/store.d.ts#CHECKPOINT_NOTE_KINDS
 CONVENTION_NAMESPACES: dist/shape.d.ts#CONVENTION_NAMESPACES
 COVERAGE_SIGNALS: dist/coverage.d.ts#COVERAGE_SIGNALS
+CheckpointNoteKind: dist/store.d.ts#CheckpointNoteKind
+CheckpointPlace: dist/store.d.ts#CheckpointPlace
+CheckpointStats: dist/store.d.ts#CheckpointStats
 CoverageSignal: dist/coverage.d.ts#CoverageSignal
 CoverageView: dist/coverage.d.ts#CoverageView
 CoverageWindow: dist/coverage.d.ts#CoverageWindow
@@ -23,6 +27,7 @@ ERROR_SEVERITY: dist/query.d.ts#ERROR_SEVERITY
 EventRule: dist/retention.d.ts#EventRule
 EventWindow: dist/query.d.ts#EventWindow
 FAST_BURN: dist/slo.d.ts#FAST_BURN
+FIRST_DELETE_ROWS: dist/store.d.ts#FIRST_DELETE_ROWS
 FLAME_ROOT: dist/profiles.d.ts#FLAME_ROOT
 FlameNode: dist/profiles.d.ts#FlameNode
 FlameView: dist/profiles.d.ts#FlameView
@@ -31,7 +36,12 @@ Flip: dist/slo.d.ts#Flip
 FlipIndicator: dist/slo.d.ts#FlipIndicator
 Frame: dist/profile-otlp.d.ts#Frame
 HARD_LIMIT_BYTES: dist/retention.d.ts#HARD_LIMIT_BYTES
+HOLD_ENDS: dist/store.d.ts#HOLD_ENDS
+HOLD_MAX_MS: dist/store.d.ts#HOLD_MAX_MS
+HOLD_PAGES: dist/store.d.ts#HOLD_PAGES
 HistogramView: dist/query.d.ts#HistogramView
+Hold: dist/store.d.ts#Hold
+HoldEnd: dist/store.d.ts#HoldEnd
 Indicator: dist/slo.d.ts#Indicator
 KeyCoverage: dist/coverage.d.ts#KeyCoverage
 type KeyValue: @mark1russell7/otel-ts/otlp#KeyValue (external)
@@ -85,6 +95,7 @@ type OtlpSpanLink: @mark1russell7/otel-ts/otlp#OtlpSpanLink (external)
 PROFILES: dist/index.d.ts#PROFILES
 PROMQL_LOOKBACK_MS: dist/promql.d.ts#PROMQL_LOOKBACK_MS
 PRUNE_BATCHES: dist/index.d.ts#PRUNE_BATCHES
+PRUNE_BUDGET_MS: dist/index.d.ts#PRUNE_BUDGET_MS
 type PointRow: dist/otlp.d.ts#PointRow
 PointView: dist/query.d.ts#PointView
 PointWindow: dist/query.d.ts#PointWindow
@@ -95,6 +106,10 @@ PromqlAnswer: dist/promql.d.ts#PromqlAnswer
 PromqlError: dist/promql.d.ts#PromqlError
 PromqlPlan: dist/promql.d.ts#PromqlPlan
 PromqlWindow: dist/promql.d.ts#PromqlWindow
+PruneLimits: dist/store.d.ts#PruneLimits
+PruneStats: dist/store.d.ts#PruneStats
+PruneStep: dist/store.d.ts#PruneStep
+PruneSteps: dist/store.d.ts#PruneSteps
 Pruned: dist/store.d.ts#Pruned
 QUERY_ROUTES: dist/routes.d.ts#QUERY_ROUTES
 RECEIVER_ROUTES: dist/api.d.ts#RECEIVER_ROUTES
@@ -105,6 +120,7 @@ type ResourceRow: dist/otlp.d.ts#ResourceRow
 ResourceView: dist/query.d.ts#ResourceView
 RetentionRules: dist/retention.d.ts#RetentionRules
 type RowContext: dist/otlp.d.ts#RowContext
+RowCosts: dist/store.d.ts#RowCosts
 Rows: dist/store.d.ts#Rows
 SECRET_ANCHORS: dist/shape.d.ts#SECRET_ANCHORS
 SHAPE_CHECK_EVERY_MS: dist/shape-check.d.ts#SHAPE_CHECK_EVERY_MS
@@ -389,6 +405,8 @@ export interface Options {
     readonly rules?: RetentionRules | undefined;
     readonly slos?: readonly Slo[] | undefined;
     readonly pruneEverySeconds?: number | undefined;
+    readonly pruneBudgetMs?: number | undefined;
+    readonly checkpoints?: "commit" | "worker" | undefined;
     readonly now?: (() => number) | undefined;
     readonly onPruneError?: ((error: unknown, failures: number) => void) | undefined;
     readonly shapeCheckEverySeconds?: number | undefined;
@@ -404,6 +422,9 @@ export declare const PROFILES: Readonly<Record<string, Profile>>;
 
 ### dist/index.d.ts#PRUNE_BATCHES
 export declare const PRUNE_BATCHES = 20;
+
+### dist/index.d.ts#PRUNE_BUDGET_MS
+export declare const PRUNE_BUDGET_MS = 50;
 
 ### dist/index.d.ts#declare
 export declare const declare: (options: Options) => ServiceBuilder;
@@ -567,6 +588,16 @@ export declare const SINK_METRICS: {
     readonly bytes: "otel_sink.store.bytes";
     readonly fileSize: "otel_sink.store.file.size";
     readonly deleted: "otel_sink.store.deleted";
+    readonly prunes: "otel_sink.prune.count";
+    readonly pruneTime: "otel_sink.prune.time";
+    readonly pruneLongest: "otel_sink.prune.longest";
+    readonly pruneBehind: "otel_sink.prune.behind";
+    readonly rowCost: "otel_sink.prune.row.cost";
+    readonly checkpointWorker: "otel_sink.checkpoint.worker";
+    readonly checkpointNotes: "otel_sink.checkpoint.notes";
+    readonly checkpointBehind: "otel_sink.checkpoint.behind";
+    readonly pruneHolds: "otel_sink.prune.holds";
+    readonly pruneHoldTime: "otel_sink.prune.hold.time";
     readonly shapeLosses: "otel_sink.shape.losses";
     readonly shapeAge: "otel_sink.shape.age";
 };
@@ -1329,8 +1360,82 @@ export declare const sloOf: (json: string) => Slo[];
 ### dist/slo.d.ts#sloProblems
 export declare const sloProblems: (slos: readonly Slo[], rules: RetentionRules) => string[];
 
+### dist/store.d.ts#CHECKPOINT_NOTE_KINDS
+export declare const CHECKPOINT_NOTE_KINDS: readonly CheckpointNoteKind[];
+
+### dist/store.d.ts#CheckpointNoteKind
+export type CheckpointNoteKind = CheckpointNote["kind"];
+
+### dist/store.d.ts#CheckpointPlace
+export type CheckpointPlace = "commit" | "starting" | "worker";
+
+### dist/store.d.ts#CheckpointStats
+export interface CheckpointStats {
+    readonly place: CheckpointPlace;
+    readonly notes: {
+        readonly [kind in CheckpointNoteKind]: number;
+    };
+    readonly lastNote: CheckpointNote | undefined;
+    readonly ended: string | undefined;
+    readonly holds: {
+        readonly [end in HoldEnd]: number;
+    };
+    readonly holdMs: number;
+}
+
+### dist/store.d.ts#FIRST_DELETE_ROWS
+export declare const FIRST_DELETE_ROWS = 64;
+
+### dist/store.d.ts#HOLD_ENDS
+export declare const HOLD_ENDS: readonly HoldEnd[];
+
+### dist/store.d.ts#HOLD_MAX_MS
+export declare const HOLD_MAX_MS = 1000;
+
+### dist/store.d.ts#HOLD_PAGES
+export declare const HOLD_PAGES = 64;
+
+### dist/store.d.ts#Hold
+export interface Hold {
+    readonly ms: number;
+    readonly end: HoldEnd;
+}
+
+### dist/store.d.ts#HoldEnd
+export type HoldEnd = "none" | "caught-up" | "fault" | "limit" | "abort";
+
 ### dist/store.d.ts#MIGRATIONS
 export declare const MIGRATIONS: readonly Migration[];
+
+### dist/store.d.ts#PruneLimits
+export interface PruneLimits {
+    readonly batches?: number | undefined;
+    readonly budgetMs?: number | undefined;
+}
+
+### dist/store.d.ts#PruneStats
+export interface PruneStats {
+    readonly prunes: number;
+    readonly totalMs: number;
+    readonly longestMs: number;
+    readonly lastMs: number;
+    readonly behind: boolean;
+    readonly rowCostMs: RowCosts;
+}
+
+### dist/store.d.ts#PruneStep
+export interface PruneStep {
+    readonly pruned: Pruned;
+    readonly hold: Hold;
+}
+
+### dist/store.d.ts#PruneSteps
+export interface PruneSteps {
+    readonly statement: number;
+    readonly commit: number;
+    readonly sweep: number;
+    readonly vacuum: number;
+}
 
 ### dist/store.d.ts#Pruned
 export type Pruned = {
@@ -1341,10 +1446,24 @@ export type Pruned = {
         readonly [pattern: string]: SignalPrune;
     };
     readonly done: boolean;
+    readonly ms: number;
+    readonly deletes: number;
+    readonly vacuumMs: number;
+    readonly steps: PruneSteps;
 };
 
 ### dist/store.d.ts#ROW_OVERHEAD
 export declare const ROW_OVERHEAD = 32;
+
+### dist/store.d.ts#RowCosts
+export type RowCosts = {
+    readonly [signal in Signal]: number | undefined;
+} & {
+    readonly profiles: number | undefined;
+    readonly events: {
+        readonly [pattern: string]: number | undefined;
+    };
+};
 
 ### dist/store.d.ts#Rows
 export interface Rows {
@@ -1371,7 +1490,19 @@ export interface Store {
     readonly db: DatabaseSync;
     readonly rules: RetentionRules;
     insert(rows: Rows): void;
-    prune(nowMs: number, batches?: number): Pruned;
+    prune(nowMs: number, limits?: number | PruneLimits): Pruned;
+    pruneStats(): PruneStats;
+    readonly checkpointsReady: Promise<void>;
+    checkpointStats(): CheckpointStats;
+    checkpointBehind(): number | undefined;
+    holdForCheckpoints(options?: {
+        readonly maxMs?: number | undefined;
+        readonly signal?: AbortSignal | undefined;
+    }): Promise<Hold>;
+    pruneStep(nowMs: number, limits?: number | PruneLimits, options?: {
+        readonly maxHoldMs?: number | undefined;
+        readonly signal?: AbortSignal | undefined;
+    }): Promise<PruneStep>;
     sizes(): {
         readonly [signal in Signal]: SignalSize;
     } & {
@@ -1390,12 +1521,16 @@ export interface Store {
     };
     fileBytes(): number;
     close(): void;
+    readonly closed: Promise<void>;
 }
 
 ### dist/store.d.ts#StoreOptions
 export interface StoreOptions {
     readonly rules?: RetentionRules | undefined;
     readonly batch?: number | undefined;
+    readonly clock?: (() => number) | undefined;
+    readonly checkpoints?: "commit" | "worker" | undefined;
+    readonly checkpointEveryMs?: number | undefined;
 }
 
 ### dist/store.d.ts#TIME_COLUMN

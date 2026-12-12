@@ -30,7 +30,7 @@ const pairsOf = (attributes: Attributes): KeyValue[] =>
     .map((key) => ({ key, value: { stringValue: String(attributes[key]) } }));
 
 describe("the samples of otel-sink for Weaver", () => {
-  it("are the metrics of a store with rows of each signal and of an event rule", async () => {
+  it("are the metrics of a store after a prune of rows of each signal and of an event rule", async () => {
     const store = openStore(":memory:", { rules: RULES });
     try {
       store.insert({
@@ -38,6 +38,8 @@ describe("the samples of otel-sink for Weaver", () => {
         logs: logRows(logs([{ timeMs: T0, severity: 9, body: "a" }, { timeMs: T0, severity: 9, body: "up", eventName: "alerts.uptime.flip" }])),
         points: pointRows(metrics(T0)),
       });
+      // A prune after the age of each row gives the measured cost of the delete of a row of each part.
+      store.prune(T0 + 400 * 24 * 60 * 60 * 1000);
       const { resourceMetrics, errors } = await sinkMetrics(() => store).reader.collect();
       expect(errors).toEqual([]);
       const otlp: OtlpMetric[] = resourceMetrics.scopeMetrics.flatMap((scope) =>
