@@ -22,6 +22,9 @@ export const serviceParam = (window: Window): (string | bigint)[] => [
   ...(window.untilMs === undefined ? [] : [nanosOf(window.untilMs)]),
 ];
 
+/** The LIKE pattern of a text: each character of LIKE in the text is a literal, with the escape character `\` */
+export const containsOf = (text: string): string => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
 /** The count of the points of a series from `sinceMs` to `endMs`, at each step */
 export const pointCount = (sinceMs: number, endMs: number, stepMs: number): number => (endMs < sinceMs ? 0 : Math.floor((endMs - sinceMs) / stepMs) + 1);
 

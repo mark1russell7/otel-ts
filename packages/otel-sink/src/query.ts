@@ -7,7 +7,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { readTransaction } from "@mark1russell7/sqlite";
 import type { SqlPart } from "./logql.ts";
 import type { Value } from "./otlp.ts";
-import { ALL_LOGS, contextsOf, LOG_COLUMNS, logsOf, serviceFilter, serviceParam, sinceNs, type Contexts } from "./tables.ts";
+import { ALL_LOGS, containsOf, contextsOf, LOG_COLUMNS, logsOf, serviceFilter, serviceParam, sinceNs, type Contexts } from "./tables.ts";
 
 /** The attributes of the resource of a record, for example `service.name`, `service.version` and `host.name` */
 export type ResourceView = { readonly [key: string]: Value };
@@ -334,9 +334,6 @@ export interface LogWindow extends Window {
 
 /** The most characters of the text of a log search */
 export const MAX_TEXT = 200;
-
-/** The LIKE pattern of a text: each character of LIKE in the text is a literal, with the escape character `\` */
-const containsOf = (text: string): string => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 /** This function gives the problems of a window of logs. The receiver answers a window with problems with 400. */
 export const logWindowProblems = (window: LogWindow): string[] => {

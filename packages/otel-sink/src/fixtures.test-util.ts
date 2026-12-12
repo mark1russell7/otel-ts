@@ -33,6 +33,8 @@ export interface SpanSpec {
   readonly service?: string;
   /** More attributes of the span, after `http.response.status_code` */
   readonly attributes?: { readonly [key: string]: string };
+  /** No `http.response.status_code`: the span has only `attributes` */
+  readonly bare?: boolean;
 }
 
 /** This function gives an export of traces with one resource for each service. */
@@ -53,7 +55,7 @@ export const traces = (spans: readonly SpanSpec[]): TracesExport => {
             startTimeUnixNano: nanos(span.startMs),
             endTimeUnixNano: nanos(span.startMs + span.durationMs),
             attributes: [
-              { key: "http.response.status_code", value: { intValue: span.error === true ? "500" : "200" } },
+              ...(span.bare === true ? [] : [{ key: "http.response.status_code", value: { intValue: span.error === true ? "500" : "200" } }]),
               ...Object.entries(span.attributes ?? {}).map(([key, value]) => ({ key, value: { stringValue: value } })),
             ],
             status: { code: span.error === true ? 2 : 0 },

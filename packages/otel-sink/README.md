@@ -86,6 +86,7 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/profiles` | The profiles of the window, the newest first. Each profile has its type and unit of values, its count of stacks and samples, and the sum of its values. |
 | `GET /api/flame` | The flame graph of the samples of the profiles of the window: a tree of functions from the root, with the `self` and the `total` of each node. `type` and `unit` select the values: the defaults are `cpu` and `nanoseconds`. |
 | `GET /api/coverage` | For each service and each signal: the count and the share of the records that carry each context key. Refer to [Coverage of the context keys](#coverage-of-the-context-keys). |
+| `GET /api/trace-shape` | For each service: the spans of each trace, the spans whose parent is not in the store, the traces across services, the spans with the semantic conventions and the strings with the shape of a token. Refer to [The shape of the traces](#the-shape-of-the-traces). |
 
 ## The metrics of the sink
 
@@ -251,6 +252,45 @@ For example, `GET /api/coverage?service=api&keys=enduser.id,trace_id` can give t
 - **The limit.** The parameter `limit` is the most services of each signal, in the order of their names.
 - **The cost.** SQLite counts the records, with one query for each signal. Each query reads the rows of the window through an index on the time. The events have no such index, thus the query of the logs reads each event. The time of a query grows with the count of the records in the window.
 
+## The shape of the traces
+
+`GET /api/trace-shape` tells if the traces of each service are real traces. A real trace has child spans inside each request, it crosses each process that does the work, and its spans use the semantic conventions. A gate on a live store can read these measures.
+
+```ts
+type Count = { count: number; share: number };
+
+type TraceShapeAnswer = {
+  /** The traces with a span of a service in the window, and the traces with spans of two or more services */
+  traces: number;
+  crossService: number;
+  services: {
+    service: string;
+    spans: number;
+    traces: number;
+    /** The spans of each trace of the service in the window, of all services: the median and the 0.9 quantile */
+    spansPerTrace: { p50: number; p90: number };
+    /** The traces with two or more spans. The share is of the traces of the service. */
+    deep: Count;
+    /** The traces with spans of two or more services. The share is of the traces of the service. */
+    crossService: Count;
+    /** The spans that name a parent that is not in the store. The share is of the spans of the service. */
+    orphans: Count;
+    /** The spans with an attribute of HTTP, RPC, a database or messaging. The share is of the spans of the service. */
+    conventions: Count;
+    /** The strings of the attributes (keys and values) that hold the shape of a token */
+    secrets: number;
+  }[];
+};
+```
+
+- **The traces of a service.** A trace of a service has a span of the service that starts in the window. Its size is the count of its spans in the window, of all services. Thus a trace at an edge of the window counts only its part in the window.
+- **The orphans.** A span is an orphan when its parent has no row in the store. The parent can start before the window. A caller that does not export its spans makes orphans in the service that it calls. The spans of the last seconds can name a parent that its sender did not export yet. Thus a gate reads a window that ended a few minutes before (`until`).
+- **The conventions.** A span follows the conventions when a key of the top level of its attributes starts with `http.`, `rpc.`, `db.` or `messaging.`. The namespaces come from the entry `/semconv` of `@mark1russell7/otel-ts`.
+- **The secrets.** The shapes are `SECRET_SHAPES` of `@mark1russell7/text/redact`. The answer gives a count only, never a token. A string with two tokens counts one time. SQLite first keeps only the spans whose attributes contain an anchor of a shape (`SECRET_ANCHORS`), for example `ghp_`. A test fails when the catalog of shapes changes, so a person reads the anchors again.
+- **The measures of a gate.** `TRACE_SHAPE_MEASURES` gives each measure with the direction of its gain (`higher` or `lower`) and the least change that matters. `traceShapeReadings(shape)` gives one row for each service and each measure. A record of these rows over time is the input of a ratchet: each measure can only get better.
+- **The limit.** The parameter `limit` is the most services, in the order of their names. The totals count each trace one time, also when it has spans of a service past the limit.
+- **The cost.** SQLite reads the spans of the window through the index on the time, and the spans of each trace through the index on the trace. The three queries read one snapshot. The time of a query grows with the count of the spans in the window.
+
 ## Retention
 
 The retention rules are data (`RetentionRules`). Each signal has a maximum age and a maximum size.
@@ -274,7 +314,7 @@ The file of `SINK_RETENTION` gives the rules as JSON. Each signal that the file 
 
 ## As a library
 
-`openStore`, the decoders (`spanRows`, `logRows`, `pointRows`) and the queries (`slowest`, `errors`, `trace`, `services`, `events`) are plain functions. `retentionOf(json)` reads the rules of a JSON text. `budget`, `downTime`, `sloProblems` and `sloOf(json)` are the functions of the SLOs. `LINKS` and `linkTarget` give the links between the signals. `coverage(db, window)` gives the coverage of the context keys.
+`openStore`, the decoders (`spanRows`, `logRows`, `pointRows`) and the queries (`slowest`, `errors`, `trace`, `services`, `events`) are plain functions. `retentionOf(json)` reads the rules of a JSON text. `budget`, `downTime`, `sloProblems` and `sloOf(json)` are the functions of the SLOs. `LINKS` and `linkTarget` give the links between the signals. `coverage(db, window)` gives the coverage of the context keys. `traceShape(db, window)` gives the shape of the traces, and `traceShapeReadings(shape)` gives its readings.
 
 `profileRows` decodes an export of profiles. `framePath` removes the home folder from the path of a frame. `profiles(db, window)` and `flame(db, window)` are the queries of the profiles. `compileLogql(query)` gives the plan of a LogQL query, and `logql(db, window, nowMs)` runs it. `compilePromql(query)` and `promql(db, window, nowMs)` do the same for PromQL. `declare(options)` gives the service with its receiver, its queries and its retention worker, and it starts nothing.
 
