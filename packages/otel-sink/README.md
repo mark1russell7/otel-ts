@@ -87,6 +87,7 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/flame` | The flame graph of the samples of the profiles of the window: a tree of functions from the root, with the `self` and the `total` of each node. `type` and `unit` select the values: the defaults are `cpu` and `nanoseconds`. |
 | `GET /api/coverage` | For each service and each signal: the count and the share of the records that carry each context key. Refer to [Coverage of the context keys](#coverage-of-the-context-keys). |
 | `GET /api/trace-shape` | For each service: the spans of each trace, the spans whose parent is not in the store, the traces across services, the spans with the semantic conventions and the strings with the shape of a token. Refer to [The shape of the traces](#the-shape-of-the-traces). |
+| `GET /api/trace-shape/ratchet` | The ratchet of each measure of the shape over the record of the daily checks, and the losses. Refer to [The daily check of the shape](#the-daily-check-of-the-shape). |
 
 ## The metrics of the sink
 
@@ -105,6 +106,8 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `otel_sink.prune.row.cost` | The measured time of the delete of one row of each signal, in seconds: the work of its triggers and its indexes |
 | `otel_sink.checkpoint.worker` | 1 when only a worker thread does the checkpoints of the write-ahead log, else 0 |
 | `otel_sink.checkpoint.notes` | The notes of the worker of checkpoints after the store opened, by the attribute `otel_sink.checkpoint.note`: `behind`, `caught-up`, `slow` or `fault` |
+| `otel_sink.shape.losses` | The measures of the shape with the state `loss` in the record of the daily checks |
+| `otel_sink.shape.age` | The time from the end of the window of the newest daily check, in seconds. It has no value before the first check. |
 
 The attribute `signal` is `spans`, `logs`, `points` or `events`. The events have the attribute `rule` with the pattern of their rule. A failed read of the store adds 1 to `errors` and gives no readings of the store.
 
@@ -293,10 +296,22 @@ type TraceShapeAnswer = {
 - **The traces of a service.** A trace of a service has a span of the service that starts in the window. Its size is the count of its spans in the window, of all services. Thus a trace at an edge of the window counts only its part in the window.
 - **The orphans.** A span is an orphan when its parent has no row in the store. The parent can start before the window. A caller that does not export its spans makes orphans in the service that it calls. The spans of the last seconds can name a parent that its sender did not export yet. Thus a gate reads a window that ended a few minutes before (`until`).
 - **The conventions.** A span follows the conventions when a key of the top level of its attributes starts with `http.`, `rpc.`, `db.` or `messaging.`. The namespaces come from the entry `/semconv` of `@mark1russell7/otel-ts`.
-- **The secrets.** The shapes are `SECRET_SHAPES` of `@mark1russell7/text/redact`. The answer gives a count only, never a token. A string with two tokens counts one time. SQLite first keeps only the spans whose attributes contain an anchor of a shape (`SECRET_ANCHORS`), for example `ghp_`. A test fails when the catalog of shapes changes, so a person reads the anchors again.
+- **The secrets.** The shapes are `SECRET_SHAPES` of `@mark1russell7/text/redact`. The answer gives a count only, not a token. A string with two tokens counts one time. SQLite first keeps only the spans whose attributes contain an anchor of a shape (`SECRET_ANCHORS`), for example `ghp_`. A test fails when the catalog of shapes changes, so a person reads the anchors again.
 - **The measures of a gate.** `TRACE_SHAPE_MEASURES` gives each measure with the direction of its gain (`higher` or `lower`) and the least change that matters. `traceShapeReadings(shape)` gives one row for each service and each measure. A record of these rows over time is the input of a ratchet: each measure can only get better.
+- **The ratchet.** `traceShapeRatchet(runs)` reads a record of runs, each with its time and its readings. It gives the `ratchet` of `@mark1russell7/rigor-statistics` for each measure of each service, with the direction and the margin of the measure. The level of a measure moves only in the direction of its gain. A reading that is worse than the level beyond the noise and the margin is a loss.
+- **The losses.** `traceShapeLosses(verdicts)` gives the losses: the gate fails when the list is not empty. A record with fewer than 5 runs of a measure has the state `too-few`, which is not a loss.
 - **The limit.** The parameter `limit` is the most services, in the order of their names. The totals count each trace one time, also when it has spans of a service past the limit.
 - **The cost.** SQLite reads the spans of the window through the index on the time, and the spans of each trace through the index on the trace. The three queries read one snapshot. The time of a query grows with the count of the spans in the window.
+
+## The daily check of the shape
+
+The sink checks the shape of its traces each day and keeps a record of each check. The ratchet of each measure reads this record, so a worse shape is a loss that a gate can read.
+
+- **The worker.** The worker `shape-check` wakes each hour (`shapeCheckEverySeconds`, 3600 by default). It keeps a new run only when the window of the newest run ended 24 hours or more before. Thus a restart of the sink does not add a run.
+- **The window.** A run reads the 24 hours that ended 5 minutes before the run (`SHAPE_CHECK_WINDOW_MS` and `SHAPE_CHECK_LAG_MS`). The lag lets the senders export the parents of the last spans. The windows of two runs do not overlap.
+- **The record.** The table `shape_runs` keeps one row for each measure of each service of each run. The retention rules do not apply to it: a run deletes the runs older than the newest 400 (`SHAPE_RECORD_KEEP`). A window with no spans keeps no row.
+- **The losses.** `GET /api/trace-shape/ratchet` gives `{ runs, lastMs, verdicts, losses }` over the newest 90 runs (`SHAPE_RECORD_RUNS`). The callback `onShapeCheck` gets each new run with its losses, and the metric `otel_sink.shape.losses` counts them. The age of the newest run is the metric `otel_sink.shape.age`.
+- **As a library.** `shapeCheck(db, nowMs)` does one check, `shapeRecord(db)` reads the state of the record, and `shapeRuns(db)` gives the runs from the oldest.
 
 ## Retention
 
@@ -324,7 +339,7 @@ The file of `SINK_RETENTION` gives the rules as JSON. Each signal that the file 
 
 ## As a library
 
-`openStore`, the decoders (`spanRows`, `logRows`, `pointRows`) and the queries (`slowest`, `errors`, `trace`, `services`, `events`) are plain functions. `retentionOf(json)` reads the rules of a JSON text. `budget`, `downTime`, `sloProblems` and `sloOf(json)` are the functions of the SLOs. `LINKS` and `linkTarget` give the links between the signals. `coverage(db, window)` gives the coverage of the context keys. `traceShape(db, window)` gives the shape of the traces, and `traceShapeReadings(shape)` gives its readings.
+`openStore`, the decoders (`spanRows`, `logRows`, `pointRows`) and the queries (`slowest`, `errors`, `trace`, `services`, `events`) are plain functions. `retentionOf(json)` reads the rules of a JSON text. `budget`, `downTime`, `sloProblems` and `sloOf(json)` are the functions of the SLOs. `LINKS` and `linkTarget` give the links between the signals. `coverage(db, window)` gives the coverage of the context keys. `traceShape(db, window)` gives the shape of the traces, and `traceShapeReadings(shape)` gives its readings. `traceShapeRatchet(runs)` gives the ratchet of each measure over a record of runs.
 
 `profileRows` decodes an export of profiles. `framePath` removes the home folder from the path of a frame. `profiles(db, window)` and `flame(db, window)` are the queries of the profiles. `compileLogql(query)` gives the plan of a LogQL query, and `logql(db, window, nowMs)` runs it. `compilePromql(query)` and `promql(db, window, nowMs)` do the same for PromQL. `declare(options)` gives the service with its receiver, its queries and its retention worker, and it starts nothing.
 

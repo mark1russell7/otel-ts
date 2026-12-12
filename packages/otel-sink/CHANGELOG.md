@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.16
+
+### Patch Changes
+
+- f9d787f: The sink checks the shape of its traces each day and keeps a record of each check in the table `shape_runs`. The worker `shape-check` keeps one run for each window of 24 hours, so a restart does not add a run. `GET /api/trace-shape/ratchet` gives the ratchet of each measure over the record and the losses. The metrics `otel_sink.shape.losses` and `otel_sink.shape.age` give the losses and the age of the newest run.
+
+## 0.4.15
+
+### Patch Changes
+
+- 301acd3: The ratchet of the shape of the traces. `traceShapeRatchet(runs)` reads a record of runs of `traceShapeReadings` and gives the `ratchet` of `@mark1russell7/rigor-statistics` for each measure of each service. The direction and the margin come from each measure of `TRACE_SHAPE_MEASURES`. `traceShapeLosses(verdicts)` gives the losses, which fail a gate. PATCH: a new feature before 1.0.0.
+
 ## 0.4.14
 
 ### Patch Changes

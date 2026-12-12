@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/package",
   "name": "@mark1russell7/otel-sink",
-  "version": "0.4.14",
+  "version": "0.4.16",
   "description": "An OTLP/HTTP JSON receiver for one computer: spans, logs and metric points in one SQLite file, with retention rules and queries over HTTP.",
   "keywords": [
     "opentelemetry",
@@ -73,7 +73,7 @@
     "@grafana/lezer-logql": "^0.4.2",
     "@mark1russell7/otel-ts": "workspace:^",
     "@mark1russell7/rigor-generators": "^0.2.10",
-    "@mark1russell7/rigor-statistics": "^0.2.43",
+    "@mark1russell7/rigor-statistics": "^0.2.44",
     "@mark1russell7/service": "^0.13.9",
     "@mark1russell7/sqlite": "^0.8.1",
     "@mark1russell7/text": "^0.0.30",

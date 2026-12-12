@@ -1,6 +1,7 @@
 /**
  * The metrics of the sink: the rows and the bytes of each signal, the size of the file and the deleted rows. They also
- * give the times of the prunes, the cost of the delete of a row, and the place and the notes of the checkpoints.
+ * give the times of the prunes, the cost of the delete of a row, the place and the notes of the checkpoints, and the
+ * losses and the age of the record of the checks of the shape.
  * A pull reader of otel-ts (`/pull`) reads them when a caller asks, for example through
  * `GET /api/metrics`. The reader has no timer and no export. Thus the sink does not send telemetry to itself.
  */
@@ -8,6 +9,7 @@ import { collectReadings, PullMetricReader, type ReadingsCollection } from "@mar
 import type { Attributes } from "@opentelemetry/api";
 import { MeterProvider } from "@opentelemetry/sdk-metrics";
 import { SIGNALS, type Signal } from "./retention.ts";
+import { shapeRecord } from "./shape-check.ts";
 import { CHECKPOINT_NOTE_KINDS, type SignalPrune, type SignalSize, type Store } from "./store.ts";
 
 /** The names of the metrics of the sink */
@@ -34,6 +36,10 @@ export const SINK_METRICS = {
   checkpointWorker: "otel_sink.checkpoint.worker",
   /** The notes of the worker of checkpoints after the store opened, by kind: `behind`, `caught-up`, `slow` or `fault` */
   checkpointNotes: "otel_sink.checkpoint.notes",
+  /** The measures of the shape of the traces with the state `loss` in the record of the checks */
+  shapeLosses: "otel_sink.shape.losses",
+  /** The time from the end of the window of the newest check of the shape, in seconds. No value when the record has no run. */
+  shapeAge: "otel_sink.shape.age",
 } as const;
 
 /** The metrics of a sink, read on demand */
@@ -56,7 +62,7 @@ const partsOf = <T>(all: { readonly [signal in Signal]: T } & { readonly profile
  * reader. Thus the metrics of the sink do not mix with the metrics of the process. The function `store` can throw
  * before the store opens. The reading then has no values of the store and one error.
  */
-export function sinkMetrics(store: () => Store): SinkMetrics {
+export function sinkMetrics(store: () => Store, now: () => number = Date.now): SinkMetrics {
   const reader = new PullMetricReader();
   const meter = new MeterProvider({ readers: [reader] }).getMeter("@mark1russell7/otel-sink");
   const rows = meter.createObservableGauge(SINK_METRICS.rows, { description: "The rows of each signal", unit: "{row}" });
@@ -70,6 +76,8 @@ export function sinkMetrics(store: () => Store): SinkMetrics {
   const rowCost = meter.createObservableGauge(SINK_METRICS.rowCost, { description: "The measured time of the delete of one row", unit: "s" });
   const checkpointWorker = meter.createObservableGauge(SINK_METRICS.checkpointWorker, { description: "1 when only a worker thread does the checkpoints of the log", unit: "1" });
   const checkpointNotes = meter.createObservableCounter(SINK_METRICS.checkpointNotes, { description: "The notes of the worker of checkpoints", unit: "{note}" });
+  const shapeLosses = meter.createObservableGauge(SINK_METRICS.shapeLosses, { description: "The measures of the shape with a loss", unit: "{measure}" });
+  const shapeAge = meter.createObservableGauge(SINK_METRICS.shapeAge, { description: "The time from the end of the newest check of the shape", unit: "s" });
   meter.addBatchObservableCallback(
     (result) => {
       const opened = store();
@@ -92,8 +100,11 @@ export function sinkMetrics(store: () => Store): SinkMetrics {
       const checkpoints = opened.checkpointStats();
       result.observe(checkpointWorker, checkpoints.place === "worker" ? 1 : 0);
       for (const kind of CHECKPOINT_NOTE_KINDS) result.observe(checkpointNotes, checkpoints.notes[kind], { "otel_sink.checkpoint.note": kind });
+      const shape = shapeRecord(opened.db);
+      result.observe(shapeLosses, shape.losses.length);
+      if (shape.lastMs !== null) result.observe(shapeAge, Math.max(0, (now() - shape.lastMs) / 1000));
     },
-    [rows, bytes, fileSize, deleted, prunes, pruneTime, pruneLongest, pruneBehind, rowCost, checkpointWorker, checkpointNotes],
+    [rows, bytes, fileSize, deleted, prunes, pruneTime, pruneLongest, pruneBehind, rowCost, checkpointWorker, checkpointNotes, shapeLosses, shapeAge],
   );
   return { reader, readings: (at) => collectReadings(reader, at) };
 }

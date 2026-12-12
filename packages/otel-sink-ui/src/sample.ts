@@ -192,12 +192,45 @@ const nameMatches = (name: string, pattern: string): boolean => (pattern.endsWit
 /** This function gives the span counts of the sample services. */
 export const sampleServices = (): ServiceRow[] => SERVICES.map((service, i) => ({ service, spans: 1200 - i * 300, failed: 12 + i * 9 }));
 
+const SHAPE_LAG_MS = 5 * 60 * 1000;
+
+/**
+ * This function gives a sample answer of the route `trace-shape/ratchet`: 30 daily runs, the newest 3 hours before
+ * `nowMs`. The service `checkout` holds each measure. The service `inventory` has a loss of its share of deep traces.
+ */
+export const sampleShapeRecord = (nowMs: number): unknown => {
+  const at = new Date(nowMs - 3 * 60 * 60 * 1000 - SHAPE_LAG_MS).toISOString();
+  const verdict = (service: string, measure: string, unit: string, better: string, state: string, value: number, level: number, limit: number) => ({
+    service,
+    measure,
+    unit,
+    better,
+    at,
+    ratchet: { n: 30, state, value, level, noise: 0, band: 0, limit, steps: [] },
+  });
+  const loss = verdict("inventory", "deep.share", "1", "higher", "loss", 0.42, 0.78, 0.75);
+  return {
+    runs: 30,
+    lastMs: Date.parse(at),
+    verdicts: [
+      verdict("checkout", "spans_per_trace.p50", "{span}", "higher", "hold", 6, 6, 6),
+      verdict("checkout", "deep.share", "1", "higher", "gain", 0.91, 0.91, 0.89),
+      verdict("checkout", "orphans.share", "1", "lower", "hold", 0.01, 0.01, 0.02),
+      verdict("inventory", "spans_per_trace.p50", "{span}", "higher", "hold", 4, 4, 4),
+      loss,
+      verdict("inventory", "secrets.count", "{string}", "lower", "hold", 0, 0, 0),
+    ],
+    losses: [loss],
+  };
+};
+
 /**
  * This function gives a query function over the sample data that ends at `nowMs`. As the sink does, it filters the logs
  * by `since`, `until`, `service`, `severity` and `limit`.
  *
  * The routes `logql` and `promql` answer only a small part of LogQL and of PromQL. Their refusals say that the demo has
  * no sink. The route `names` answers the names of the sample metrics. The route `flame` answers one fixed flame graph.
+ * The route `trace-shape/ratchet` answers a record of daily checks with one loss.
  * A route with no sample data answers an empty array.
  */
 export const sampleQuery = (nowMs: number): SinkQuery => {
@@ -220,6 +253,7 @@ export const sampleQuery = (nowMs: number): SinkQuery => {
     }
     if (route === "logql") return sampleLogql(nowMs, logs, params);
     if (route === "flame") return sampleFlame(params);
+    if (route === "trace-shape/ratchet") return sampleShapeRecord(nowMs);
     if (route !== "logs") return [];
     const since = numberParam(params, "since") ?? nowMs - 3_600_000;
     const until = numberParam(params, "until") ?? nowMs;

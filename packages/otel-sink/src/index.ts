@@ -3,6 +3,7 @@ import type { DependencyHandle, Profile, ServiceBuilder } from "@mark1russell7/s
 import { probeServer } from "@mark1russell7/service/http";
 import { attachApi, type SinkIdentity } from "./api.ts";
 import { DEFAULT_RETENTION, type RetentionRules } from "./retention.ts";
+import { type ShapeCheck, type ShapeCheckOptions, shapeCheck } from "./shape-check.ts";
 import { sloProblems, type Slo } from "./slo.ts";
 import { openStore, type Store } from "./store.ts";
 
@@ -51,6 +52,8 @@ export * from "./promql.ts";
 export * from "./retention.ts";
 export * from "./slo.ts";
 export * from "./shape.ts";
+export * from "./shape-ratchet.ts";
+export * from "./shape-check.ts";
 export * from "./store.ts";
 
 const s = (value: number) => ({ value, unit: "s" });
@@ -120,6 +123,17 @@ export interface Options {
   /** This function gets each failure of a prune. The default does nothing: the next prune tries again after its backoff. */
   readonly onPruneError?: ((error: unknown, failures: number) => void) | undefined;
   /**
+   * This time is the sleep of the worker of the check of the shape between two checks, in seconds. The default is 3600.
+   * A check keeps a new run only when the newest run is old enough (`ShapeCheckOptions.everyMs`, 24 hours by default).
+   */
+  readonly shapeCheckEverySeconds?: number | undefined;
+  /** These options give the window, the lag and the record of the check of the shape. */
+  readonly shapeCheck?: ShapeCheckOptions | undefined;
+  /** This function gets each check of the shape that keeps a new run, with the losses of the ratchet. The default does nothing. */
+  readonly onShapeCheck?: ((check: ShapeCheck) => void) | undefined;
+  /** This function gets each failure of a check of the shape. The default does nothing: the next check tries again after its backoff. */
+  readonly onShapeCheckError?: ((error: unknown, failures: number) => void) | undefined;
+  /**
    * This handle writes and removes the discovery file (`discoveryHandle`). It is the first dependency: it connects before
    * the store opens, and it closes after the store closes. The default is no discovery file.
    */
@@ -159,6 +173,26 @@ export const declare = (options: Options): ServiceBuilder => {
     },
     { iteration: () => (store().prune(now(), { batches: PRUNE_BATCHES, budgetMs: pruneBudgetMs }).done ? undefined : "more"), onError: options.onPruneError },
   );
+  // The check of the shape of the traces, on a loop. Each check keeps a run only when the newest run is old enough. Thus
+  // a restart of the sink does not add a run. A throw is a failure, and the loop waits its backoff.
+  const shape = workerLoop(
+    {
+      worker_sleep: s(options.shapeCheckEverySeconds ?? 3600),
+      unit_processing_time: s(3),
+      retry_base: s(60),
+      retry_cap: s(3600),
+      close_bound: s(0.5),
+      concurrency: count(1),
+    },
+    {
+      iteration: () => {
+        const check = shapeCheck(store().db, now(), options.shapeCheck);
+        if (check.run !== null && check.run.readings.length > 0) options.onShapeCheck?.(check);
+        return undefined;
+      },
+      onError: options.onShapeCheckError,
+    },
+  );
   const named = service("otel-sink");
   const first = options.discovery === undefined ? named : named.dependency("discovery", { system: null, knobs: {}, operations: {} }, options.discovery);
   const svc = first.dependency(
@@ -180,6 +214,7 @@ export const declare = (options: Options): ServiceBuilder => {
   return (
     attachApi(svc, { port: options.port, store, now, slos: options.slos, identity: options.identity })
       .worker("retention", retention.knobs, retention)
+      .worker("shape-check", shape.knobs, shape)
       // The probes have a port of their own. Thus they answer through the whole shutdown.
       .healthServer(probeServer({ port: options.probePort, server_retry_after: s(1) }))
       // The policies apply to the checks of the service. Add a check with `check(check, run)`.

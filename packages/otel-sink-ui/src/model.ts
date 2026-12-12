@@ -7,11 +7,14 @@ import { arrayOf, fieldOf, isRecord, numberOf, readArray, readText, recordOf, te
 /** The tabs of the page */
 export type TabId = "logs" | "traces" | "metrics" | "profiles";
 
+/** The saved views of the traces tab: the search of the traces, and the record of the daily checks of their shape */
+export type SavedView = "search" | "shape";
+
 /** The light or dark theme of Grafana */
 export type ThemeMode = "light" | "dark";
 
 /** The query routes of an otel-sink that the views read */
-export type SinkRoute = "logs" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "flame";
+export type SinkRoute = "logs" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "flame" | "trace-shape/ratchet";
 
 /** The parameters of one query: the query string of the route */
 export type SinkParams = Readonly<Record<string, string | number>>;

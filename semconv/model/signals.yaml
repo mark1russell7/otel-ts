@@ -189,3 +189,19 @@ groups:
     attributes:
       - ref: otel_sink.checkpoint.note
         requirement_level: required
+
+  - id: metric.otel_sink.shape.losses
+    type: metric
+    metric_name: otel_sink.shape.losses
+    stability: development
+    brief: The measures of the shape of the traces with a loss in the record of the daily checks.
+    instrument: gauge
+    unit: "{measure}"
+
+  - id: metric.otel_sink.shape.age
+    type: metric
+    metric_name: otel_sink.shape.age
+    stability: development
+    brief: The time from the end of the window of the newest daily check of the shape of the traces.
+    instrument: gauge
+    unit: s
