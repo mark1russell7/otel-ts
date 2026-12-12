@@ -14,7 +14,8 @@
  * - The gate of the log: no child of the arm `budget` leaves a write-ahead log larger than `WAL_LIMIT_BYTES`. Thus a
  *   prune that does not wait for the copies of the worker fails the check.
  * - The time gates (`store` against `bare`, and `budget` against `store`) only report until they have a margin. With
- *   5 jobs or more, the read gives the margin of each: `runLimit()` over the log ratio of each job.
+ *   5 jobs or more, the read gives the margin of each: `runLimit()` over the log ratio of each job. The workflow
+ *   `measure-prune.yml` sets the two margins.
  */
 import type { DatabaseSync } from "node:sqlite";
 import { caseRatios, notSlowerVerdict, runLimit, type JobRecords, type NotSlowerVerdict, type PairedTime, type RunLimit } from "@mark1russell7/rigor-bench";

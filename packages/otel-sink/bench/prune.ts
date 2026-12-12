@@ -8,8 +8,9 @@
  *   line for each child and the plans of the statements of the delete of a span row. A last line gives the computer.
  * - `node bench/prune.ts verdict <folder>` reads each `records.jsonl` in the folder. The stop gate decides the check.
  *   The margins of the time claims come from the variables `PRUNE_STORE_MARGIN` (the arm `store` against the arm
- *   `bare`) and `PRUNE_BUDGET_MARGIN` (the arm `budget` against the arm `store`), each a ratio above 1, for example
- *   `1.5`. Without them, the time claims only report, and the read prints the margin of 5 jobs or more.
+ *   `bare`) and `PRUNE_BUDGET_MARGIN` (the arm `budget` against the arm `store`), each a ratio of 1 or more, for example
+ *   `1.5`. A ratio of 1 means "not slower". Without them, the time claims only report, and the read prints the margin of
+ *   5 jobs or more. The gate of rigor-bench takes no margin below 1, so the read prints 1 for a smaller margin.
  */
 import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -131,7 +132,7 @@ function marginOf(name: string): number | undefined {
   const text = process.env[name];
   if (text === undefined || text === "") return undefined;
   const ratio = Number(text);
-  if (!(Number.isFinite(ratio) && ratio > 1)) throw new RangeError(`${name} is a ratio above 1, for example 1.5, not ${JSON.stringify(text)}.`);
+  if (!(Number.isFinite(ratio) && ratio >= 1)) throw new RangeError(`${name} is a ratio of 1 or more, for example 1.5, not ${JSON.stringify(text)}.`);
   return Math.log(ratio);
 }
 
@@ -166,7 +167,9 @@ function verdict(folder: string): void {
     const gate = read.gates[claim];
     const derived = read.derived[claim];
     if (gate === undefined) {
-      const words = derived === undefined ? "fewer than 5 jobs give no margin" : `the jobs give the margin ${claim === "store" ? "PRUNE_STORE_MARGIN" : "PRUNE_BUDGET_MARGIN"}: "${Math.exp(derived.limit).toFixed(4)}"`;
+      const ratio = derived === undefined ? undefined : Math.exp(derived.limit);
+      const below = ratio !== undefined && ratio < 1 ? ` (the jobs give ${ratio.toFixed(4)}, below the smallest margin of the gate)` : "";
+      const words = ratio === undefined ? "fewer than 5 jobs give no margin" : `the jobs give the margin ${claim === "store" ? "PRUNE_STORE_MARGIN" : "PRUNE_BUDGET_MARGIN"}: "${Math.max(1, ratio).toFixed(4)}"${below}`;
       out.line(`${claim}: no margin, so the claim only reports: ${words}.`);
       continue;
     }
