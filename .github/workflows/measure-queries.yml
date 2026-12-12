@@ -112,8 +112,11 @@ jobs:
           path: queries/
       - name: Read the queries over the five runs
         working-directory: packages/otel-sink
-        # The margin of the growth claim comes from the 5 jobs of a run: the worst log ratio plus the spread. Until it is
-        # set, the claim only reports, and the budget and the answer decide the check.
+        # The margin of the growth claim comes from the 5 jobs of run 48951566092 (12-12): the worst log ratio (0.0218)
+        # plus the spread (0.0052) gives a log limit of 0.027, a ratio of 1.0274. The old statements gave 8.9 to 11.4 for
+        # the trace search and 1.46 to 7.4 for the names in the flip run 48951314124.
+        env:
+          QUERIES_GROWTH_MARGIN: "1.0274"
         run: node bench/queries.ts verdict "$GITHUB_WORKSPACE/queries"
 
   measure-ok:
