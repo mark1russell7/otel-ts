@@ -3,8 +3,9 @@ import { logs, metrics, traces, traceId } from "./fixtures.test-util.ts";
 import { logRows, OtlpShapeError, pointRows, spanRows, UNKNOWN_SERVICE, valueOf } from "./otlp.ts";
 import { errors, points, pointWindowProblems, services, slowest, trace, windowProblems } from "./query.ts";
 import { DEFAULT_RETENTION, HARD_LIMIT_BYTES, retentionProblems, type RetentionRules } from "./retention.ts";
-import { openStore } from "./store.ts";
+import { FIRST_DELETE_ROWS, openStore } from "./store.ts";
 import { isOwnEndpoint } from "./index.ts";
+import { random } from "@mark1russell7/rigor-generators";
 
 const T0 = Date.UTC(2026, 10, 26, 12);
 const MINUTE = 60_000;
@@ -106,6 +107,100 @@ describe("the store", () => {
     } finally {
       store.close();
     }
+  });
+
+  describe("a prune with a time budget", () => {
+    const old = T0 - DEFAULT_RETENTION.spans.maxAgeMs - MINUTE;
+    /**
+     * This function opens a store on a test clock. A temporary trigger moves the clock `costMs` forward at the delete of
+     * each span, so each delete takes a known time.
+     */
+    const timedStore = (costMs: number, spans: number, batch?: number) => {
+      let time = 0;
+      const store = openStore(":memory:", { clock: () => time, ...(batch === undefined ? {} : { batch }) });
+      store.db.function("tick", () => {
+        time += costMs;
+        return null;
+      });
+      store.db.exec("CREATE TEMP TRIGGER spans_tick AFTER DELETE ON main.spans BEGIN SELECT tick(); END");
+      store.insert({ spans: spanRows(traces(Array.from({ length: spans }, (_, i) => ({ trace: i + 1, span: 1, startMs: old + i, durationMs: 1 })))) });
+      return store;
+    };
+
+    it("stops at its budget with work left, and the next prunes end the work", () => {
+      const store = timedStore(1, 1000);
+      try {
+        // The first delete has no measure: it deletes FIRST_DELETE_ROWS rows, and it is past the budget.
+        const first = store.prune(T0, { budgetMs: 50 });
+        expect(first).toMatchObject({ spans: { aged: FIRST_DELETE_ROWS, capped: 0 }, done: false, deletes: 1, ms: FIRST_DELETE_ROWS });
+        expect(store.pruneStats().rowCostMs.spans).toBe(1);
+        // With the measure, each delete ends in the budget: 80% of 50 ms is 40 rows.
+        const second = store.prune(T0, { budgetMs: 50 });
+        expect(second).toMatchObject({ spans: { aged: 40, capped: 0 }, done: false, deletes: 1, ms: 40 });
+        let aged = FIRST_DELETE_ROWS + 40;
+        let prunes = 2;
+        for (;;) {
+          const next = store.prune(T0, { budgetMs: 50 });
+          expect(next.ms).toBeLessThanOrEqual(50);
+          aged += next.spans.aged;
+          prunes++;
+          if (next.done) break;
+        }
+        expect(aged).toBe(1000);
+        expect(store.sizes().spans.rows).toBe(0);
+        expect(store.pruneStats()).toMatchObject({ prunes, longestMs: FIRST_DELETE_ROWS, behind: false });
+      } finally {
+        store.close();
+      }
+    });
+
+    it("always does its first delete, so each prune deletes rows while rows are past their age", () => {
+      const store = timedStore(1, 100);
+      try {
+        store.prune(T0, { budgetMs: 1 });
+        // A budget that holds no row still deletes one row in each prune.
+        expect(store.prune(T0, { budgetMs: 0.5 })).toMatchObject({ spans: { aged: 1, capped: 0 }, done: false, deletes: 1 });
+      } finally {
+        store.close();
+      }
+    });
+
+    it("refuses a budget that is not above 0", () => {
+      const store = openStore(":memory:");
+      try {
+        for (const budgetMs of [0, -1, Number.NaN]) expect(() => store.prune(T0, { budgetMs })).toThrow(RangeError);
+        expect(() => store.prune(T0, { batches: 0 })).toThrow(RangeError);
+      } finally {
+        store.close();
+      }
+    });
+
+    it("gives the same rows as one prune with no limit, and each prune ends in its budget plus the first delete of a part", () => {
+      for (let seed = 1; seed <= 25; seed++) {
+        const draw = random(seed);
+        const costMs = 0.05 + draw.next() * 2;
+        const spans = 1 + Math.floor(draw.next() * 400);
+        const batch = 1 + Math.floor(draw.next() * 200);
+        const budgetMs = 1 + draw.next() * 60;
+        const timed = timedStore(costMs, spans, batch);
+        const plain = timedStore(costMs, spans, batch);
+        try {
+          const nowMs = old + Math.floor(draw.next() * spans) + 1 + DEFAULT_RETENTION.spans.maxAgeMs;
+          plain.prune(nowMs);
+          for (let prunes = 0; ; prunes++) {
+            expect(prunes, `seed ${seed}`).toBeLessThan(2 * spans + 4);
+            const next = timed.prune(nowMs, { budgetMs });
+            expect(next.ms, `seed ${seed}`).toBeLessThanOrEqual(budgetMs + FIRST_DELETE_ROWS * costMs + 1e-6);
+            if (next.done) break;
+          }
+          expect(timed.deleted(), `seed ${seed}`).toEqual(plain.deleted());
+          expect(timed.sizes(), `seed ${seed}`).toEqual(plain.sizes());
+        } finally {
+          timed.close();
+          plain.close();
+        }
+      }
+    });
   });
 
   it("holds the size of each signal at its cap at each insert, and deletes the oldest rows first", () => {

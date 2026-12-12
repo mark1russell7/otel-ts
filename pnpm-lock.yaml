@@ -380,6 +380,12 @@ importers:
       '@mark1russell7/cue':
         specifier: ^2.0.0
         version: 2.1.5
+      '@mark1russell7/rigor-bench':
+        specifier: ^0.3.2
+        version: 0.3.23(esbuild@0.28.2)
+      '@mark1russell7/rigor-statistics':
+        specifier: ^0.2.39
+        version: 0.2.42
       '@types/node':
         specifier: ^26.6.5
         version: 26.6.11

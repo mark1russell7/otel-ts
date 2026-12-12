@@ -131,12 +131,61 @@ export interface SignalPrune {
   readonly capped: number;
 }
 
-/** The result of a prune: the rows that it deleted for each signal and for the events of each rule, and if it is done */
+/**
+ * The result of a prune: the rows that it deleted for each signal and for the events of each rule, and if it is done.
+ * It also gives the time of the prune and the count of its deletes.
+ */
 export type Pruned = { readonly [signal in Signal]: SignalPrune } & {
   readonly profiles: SignalPrune;
   readonly events: { readonly [pattern: string]: SignalPrune };
   readonly done: boolean;
+  /** The time of the prune on the clock of the store, in milliseconds. The thread did no other work in this time. */
+  readonly ms: number;
+  /** The count of the deletes of the prune. Each check of a part is one delete, also when it deletes nothing. */
+  readonly deletes: number;
+  /** The part of `ms` that the free of the empty pages took, in milliseconds */
+  readonly vacuumMs: number;
 };
+
+/**
+ * The limits of one prune. A prune stops at the first limit that it reaches, and then `done` is false. The next prune
+ * starts at the part where it stopped.
+ */
+export interface PruneLimits {
+  /** The most deletes of the prune. The default is no bound. */
+  readonly batches?: number | undefined;
+  /**
+   * The time budget of the prune, in milliseconds. The prune gives each delete the count of rows that the measured cost
+   * of a row lets end in the budget. It starts no delete after the budget. The first delete of each prune always runs,
+   * so each prune makes progress. The default is no bound.
+   */
+  readonly budgetMs?: number | undefined;
+}
+
+/** The measured cost of a prune, for each part of the store */
+export type RowCosts = { readonly [signal in Signal]: number | undefined } & {
+  readonly profiles: number | undefined;
+  readonly events: { readonly [pattern: string]: number | undefined };
+};
+
+/** The times of the prunes after the store opened. The values are in memory, thus they start at 0 when the store opens again. */
+export interface PruneStats {
+  /** The count of the prunes */
+  readonly prunes: number;
+  /** The sum of the times of the prunes, in milliseconds */
+  readonly totalMs: number;
+  /** The longest prune, in milliseconds: the longest time that one prune held the thread */
+  readonly longestMs: number;
+  /** The time of the last prune, in milliseconds */
+  readonly lastMs: number;
+  /** The value is true when the last prune stopped at a limit with work left */
+  readonly behind: boolean;
+  /**
+   * The measured time of the delete of one row of each part, in milliseconds: a moving mean over the deletes. It holds
+   * the work of the triggers and the indexes of the row. A part with no measure has `undefined`.
+   */
+  readonly rowCostMs: RowCosts;
+}
 
 /** The rows of one export */
 export interface Rows {
@@ -156,12 +205,16 @@ export interface Store {
   insert(rows: Rows): void;
   /**
    * This method deletes the rows past the age of each signal at `nowMs`, then the oldest rows past each size. Each
-   * delete is one transaction of at most `batch` rows. The prune stops after `batches` deletes (no bound by default),
-   * and then `done` is false. Thus a caller can let other work go between two parts of a long prune. The next prune
-   * starts at the signal or the event rule where the last one stopped. Thus each rule gets its turn, also when one
-   * budget does not reach all the rules.
+   * delete is one transaction of at most `batch` rows. The prune stops at its limits (no bound by default), and then
+   * `done` is false. A number is the limit `batches`. With a time budget, the prune sizes each delete from the measured
+   * cost of a row. Thus a caller can let other work go between two parts of a long prune, for example the intake. The
+   * next prune starts at the signal or the event rule where the last one stopped. Thus each rule gets its turn, also
+   * when one budget does not reach all the rules. With a time budget, the prune also frees the empty pages of the file
+   * in its budget only, and the next prune frees the rest.
    */
-  prune(nowMs: number, batches?: number): Pruned;
+  prune(nowMs: number, limits?: number | PruneLimits): Pruned;
+  /** This method gives the times of the prunes and the measured cost of a row of each part. */
+  pruneStats(): PruneStats;
   /** This method gives the count and the size of the rows of each signal, and of the events of each rule by its pattern. */
   sizes(): { readonly [signal in Signal]: SignalSize } & { readonly profiles: SignalSize; readonly events: { readonly [pattern: string]: SignalSize } };
   /**
@@ -178,9 +231,38 @@ export interface Store {
 /** The options of `openStore` */
 export interface StoreOptions {
   readonly rules?: RetentionRules | undefined;
-  /** The most rows that one delete of the prune by size removes. The default is 5000. */
+  /** The most rows that one delete of the prune removes. The default is 5000. */
   readonly batch?: number | undefined;
+  /** The clock of the times of a prune, in milliseconds. Only differences of its values count. The default is `performance.now`. */
+  readonly clock?: (() => number) | undefined;
 }
+
+/** The rows of the first delete of a part with no measured cost, in a prune with a time budget */
+export const FIRST_DELETE_ROWS = 64;
+
+/** The pages of the first step of the page free of a prune with a time budget, before the store has a measured cost of a page */
+const FIRST_VACUUM_PAGES = 64;
+
+/** The part of the budget that a delete may plan to use. The rest is a margin for the error of the measured cost. */
+const BUDGET_FILL = 0.8;
+
+/** The weight of the newest measure in the moving mean of the cost of a row */
+const COST_WEIGHT = 0.3;
+
+/**
+ * A delete of fewer rows than this count changes the measured cost only when the part has no measure. The fixed cost of
+ * a transaction is a large part of a small delete, so its cost of a row is too high.
+ */
+const MEASURE_MIN_ROWS = 16;
+
+/** This function gives the count of units that end in `leftMs` at `costMs` each, from 1 to `most`. */
+const unitsIn = (leftMs: number, costMs: number | undefined, first: number, most: number): number => {
+  if (costMs === undefined || !(costMs > 0)) return Math.max(1, Math.min(first, most));
+  return Math.max(1, Math.min(most, Math.floor((leftMs * BUDGET_FILL) / costMs)));
+};
+
+/** This function adds one measure to a moving mean. */
+const movingMean = (mean: number | undefined, value: number): number => (mean === undefined ? value : mean + COST_WEIGHT * (value - mean));
 
 const textBytes = (text: string | null): number => (text === null ? 0 : Buffer.byteLength(text, "utf8"));
 
@@ -245,6 +327,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
   const rules: RetentionRules = { ...given, profiles: profileRule };
   const batch = options.batch ?? 5000;
   if (!Number.isSafeInteger(batch) || batch < 1) throw new RangeError(`batch must be a whole number from 1: ${batch}`);
+  const clock = options.clock ?? (() => performance.now());
 
   const db = openDatabase(path, { synchronous: "NORMAL", busyTimeoutMs: 5000, makeFolder: path !== ":memory:" });
   try {
@@ -282,6 +365,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
   const readScope = db.prepare("SELECT id FROM scopes WHERE name = ? AND version = ?");
   const sweepResources = db.prepare("DELETE FROM resources WHERE refs <= 0");
   const sweepScopes = db.prepare("DELETE FROM scopes WHERE refs <= 0");
+  const freePages = db.prepare("PRAGMA freelist_count");
 
   /**
    * This function gives the ids of the resource and the scope of each row, in the transaction of an insert. It adds a
@@ -368,20 +452,73 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     return { rows: Number(row?.["rows"] ?? 0), bytes: Number(row?.["bytes"] ?? 0) };
   };
 
-  /** A budget of deletes. Each delete takes one unit of it. `complete` is false when a prune stopped with work left. */
+  /**
+   * The budget of one prune. Each delete takes one unit of `left`. With a deadline, no delete starts after it, except
+   * the first delete of the prune. `complete` is false when a prune stopped with work left.
+   */
   interface Budget {
     left: number;
+    /** The time on the clock after which no delete starts, or infinity */
+    readonly deadline: number;
+    /** The count of the deletes of the prune */
+    deletes: number;
     complete: boolean;
   }
-  const unbounded = (): Budget => ({ left: Number.POSITIVE_INFINITY, complete: true });
+  const unbounded = (): Budget => ({ left: Number.POSITIVE_INFINITY, deadline: Number.POSITIVE_INFINITY, deletes: 0, complete: true });
+
+  /** The measured cost of the delete of one row, by the key of the size row of each part, in milliseconds */
+  const rowCosts = new Map<string, number>();
+  /** The measured cost of the free of one page, in milliseconds */
+  let pageCost: number | undefined;
+
+  /**
+   * This function takes one delete of a part from the budget. It gives the most rows of the delete: all of `batch`, or
+   * the rows that end in the time that is left. At a limit, it gives 0 and marks the prune as not complete. With a time
+   * budget, a delete after the first starts only when the time that is left holds `MEASURE_MIN_ROWS` rows. Thus the end
+   * of a budget is not a row of small deletes, each with the fixed cost of its transaction.
+   */
+  const take = (part: Part, budget: Budget): number => {
+    let most = batch;
+    if (budget.left > 0 && Number.isFinite(budget.deadline)) {
+      const left = budget.deadline - clock();
+      const cost = rowCosts.get(part.sizeKey);
+      const fits = left > 0 && (cost === undefined || (left * BUDGET_FILL) / cost >= Math.min(MEASURE_MIN_ROWS, batch));
+      most = budget.deletes === 0 || fits ? unitsIn(left, cost, FIRST_DELETE_ROWS, batch) : 0;
+    }
+    if (budget.left <= 0 || most === 0) {
+      budget.complete = false;
+      return 0;
+    }
+    budget.left--;
+    budget.deletes++;
+    return most;
+  };
+
+  /** This function runs one delete in its transaction, and adds its time to the measured cost of a row of the part. */
+  const timedDelete = (part: Part, run: () => { changes: number | bigint }): number => {
+    const start = clock();
+    const changes = Number(transaction(db, run).changes);
+    const ms = clock() - start;
+    const known = rowCosts.get(part.sizeKey);
+    if (changes >= MEASURE_MIN_ROWS || (changes > 0 && known === undefined)) rowCosts.set(part.sizeKey, movingMean(known, ms / changes));
+    return changes;
+  };
 
   /** The rows that the store deleted after it opened, by the key of the size row of each part */
   const totals = new Map<string, { aged: number; capped: number }>();
+  /**
+   * A delete can leave a resource, a scope or a stack that no row uses. The next prune deletes them. The first prune
+   * after the open also sweeps, for a delete of an earlier process that stopped before its sweep.
+   */
+  let unusedContext = true;
+  let unusedStacks = true;
   const count = (part: Part, reason: "aged" | "capped", rows: number): void => {
     if (rows === 0) return;
     const total = totals.get(part.sizeKey) ?? { aged: 0, capped: 0 };
     total[reason] += rows;
     totals.set(part.sizeKey, total);
+    unusedContext = true;
+    if (part === profilePart) unusedStacks = true;
   };
   const totalOf = (part: Part): SignalPrune => ({ aged: totals.get(part.sizeKey)?.aged ?? 0, capped: totals.get(part.sizeKey)?.capped ?? 0 });
 
@@ -389,15 +526,12 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     const cutoff = BigInt(Math.floor(nowMs - part.maxAgeMs)) * 1_000_000n;
     let deleted = 0;
     for (;;) {
-      if (budget.left <= 0) {
-        budget.complete = false;
-        return deleted;
-      }
-      budget.left--;
-      const changes = Number(transaction(db, () => part.deleteAged.run(...part.params, cutoff, batch)).changes);
+      const most = take(part, budget);
+      if (most === 0) return deleted;
+      const changes = timedDelete(part, () => part.deleteAged.run(...part.params, cutoff, most));
       count(part, "aged", changes);
       deleted += changes;
-      if (changes < batch) return deleted;
+      if (changes < most) return deleted;
     }
   };
 
@@ -407,17 +541,41 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
       const { rows, bytes } = size(part.sizeKey);
       const excess = bytes - part.maxBytes;
       if (excess <= 0 || rows === 0) return deleted;
-      if (budget.left <= 0) {
-        budget.complete = false;
-        return deleted;
-      }
-      budget.left--;
-      const oldest = Math.min(batch, rows, Math.max(1, Math.ceil(excess / (bytes / rows))));
-      const changes = Number(transaction(db, () => part.deleteOldest.run(...part.params, oldest)).changes);
+      const most = take(part, budget);
+      if (most === 0) return deleted;
+      const oldest = Math.min(most, rows, Math.max(1, Math.ceil(excess / (bytes / rows))));
+      const changes = timedDelete(part, () => part.deleteOldest.run(...part.params, oldest));
       count(part, "capped", changes);
       deleted += changes;
     }
   };
+
+  /**
+   * This function frees the empty pages of the file. With no deadline, it frees each one. With a deadline, it frees the
+   * pages in steps that end in the budget, and it leaves the rest to the next prune. The store uses an empty page again
+   * before the file grows, so a page that waits costs no space.
+   */
+  const vacuum = (budget: Budget): void => {
+    if (!Number.isFinite(budget.deadline)) {
+      db.exec("PRAGMA incremental_vacuum");
+      return;
+    }
+    let before = Number.POSITIVE_INFINITY;
+    for (;;) {
+      const free = Number(freePages.get()?.["freelist_count"] ?? 0);
+      const left = budget.deadline - clock();
+      // A step that frees no page ends the loop, for example in a file with no incremental vacuum.
+      if (free === 0 || free >= before || left <= 0) return;
+      before = free;
+      const pages = unitsIn(left, pageCost, FIRST_VACUUM_PAGES, free);
+      const start = clock();
+      db.exec(`PRAGMA incremental_vacuum(${pages})`);
+      pageCost = movingMean(pageCost, (clock() - start) / pages);
+    }
+  };
+
+  /** The times of the prunes after the store opened */
+  const stats = { prunes: 0, totalMs: 0, longestMs: 0, lastMs: 0, behind: false };
 
   /** Each part in the order of a prune: the signals, the profiles, then the event rules */
   const parts: readonly (readonly [string, Part])[] = [...SIGNALS.map((signal) => [signal, signalParts[signal]] as const), ["profiles", profilePart], ...eventParts];
@@ -491,9 +649,12 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         if (part !== undefined) cap(part, unbounded());
       }
     },
-    prune(nowMs, batches = Number.POSITIVE_INFINITY) {
+    prune(nowMs, limits = {}) {
+      const { batches = Number.POSITIVE_INFINITY, budgetMs = Number.POSITIVE_INFINITY } = typeof limits === "number" ? { batches: limits } : limits;
       if (!(batches >= 1)) throw new RangeError(`batches must be 1 or more: ${batches}`);
-      const budget: Budget = { left: batches, complete: true };
+      if (!(budgetMs > 0)) throw new RangeError(`budgetMs must be more than 0: ${budgetMs}`);
+      const start = clock();
+      const budget: Budget = { left: batches, deadline: start + budgetMs, deletes: 0, complete: true };
       const none = (): SignalPrune => ({ aged: 0, capped: 0 });
       const result = { spans: none(), logs: none(), points: none() } as Record<Signal, SignalPrune>;
       let profiles = none();
@@ -512,14 +673,42 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         }
       }
       if (budget.complete) cursor = 0;
-      // The resources, the scopes and the stacks that no row uses: the triggers count the rows of each one
-      transaction(db, () => {
-        sweepResources.run();
-        sweepScopes.run();
-        sweepStacks.run();
-      });
-      db.exec("PRAGMA incremental_vacuum");
-      return { ...result, profiles, events, done: budget.complete };
+      // The resources, the scopes and the stacks that no row uses: the triggers count the rows of each one. Each sweep
+      // reads its whole table, so it runs only after a delete of rows.
+      if (unusedContext || unusedStacks) {
+        const stacks = unusedStacks;
+        transaction(db, () => {
+          sweepResources.run();
+          sweepScopes.run();
+          if (stacks) sweepStacks.run();
+        });
+        unusedContext = false;
+        unusedStacks = false;
+      }
+      const vacuumStart = clock();
+      vacuum(budget);
+      const end = clock();
+      const vacuumMs = end - vacuumStart;
+      const ms = end - start;
+      stats.prunes++;
+      stats.totalMs += ms;
+      stats.longestMs = Math.max(stats.longestMs, ms);
+      stats.lastMs = ms;
+      stats.behind = !budget.complete;
+      return { ...result, profiles, events, done: budget.complete, ms, deletes: budget.deletes, vacuumMs };
+    },
+    pruneStats() {
+      const costOf = (part: Part): number | undefined => rowCosts.get(part.sizeKey);
+      return {
+        ...stats,
+        rowCostMs: {
+          spans: costOf(signalParts.spans),
+          logs: costOf(signalParts.logs),
+          points: costOf(signalParts.points),
+          profiles: costOf(profilePart),
+          events: Object.fromEntries(eventParts.map(([pattern, part]) => [pattern, costOf(part)])),
+        },
+      };
     },
     sizes() {
       return {

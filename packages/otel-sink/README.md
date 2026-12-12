@@ -98,6 +98,11 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `otel_sink.store.bytes` | The bytes that the store counts for each signal, and for the events of each rule |
 | `otel_sink.store.file.size` | The size of the file in bytes, without its write-ahead log |
 | `otel_sink.store.deleted` | The rows that the store deleted after it opened, with the attribute `reason`: `age` or `size` |
+| `otel_sink.prune.count` | The prunes after the store opened |
+| `otel_sink.prune.time` | The sum of the times of the prunes after the store opened, in seconds |
+| `otel_sink.prune.longest` | The longest prune after the store opened, in seconds: the longest stop of the intake by a prune |
+| `otel_sink.prune.behind` | 1 when the last prune stopped at its limits with work left, else 0 |
+| `otel_sink.prune.row.cost` | The measured time of the delete of one row of each signal, in seconds: the work of its triggers and its indexes |
 
 The attribute `signal` is `spans`, `logs`, `points` or `events`. The events have the attribute `rule` with the pattern of their rule. A failed read of the store adds 1 to `errors` and gives no readings of the store.
 
@@ -301,8 +306,10 @@ The retention rules are data (`RetentionRules`). Each signal has a maximum age a
 - **The size of a row.** The store counts the bytes of the text of each row, 8 bytes for each number and 32 bytes for the row. The ids of the resource and the scope are numbers. The events and the links of a span count toward the size of the span. Triggers keep the sum of each signal in the table `sizes`.
 - **The resources and the scopes.** Triggers count the rows of each resource and each scope. Each prune deletes the resources and the scopes with no rows. The links of a span go with the last copy of that span.
 - **The cap at each write.** After each export, the store deletes the oldest rows of a signal that is past its size. Thus a signal goes past its size by one export at most.
-- **The prune.** A worker deletes the rows past their age each minute, and the oldest rows past each size. Each delete is one transaction of at most 5000 rows. Each part of a prune does at most 20 deletes, then the intake continues.
-- **The file.** The file uses `auto_vacuum = INCREMENTAL`, and each prune gives the free pages back to the disk.
+- **The prune.** A worker deletes the rows past their age each minute, and the oldest rows past each size. Each delete is one transaction of at most 5000 rows. A prune of the worker has a time budget of 50 ms (`PRUNE_BUDGET_MS`, the option `pruneBudgetMs`) and at most 20 deletes. After each prune, the event loop turns, thus the intake continues. When the work is not done, the next prune starts at once.
+- **The size of a delete.** The store measures the time of the delete of one row of each signal. It sizes each delete so that the delete ends in the budget. The first delete of a prune always runs, and the first delete of a signal with no measure has 64 rows (`FIRST_DELETE_ROWS`). `Store.pruneStats()` gives the times of the prunes and the measured cost of a row.
+- **The file.** The file uses `auto_vacuum = INCREMENTAL`, and each prune gives the free pages back to the disk. A prune with a time budget frees pages only in its budget, and the next prune frees the rest.
+- **The prune gate.** The workflow `measure-prune.yml` prunes 100k spans in fresh processes on each pull request that changes the store. It gives the cost of each part of the delete of one span row: the triggers of the size, the links and the references, and the indexes of the spans. Its gate holds the longest stop of the event loop by a prune of the worker at 100 ms. Refer to `bench/prune-gate.ts`.
 - **The event rules.** The field `events` is a list of rules, each with a `pattern`, a maximum age and a maximum size. The sink keeps the events of a rule apart from the logs, with the age and the size of the rule. Thus a rare event, for example a change of state, can stay 30 days while the logs stay 3 days. An exact name has priority over a prefix, and a longer prefix has priority over a shorter one. The sizes of the event rules count toward the hard limit.
 - **A change of the rules.** At each start, the sink moves each event to the rule that it matches, or to the logs when no rule matches it. A prune starts at the rule where the last prune stopped, so each rule gets its turn.
 

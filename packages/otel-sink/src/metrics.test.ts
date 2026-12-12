@@ -78,6 +78,41 @@ describe("the metrics of the sink", () => {
     }
   });
 
+  it("reads the count and the times of the prunes, and the measured cost of the delete of a row", async () => {
+    let time = 0;
+    const store = openStore(":memory:", { rules: RULES, clock: () => time });
+    try {
+      const before = await valuesOf(() => store);
+      expect(before.values.get(SINK_METRICS.prunes)).toBe(0);
+      expect(before.values.get(SINK_METRICS.pruneBehind)).toBe(0);
+      // a part with no delete of rows has no measure, thus no reading
+      expect([...before.values.keys()].filter((series) => series.startsWith(SINK_METRICS.rowCost))).toEqual([]);
+
+      // each deleted span moves the test clock 2 ms forward
+      store.db.function("tick", () => {
+        time += 2;
+        return null;
+      });
+      store.db.exec("CREATE TEMP TRIGGER spans_tick AFTER DELETE ON main.spans BEGIN SELECT tick(); END");
+      const old = T0 - DEFAULT_RETENTION.spans.maxAgeMs - DAY;
+      store.insert({ spans: spanRows(traces(Array.from({ length: 100 }, (_, i) => ({ trace: i + 1, span: 1, startMs: old + i, durationMs: 1 })))) });
+      store.prune(T0, { budgetMs: 10 });
+      store.prune(T0, { budgetMs: 10 });
+
+      const after = await valuesOf(() => store);
+      expect(after.errors).toBe(0);
+      expect(after.values.get(SINK_METRICS.prunes)).toBe(2);
+      // the first delete has no measure and deletes 64 rows (128 ms); the second deletes 4 rows (80% of 10 ms)
+      expect(after.values.get(SINK_METRICS.pruneTime)).toBeCloseTo(0.136, 9);
+      expect(after.values.get(SINK_METRICS.pruneLongest)).toBeCloseTo(0.128, 9);
+      expect(after.values.get(SINK_METRICS.pruneBehind)).toBe(1);
+      expect(after.values.get(`${SINK_METRICS.rowCost}{signal="spans"}`)).toBeCloseTo(0.002, 9);
+      expect(after.values.has(`${SINK_METRICS.rowCost}{signal="logs"}`)).toBe(false);
+    } finally {
+      store.close();
+    }
+  });
+
   it("gives one error and no values when the store is not open", async () => {
     const reading = await valuesOf(() => {
       throw new Error("the store is not open");

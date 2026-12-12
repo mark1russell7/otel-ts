@@ -23,6 +23,7 @@ ERROR_SEVERITY: dist/query.d.ts#ERROR_SEVERITY
 EventRule: dist/retention.d.ts#EventRule
 EventWindow: dist/query.d.ts#EventWindow
 FAST_BURN: dist/slo.d.ts#FAST_BURN
+FIRST_DELETE_ROWS: dist/store.d.ts#FIRST_DELETE_ROWS
 FLAME_ROOT: dist/profiles.d.ts#FLAME_ROOT
 FlameNode: dist/profiles.d.ts#FlameNode
 FlameView: dist/profiles.d.ts#FlameView
@@ -85,6 +86,7 @@ type OtlpSpanLink: @mark1russell7/otel-ts/otlp#OtlpSpanLink (external)
 PROFILES: dist/index.d.ts#PROFILES
 PROMQL_LOOKBACK_MS: dist/promql.d.ts#PROMQL_LOOKBACK_MS
 PRUNE_BATCHES: dist/index.d.ts#PRUNE_BATCHES
+PRUNE_BUDGET_MS: dist/index.d.ts#PRUNE_BUDGET_MS
 type PointRow: dist/otlp.d.ts#PointRow
 PointView: dist/query.d.ts#PointView
 PointWindow: dist/query.d.ts#PointWindow
@@ -95,6 +97,8 @@ PromqlAnswer: dist/promql.d.ts#PromqlAnswer
 PromqlError: dist/promql.d.ts#PromqlError
 PromqlPlan: dist/promql.d.ts#PromqlPlan
 PromqlWindow: dist/promql.d.ts#PromqlWindow
+PruneLimits: dist/store.d.ts#PruneLimits
+PruneStats: dist/store.d.ts#PruneStats
 Pruned: dist/store.d.ts#Pruned
 QUERY_ROUTES: dist/routes.d.ts#QUERY_ROUTES
 RECEIVER_ROUTES: dist/api.d.ts#RECEIVER_ROUTES
@@ -105,6 +109,7 @@ type ResourceRow: dist/otlp.d.ts#ResourceRow
 ResourceView: dist/query.d.ts#ResourceView
 RetentionRules: dist/retention.d.ts#RetentionRules
 type RowContext: dist/otlp.d.ts#RowContext
+RowCosts: dist/store.d.ts#RowCosts
 Rows: dist/store.d.ts#Rows
 SECRET_ANCHORS: dist/shape.d.ts#SECRET_ANCHORS
 SIGNALS: dist/retention.d.ts#SIGNALS
@@ -338,6 +343,7 @@ export interface Options {
     readonly rules?: RetentionRules | undefined;
     readonly slos?: readonly Slo[] | undefined;
     readonly pruneEverySeconds?: number | undefined;
+    readonly pruneBudgetMs?: number | undefined;
     readonly now?: (() => number) | undefined;
     readonly onPruneError?: ((error: unknown, failures: number) => void) | undefined;
     readonly discovery?: DependencyHandle | undefined;
@@ -349,6 +355,9 @@ export declare const PROFILES: Readonly<Record<string, Profile>>;
 
 ### dist/index.d.ts#PRUNE_BATCHES
 export declare const PRUNE_BATCHES = 20;
+
+### dist/index.d.ts#PRUNE_BUDGET_MS
+export declare const PRUNE_BUDGET_MS = 50;
 
 ### dist/index.d.ts#declare
 export declare const declare: (options: Options) => ServiceBuilder;
@@ -512,6 +521,11 @@ export declare const SINK_METRICS: {
     readonly bytes: "otel_sink.store.bytes";
     readonly fileSize: "otel_sink.store.file.size";
     readonly deleted: "otel_sink.store.deleted";
+    readonly prunes: "otel_sink.prune.count";
+    readonly pruneTime: "otel_sink.prune.time";
+    readonly pruneLongest: "otel_sink.prune.longest";
+    readonly pruneBehind: "otel_sink.prune.behind";
+    readonly rowCost: "otel_sink.prune.row.cost";
 };
 
 ### dist/metrics.d.ts#SinkMetrics
@@ -1197,8 +1211,27 @@ export declare const sloOf: (json: string) => Slo[];
 ### dist/slo.d.ts#sloProblems
 export declare const sloProblems: (slos: readonly Slo[], rules: RetentionRules) => string[];
 
+### dist/store.d.ts#FIRST_DELETE_ROWS
+export declare const FIRST_DELETE_ROWS = 64;
+
 ### dist/store.d.ts#MIGRATIONS
 export declare const MIGRATIONS: readonly Migration[];
+
+### dist/store.d.ts#PruneLimits
+export interface PruneLimits {
+    readonly batches?: number | undefined;
+    readonly budgetMs?: number | undefined;
+}
+
+### dist/store.d.ts#PruneStats
+export interface PruneStats {
+    readonly prunes: number;
+    readonly totalMs: number;
+    readonly longestMs: number;
+    readonly lastMs: number;
+    readonly behind: boolean;
+    readonly rowCostMs: RowCosts;
+}
 
 ### dist/store.d.ts#Pruned
 export type Pruned = {
@@ -1209,10 +1242,23 @@ export type Pruned = {
         readonly [pattern: string]: SignalPrune;
     };
     readonly done: boolean;
+    readonly ms: number;
+    readonly deletes: number;
+    readonly vacuumMs: number;
 };
 
 ### dist/store.d.ts#ROW_OVERHEAD
 export declare const ROW_OVERHEAD = 32;
+
+### dist/store.d.ts#RowCosts
+export type RowCosts = {
+    readonly [signal in Signal]: number | undefined;
+} & {
+    readonly profiles: number | undefined;
+    readonly events: {
+        readonly [pattern: string]: number | undefined;
+    };
+};
 
 ### dist/store.d.ts#Rows
 export interface Rows {
@@ -1239,7 +1285,8 @@ export interface Store {
     readonly db: DatabaseSync;
     readonly rules: RetentionRules;
     insert(rows: Rows): void;
-    prune(nowMs: number, batches?: number): Pruned;
+    prune(nowMs: number, limits?: number | PruneLimits): Pruned;
+    pruneStats(): PruneStats;
     sizes(): {
         readonly [signal in Signal]: SignalSize;
     } & {
@@ -1264,6 +1311,7 @@ export interface Store {
 export interface StoreOptions {
     readonly rules?: RetentionRules | undefined;
     readonly batch?: number | undefined;
+    readonly clock?: (() => number) | undefined;
 }
 
 ### dist/store.d.ts#TIME_COLUMN

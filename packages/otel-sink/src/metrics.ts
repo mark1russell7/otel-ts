@@ -1,5 +1,6 @@
 /**
- * The metrics of the sink: the rows and the bytes of each signal, the size of the file, and the deleted rows.
+ * The metrics of the sink: the rows and the bytes of each signal, the size of the file, the deleted rows, and the
+ * times of the prunes with the measured cost of the delete of a row.
  * A pull reader of otel-ts (`/pull`) reads them when a caller asks, for example through
  * `GET /api/metrics`. The reader has no timer and no export. Thus the sink does not send telemetry to itself.
  */
@@ -19,6 +20,16 @@ export const SINK_METRICS = {
   fileSize: "otel_sink.store.file.size",
   /** The rows that the store deleted after it opened, by signal and by the reason: `age` or `size` */
   deleted: "otel_sink.store.deleted",
+  /** The count of the prunes after the store opened */
+  prunes: "otel_sink.prune.count",
+  /** The sum of the times of the prunes after the store opened, in seconds */
+  pruneTime: "otel_sink.prune.time",
+  /** The longest prune after the store opened, in seconds: the longest stop of the intake by a prune */
+  pruneLongest: "otel_sink.prune.longest",
+  /** 1 when the last prune stopped at a limit with work left, else 0 */
+  pruneBehind: "otel_sink.prune.behind",
+  /** The measured time of the delete of one row, in seconds, by signal: the work of the triggers and the indexes of the row */
+  rowCost: "otel_sink.prune.row.cost",
 } as const;
 
 /** The metrics of a sink, read on demand */
@@ -48,6 +59,11 @@ export function sinkMetrics(store: () => Store): SinkMetrics {
   const bytes = meter.createObservableGauge(SINK_METRICS.bytes, { description: "The bytes of the rows of each signal", unit: "By" });
   const fileSize = meter.createObservableGauge(SINK_METRICS.fileSize, { description: "The size of the SQLite file", unit: "By" });
   const deleted = meter.createObservableCounter(SINK_METRICS.deleted, { description: "The rows that the store deleted after it opened", unit: "{row}" });
+  const prunes = meter.createObservableCounter(SINK_METRICS.prunes, { description: "The prunes after the store opened", unit: "{prune}" });
+  const pruneTime = meter.createObservableCounter(SINK_METRICS.pruneTime, { description: "The sum of the times of the prunes", unit: "s" });
+  const pruneLongest = meter.createObservableGauge(SINK_METRICS.pruneLongest, { description: "The longest prune: the longest stop of the intake by a prune", unit: "s" });
+  const pruneBehind = meter.createObservableGauge(SINK_METRICS.pruneBehind, { description: "1 when the last prune stopped at a limit with work left", unit: "1" });
+  const rowCost = meter.createObservableGauge(SINK_METRICS.rowCost, { description: "The measured time of the delete of one row", unit: "s" });
   meter.addBatchObservableCallback(
     (result) => {
       const opened = store();
@@ -60,8 +76,15 @@ export function sinkMetrics(store: () => Store): SinkMetrics {
         result.observe(deleted, prune.aged, { ...attributes, reason: "age" });
         result.observe(deleted, prune.capped, { ...attributes, reason: "size" });
       }
+      const stats = opened.pruneStats();
+      result.observe(prunes, stats.prunes);
+      result.observe(pruneTime, stats.totalMs / 1000);
+      result.observe(pruneLongest, stats.longestMs / 1000);
+      result.observe(pruneBehind, stats.behind ? 1 : 0);
+      // A part with no delete of rows yet has no measure, thus no reading.
+      for (const [attributes, cost] of partsOf<number | undefined>(stats.rowCostMs)) if (cost !== undefined) result.observe(rowCost, cost / 1000, attributes);
     },
-    [rows, bytes, fileSize, deleted],
+    [rows, bytes, fileSize, deleted, prunes, pruneTime, pruneLongest, pruneBehind, rowCost],
   );
   return { reader, readings: (at) => collectReadings(reader, at) };
 }
