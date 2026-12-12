@@ -144,7 +144,10 @@ TraceDetail: dist/query.d.ts#TraceDetail
 TraceShape: dist/shape.d.ts#TraceShape
 TraceShapeMeasure: dist/shape.d.ts#TraceShapeMeasure
 TraceShapeOptions: dist/shape.d.ts#TraceShapeOptions
+TraceShapeRatchetOptions: dist/shape-ratchet.d.ts#TraceShapeRatchetOptions
 TraceShapeReading: dist/shape.d.ts#TraceShapeReading
+TraceShapeRun: dist/shape-ratchet.d.ts#TraceShapeRun
+TraceShapeVerdict: dist/shape-ratchet.d.ts#TraceShapeVerdict
 TraceShapeView: dist/shape.d.ts#TraceShapeView
 TraceView: dist/query.d.ts#TraceView
 TraceWindow: dist/query.d.ts#TraceWindow
@@ -215,6 +218,8 @@ spanRows: dist/otlp.d.ts#spanRows
 trace: dist/query.d.ts#trace
 traceSearch: dist/query.d.ts#traceSearch
 traceShape: dist/shape.d.ts#traceShape
+traceShapeLosses: dist/shape-ratchet.d.ts#traceShapeLosses
+traceShapeRatchet: dist/shape-ratchet.d.ts#traceShapeRatchet
 traceShapeReadings: dist/shape.d.ts#traceShapeReadings
 traceWalk: dist/query.d.ts#traceWalk
 traceWindowOf: dist/api.d.ts#traceWindowOf
@@ -1040,6 +1045,31 @@ export declare const retentionProblems: (rules: RetentionRules) => string[];
 
 ### dist/routes.d.ts#QUERY_ROUTES
 export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/coverage", "GET /api/trace-shape", "GET /api/profiles", "GET /api/flame", "GET /api/health"];
+
+### dist/shape-ratchet.d.ts#TraceShapeRatchetOptions
+export type TraceShapeRatchetOptions = Pick<RatchetOptions, "window" | "recent" | "k">;
+
+### dist/shape-ratchet.d.ts#TraceShapeRun
+export interface TraceShapeRun {
+    readonly at: string;
+    readonly readings: readonly TraceShapeReading[];
+}
+
+### dist/shape-ratchet.d.ts#TraceShapeVerdict
+export interface TraceShapeVerdict {
+    readonly service: string;
+    readonly measure: string;
+    readonly unit: string;
+    readonly better: ShapeDirection;
+    readonly at: string;
+    readonly ratchet: Ratchet;
+}
+
+### dist/shape-ratchet.d.ts#traceShapeLosses
+export declare const traceShapeLosses: (verdicts: readonly TraceShapeVerdict[]) => TraceShapeVerdict[];
+
+### dist/shape-ratchet.d.ts#traceShapeRatchet
+export declare const traceShapeRatchet: (runs: readonly TraceShapeRun[], measures?: readonly TraceShapeMeasure[], options?: TraceShapeRatchetOptions) => TraceShapeVerdict[];
 
 ### dist/shape.d.ts#CONVENTION_NAMESPACES
 export declare const CONVENTION_NAMESPACES: readonly string[];

@@ -1,0 +1,109 @@
+import { describe, expect, it } from "vitest";
+import { type TraceShapeRun, traceShapeLosses, traceShapeRatchet } from "./shape-ratchet.ts";
+import { TRACE_SHAPE_MEASURES, type TraceShapeReading } from "./shape.ts";
+
+const DAY = 86_400_000;
+const T0 = Date.UTC(2026, 11, 1);
+
+/** The runs of one reading each day, from the oldest: the values of one measure of one service. */
+const daily = (service: string, measure: string, values: readonly number[], first = 0): TraceShapeRun[] =>
+  values.map((value, i) => ({ at: new Date(T0 + (first + i) * DAY).toISOString(), readings: [{ service, measure, value }] }));
+
+/** The runs of the same days, with the readings of each run together. */
+const merged = (...records: readonly TraceShapeRun[][]): TraceShapeRun[] => {
+  const byAt = new Map<string, TraceShapeReading[]>();
+  for (const run of records.flat()) byAt.set(run.at, [...(byAt.get(run.at) ?? []), ...run.readings]);
+  return [...byAt].map(([at, readings]) => ({ at, readings }));
+};
+
+const stateOf = (runs: readonly TraceShapeRun[], service: string, measure: string) =>
+  traceShapeRatchet(runs).find((verdict) => verdict.service === service && verdict.measure === measure)?.ratchet.state;
+
+describe("traceShapeRatchet: the gain side", () => {
+  it("moves the level of a share up after a fix, and holds the new share", () => {
+    // The share of deep traces of a service: 0 for five days, then the child spans ship.
+    const runs = daily("api", "deep.share", [0, 0, 0, 0, 0, 0.6, 0.61, 0.6, 0.62, 0.6]);
+    const [verdict] = traceShapeRatchet(runs);
+    expect(verdict).toMatchObject({ service: "api", measure: "deep.share", unit: "1", better: "higher", at: runs[9]!.at });
+    expect(verdict!.ratchet.steps.map((step) => step.level)).toEqual([0, 0.6]);
+    expect(verdict!.ratchet).toMatchObject({ state: "hold", level: 0.6 });
+    expect(traceShapeLosses(traceShapeRatchet(runs))).toEqual([]);
+  });
+
+  it("moves the level of a share down when lower is better", () => {
+    const runs = daily("site", "orphans.share", [0.85, 0.86, 0.84, 0.85, 0.85, 0.05, 0.05, 0.04, 0.05, 0.05]);
+    const [verdict] = traceShapeRatchet(runs);
+    expect(verdict!.better).toBe("lower");
+    expect(verdict!.ratchet.level).toBeLessThan(0.1);
+    expect(verdict!.ratchet.state).toBe("hold");
+  });
+});
+
+describe("traceShapeRatchet: the loss side", () => {
+  it("fails a share that falls back after a fix", () => {
+    const runs = daily("api", "deep.share", [0, 0, 0, 0, 0, 0.6, 0.61, 0.6, 0.62, 0.6, 0.3]);
+    const losses = traceShapeLosses(traceShapeRatchet(runs));
+    expect(losses.map((verdict) => [verdict.service, verdict.measure, verdict.ratchet.value])).toEqual([["api", "deep.share", 0.3]]);
+    expect(losses[0]!.ratchet.limit).toBeLessThan(0.6);
+  });
+
+  it("fails one token shape in the attributes, and the return of the orphans", () => {
+    expect(stateOf(daily("api", "secrets.count", [0, 0, 0, 0, 0, 0]), "api", "secrets.count")).toBe("hold");
+    expect(stateOf(daily("api", "secrets.count", [0, 0, 0, 0, 0, 1]), "api", "secrets.count")).toBe("loss");
+    const back = daily("site", "orphans.share", [0.85, 0.86, 0.84, 0.85, 0.85, 0.05, 0.05, 0.04, 0.05, 0.05, 0.85]);
+    expect(stateOf(back, "site", "orphans.share")).toBe("loss");
+  });
+
+  it("does not fail a change in the margin of a measure", () => {
+    // The margin of a share is 0.01: a change of half a point is not a loss.
+    const runs = daily("api", "conventions.share", [0.5, 0.5, 0.5, 0.5, 0.5, 0.495]);
+    expect(stateOf(runs, "api", "conventions.share")).toBe("hold");
+  });
+});
+
+describe("traceShapeRatchet: the record", () => {
+  it("gives too-few for a short record, and no loss for it", () => {
+    const runs = daily("new", "deep.share", [0.5, 0.1, 0]);
+    expect(stateOf(runs, "new", "deep.share")).toBe("too-few");
+    expect(traceShapeLosses(traceShapeRatchet(runs))).toEqual([]);
+  });
+
+  it("reads the runs in the order of their times, and skips a run with no reading of a service", () => {
+    const api = daily("api", "deep.share", [0, 0, 0, 0, 0, 0.6, 0.6, 0.6]);
+    const web = daily("web", "deep.share", [0.2, 0.2, 0.2, 0.2, 0.2], 3);
+    const runs = merged(api, web).reverse();
+    const verdicts = traceShapeRatchet(runs);
+    expect(verdicts.map((verdict) => [verdict.service, verdict.ratchet.n, verdict.ratchet.state])).toEqual([
+      ["api", 8, "hold"],
+      ["web", 5, "hold"],
+    ]);
+    expect(verdicts[0]!.ratchet.level).toBe(0.6);
+    expect(verdicts[1]!.at).toBe(web[4]!.at);
+  });
+
+  it("gives the services in the order of their names and the measures in the order of the catalog", () => {
+    const measures = TRACE_SHAPE_MEASURES.map((measure) => measure.id);
+    const runs = merged(...[...measures].reverse().flatMap((measure) => [daily("b", measure, [1, 1, 1, 1, 1]), daily("a", measure, [1, 1, 1, 1, 1])]));
+    const order = traceShapeRatchet(runs).map((verdict) => [verdict.service, verdict.measure]);
+    expect(order).toEqual([...measures.map((measure) => ["a", measure]), ...measures.map((measure) => ["b", measure])]);
+  });
+
+  it("takes the options of the ratchet, and gives no ratchet to a measure out of the catalog", () => {
+    const runs = daily("api", "deep.share", [0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.3]);
+    expect(stateOf(runs, "api", "deep.share")).toBe("loss");
+    expect(traceShapeRatchet(runs, TRACE_SHAPE_MEASURES, { recent: 3 })[0]!.ratchet.state).toBe("hold");
+    expect(traceShapeRatchet(daily("api", "old.measure", [1, 1, 1, 1, 1]))).toEqual([]);
+  });
+
+  it("refuses a time that does not parse and two readings of one measure in a run", () => {
+    expect(() => traceShapeRatchet([{ at: "yesterday", readings: [] }])).toThrow(/run 0 has the time "yesterday"/);
+    const twice: TraceShapeRun = {
+      at: new Date(T0).toISOString(),
+      readings: [
+        { service: "api", measure: "deep.share", value: 0.1 },
+        { service: "api", measure: "deep.share", value: 0.2 },
+      ],
+    };
+    expect(() => traceShapeRatchet([twice])).toThrow(/two readings of deep.share for api/);
+  });
+});
