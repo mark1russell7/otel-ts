@@ -78,6 +78,15 @@ function mockPeers(runtime: RuntimeState, lag: LagState, seen: Seen, record?: (m
   vi.resetModules();
 }
 
+/**
+ * The messages of `error` and of up to 4 causes. Vitest gives the error of a mock factory as the cause of its own error,
+ * and the loader gives that error with no change. Thus the first message of a failed load is in the chain.
+ */
+function messages(error: unknown, depth = 0): string {
+  if (!(error instanceof Error)) return String(error);
+  return depth < 4 && error.cause !== undefined ? `${error.message} <- ${messages(error.cause, depth + 1)}` : error.message;
+}
+
 /** The model: a failed load rejects. Else the function starts each installed part, or gives `undefined` with no part. */
 function expectedParts(runtime: RuntimeState, lag: LagState): "rejects" | "undefined" | readonly string[] {
   if (runtime === "broken" || lag === "broken") return "rejects";
@@ -116,7 +125,7 @@ describe("startRuntimeMetrics with lag", () => {
     }
     mockPeers("installed", "broken", { lagMeters: [], steps: [] });
     const { startRuntimeMetrics } = await import("../../src/node-env.js");
-    await expect(startRuntimeMetrics(new MeterProvider())).rejects.toThrow("a broken build of lag");
+    expect(await startRuntimeMetrics(new MeterProvider()).then(() => "started", messages)).toContain("a broken build of lag");
   });
 
   it("starts each installed part, starts nothing after a failed load, and stops each started part once (property)", async () => {
@@ -132,7 +141,7 @@ describe("startRuntimeMetrics with lag", () => {
           const provider = new MeterProvider();
           const parts = expectedParts(runtimeState, lagState);
           if (parts === "rejects") {
-            await expect(startRuntimeMetrics(provider)).rejects.toThrow(/a broken build/);
+            expect(await startRuntimeMetrics(provider).then(() => "started", messages)).toMatch(/a broken build/);
             expect(seen.steps).toEqual([]);
             return;
           }
@@ -204,10 +213,7 @@ describe("withRuntimeMetrics with lag", () => {
           });
           const calls = Array.from({ length: shutdownCalls }, () => telemetry.shutdown());
           expect(new Set(calls).size).toBe(1);
-          const outcome = await calls[0]!.then(
-            () => "stopped",
-            (error: unknown) => (error instanceof Error ? error.message : String(error)),
-          );
+          const outcome = await calls[0]!.then(() => "stopped", messages);
           const parts = expectedParts(runtimeState, lagState);
           const started = typeof parts === "string" ? [] : parts;
           expect(seen.steps).toEqual([
