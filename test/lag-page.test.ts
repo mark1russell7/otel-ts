@@ -1,0 +1,174 @@
+/**
+ * The page start of `init()` starts the monitors of `@mark1russell7/lag`: the lag of the main thread, the long
+ * animation frames, the vitals INP, LCP and CLS, and the changes of the page lifecycle. Their metrics go to the meter
+ * provider of the instance, which exports them over OTLP.
+ *
+ * Each series has the route of the page in `url.template`, with a value of a closed set. No series has an id
+ * attribute: an id makes one series for each session or page view.
+ */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { context, propagation, trace, type Attributes } from "@opentelemetry/api";
+import type { MeterProvider } from "@opentelemetry/sdk-metrics";
+import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
+import { init, type OtelTsInstance } from "../src/index.js";
+import { resetVisibility, setVisibility } from "./support/page.js";
+
+/** The meter provider that the mock of `setupMetrics()` gives to `init()` */
+const sdk = vi.hoisted(() => ({ meterProvider: undefined as MeterProvider | undefined }));
+
+// The metrics of the instance go to the capture, so the test reads each series and its attributes
+vi.mock("../src/metrics.js", () => ({ setupMetrics: () => sdk.meterProvider }));
+vi.mock("../src/faro.js", () => ({ setupFaro: vi.fn() }));
+
+/** A performance entry, as a `PerformanceObserver` gives it */
+type Entry = { readonly entryType: string; readonly name: string; readonly startTime: number; readonly duration: number } & Record<string, unknown>;
+
+/** The entry types of a Chromium page that the monitors observe */
+const SUPPORTED = ["long-animation-frame", "event", "first-input", "layout-shift", "paint", "largest-contentful-paint"];
+
+/** A `PerformanceObserver` that gets its entries from the test */
+class FakePerformanceObserver {
+  static readonly supportedEntryTypes: readonly string[] = SUPPORTED;
+  static readonly observers = new Set<FakePerformanceObserver>();
+
+  /** This function gives each entry to the observers of its type. */
+  static deliver(...entries: readonly Entry[]): void {
+    for (const entry of entries) {
+      for (const observer of [...FakePerformanceObserver.observers]) {
+        if (observer.type === entry.entryType) observer.callback(entryList([entry]), observer);
+      }
+    }
+  }
+
+  /** The entry types that the observers observe */
+  static observed(): string[] {
+    return [...FakePerformanceObserver.observers].map((observer) => observer.type);
+  }
+
+  type = "";
+
+  constructor(private readonly callback: (list: ReturnType<typeof entryList>, observer: FakePerformanceObserver) => void) {}
+
+  observe(options: { type: string }): void {
+    this.type = options.type;
+    FakePerformanceObserver.observers.add(this);
+  }
+
+  disconnect(): void {
+    FakePerformanceObserver.observers.delete(this);
+  }
+
+  takeRecords(): Entry[] {
+    return [];
+  }
+}
+
+/** The list of entries of one delivery */
+function entryList(entries: readonly Entry[]) {
+  return {
+    getEntries: () => [...entries],
+    getEntriesByType: (type: string) => entries.filter((entry) => entry.entryType === type),
+    getEntriesByName: (name: string) => entries.filter((entry) => entry.name === name),
+  };
+}
+
+/** One data point of a metric of the meter `lag` */
+interface LagPoint {
+  readonly name: string;
+  readonly attributes: Attributes;
+}
+
+/** An attribute that holds an id, for example `session.id`, `page.id` or `lag.page_view.id` */
+const isIdKey = (key: string): boolean => /(^|[._])id$/i.test(key);
+
+/** The series that the acceptance names: main-thread lag, long frames, INP, LCP, CLS and the page lifecycle */
+const LAG_SERIES = [
+  "lag_drift_histogram",
+  "lag_loaf_blocking_histogram",
+  "lag_web_vital_inp_histogram",
+  "lag_web_vital_lcp_histogram",
+  "lag_web_vital_cls_histogram",
+  "lag_lifecycle_transitions",
+];
+
+let otel: OtelTsInstance | undefined;
+
+afterEach(async () => {
+  await otel?.shutdown();
+  otel = undefined;
+  setVisibility("visible");
+  resetVisibility();
+  history.replaceState(null, "", "/");
+  FakePerformanceObserver.observers.clear();
+  vi.unstubAllGlobals();
+  trace.disable();
+  context.disable();
+  propagation.disable();
+});
+
+/** A capture of the telemetry, and its meter provider as the meter provider of the next `init()` */
+function capture() {
+  const telemetry = captureTelemetry();
+  sdk.meterProvider = telemetry.meterProvider;
+  vi.stubGlobal("PerformanceObserver", FakePerformanceObserver);
+  const points: LagPoint[] = [];
+  /** This function adds the points of the meter `lag` after the last collection. The reader collects deltas. */
+  const collect = async (): Promise<readonly LagPoint[]> => {
+    const { resourceMetrics } = await telemetry.metricReader.collect();
+    for (const scope of resourceMetrics.scopeMetrics) {
+      if (scope.scope.name !== "lag") continue;
+      for (const metric of scope.metrics) {
+        for (const point of metric.dataPoints) points.push({ name: metric.descriptor.name, attributes: point.attributes });
+      }
+    }
+    return points;
+  };
+  return { collect };
+}
+
+describe("the monitors of lag in the page start", () => {
+  it("export each series with the route of the page in url.template and with no id attribute", async () => {
+    const { collect } = capture();
+    history.replaceState(null, "", "/checkout");
+    // The option of the routes: the closed set of the values of url.template. A plain object, so the file compiles with each version of the config.
+    const config = { tracing: false, logs: false, faro: false, lagMonitors: { routes: ["/", "/checkout"] } };
+    otel = init(config);
+
+    // The monitors load after init() returns: the page start does not wait for their code
+    await vi.waitFor(() => expect(FakePerformanceObserver.observed()).toContain("long-animation-frame"), { timeout: 10_000 });
+
+    FakePerformanceObserver.deliver(
+      { entryType: "long-animation-frame", name: "long-animation-frame", startTime: 50, duration: 120, blockingDuration: 70, renderStart: 0, scripts: [] },
+      { entryType: "paint", name: "first-contentful-paint", startTime: 90, duration: 0 },
+      { entryType: "largest-contentful-paint", name: "", startTime: 140, duration: 0 },
+      { entryType: "layout-shift", name: "", startTime: 160, duration: 0, value: 0.2, hadRecentInput: false, sources: [] },
+      { entryType: "event", name: "pointerdown", startTime: 200, duration: 180, processingStart: 210, processingEnd: 330, interactionId: 7 },
+    );
+
+    // DriftLag records the lag of the main thread after its first window of timer steps
+    await vi.waitFor(
+      async () => expect((await collect()).map((point) => point.name)).toContain("lag_drift_histogram"),
+      { timeout: 15_000, interval: 100 },
+    );
+
+    // A hidden page is a lifecycle change, and it ends the values of the vitals of the view
+    setVisibility("hidden");
+    await otel.forceFlush();
+    const points = await collect();
+
+    const names = new Set(points.map((point) => point.name));
+    for (const name of LAG_SERIES) expect([...names], name).toContain(name);
+    for (const point of points) {
+      expect(point.attributes["url.template"], point.name).toBe("/checkout");
+      expect(Object.keys(point.attributes).filter(isIdKey), point.name).toEqual([]);
+    }
+  }, 40_000);
+
+  it("start with no option in a page", async () => {
+    capture();
+    otel = init({ tracing: false, logs: false, faro: false });
+
+    await vi.waitFor(() => expect(FakePerformanceObserver.observed()).toContain("long-animation-frame"), { timeout: 10_000 });
+    expect(FakePerformanceObserver.observed()).toEqual(expect.arrayContaining(["event", "layout-shift", "largest-contentful-paint"]));
+  }, 20_000);
+});
