@@ -102,8 +102,9 @@ describe("the metrics of the sink", () => {
       const after = await valuesOf(() => store);
       expect(after.errors).toBe(0);
       expect(after.values.get(SINK_METRICS.prunes)).toBe(2);
-      // the first delete has no measure and deletes 64 rows (128 ms); the second deletes 4 rows (80% of 10 ms)
-      expect(after.values.get(SINK_METRICS.pruneTime)).toBeCloseTo(0.136, 9);
+      // The first delete has no measure and deletes 64 rows (128 ms). 80% of 10 ms holds 4 rows, but the first delete of
+      // a prune deletes 16 rows at least (32 ms).
+      expect(after.values.get(SINK_METRICS.pruneTime)).toBeCloseTo(0.16, 9);
       expect(after.values.get(SINK_METRICS.pruneLongest)).toBeCloseTo(0.128, 9);
       expect(after.values.get(SINK_METRICS.pruneBehind)).toBe(1);
       expect(after.values.get(`${SINK_METRICS.rowCost}{signal="spans"}`)).toBeCloseTo(0.002, 9);
