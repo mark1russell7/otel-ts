@@ -27,6 +27,9 @@ import {
   type CheckpointWorker,
   type Migration,
 } from "@mark1russell7/sqlite";
+import { sqliteTrace } from "@mark1russell7/sqlite/otel";
+import { context } from "@opentelemetry/api";
+import { suppressTracing } from "@opentelemetry/core";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
@@ -471,9 +474,16 @@ const profileBytes = (row: ProfileRow): number =>
   contextBytes(row) +
   row.samples.reduce((sum, sample) => sum + sampleBytes(sample), 0);
 
+/** The name of the database in the spans of its statements (`db.namespace`): a name, not the path of the file */
+const NAMESPACE = "otel-sink";
+
 /**
  * This function opens the store at a path, or in memory at `:memory:`. It makes the folder and the tables when they are
  * not there. It throws when the rules have problems.
+ *
+ * Each statement and each transaction of the connection gets a CLIENT span of SQLite under the active span. A statement
+ * that the store prepares at its open gets no span when the store opens before the SDK starts. The service starts the
+ * SDK first. The queries prepare their statements at each call.
  */
 export const openStore = (path: string, options: StoreOptions = {}): Store => {
   const given = options.rules ?? DEFAULT_RETENTION;
@@ -485,7 +495,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
   if (!Number.isSafeInteger(batch) || batch < 1) throw new RangeError(`batch must be a whole number from 1: ${batch}`);
   const clock = options.clock ?? (() => performance.now());
 
-  const db = openDatabase(path, { synchronous: "NORMAL", busyTimeoutMs: 5000, makeFolder: path !== ":memory:" });
+  const db = openDatabase(path, { synchronous: "NORMAL", busyTimeoutMs: 5000, makeFolder: path !== ":memory:", trace: sqliteTrace({ namespace: NAMESPACE }) });
   try {
     // Only a file with no tables takes this pragma. Thus it must come before the first step of the schema.
     db.exec("PRAGMA auto_vacuum = INCREMENTAL");
@@ -853,65 +863,69 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     checkpointsReady,
     closed: closedPromise,
     insert(rows) {
-      const touched = new Set<string>();
-      transaction(db, () => {
-        const ids = contextIds(new Map());
-        for (const r of rows.spans ?? []) {
-          const [resourceId, scopeId] = ids(r);
-          insertSpan.run(
-            r.traceId,
-            r.spanId,
-            r.parentId,
-            r.service,
-            r.name,
-            r.kind,
-            r.startNs,
-            r.endNs,
-            r.status,
-            r.attributes,
-            resourceId,
-            scopeId,
-            r.statusMessage ?? null,
-            r.events ?? null,
-            spanBytes(r),
-          );
-          for (const link of r.links ?? []) insertLink.run(r.traceId, r.spanId, link.traceId, link.spanId, link.attributes);
-        }
-        for (const r of rows.logs ?? []) {
-          const rule = r.eventName === null ? undefined : eventRuleOf(rules.events ?? [], r.eventName);
-          const [resourceId, scopeId] = ids(r);
-          if (rule === undefined) insertLog.run(r.timeNs, r.service, r.severity, r.body, r.traceId, r.spanId, r.attributes, r.eventName, resourceId, scopeId, logBytes(r));
-          else {
-            insertEvent.run(r.timeNs, r.service, r.severity, r.body, r.traceId, r.spanId, r.attributes, r.eventName, resourceId, scopeId, rule.pattern, logBytes(r));
-            touched.add(rule.pattern);
+      // The writes of an export make no span. Two sinks can send their own spans to each other, and a span for each
+      // write then makes a new export for each export.
+      context.with(suppressTracing(context.active()), () => {
+        const touched = new Set<string>();
+        transaction(db, () => {
+          const ids = contextIds(new Map());
+          for (const r of rows.spans ?? []) {
+            const [resourceId, scopeId] = ids(r);
+            insertSpan.run(
+              r.traceId,
+              r.spanId,
+              r.parentId,
+              r.service,
+              r.name,
+              r.kind,
+              r.startNs,
+              r.endNs,
+              r.status,
+              r.attributes,
+              resourceId,
+              scopeId,
+              r.statusMessage ?? null,
+              r.events ?? null,
+              spanBytes(r),
+            );
+            for (const link of r.links ?? []) insertLink.run(r.traceId, r.spanId, link.traceId, link.spanId, link.attributes);
           }
-        }
-        for (const r of rows.points ?? []) {
-          const [resourceId, scopeId] = ids(r);
-          insertPoint.run(r.timeNs, r.service, r.metric, r.attributes, r.value, r.histogram, resourceId, scopeId, pointBytes(r));
-        }
-        // The ids of the stacks of one insert stay in `stackIds`, so each stack costs one lookup for each insert
-        const stackIds = new Map<string, number>();
-        const stackId = (stack: StackRow): number => {
-          const known = stackIds.get(stack.hash);
-          if (known !== undefined) return known;
-          addStack.run(stack.hash, stack.frames);
-          const id = Number(readStack.get(stack.hash)?.["id"]);
-          stackIds.set(stack.hash, id);
-          return id;
-        };
-        for (const r of rows.profiles ?? []) {
-          const [resourceId, scopeId] = ids(r);
-          const profile = insertProfile.run(r.profileId, r.service, r.timeNs, r.durationNs, r.sampleType, r.sampleUnit, r.period, resourceId, scopeId, profileBytes(r)).lastInsertRowid;
-          for (const sample of r.samples) insertSample.run(profile, stackId(sample.stack), sample.count, sample.total, sample.offsetsUs);
+          for (const r of rows.logs ?? []) {
+            const rule = r.eventName === null ? undefined : eventRuleOf(rules.events ?? [], r.eventName);
+            const [resourceId, scopeId] = ids(r);
+            if (rule === undefined) insertLog.run(r.timeNs, r.service, r.severity, r.body, r.traceId, r.spanId, r.attributes, r.eventName, resourceId, scopeId, logBytes(r));
+            else {
+              insertEvent.run(r.timeNs, r.service, r.severity, r.body, r.traceId, r.spanId, r.attributes, r.eventName, resourceId, scopeId, rule.pattern, logBytes(r));
+              touched.add(rule.pattern);
+            }
+          }
+          for (const r of rows.points ?? []) {
+            const [resourceId, scopeId] = ids(r);
+            insertPoint.run(r.timeNs, r.service, r.metric, r.attributes, r.value, r.histogram, resourceId, scopeId, pointBytes(r));
+          }
+          // The ids of the stacks of one insert stay in `stackIds`, so each stack costs one lookup for each insert
+          const stackIds = new Map<string, number>();
+          const stackId = (stack: StackRow): number => {
+            const known = stackIds.get(stack.hash);
+            if (known !== undefined) return known;
+            addStack.run(stack.hash, stack.frames);
+            const id = Number(readStack.get(stack.hash)?.["id"]);
+            stackIds.set(stack.hash, id);
+            return id;
+          };
+          for (const r of rows.profiles ?? []) {
+            const [resourceId, scopeId] = ids(r);
+            const profile = insertProfile.run(r.profileId, r.service, r.timeNs, r.durationNs, r.sampleType, r.sampleUnit, r.period, resourceId, scopeId, profileBytes(r)).lastInsertRowid;
+            for (const sample of r.samples) insertSample.run(profile, stackId(sample.stack), sample.count, sample.total, sample.offsetsUs);
+          }
+        });
+        for (const signal of SIGNALS) if ((rows[signal]?.length ?? 0) > 0) cap(signalParts[signal], unbounded());
+        if ((rows.profiles?.length ?? 0) > 0) cap(profilePart, unbounded());
+        for (const pattern of touched) {
+          const part = eventPartOf.get(pattern);
+          if (part !== undefined) cap(part, unbounded());
         }
       });
-      for (const signal of SIGNALS) if ((rows[signal]?.length ?? 0) > 0) cap(signalParts[signal], unbounded());
-      if ((rows.profiles?.length ?? 0) > 0) cap(profilePart, unbounded());
-      for (const pattern of touched) {
-        const part = eventPartOf.get(pattern);
-        if (part !== undefined) cap(part, unbounded());
-      }
     },
     prune(nowMs, limits = {}) {
       const { batches = Number.POSITIVE_INFINITY, budgetMs = Number.POSITIVE_INFINITY } = typeof limits === "number" ? { batches: limits } : limits;
