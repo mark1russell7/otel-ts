@@ -3,6 +3,8 @@
  *
  * - A round of the worker in a delete: a trigger holds the delete until the worker copied pages of the log, and only then
  *   the test clock adds the stall. Thus the stall comes on each run with no pause, not on 1 run of 15.
+ * - The start of a log: SQLite syncs the header of a log that starts again, on the thread of the write. The header has a
+ *   number that grows at each start, and the test clock adds the time of one sync for each start.
  */
 import { closeSync, mkdtempSync, openSync, readSync, rmSync } from "node:fs";
 import { endianness, tmpdir } from "node:os";
@@ -37,6 +39,8 @@ const copiedPages = (path: string): number => {
   const word = wordOf(`${path}-shm`, 96);
   return endianness() === "LE" ? word.readUInt32LE() : word.readUInt32BE();
 };
+/** This function gives the number of the log: the checkpoint sequence number of its header, which grows at each start of the log. */
+const logNumber = (path: string): number => wordOf(`${path}-wal`, 12).readUInt32BE();
 
 /** This function runs a test in a new folder, and it removes the folder. */
 const inFolder = async (test: (path: string) => Promise<void>): Promise<void> => {
@@ -120,4 +124,71 @@ describe("a round of the worker of checkpoints in the delete of a prune", () => 
       expect(after).toBe(true);
     }
   }, 60_000);
+});
+
+describe("the start of the log before a prune", () => {
+  /** The time of the sync of the header of a log: more than the budget of a prune */
+  const SYNC_MS = 60;
+  const ROW_MS = 0.016;
+
+  it("is a write of its own, so its sync adds to no prune and to no cost of a row", async () => {
+    await inFolder(async (path) => {
+      let deleted = 0;
+      const store = openStore(path, { checkpoints: "worker", checkpointEveryMs: 60_000, clock: () => logNumber(path) * SYNC_MS + deleted * ROW_MS });
+      let watching = true;
+      try {
+        await store.checkpointsReady;
+        store.db.function("count_row", () => {
+          deleted++;
+          return null;
+        });
+        store.db.exec("CREATE TEMP TRIGGER spans_count_row AFTER DELETE ON main.spans BEGIN SELECT count_row(); END");
+        fill(store);
+        // The worker copies the full log, so the next write starts the log again.
+        expect((await store.holdForCheckpoints({ maxMs: 10_000 })).end).toBe("caught-up");
+
+        // Each check phase of the event loop notes the log and the deleted rows. Between two check phases, the loop reads
+        // its sockets one time. Thus the intake had a turn when two check phases saw the new log with no more deleted rows.
+        const turns = new Map<string, number>();
+        const watch = (): void => {
+          if (!watching) return;
+          const state = `${logNumber(path)}:${deleted}`;
+          turns.set(state, (turns.get(state) ?? 0) + 1);
+          setImmediate(watch);
+        };
+        watch();
+
+        let steps = 0;
+        for (let done = false; !done && steps < 400; steps++) {
+          const log = logNumber(path);
+          const rows = deleted;
+          const step = await store.pruneStep(LATE, { batches: 20, budgetMs: BUDGET_MS });
+          expect(step.logStartMs).toBeCloseTo(SYNC_MS, 6);
+          expect(step.pruned.ms).toBeLessThanOrEqual(BUDGET_MS);
+          expect(turns.get(`${log + 1}:${rows}`) ?? 0).toBeGreaterThanOrEqual(2);
+          done = step.pruned.done;
+        }
+        expect(deleted).toBe(SPANS);
+        // At 0.016 ms a row, 4000 rows fit in 64 ms. With the sync in the cost of a row, each prune deletes 16 rows.
+        expect(steps).toBeLessThanOrEqual(5);
+        expect(store.pruneStats().rowCostMs.spans).toBeCloseTo(ROW_MS, 6);
+        expect(store.pruneStats().longestLogStartMs).toBeCloseTo(SYNC_MS, 6);
+      } finally {
+        watching = false;
+        store.close();
+        await store.closed;
+      }
+    });
+  }, 60_000);
+
+  it("does not come with the checkpoints at a commit", async () => {
+    const store = openStore(":memory:");
+    try {
+      fill(store);
+      expect((await store.pruneStep(LATE)).logStartMs).toBe(0);
+      expect(store.pruneStats().longestLogStartMs).toBe(0);
+    } finally {
+      store.close();
+    }
+  });
 });

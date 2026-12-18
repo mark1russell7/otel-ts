@@ -105,7 +105,7 @@ async function measure(job: string, rounds: number): Promise<void> {
     });
     for (const timed of run.children ?? []) {
       const extra = timed.fields?.extra ?? {};
-      out.line(JSON.stringify({ record: "child", job, arm: timed.arm, case: timed.case, round: timed.round, position: timed.position, ms: timed.ms, rows: extra["rows"], vacuumMs: extra["vacuumMs"], longestMs: extra["longestMs"], calls: extra["calls"], loopMaxMs: extra["loopMaxMs"], steps: extra["steps"], firstMs: extra["firstMs"], walBytes: extra["walBytes"], checkpoints: extra["checkpoints"], holds: extra["holds"] }));
+      out.line(JSON.stringify({ record: "child", job, arm: timed.arm, case: timed.case, round: timed.round, position: timed.position, ms: timed.ms, rows: extra["rows"], vacuumMs: extra["vacuumMs"], longestMs: extra["longestMs"], calls: extra["calls"], loopMaxMs: extra["loopMaxMs"], steps: extra["steps"], logStartMs: extra["logStartMs"], firstMs: extra["firstMs"], walBytes: extra["walBytes"], checkpoints: extra["checkpoints"], holds: extra["holds"] }));
     }
     out.line(JSON.stringify({ record: "env", job, env: run.env, skipped: run.skipped, engines: { node: process.versions.node, sqlite: process.versions["sqlite"] } }));
   } finally {
@@ -154,7 +154,7 @@ function verdict(folder: string): void {
     const steps = stop.steps === undefined ? "no read" : (Object.entries(stop.steps) as [string, number][]).map(([kind, ms]) => `${kind} ${ms.toFixed(1)}`).join(", ");
     const wal = stop.walBytes === undefined ? "no read" : `${(stop.walBytes / 2 ** 20).toFixed(1)} MiB`;
     out.line(
-      `${stop.arm} in job ${stop.job}: the longest prune is ${stop.longestMs.toFixed(1)} ms. The longest step of each kind in ms: ${steps}. The first prune: ${stop.firstMs?.toFixed(1) ?? "no read"} ms. The log after the prunes: ${wal}.`,
+      `${stop.arm} in job ${stop.job}: the longest stop is ${stop.longestMs.toFixed(1)} ms. The longest start of the log: ${stop.logStartMs?.toFixed(1) ?? "no read"} ms. The longest step of each kind in ms: ${steps}. The first prune: ${stop.firstMs?.toFixed(1) ?? "no read"} ms. The log after the prunes: ${wal}.`,
     );
   }
   out.line(JSON.stringify({ record: "run limit", jobs, derived: read.derived }));

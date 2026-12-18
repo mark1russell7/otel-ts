@@ -31,7 +31,7 @@ import { sqliteTrace } from "@mark1russell7/sqlite/otel";
 import { context } from "@opentelemetry/api";
 import { suppressTracing } from "@opentelemetry/core";
 import { resolve } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
+import { setImmediate as turn, setTimeout as sleep } from "node:timers/promises";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import type { LogRow, PointRow, ResourceRow, RowContext, ScopeRow, SpanLinkRow, SpanRow } from "./otlp.ts";
 import type { ProfileRow, SampleRow, StackRow } from "./profile-otlp.ts";
@@ -217,6 +217,11 @@ export interface PruneStats {
   readonly totalMs: number;
   /** The longest prune, in milliseconds: the longest time that one prune held the thread */
   readonly longestMs: number;
+  /**
+   * The longest write that started the write-ahead log before a prune of `pruneStep`, in milliseconds. This write holds
+   * the thread for the sync of the header of the log. It is no part of `longestMs`.
+   */
+  readonly longestLogStartMs: number;
   /** The time of the last prune, in milliseconds */
   readonly lastMs: number;
   /** The value is true when the last prune stopped at a limit with work left */
@@ -280,8 +285,10 @@ const HOLD_READ_MS = 5;
 /** The hold of a prune that is done: the step does not hold */
 const NO_HOLD: Hold = { ms: 0, end: "none" };
 
-/** One step of the retention: one prune, and the hold after it */
+/** One step of the retention: the start of the log, one prune, and the hold after it */
 export interface PruneStep {
+  /** The time of the write that started the log before the prune, in milliseconds. It is 0 with the checkpoints at a commit. */
+  readonly logStartMs: number;
   readonly pruned: Pruned;
   readonly hold: Hold;
 }
@@ -352,6 +359,11 @@ export interface Store {
   /**
    * This method does one prune in a pause of the worker of checkpoints. Then it holds the next prune with
    * `holdForCheckpoints`, when the prune is not done. Thus no copy and no sync of the worker share the disk with a delete.
+   *
+   * After a full copy, the next write starts the log again, and SQLite syncs the new header on the thread of that write.
+   * Thus the step does a small write first, and the event loop turns before the prune. The time of that sync is then no
+   * part of the budget of the prune, and no part of the measured cost of a row.
+   *
    * A store with its checkpoints at a commit only prunes.
    */
   pruneStep(
@@ -778,7 +790,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
   };
 
   /** The times of the prunes after the store opened */
-  const stats = { prunes: 0, totalMs: 0, longestMs: 0, lastMs: 0, behind: false };
+  const stats = { prunes: 0, totalMs: 0, longestMs: 0, longestLogStartMs: 0, lastMs: 0, behind: false };
 
   /** Each part in the order of a prune: the signals, the profiles, then the event rules */
   const parts: readonly (readonly [string, Part])[] = [...SIGNALS.map((signal) => [signal, signalParts[signal]] as const), ["profiles", profilePart], ...eventParts];
@@ -856,6 +868,21 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
       },
     );
   }
+
+  /**
+   * This function does the smallest write that adds a page to the log: it sets `user_version` to its own value. SQLite
+   * writes the page also when the value is the same. When the worker copied the full log, this write starts the log
+   * again. The function gives the time of the write.
+   */
+  const startLog = (): number => {
+    const start = clock();
+    transaction(db, () => {
+      db.exec(`PRAGMA user_version = ${Number(db.prepare("PRAGMA user_version").get()?.["user_version"] ?? 0)}`);
+    });
+    const ms = clock() - start;
+    stats.longestLogStartMs = Math.max(stats.longestLogStartMs, ms);
+    return ms;
+  };
 
   const store: Store = {
     db,
@@ -1018,12 +1045,20 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
       // A worker that ended gives no pause. Then the commits do the checkpoints, and the prune goes on.
       await current?.pause().catch(() => undefined);
       let pruned: Pruned;
+      let logStartMs = 0;
       try {
+        if (current !== undefined) {
+          logStartMs = startLog();
+          // The intake gets a turn between the sync of the log and the prune. The first wait ends in the check phase of this
+          // turn of the event loop. The loop reads its sockets before the second one ends.
+          await turn();
+          await turn();
+        }
         pruned = store.prune(nowMs, limits);
       } finally {
         current?.resume();
       }
-      return { pruned, hold: pruned.done ? NO_HOLD : await store.holdForCheckpoints({ maxMs: maxHoldMs, signal }) };
+      return { logStartMs, pruned, hold: pruned.done ? NO_HOLD : await store.holdForCheckpoints({ maxMs: maxHoldMs, signal }) };
     },
     pruneStats() {
       const costOf = (part: Part): number | undefined => rowCosts.get(part.sizeKey);
