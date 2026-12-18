@@ -269,7 +269,11 @@ export interface JobNode {
  */
 export function nodeVersions(jobs: readonly JobNode[]): Map<string, string[]> {
   const byVersion = new Map<string, string[]>();
-  for (const { job, node } of jobs) byVersion.set(node, [...(byVersion.get(node) ?? []), job]);
+  // The env record of rigor-bench gives `process.version`, for example `v26.13.1`. The stamp has no `v`.
+  for (const { job, node } of jobs) {
+    const version = node.replace(/^v/, "");
+    byVersion.set(version, [...(byVersion.get(version) ?? []), job]);
+  }
   const order = (a: string, b: string): number => a.localeCompare(b, "en", { numeric: true });
   return new Map([...byVersion].sort(([a], [b]) => order(a, b)).map(([node, ids]) => [node, [...new Set(ids)].sort(order)]));
 }

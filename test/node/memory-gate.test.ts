@@ -95,6 +95,8 @@ describe("the memory gate of /node/context", () => {
     // The order of the versions is by number, not by text
     expect([...nodeVersions([{ job: "1", node: "26.9.0" }, { job: "2", node: "26.10.0" }]).keys()]).toEqual(["26.9.0", "26.10.0"]);
     expect(nodeVersions([]).size).toBe(0);
+    // The env record gives process.version, with a "v"
+    expect([...nodeVersions([{ job: "1", node: "v26.15.0" }, { job: "2", node: "26.15.0" }])]).toEqual([["26.15.0", ["1", "2"]]]);
   });
 
   it("has no read when the gate cannot tell the full entry from the light entry, or with fewer than 5 jobs", () => {
