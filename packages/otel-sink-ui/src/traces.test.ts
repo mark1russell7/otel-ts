@@ -201,7 +201,7 @@ describe("the sample traces", () => {
     const failed = readTrace(await query("trace", { id: traces[11]?.traceId ?? "" }));
     const span = failed.spans.find((s) => s.status === 2 && s.parentId !== null);
     expect(span).toMatchObject({ statusMessage: "stock service answered 503", scope: { name: "@opentelemetry/instrumentation-http" } });
-    expect(Object.keys(span?.resource ?? {})).toHaveLength(12);
+    expect(Object.keys(span?.resource ?? {})).toHaveLength(13);
     expect(span?.events.map((e) => e.name)).toEqual(["cache miss", "exception"]);
     // One link goes to a trace that the store has, and one to a trace that it does not have.
     const answers = await Promise.all((span?.links ?? []).map(async (l) => readTrace(await query("trace", { id: l.traceId })).spans.length));

@@ -14,6 +14,9 @@ export const numberParam = (params: SinkParams, key: string): number | undefined
   return value === undefined ? undefined : Number(value);
 };
 
+/** This function tells if a name matches a pattern of the sink: one name, or a prefix with a last `*`. */
+export const nameMatches = (name: string, pattern: string): boolean => (pattern.endsWith("*") ? name.startsWith(pattern.slice(0, -1)) : name === pattern);
+
 /** The window of a sample query: its time range, its limit, its service filter and the times of its steps */
 export interface SampleWindow {
   readonly since: number;

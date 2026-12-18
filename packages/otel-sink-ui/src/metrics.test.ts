@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  bucketsText,
   histogramQueries,
   METRIC_NAME_LIMIT,
   metricDetail,
@@ -7,10 +8,15 @@ import {
   metricOfQuery,
   metricQuery,
   metricSelector,
+  metricsOfQuery,
+  POINT_LIMIT,
+  pointParams,
+  pointText,
   PROMQL_EXAMPLES,
   promqlParams,
   promqlSeriesName,
   readMetricNames,
+  readPoints,
   readPromql,
   SERIES_LIMIT,
   type MetricName,
@@ -78,6 +84,65 @@ describe("the query of a metric", () => {
     expect(metricOfQuery(names, " max by (service) (nodejs_eventloop_delay_max) ")).toBe("nodejs.eventloop.delay.max");
     expect(metricOfQuery(names, metricQuery("up"))).toBe("up");
     for (const query of ["", "up", "max by (service) (down)", "sum by (service) (up)"]) expect(metricOfQuery(names, query)).toBeUndefined();
+  });
+});
+
+describe("the points of a metric", () => {
+  const names: MetricName[] = ["http.server.duration", "queue-depth", "up"].map((name) => ({ name, count: 1, lastMs: NOW, services: [] }));
+
+  it("finds each metric that a query reads: its plain name, its quoted name and the series of a histogram", () => {
+    expect(metricsOfQuery(names, metricQuery("up"))).toEqual(["up"]);
+    expect(metricsOfQuery(names, 'sum(rate(up{service="api"}[5m]))')).toEqual(["up"]);
+    for (const { query } of histogramQueries("http.server.duration")) expect(metricsOfQuery(names, query)).toEqual(["http.server.duration"]);
+    expect(metricsOfQuery(names, 'max({"queue-depth", service="api"}) / up')).toEqual(["queue-depth", "up"]);
+    expect(metricsOfQuery(names, '{__name__="http.server.duration"}')).toEqual(["http.server.duration"]);
+  });
+
+  it("finds no metric in a part of a longer name or in the value of a label", () => {
+    for (const query of ["", "uptime", "cup", "up_total", 'down{service="up"}']) expect(metricsOfQuery(names, query)).toEqual([]);
+  });
+
+  it("gives the parameters of the route points, with the service when it is given", () => {
+    expect(pointParams("up", range)).toEqual({ name: "up", since: NOW - 3_600_000, until: NOW, limit: POINT_LIMIT });
+    expect(pointParams("up", range, "api")).toMatchObject({ service: "api" });
+  });
+
+  it("reads the full record of a point, and a point of an old sink with no resource and no scope", () => {
+    // An answer as the route points of the sink gives it (PointView of @mark1russell7/otel-sink)
+    const gauge = {
+      timeMs: NOW,
+      service: "api",
+      metric: "up",
+      attributes: { zone: "a" },
+      value: 1,
+      histogram: null,
+      resource: { "service.version": "1.2.0" },
+      scope: { name: "lib", version: "1.0.0" },
+    };
+    const histogram = { ...gauge, value: 12.5, histogram: { count: 3, explicitBounds: [5, 10], bucketCounts: [2, 1, 0] } };
+    const old = { timeMs: NOW, service: "api", metric: "up", attributes: {}, value: 0, histogram: null };
+    expect(readPoints([gauge, histogram, old, { metric: "up" }, null])).toEqual([gauge, histogram, { ...old, resource: null, scope: null }]);
+    expect(readPoints({ rows: [gauge] })).toEqual([gauge]);
+    expect(readPoints({ problems: ["bad"] })).toEqual([]);
+  });
+
+  it("gives the text of a value, of a histogram and of its buckets", () => {
+    const [gauge, histogram] = readPoints([
+      { timeMs: NOW, service: "api", metric: "m", value: 0.12345 },
+      { timeMs: NOW, service: "api", metric: "m", value: 12.5, histogram: { count: 3, explicitBounds: [5, 10], bucketCounts: [2, 1, 0] } },
+    ]);
+    if (gauge === undefined || !histogram?.histogram) throw new Error("The sample points are not complete.");
+    expect(pointText(gauge)).toBe("0.123");
+    expect(pointText(histogram)).toBe("count 3 · sum 12.5");
+    expect(bucketsText(histogram.histogram)).toBe("≤ 5: 2 · ≤ 10: 1 · > 10: 0");
+    expect(bucketsText({ count: 4, explicitBounds: [], bucketCounts: [4] })).toBe("all: 4");
+  });
+
+  it("answers the points of the sample as the sink does: the newest first, with the filters, the resource and the scope", async () => {
+    const points = readPoints(await sampleQuery(NOW)("points", pointParams("nodejs.eventloop.time", range, "checkout")));
+    expect(points).toHaveLength(POINT_LIMIT);
+    expect(points.every((p, i) => p.service === "checkout" && p.metric === "nodejs.eventloop.time" && p.timeMs <= (points[i - 1]?.timeMs ?? NOW))).toBe(true);
+    expect(points[0]).toMatchObject({ resource: { "service.name": "checkout" }, scope: { name: "@opentelemetry/instrumentation-runtime-node" } });
   });
 });
 
