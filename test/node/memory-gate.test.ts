@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { engineStamp, jobRounds, memoryRead, stampChanges } from "../../bench/memory-gate.ts";
+import { engineStamp, jobRounds, memoryRead, nodeVersions, nodeVersionsText, stampChanges } from "../../bench/memory-gate.ts";
 
 const MIB = 1024 * 1024;
 
@@ -74,6 +74,29 @@ describe("the memory gate of /node/context", () => {
     expect(changes).toHaveLength(1);
     expect(changes[0]).toMatch(/^@x\/a: 1\.0\.0#\w{12} to 1\.0\.0#\w{12}$/);
     expect(stampChanges("a@1#x", "b@1#y")).toEqual(["b is new (1#y)", "a is gone (1#x)"]);
+  });
+
+  it("groups the jobs by their version of Node.js, so that a read over two engines is named", () => {
+    const one = nodeVersions([1, 2, 3, 4, 5].map((job) => ({ job: String(job), node: "26.13.1" })));
+    expect([...one.keys()]).toEqual(["26.13.1"]);
+    // The jobs of run 50194984444: one runner image had 26.13.1, the newer image had 26.15.0
+    const mixed = nodeVersions([
+      { job: "5", node: "26.15.0" },
+      { job: "2", node: "26.15.0" },
+      { job: "3", node: "26.13.1" },
+      { job: "4", node: "26.15.0" },
+      { job: "1", node: "26.15.0" },
+    ]);
+    expect([...mixed]).toEqual([
+      ["26.13.1", ["3"]],
+      ["26.15.0", ["1", "2", "4", "5"]],
+    ]);
+    expect(nodeVersionsText(mixed)).toBe("26.13.1 (job 3); 26.15.0 (jobs 1, 2, 4, 5)");
+    // The order of the versions is by number, not by text
+    expect([...nodeVersions([{ job: "1", node: "26.9.0" }, { job: "2", node: "26.10.0" }]).keys()]).toEqual(["26.9.0", "26.10.0"]);
+    expect(nodeVersions([]).size).toBe(0);
+    // The env record gives process.version, with a "v"
+    expect([...nodeVersions([{ job: "1", node: "v26.15.0" }, { job: "2", node: "26.15.0" }])]).toEqual([["26.15.0", ["1", "2"]]]);
   });
 
   it("has no read when the gate cannot tell the full entry from the light entry, or with fewer than 5 jobs", () => {

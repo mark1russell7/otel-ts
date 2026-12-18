@@ -67,7 +67,9 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26
+          # One exact version for each job: the runner images of 2026-12 have 26.13.1 or 26.15.0 for "26", and the
+          # limits of the gates came from 26.13.1. A new version is a change of the engine: set the limits again.
+          node-version: 26.13.1
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
@@ -98,7 +100,9 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26
+          # One exact version for each job: the runner images of 2026-12 have 26.13.1 or 26.15.0 for "26", and the
+          # limits of the gates came from 26.13.1. A new version is a change of the engine: set the limits again.
+          node-version: 26.13.1
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -139,6 +143,9 @@ jobs:
           # start to each copy of @opentelemetry/api-logs. On the same engines, the heap of the context case went from
           # about 1902 KB to about 1911 KB. The new limit is runLimit() over the 5 jobs of run 47742214244, the worst
           # value plus the range. The other three limits stay: that run is within them.
+          # The stamp got node@26.13.1 on 2026-12-18: the five jobs of run 47742214244 ran on Node.js 26.13.1. The jobs
+          # on 26.15.0 of a newer runner image read about 20 KB more heap (run 50194984444), so the read names the
+          # version of Node.js of its jobs. The limits did not change.
           MEMORY_RSS_LIMIT: "5402624"
           MEMORY_RSS_AA: "485376"
           MEMORY_HEAP_LIMIT: "1912256"
@@ -156,6 +163,7 @@ jobs:
             @opentelemetry/sdk-node@0.301.2#0819e04855ee
             @opentelemetry/sdk-trace@3.1.2#68c7cb8e2abe
             @opentelemetry/semantic-conventions@1.45.0#fcc68d2f9ea5
+            node@26.13.1
         run: node bench/memory.ts verdict "$GITHUB_WORKSPACE/memory"
 
   measure-ok:

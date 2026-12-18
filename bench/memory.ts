@@ -6,7 +6,8 @@
  *   line for each child, then one line with the computer.
  * - `node bench/memory.ts verdict <folder>` reads each `records.jsonl` in the folder. The limits come from the variables
  *   `MEMORY_RSS_LIMIT`, `MEMORY_RSS_AA`, `MEMORY_HEAP_LIMIT` and `MEMORY_HEAP_AA`, in bytes. Without them, the read only reports.
- *   `MEMORY_ENGINES` is the stamp of the engines that the limits came from. A run on other engines names each change.
+ *   `MEMORY_ENGINES` is the stamp of the engines that the limits came from, with `node@<version>`. A run on other engines
+ *   names each change. A run whose jobs had two versions of Node.js has no read.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -15,7 +16,7 @@ import { gateLine, writeGateLine, writeGateVerdict } from "@mark1russell7/rigor-
 import { lockClosure } from "@mark1russell7/rigor-bench/code-stamp";
 import { freshArms } from "@mark1russell7/rigor-bench/fresh";
 import { createPrinter } from "@mark1russell7/text/print";
-import { ARMS, ENGINES, engineStamp, memoryRead, stampChanges, type MemoryChild, type MemoryLimits } from "./memory-gate.ts";
+import { ARMS, ENGINES, engineStamp, memoryRead, nodeVersions, nodeVersionsText, stampChanges, type JobNode, type MemoryChild, type MemoryLimits } from "./memory-gate.ts";
 
 const CHILD = fileURLToPath(new URL("./memory-child.ts", import.meta.url));
 const LOCK = fileURLToPath(new URL("../pnpm-lock.yaml", import.meta.url));
@@ -63,6 +64,24 @@ function childrenIn(folder: string): ChildRecord[] {
   return lines;
 }
 
+/** This function gives the version of Node.js of each job, from the records `env` of the files `records.jsonl` in a folder. */
+function nodesIn(folder: string): JobNode[] {
+  const nodes: JobNode[] = [];
+  for (const entry of readdirSync(folder, { withFileTypes: true, recursive: true })) {
+    if (!entry.isFile() || entry.name !== "records.jsonl") continue;
+    for (const text of readFileSync(join(entry.parentPath, entry.name), "utf8").split("\n")) {
+      if (text.trim() === "") continue;
+      const line: unknown = JSON.parse(text);
+      if (typeof line !== "object" || line === null) continue;
+      const record = line as Readonly<Record<string, unknown>>;
+      const env = record["env"];
+      const node = typeof env === "object" && env !== null ? (env as Readonly<Record<string, unknown>>)["node"] : undefined;
+      if (record["record"] === "env" && typeof record["job"] === "string" && typeof node === "string") nodes.push({ job: record["job"], node });
+    }
+  }
+  return nodes;
+}
+
 /** This function tells if a parsed line is the record of a child. The read checks each measure again. */
 function isChildRecord(line: unknown): line is ChildRecord {
   if (typeof line !== "object" || line === null) return false;
@@ -92,7 +111,9 @@ function verdict(folder: string): void {
   const jobs = new Map<string, ChildRecord[]>();
   for (const line of childrenIn(folder)) jobs.set(line.job, [...(jobs.get(line.job) ?? []), line]);
   const limits = limitsOf();
-  const stamp = engineStamp(lockClosure(readFileSync(LOCK, "utf8"), ".", ENGINES));
+  // The version of Node.js is an engine too: the heap of a child moves with it. Two versions in one run give `node@a+b`.
+  const nodes = nodeVersions(nodesIn(folder));
+  const stamp = [engineStamp(lockClosure(readFileSync(LOCK, "utf8"), ".", ENGINES)), ...(nodes.size === 0 ? [] : [`node@${[...nodes.keys()].join("+")}`])].join(" ");
   const recorded = process.env["MEMORY_ENGINES"] ?? "";
   if (limits !== undefined && recorded === "") throw new RangeError("Give MEMORY_ENGINES with the four limits: the stamp of the engines that the limits came from. A read with no limits prints it.");
   const read = memoryRead([...jobs].map(([job, children]) => ({ job, children })), limits);
@@ -111,17 +132,22 @@ function verdict(folder: string): void {
     return;
   }
   const changes = stampChanges(recorded, stamp);
-  const cases = [{ case: "context memory", outcome: read.gate.outcome === "pass" ? "within" : read.gate.outcome === "block" ? "beyond" : "cannot decide" }];
+  // A read over two versions of Node.js compares two engines, so a pass of it tells nothing. A block stays a block.
+  const mixed = nodes.size > 1 ? nodeVersionsText(nodes) : undefined;
+  const outcome = mixed !== undefined && read.gate.outcome === "pass" ? "no read" : read.gate.outcome;
+  const cases = [{ case: "context memory", outcome: outcome === "pass" ? "within" : outcome === "block" ? "beyond" : "cannot decide" }];
   writeGateLine(gateLine(cases, { title: "node/context memory", enforced: true, reason: `the entry adds at most ${(limits.rss.limit / MIB).toFixed(1)} MiB of resident memory, over ${jobs.size} jobs` }));
-  writeGateVerdict(read.gate.outcome);
-  out.line(`gate: ${read.gate.outcome}. ${read.gate.reason}`);
+  writeGateVerdict(outcome);
+  out.line(`gate: ${outcome}. ${read.gate.reason}${mixed === undefined ? "" : " But the jobs ran on more than one version of Node.js."}`);
+  if (mixed !== undefined)
+    out.line(`::error title=Memory gate%3A two versions of Node.js::The jobs ran on more than one version of Node.js: ${mixed}. The heap moves with the version, so this read compares two engines. Set one exact node-version in measure-memory.yml.`);
   if (changes.length > 0) {
     // A pass on other engines holds, but its limits are old. A fail on other engines can come from the engines, not from the change.
     const words = `The limits came from other engines: ${changes.join("; ")}.`;
     if (read.gate.outcome === "pass") out.line(`::warning title=Memory gate%3A old limits::${words} Set the limits again from 5 runs or more.`);
     else out.line(`::error title=Memory gate%3A old limits::${words} This change of the engines can be the cause. To set the limits again, empty the five values: the read prints them.`);
   }
-  if (read.gate.outcome !== "pass") process.exitCode = 1;
+  if (outcome !== "pass") process.exitCode = 1;
 }
 
 const [mode, first, second] = process.argv.slice(2);
