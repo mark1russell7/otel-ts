@@ -10,7 +10,7 @@ import { COMMON_CONTEXT_KEY_SPECS, contextWith, defineContextKeys, withContext }
 import { createContextAttributesProcessor, serviceVersionOf } from "../../src/context-processors.js";
 import { startNodeContext } from "../../src/node-context.js";
 import { exportMeterProvider } from "../../src/node-export.js";
-import { nodeServiceVersion } from "../../src/node-registration.js";
+import { nodeServiceVersion } from "../../src/node-service-version.js";
 import { startNodeTelemetry } from "../../src/node.js";
 
 defineContextKeys({

@@ -37,7 +37,8 @@ import { ContextPropagator, claimContextRegistration } from "./context-propagato
 import { contextMetricViews } from "./context-processors.js";
 import { shareLoggerProvider, unshareLoggerProvider } from "./logs-api.js";
 import { histogramAggregation, nodeLogRecordProcessors, nodeSpanProcessors } from "./node-exporters.js";
-import { nodeResourceDetectors, nodeServiceName, nodeServiceVersion, registerNodeContext } from "./node-registration.js";
+import { nodeResourceDetectors, nodeServiceName, registerNodeContext } from "./node-registration.js";
+import { nodeServiceVersion } from "./node-service-version.js";
 
 export { exporterNames, histogramAggregation, otlpProtocol, type ExporterName, type OtlpProtocol, type OtlpSignal } from "./node-exporters.js";
 

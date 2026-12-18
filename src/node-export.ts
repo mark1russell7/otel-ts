@@ -83,8 +83,8 @@ export interface ExportMetricOptions {
 /**
  * The meter provider that exports the metrics, for the option `meterProvider` of `startNodeContext()`. It has the
  * resource of the spans, the views of the entry `/node` (the `service.version` of the resource and the context keys with
- * `cardinality: "low"` on each point, no key with `cardinality: "high"`, and the histograms of `OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION`), and one periodic reader for each
- * exporter of `OTEL_METRICS_EXPORTER`. A reader exports each `OTEL_METRIC_EXPORT_INTERVAL` ms (default 60000).
+ * `cardinality: "low"` on each point, no key with `cardinality: "high"`, and the histograms of
+ * `OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION`), and one periodic reader for each exporter of `OTEL_METRICS_EXPORTER`. A reader exports each `OTEL_METRIC_EXPORT_INTERVAL` ms (default 60000).
  *
  * With no value in `OTEL_EXPORTER_OTLP_ENDPOINT` and no `exporter`, it gives `undefined`, and the meters of the API
  * record nothing. `OTEL_METRICS_EXPORTER=none` also gives `undefined`. A bad variable is an error here. The
