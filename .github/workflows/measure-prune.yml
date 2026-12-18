@@ -70,7 +70,9 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26
+          # One exact version for each job: the runner images of 2026-12 have 26.13.1 or 26.15.0 for "26", and the
+          # limits of the gates came from 26.13.1. A new version is a change of the engine: set the limits again.
+          node-version: 26.13.1
           cache: pnpm
       - uses: mark1russell7/template/.github/actions/pnpm-install@07b6c23e2b9df1b144b41e230bf37f70a1f86c2c # main
       # The children run the source of the store with the type strip of Node.js, so the measure needs no build.
@@ -102,7 +104,9 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26
+          # One exact version for each job: the runner images of 2026-12 have 26.13.1 or 26.15.0 for "26", and the
+          # limits of the gates came from 26.13.1. A new version is a change of the engine: set the limits again.
+          node-version: 26.13.1
           cache: pnpm
       - uses: mark1russell7/template/.github/actions/pnpm-install@07b6c23e2b9df1b144b41e230bf37f70a1f86c2c # main
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
