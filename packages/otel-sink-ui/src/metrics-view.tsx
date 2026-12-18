@@ -1,7 +1,7 @@
 /**
  * The metrics view. It has a picker of the metric names of the sink and one PromQL query box with example queries. A
  * picked metric fills the box with its query and runs it. The answer shows as series on one chart, with a list of the
- * labels of each series. A refused query shows its problem with a mark at its position. The box, the problem and the
+ * labels of each series. Under them are the newest points of each metric of the query, each with its full record. A refused query shows its problem with a mark at its position. The box, the problem and the
  * chart are the parts of `query-parts.tsx`, which the LogQL mode of the logs view also uses.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
@@ -13,6 +13,8 @@ import {
   metricNameParams,
   metricOfQuery,
   metricQuery,
+  metricsOfQuery,
+  POINT_METRICS,
   PROMQL_EXAMPLES,
   promqlParams,
   promqlSeriesName,
@@ -21,6 +23,7 @@ import {
   type MetricName,
 } from "./metrics.ts";
 import type { SeriesResult, SinkQuery, TimeRange } from "./model.ts";
+import { PointsList } from "./points-view.tsx";
 import { QueryBox, QueryButtons, SeriesChart, seriesCountText, useQueryBox } from "./query-parts.tsx";
 import { colorsOf, useLoad, useWidth } from "./shared.ts";
 
@@ -55,6 +58,8 @@ export const MetricsView = ({ query, range, service, theme, reload, first, onRun
   const options = useMemo(() => metrics.map((metric) => ({ label: metric.name, value: metric.name, description: metricDetail(metric) })), [metrics]);
   // The metric of the running query, so the picker shows it also for a query from an example or from the address.
   const picked = metricOfQuery(metrics, box.run.text);
+  // A series of PromQL has labels but no resource, so the view lists the points of the metrics that the query reads.
+  const read = useMemo(() => metricsOfQuery(metrics, box.run.text).slice(0, POINT_METRICS), [metrics, box.run.text]);
   const c = colorsOf(theme);
   const result = load.state === "done" ? load.data : null;
   const count = load.state === "loading" ? "Running…" : result !== null ? seriesCountText(result) : names.state === "done" ? `${metrics.length} metrics` : "";
@@ -98,6 +103,9 @@ export const MetricsView = ({ query, range, service, theme, reload, first, onRun
           {picked === undefined ? null : <QueryButtons label="A histogram has its series under other names. Try:" queries={histogramQueries(picked)} theme={theme} onPick={box.start} />}
         </SeriesChart>
       )}
+      {result === null
+        ? null
+        : read.map((metric, i) => <PointsList key={metric} metric={metric} first={i === 0} query={query} range={range} service={service} theme={theme} narrow={narrow} reload={reload} />)}
     </div>
   );
 };

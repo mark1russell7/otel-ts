@@ -6,6 +6,7 @@
 
 ## . (dist/index.d.ts): names
 
+CONTEXT_FIRST: dist/model.d.ts#CONTEXT_FIRST
 LINK_CHECKS: dist/traces.d.ts#LINK_CHECKS
 LOGQL_EXAMPLES: dist/model.d.ts#LOGQL_EXAMPLES
 LOG_LIMIT: dist/model.d.ts#LOG_LIMIT
@@ -21,7 +22,11 @@ LogqlSeriesResult: dist/model.d.ts#LogqlSeriesResult
 METRIC_NAME_LIMIT: dist/metrics.d.ts#METRIC_NAME_LIMIT
 MetricName: dist/metrics.d.ts#MetricName
 OpenTrace: dist/traces.d.ts#OpenTrace
+POINT_LIMIT: dist/metrics.d.ts#POINT_LIMIT
+POINT_METRICS: dist/metrics.d.ts#POINT_METRICS
 PROMQL_EXAMPLES: dist/metrics.d.ts#PROMQL_EXAMPLES
+PointHistogram: dist/metrics.d.ts#PointHistogram
+PointRow: dist/metrics.d.ts#PointRow
 PromqlFilter: dist/metrics.d.ts#PromqlFilter
 QueryExample: dist/model.d.ts#QueryExample
 QueryFilter: dist/model.d.ts#QueryFilter
@@ -29,6 +34,7 @@ RANGE_PRESETS: dist/model.d.ts#RANGE_PRESETS
 RESOURCE_FIRST: dist/model.d.ts#RESOURCE_FIRST
 RESOURCE_FOLD: dist/model.d.ts#RESOURCE_FOLD
 RangePreset: dist/model.d.ts#RangePreset
+RecordEntries: dist/model.d.ts#RecordEntries
 Resource: dist/model.d.ts#Resource
 SERIES_LIMIT: dist/metrics.d.ts#SERIES_LIMIT
 SEVERITY_LEVELS: dist/model.d.ts#SEVERITY_LEVELS
@@ -66,6 +72,7 @@ Waterfall: dist/traces.d.ts#Waterfall
 WaterfallRow: dist/traces.d.ts#WaterfallRow
 attributeEntries: dist/model.d.ts#attributeEntries
 attributeText: dist/model.d.ts#attributeText
+bucketsText: dist/metrics.d.ts#bucketsText
 durationText: dist/traces.d.ts#durationText
 eventPlace: dist/traces.d.ts#eventPlace
 histogramQueries: dist/metrics.d.ts#histogramQueries
@@ -80,6 +87,9 @@ metricNameParams: dist/metrics.d.ts#metricNameParams
 metricOfQuery: dist/metrics.d.ts#metricOfQuery
 metricQuery: dist/metrics.d.ts#metricQuery
 metricSelector: dist/metrics.d.ts#metricSelector
+metricsOfQuery: dist/metrics.d.ts#metricsOfQuery
+pointParams: dist/metrics.d.ts#pointParams
+pointText: dist/metrics.d.ts#pointText
 positionOf: dist/model.d.ts#positionOf
 problemOf: dist/model.d.ts#problemOf
 promqlParams: dist/metrics.d.ts#promqlParams
@@ -90,6 +100,7 @@ readLogqlLogs: dist/model.d.ts#readLogqlLogs
 readLogqlSeries: dist/model.d.ts#readLogqlSeries
 readLogs: dist/model.d.ts#readLogs
 readMetricNames: dist/metrics.d.ts#readMetricNames
+readPoints: dist/metrics.d.ts#readPoints
 readPromql: dist/metrics.d.ts#readPromql
 readResource: dist/model.d.ts#readResource
 readScope: dist/model.d.ts#readScope
@@ -98,6 +109,7 @@ readServices: dist/model.d.ts#readServices
 readShapeRecord: dist/shape.d.ts#readShapeRecord
 readTrace: dist/traces.d.ts#readTrace
 readTraces: dist/traces.d.ts#readTraces
+recordEntries: dist/model.d.ts#recordEntries
 resourceEntries: dist/model.d.ts#resourceEntries
 sampleLogs: dist/sample.d.ts#sampleLogs
 sampleQuery: dist/sample.d.ts#sampleQuery
@@ -146,14 +158,42 @@ export interface MetricName {
     readonly services: readonly string[];
 }
 
+### dist/metrics.d.ts#POINT_LIMIT
+export declare const POINT_LIMIT = 20;
+
+### dist/metrics.d.ts#POINT_METRICS
+export declare const POINT_METRICS = 3;
+
 ### dist/metrics.d.ts#PROMQL_EXAMPLES
 export declare const PROMQL_EXAMPLES: readonly QueryExample[];
+
+### dist/metrics.d.ts#PointHistogram
+export interface PointHistogram {
+    readonly count: number;
+    readonly explicitBounds: readonly number[];
+    readonly bucketCounts: readonly number[];
+}
+
+### dist/metrics.d.ts#PointRow
+export interface PointRow {
+    readonly timeMs: number;
+    readonly service: string;
+    readonly metric: string;
+    readonly attributes: Readonly<Record<string, unknown>>;
+    readonly value: number | null;
+    readonly histogram: PointHistogram | null;
+    readonly resource: Resource | null;
+    readonly scope: Scope | null;
+}
 
 ### dist/metrics.d.ts#PromqlFilter
 export type PromqlFilter = QueryFilter;
 
 ### dist/metrics.d.ts#SERIES_LIMIT
 export declare const SERIES_LIMIT = 100;
+
+### dist/metrics.d.ts#bucketsText
+export declare const bucketsText: ({ explicitBounds, bucketCounts }: PointHistogram) => string;
 
 ### dist/metrics.d.ts#histogramQueries
 export declare const histogramQueries: (name: string) => readonly QueryExample[];
@@ -173,6 +213,15 @@ export declare const metricQuery: (name: string) => string;
 ### dist/metrics.d.ts#metricSelector
 export declare const metricSelector: (name: string, suffix?: string) => string;
 
+### dist/metrics.d.ts#metricsOfQuery
+export declare const metricsOfQuery: (names: readonly MetricName[], query: string) => readonly string[];
+
+### dist/metrics.d.ts#pointParams
+export declare const pointParams: (name: string, range: TimeRange, service?: string) => SinkParams;
+
+### dist/metrics.d.ts#pointText
+export declare const pointText: (point: PointRow) => string;
+
 ### dist/metrics.d.ts#promqlParams
 export declare const promqlParams: (filter: PromqlFilter) => SinkParams;
 
@@ -182,8 +231,14 @@ export declare const promqlSeriesName: (labels: Readonly<Record<string, string>>
 ### dist/metrics.d.ts#readMetricNames
 export declare const readMetricNames: (answer: unknown) => readonly MetricName[];
 
+### dist/metrics.d.ts#readPoints
+export declare const readPoints: (answer: unknown) => readonly PointRow[];
+
 ### dist/metrics.d.ts#readPromql
 export declare const readPromql: (answer: unknown) => SeriesResult | undefined;
+
+### dist/model.d.ts#CONTEXT_FIRST
+export declare const CONTEXT_FIRST: readonly string[];
 
 ### dist/model.d.ts#LOGQL_EXAMPLES
 export declare const LOGQL_EXAMPLES: readonly LogqlExample[];
@@ -262,6 +317,12 @@ export interface RangePreset {
     readonly id: string;
     readonly label: string;
     readonly ms: number;
+}
+
+### dist/model.d.ts#RecordEntries
+export interface RecordEntries {
+    readonly context: readonly (readonly [string, string])[];
+    readonly others: readonly (readonly [string, string])[];
 }
 
 ### dist/model.d.ts#Resource
@@ -395,6 +456,9 @@ export declare const readSeries: (answer: unknown) => SeriesResult;
 
 ### dist/model.d.ts#readServices
 export declare const readServices: (answer: unknown) => ServiceRow[];
+
+### dist/model.d.ts#recordEntries
+export declare const recordEntries: (attributes: Readonly<Record<string, unknown>>) => RecordEntries;
 
 ### dist/model.d.ts#resourceEntries
 export declare const resourceEntries: (resource: Resource | null) => (readonly [string, string])[];

@@ -27,8 +27,8 @@ import {
   type TraceRow,
   type WaterfallRow,
 } from "./traces.ts";
-import { attributeEntries, scopeText, severityName, type LogRow, type SavedView, type SinkQuery, type TimeRange } from "./model.ts";
-import { DetailHeading, LinkTo, Pairs, ResourceBlock, type Pair } from "./details.tsx";
+import { attributeEntries, scopeText, type LogRow, type SavedView, type SinkQuery, type TimeRange } from "./model.ts";
+import { DetailHeading, LinkTo, Pairs, RecordBlocks, SpanLogs, type Pair } from "./details.tsx";
 import { colorsOf, timeText, useLoad, useWidth } from "./shared.ts";
 import { ShapeView } from "./shape-view.tsx";
 
@@ -429,8 +429,8 @@ interface DetailsProps extends LinkProps {
 const LIST: CSSProperties = { listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 4 };
 
 /**
- * The details of one span: its times, ids, status message and scope, its attributes, its resource, its events, its
- * links and its log records. A span from a sink before 0.4.10 has no resource, no scope, no events and no links: these
+ * The details of one span: its times, ids, status message and scope, its context keys, its other attributes, its
+ * resource, its events, its links and its log records, each with its own full record. A span from a sink before 0.4.10 has no resource, no scope, no events and no links: these
  * parts do not show.
  */
 const SpanDetails = ({ span, offsetMs, theme, narrow, logs, here, stored, onFollow }: DetailsProps): ReactNode => {
@@ -448,8 +448,8 @@ const SpanDetails = ({ span, offsetMs, theme, narrow, logs, here, stored, onFoll
   ];
   return (
     <div data-testid="span-details" style={{ padding: "8px 8px 12px", display: "grid", gap: 8 }}>
-      <Pairs pairs={[...facts, ...attributeEntries(span.attributes)]} theme={theme} narrow={narrow} />
-      <ResourceBlock resource={span.resource} theme={theme} narrow={narrow} />
+      <Pairs pairs={facts} theme={theme} narrow={narrow} label="Details of the span" />
+      <RecordBlocks attributes={span.attributes} resource={span.resource} theme={theme} narrow={narrow} />
       {span.events.length > 0 ? (
         <section data-testid="span-events" style={{ display: "grid", gap: 4 }}>
           <DetailHeading theme={theme}>Events ({span.events.length})</DetailHeading>
@@ -484,15 +484,10 @@ const SpanDetails = ({ span, offsetMs, theme, narrow, logs, here, stored, onFoll
         </section>
       ) : null}
       {logs.length > 0 ? (
-        <ol aria-label="Log records of the span" style={{ listStyle: "none", margin: 0, padding: 0 }}>
-          {logs.map((log, i) => (
-            <li key={`${log.timeMs}-${i}`} style={{ display: "flex", gap: 8, padding: "2px 8px", fontFamily: theme.typography.fontFamilyMonospace }}>
-              <span style={{ color: c.muted }}>{timeText(log.timeMs)}</span>
-              <span>{severityName(log.severity)}</span>
-              <span style={{ overflowWrap: "anywhere" }}>{log.body}</span>
-            </li>
-          ))}
-        </ol>
+        <section data-testid="span-logs" style={{ display: "grid", gap: 4 }}>
+          <DetailHeading theme={theme}>Log records ({logs.length})</DetailHeading>
+          <SpanLogs logs={logs} theme={theme} narrow={narrow} />
+        </section>
       ) : (
         <span style={{ color: c.muted }}>No log records of this span.</span>
       )}

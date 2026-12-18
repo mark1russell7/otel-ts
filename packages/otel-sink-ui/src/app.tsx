@@ -7,7 +7,6 @@ import { GraphDrawStyle, LegendDisplayMode, StackingMode } from "@grafana/schema
 import { Alert, Badge, type BadgeColor, Button, Combobox, EmptyState, RadioButtonGroup, Tab, TabsBar, ThemeContext, TimeSeries } from "@grafana/ui";
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import {
-  attributeEntries,
   levelOf,
   LOG_LIMIT,
   logParams,
@@ -16,7 +15,6 @@ import {
   rangeOf,
   readLogs,
   readServices,
-  scopeText,
   serviceParams,
   severityName,
   type LogRow,
@@ -27,7 +25,7 @@ import {
   type ThemeMode,
 } from "./model.ts";
 import { colorsOf, timeText, useLoad, useWidth } from "./shared.ts";
-import { LinkButton, Pairs, ResourceBlock, type Pair } from "./details.tsx";
+import { LogDetails } from "./details.tsx";
 import { LogqlView } from "./logql-view.tsx";
 import { ProfilesView } from "./profiles-view.tsx";
 import { MetricsView } from "./metrics-view.tsx";
@@ -281,49 +279,6 @@ const LogLine = ({ row, theme, narrow, onTrace }: LineProps): ReactNode => {
       )}
       {open ? <LogDetails row={row} theme={theme} narrow={narrow} onTrace={onTrace} /> : null}
     </li>
-  );
-};
-
-/**
- * The details of one log record: its time, its service and level, its trace id and span id (each opens the trace), its
- * scope, its attributes and its resource. A record from a sink before 0.4.10 has no resource and no scope.
- */
-const LogDetails = ({ row, theme, narrow, onTrace }: LineProps): ReactNode => {
-  const { traceId, spanId } = row;
-  const pairs: Pair[] = [
-    ["Time", timeText(row.timeMs)],
-    ["Service", row.service],
-    ["Severity", row.severity === null ? severityName(null) : `${severityName(row.severity)} (${row.severity})`],
-    [
-      "Trace id",
-      traceId === null ? (
-        "none"
-      ) : (
-        <LinkButton theme={theme} onClick={() => onTrace(traceId)} title={`Open trace ${traceId}`}>
-          {traceId}
-        </LinkButton>
-      ),
-    ],
-    [
-      "Span id",
-      spanId === null ? (
-        "none"
-      ) : traceId === null ? (
-        spanId
-      ) : (
-        <LinkButton theme={theme} onClick={() => onTrace(traceId, spanId)} title={`Open span ${spanId} of trace ${traceId}`}>
-          {spanId}
-        </LinkButton>
-      ),
-    ],
-    ...(row.scope === null ? [] : [["Scope", scopeText(row.scope)] as const]),
-    ...attributeEntries(row.attributes),
-  ];
-  return (
-    <div data-testid="log-details" style={{ gridColumn: "1 / -1", display: "grid", gap: 8, padding: "4px 0 8px" }}>
-      <Pairs pairs={pairs} theme={theme} narrow={narrow} label="Details of the record" />
-      <ResourceBlock resource={row.resource} theme={theme} narrow={narrow} />
-    </div>
   );
 };
 

@@ -10,7 +10,7 @@ The views have the page frame, the logs view, the traces view, the metrics view 
 - the frame: the time range, the service, the light or dark theme, and the tabs Logs, Traces, Metrics and Profiles.
 - the logs view: a filter by least severity, the log volume by severity as stacked bars, and the records with the newest
   first. Each record with a trace has a link to its trace. The body of a record opens its details: its trace id and
-  span id (each opens the trace), its scope, its attributes and its resource.
+  span id (each opens the trace), its scope, its context keys, its attributes and its resource.
 - the LogQL mode of the logs view: one query box for the route `logql` of the sink, and example queries. A log query shows in the log list. A metric query shows as lines on one
   chart, with the labels of each series. The view shows the problem of a refused query, and marks its position in the
   query.
@@ -18,7 +18,8 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   a bar of the duration of each trace. One trace shows as a waterfall of its spans under their parents, on one time
   axis. Each event of a span has a mark on its bar. A pointer or the focus on a mark shows the name and
   the time of the event. A span opens its details: its times, its ids, its status message and its scope. The details also show its
-  attributes, its resource, its events, its links and its log records.
+  context keys, its attributes, its resource, its events, its links and its log records. A log record of a span opens
+  its own details.
 - the saved view "Shape" of the traces view: the record of the daily checks of the shape of the traces. It comes from
   the route `trace-shape/ratchet` of a sink with the daily check. Each service shows each measure with its newest value, its level,
   its limit and its state: gain, hold, loss or too few runs. A measure of a service that stopped its traces shows as quiet,
@@ -28,7 +29,9 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   queries. The names come from the route `names`. A picked metric fills the box with the query of its largest value
   by service, and runs it. The series show as lines on one chart, with the labels of each series. The time range and the
   service of the frame apply to the query. The view shows the problem of a refused query, and marks its position in
-  the query.
+  the query. Under the series are the newest 20 points of each metric that the query reads, for at most 3 metrics. They
+  come from the route `points`. A point opens its details: its value, its buckets when it is a histogram, its scope, its
+  attributes and its resource.
 - the profiles view: the flame graph of the CPU profiles of the time range and the service, from the route `flame`. The
   root is at the top, and the width of each function is in proportion to its total. A click, Enter or Space on a
   function fills the width with it, and "Show all" goes back. The tooltip shows its file and its total and self values.
@@ -41,8 +44,10 @@ the queries of its `_count` and `_bucket` series.
 
 The details show the full record of otel-sink 0.4.10 and later:
 
-- the resource: `service.version`, `host.name`, `process.pid` and `deployment.environment.name` first, then the other
-  keys by name. The details show 8 keys, and a button shows the others.
+- the context keys: `enduser.id`, `session.id`, `request.id`, `record.id`, `workspace` and `client.address`, in a part
+  of their own before the other attributes. A key that the record does not have does not show.
+- the resource: `service.version`, `service.instance.id`, `host.name`, `process.pid` and `deployment.environment.name`
+  first, then the other keys by name. The details show 8 keys, and a button shows the others.
 - the links: each link of a span opens the trace and the span that it names. The view asks the sink for each linked
   trace first. A link to a trace that the sink does not have is plain text, with no button.
 - linked by: the trace view lists the spans of other traces that link to it, and each one opens its trace.
