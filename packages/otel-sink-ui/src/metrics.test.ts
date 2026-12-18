@@ -102,6 +102,14 @@ describe("the points of a metric", () => {
     for (const query of ["", "uptime", "cup", "up_total", 'down{service="up"}']) expect(metricsOfQuery(names, query)).toEqual([]);
   });
 
+  it("reads no metric in a quoted text that has an escape or no end, also in a long one", () => {
+    expect(metricsOfQuery(names, 'down{service="a \\" up"}')).toEqual([]);
+    expect(metricsOfQuery(names, 'down{service="a \\\\"} / up')).toEqual(["up"]);
+    expect(metricsOfQuery(names, 'down{service="up')).toEqual([]);
+    // A regular expression starts again at each escaped quote of this text, so its time is the square of the length
+    expect(metricsOfQuery(names, `down{service="${'\\"'.repeat(20_000)} up`)).toEqual([]);
+  });
+
   it("gives the parameters of the route points, with the service when it is given", () => {
     expect(pointParams("up", range)).toEqual({ name: "up", since: NOW - 3_600_000, until: NOW, limit: POINT_LIMIT });
     expect(pointParams("up", range, "api")).toMatchObject({ service: "api" });

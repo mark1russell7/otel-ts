@@ -109,8 +109,23 @@ export const POINT_METRICS = 3;
 /** The series of a histogram, which have the name of the metric and one of these suffixes */
 const SUFFIXES = ["", "_count", "_sum", "_bucket"] as const;
 
-/** A text in quotes in a PromQL query */
-const QUOTED = /"(?:[^"\\]|\\.)*"/g;
+/**
+ * This function gives a PromQL query without its quoted texts. A quoted text with no end hides the rest of the query.
+ * It reads each character one time, because a regular expression is slow on a long text with no end quote.
+ */
+const withoutQuoted = (query: string): string => {
+  let outside = "";
+  let quoted = false;
+  for (let at = 0; at < query.length; at += 1) {
+    const char = query.charAt(at);
+    if (char === '"') {
+      quoted = !quoted;
+      outside += " ";
+    } else if (!quoted) outside += char;
+    else if (char === "\\") at += 1;
+  }
+  return outside;
+};
 
 /**
  * This function gives the metrics that a PromQL query reads, in the order of `names`. It finds the plain name with `_`
@@ -118,7 +133,7 @@ const QUOTED = /"(?:[^"\\]|\\.)*"/g;
  */
 export const metricsOfQuery = (names: readonly MetricName[], query: string): readonly string[] => {
   // The words of the query outside its quoted texts, so the value of a label is not a metric
-  const words = new Set(query.replace(QUOTED, '""').match(/[A-Za-z_:][A-Za-z0-9_:]*/g) ?? []);
+  const words = new Set(withoutQuoted(query).match(/[A-Za-z_:][A-Za-z0-9_:]*/g) ?? []);
   const reads = (name: string): boolean => {
     const selector = metricSelector(name);
     const text = JSON.stringify(name);
