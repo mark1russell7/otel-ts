@@ -78,6 +78,20 @@ describe("the context of init() (C6)", () => {
     expect(record!.attributes["session.id"]).toBe(otel.getSessionId());
   });
 
+  it("gives a metric point service.version and the active context keys of low cardinality, and no key of high cardinality", async () => {
+    otel = init({ ...QUIET, serviceVersion: "1.2.3", logs: false });
+    const counter = otel.getMeter("otel-ts-browser-context").createCounter("b.active");
+
+    withContext({ "b.tenant": "acme", "b.flag": "on", "b.user.id": "u-1", "enduser.id": "u-1" }, () => counter.add(1, { "session.id": "s-1", route: "/a" }));
+    await otel.forceFlush();
+
+    const point = exportedTo<ResourceMetrics>("/v1/metrics")
+      .at(-1)
+      ?.scopeMetrics.flatMap((scope) => scope.metrics)
+      .find((metric) => metric.descriptor.name === "b.active")?.dataPoints[0];
+    expect(point?.attributes).toEqual({ "b.tenant": "acme", "b.flag": "on", route: "/a", "service.version": "1.2.3" });
+  });
+
   it("removes each key of high cardinality from the metric attributes", async () => {
     otel = init({ ...QUIET, tracing: false, logs: false });
     const counter = otel.getMeter("otel-ts-browser-context").createCounter("b.calls");

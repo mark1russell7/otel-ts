@@ -55,6 +55,15 @@ export function nodeResourceDetectors(env: Env, attributes: Attributes): Resourc
   return [...chosen, { detect: () => ({ attributes: { ...attributes } }) }];
 }
 
+/**
+ * The `service.version` of the resource of a start: `attributes`, else the detector `env` when the variables choose it.
+ * The NodeSDK makes its resource in its start, after the metric views, so the views need the version before it.
+ */
+export function nodeServiceVersion(env: Env, attributes: Attributes): string | undefined {
+  const version = attributes["service.version"] ?? (nodeResourceDetectors(env, {}).includes(envDetector) ? envDetector.detect().attributes?.["service.version"] : undefined);
+  return typeof version === "string" && version !== "" ? version : undefined;
+}
+
 /** The service name of a start: the option, else `OTEL_SERVICE_NAME`, else "node-service" */
 export function nodeServiceName(serviceName: string | undefined, env: Env): string {
   return serviceName ?? env["OTEL_SERVICE_NAME"] ?? "node-service";
