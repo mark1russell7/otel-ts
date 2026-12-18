@@ -255,3 +255,26 @@ export function stampChanges(limits: string, run: string): string[] {
   for (const [name, value] of before) if (!after.has(name)) changes.push(`${name} is gone (${value})`);
   return changes;
 }
+
+/** The version of Node.js of one job, from the field `node` of its record `env` */
+export interface JobNode {
+  readonly job: string;
+  readonly node: string;
+}
+
+/**
+ * This function gives the jobs of each version of Node.js, from the oldest version to the newest. The heap of a child
+ * moves with the version of Node.js: on the runners of 2026-12-17, 26.15.0 read about 20 KB more than 26.13.1. Thus a
+ * read over two versions compares two engines, and the limits came from one of them only.
+ */
+export function nodeVersions(jobs: readonly JobNode[]): Map<string, string[]> {
+  const byVersion = new Map<string, string[]>();
+  for (const { job, node } of jobs) byVersion.set(node, [...(byVersion.get(node) ?? []), job]);
+  const order = (a: string, b: string): number => a.localeCompare(b, "en", { numeric: true });
+  return new Map([...byVersion].sort(([a], [b]) => order(a, b)).map(([node, ids]) => [node, [...new Set(ids)].sort(order)]));
+}
+
+/** This function gives the words of the versions of Node.js and their jobs, for example `26.13.1 (job 3); 26.15.0 (jobs 1, 2)`. */
+export function nodeVersionsText(versions: ReadonlyMap<string, readonly string[]>): string {
+  return [...versions].map(([node, jobs]) => `${node} (${jobs.length === 1 ? "job" : "jobs"} ${jobs.join(", ")})`).join("; ");
+}
