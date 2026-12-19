@@ -316,6 +316,19 @@
   },
   {
     "metric": {
+      "name": "otel_sink.prune.log_start.longest",
+      "instrument": "gauge",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
       "name": "otel_sink.prune.behind",
       "instrument": "gauge",
       "unit": "1",

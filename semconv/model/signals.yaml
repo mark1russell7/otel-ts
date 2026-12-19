@@ -149,6 +149,14 @@ groups:
     instrument: gauge
     unit: s
 
+  - id: metric.otel_sink.prune.log_start.longest
+    type: metric
+    metric_name: otel_sink.prune.log_start.longest
+    stability: development
+    brief: The longest write that started the write-ahead log before a prune. The intake stops for the sync of its header.
+    instrument: gauge
+    unit: s
+
   - id: metric.otel_sink.prune.behind
     type: metric
     metric_name: otel_sink.prune.behind
