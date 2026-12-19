@@ -177,6 +177,8 @@ The sink supports these parts of PromQL:
 
 The sink refuses other parts of PromQL with 400. For example, it refuses operators between two series, `on`, `ignoring`, `and`, `or`, `topk`, `quantile`, `@`, subqueries and other functions. A query that is not valid PromQL also gets 400. The answer has the `problems` and the `position` of the problem in the query, from 0. A regular expression uses the syntax of RE2, as in Prometheus, and the sink runs it with `re2js`.
 
+Each query is one client span `promql points` with the names of the semantic conventions of databases. The span has the count of the series and the points, the step and `truncated`. For a refused query, the span has the status ERROR, the attribute `error.type` and the position of the problem in `otel_sink.promql.error_position`.
+
 The store does not keep the temporality of a sum. Thus `rate`, `irate` and `increase` think that each sum is cumulative. When a service sends deltas, use the values of the points.
 
 The route has no cut for guests. Each series of each service is in the answer. A consumer that shows the answer to a guest must remove the series of hidden services.
