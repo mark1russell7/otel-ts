@@ -1,0 +1,75 @@
+{
+  "about": "The floor of the shape of the traces of the fixture of src/shape-fixture.test-util.ts. The test src/shape-floor.test.ts fails when a reading is worse or better than its floor. After a gain, copy the new readings into this file.",
+  "readings": [
+    {
+      "service": "shop",
+      "measure": "spans_per_trace.p50",
+      "value": 4
+    },
+    {
+      "service": "shop",
+      "measure": "spans_per_trace.p90",
+      "value": 4
+    },
+    {
+      "service": "shop",
+      "measure": "deep.share",
+      "value": 1
+    },
+    {
+      "service": "shop",
+      "measure": "cross_service.share",
+      "value": 1
+    },
+    {
+      "service": "shop",
+      "measure": "orphans.share",
+      "value": 0
+    },
+    {
+      "service": "shop",
+      "measure": "conventions.share",
+      "value": 1
+    },
+    {
+      "service": "shop",
+      "measure": "secrets.count",
+      "value": 0
+    },
+    {
+      "service": "stock",
+      "measure": "spans_per_trace.p50",
+      "value": 4
+    },
+    {
+      "service": "stock",
+      "measure": "spans_per_trace.p90",
+      "value": 4
+    },
+    {
+      "service": "stock",
+      "measure": "deep.share",
+      "value": 1
+    },
+    {
+      "service": "stock",
+      "measure": "cross_service.share",
+      "value": 1
+    },
+    {
+      "service": "stock",
+      "measure": "orphans.share",
+      "value": 0
+    },
+    {
+      "service": "stock",
+      "measure": "conventions.share",
+      "value": 1
+    },
+    {
+      "service": "stock",
+      "measure": "secrets.count",
+      "value": 0
+    }
+  ]
+}
