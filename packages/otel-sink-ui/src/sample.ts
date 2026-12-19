@@ -5,7 +5,7 @@
  * links. The oldest records are as a sink before 0.4.10 gives them: no resource, no scope, no events and no links.
  * The metrics are in `sample-metrics.ts`.
  */
-import type { LogRow, Resource, Scope, SeriesRow, ServiceRow, SinkParams, SinkQuery, SinkRoute } from "./model.ts";
+import { attributeText, type LogRow, type Resource, type Scope, type SeriesRow, type ServiceRow, type SinkParams, type SinkQuery, type SinkRoute } from "./model.ts";
 import { sampleMetricNames, samplePromql, sampleSeries } from "./sample-metrics.ts";
 import { sampleFlame } from "./sample-profiles.ts";
 import { numberParam, SAMPLE_SERVICES, sampleWindow, scannerOf, seriesAnswer, traceRowOf, type SampleProblem } from "./sample-parts.ts";
@@ -228,7 +228,8 @@ export const sampleShapeRecord = (nowMs: number): unknown => {
  * by `since`, `until`, `service`, `severity` and `limit`.
  *
  * The routes `logql`, `promql` and `traceql` answer only a small part of their languages. Their refusals say that the
- * demo has no sink. The route `names` answers the names of the sample metrics. The route `flame` answers one fixed flame graph.
+ * demo has no sink. The route `names` answers the names of the sample metrics, and with `of=labels` the attribute keys
+ * and the values of the sample log records. The route `flame` answers one fixed flame graph.
  * The route `trace-shape/ratchet` answers a record of daily checks with one loss and one quiet measure.
  * A route with no sample data answers an empty array.
  */
@@ -237,7 +238,7 @@ export const sampleQuery = (nowMs: number): SinkQuery => {
   const traces = sampleTraces(nowMs);
   const metrics = sampleSeries(nowMs);
   return async (route: SinkRoute, params: SinkParams): Promise<unknown> => {
-    if (route === "names") return sampleMetricNames(nowMs, metrics, params);
+    if (route === "names") return params["of"] === "labels" ? sampleLabels(nowMs, logs, params) : sampleMetricNames(nowMs, metrics, params);
     if (route === "promql") return samplePromql(nowMs, metrics, params);
     if (route === "services") return sampleServices();
     if (route === "traces") return searchTraces(nowMs, traces, params);
@@ -293,12 +294,12 @@ const searchTraces = (nowMs: number, traces: readonly TraceRow[], params: SinkPa
 };
 
 /** The part of LogQL that the sample answers. A sink answers a larger part. */
-const SAMPLE_SUBSET = "The demo has no sink. Its sample answers only a service selector, line filters and count_over_time with sum by (service)";
+const SAMPLE_SUBSET = "The demo has no sink. Its sample answers only a stream selector, line filters and count_over_time with sum by (service)";
 
 /** The parts of a query that the sample runs */
 interface SamplePlan {
-  /** The test of the service of a record, from the stream selector */
-  readonly service: (service: string) => boolean;
+  /** The test of a record, from the matchers of the stream selector */
+  readonly selector: (record: LogRow) => boolean;
   /** The tests of the body of a record, from the line filters */
   readonly lines: readonly ((body: string) => boolean)[];
   /** The range of count_over_time and the labels of its series, or null for a log query */
@@ -318,9 +319,13 @@ const samplePlan = (query: string): SamplePlan => {
   if (sum && !metric) throw refusal("count_over_time", at());
   if (metric) need(/\(/, "(");
   need(/\{/, "a stream selector {service=...}");
-  need(/service\b/, "the label service");
-  // A selector matches all of a value, a line filter a part.
-  const service = matcher();
+  // A selector matches all of a value, a line filter a part. A missing label has the value "", as in the sink.
+  const matchers: ((record: LogRow) => boolean)[] = [];
+  do {
+    const name = need(/[A-Za-z_][A-Za-z0-9_]*/, "a label name")[0];
+    const test = matcher();
+    matchers.push((record) => test(sampleLabel(record, name)));
+  } while (take(/,/) !== undefined);
   need(/\}/, "}");
   const lines: ((body: string) => boolean)[] = [];
   for (let filter = take(/\|=|!=|\|~|!~/); filter !== undefined; filter = take(/\|=|!=|\|~|!~/)) {
@@ -337,12 +342,50 @@ const samplePlan = (query: string): SamplePlan => {
     if (sum) need(/\)/, ")");
   }
   if (at() < query.length) throw refusal(metric ? "the end of the query" : "a line filter |=, !=, |~ or !~", at());
-  return { service, lines, metric: metric ? { rangeMs, byService } : null };
+  return { selector: (record) => matchers.every((m) => m(record)), lines, metric: metric ? { rangeMs, byService } : null };
+};
+
+/**
+ * This function gives the value of a stream label of a sample record, as the sink reads it: the service for `service`
+ * and `service_name`, else the attribute with the name of the label, or with each `_` of the name as a dot. A missing
+ * label gives "".
+ */
+const sampleLabel = (record: LogRow, name: string): string => {
+  if (name === "service" || name === "service_name") return record.service;
+  const value = record.attributes[name] ?? record.attributes[name.replaceAll("_", ".")];
+  return value === undefined || value === null ? "" : attributeText(value);
+};
+
+/**
+ * The route `names` of the sample with `of=labels`: the attribute keys of the sample log records, or the values of the
+ * key `label`, each with its count, its newest time and its services. The label `service` gives the services.
+ */
+const sampleLabels = (nowMs: number, logs: readonly LogRow[], params: SinkParams): unknown => {
+  const { since, until, limit, service } = sampleWindow(nowMs, params);
+  const label = params["label"] === undefined ? undefined : String(params["label"]);
+  const rows = new Map<string, { count: number; lastMs: number; readonly services: Set<string> }>();
+  const add = (name: string, record: LogRow): void => {
+    const row = rows.get(name) ?? { count: 0, lastMs: 0, services: new Set<string>() };
+    rows.set(name, row);
+    row.count += 1;
+    row.lastMs = Math.max(row.lastMs, record.timeMs);
+    row.services.add(record.service);
+  };
+  for (const record of logs) {
+    if (record.timeMs < since || record.timeMs >= until || (service !== undefined && record.service !== service)) continue;
+    if (label === "service") add(record.service, record);
+    else if (label === undefined) for (const key of Object.keys(record.attributes)) add(key, record);
+    else if (record.attributes[label] !== undefined && record.attributes[label] !== null) add(attributeText(record.attributes[label]), record);
+  }
+  return [...rows]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .slice(0, limit)
+    .map(([name, row]) => ({ name, count: row.count, lastMs: row.lastMs, services: [...row.services].sort() }));
 };
 
 /**
  * The route `logql` of the sample. It answers only a small part of LogQL from the sample log records. The part is a
- * selector of the label `service`, line filters, and `count_over_time` with `sum` or `sum by (service)`. It refuses each other query with a
+ * stream selector, line filters, and `count_over_time` with `sum` or `sum by (service)`. It refuses each other query with a
  * 400 answer, as a sink does. The text of the refusal says that the demo has no sink.
  */
 const sampleLogql = (nowMs: number, logs: readonly LogRow[], params: SinkParams): unknown => {
@@ -351,7 +394,7 @@ const sampleLogql = (nowMs: number, logs: readonly LogRow[], params: SinkParams)
   const plan = samplePlan(query);
   const window = sampleWindow(nowMs, params);
   const { since, until, limit, service } = window;
-  const match = (r: LogRow): boolean => (service === undefined || r.service === service) && plan.service(r.service) && plan.lines.every((line) => line(r.body));
+  const match = (r: LogRow): boolean => (service === undefined || r.service === service) && plan.selector(r) && plan.lines.every((line) => line(r.body));
   if (plan.metric === null) return { kind: "logs", records: logs.filter((r) => r.timeMs >= since && r.timeMs <= until && match(r)).slice(0, limit) };
   const { rangeMs, byService } = plan.metric;
   const matched = logs.filter(match);
