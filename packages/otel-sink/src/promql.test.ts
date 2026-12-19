@@ -1,3 +1,7 @@
+import { seedOf, seedsFrom } from "@mark1russell7/rigor-generators";
+import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
+import { SpanKind, SpanStatusCode } from "@opentelemetry/api";
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { PointRow } from "./otlp.ts";
 import { compilePromql, promql, PromqlError, promqlSql, promqlWindowProblems, type PromqlWindow } from "./promql.ts";
@@ -324,6 +328,232 @@ describe("PromQL refusals", () => {
     try {
       const answer = promql(store.db, { ...WINDOW, query: 'queue_depth{service="\\x62illing"}' }, NOW);
       expect(answer.series.map((s) => s.labels["service"])).toEqual(["billing"]);
+    } finally {
+      store.close();
+    }
+  });
+});
+
+describe("the telemetry of a query", () => {
+  it("makes one client span with the names of the database conventions, and an error record with the position for a refused query", async () => {
+    const capture = captureTelemetry();
+    const unregister = capture.register();
+    const store = seeded();
+    try {
+      promql(store.db, { ...WINDOW, query: "sum by (service) (queue_depth)" }, NOW);
+      expect(() => promql(store.db, { ...WINDOW, query: "sum(queue_depth) + topk(1, queue_depth)" }, NOW)).toThrow(PromqlError);
+      const spans = (await capture.spans()).filter((span) => span.name === "promql points");
+      expect(
+        spans.map((span) => [
+          span.kind,
+          span.attributes["db.system.name"],
+          span.attributes["db.operation.name"],
+          span.attributes["db.collection.name"],
+          span.attributes["db.query.summary"],
+          span.attributes["otel_sink.promql.series"],
+          span.attributes["otel_sink.promql.points"],
+          span.attributes["otel_sink.promql.step_ms"],
+          span.attributes["otel_sink.promql.truncated"],
+          span.attributes["error.type"],
+          span.attributes["otel_sink.promql.error_position"],
+          span.status.code,
+          span.events.map((event) => event.name),
+        ]),
+      ).toEqual([
+        [SpanKind.CLIENT, "sqlite", "promql", "points", "promql points", 2, 4, 30_000, false, undefined, undefined, SpanStatusCode.UNSET, []],
+        [SpanKind.CLIENT, "sqlite", "promql", "points", "promql points", undefined, undefined, undefined, undefined, "PromqlError", 19, SpanStatusCode.ERROR, ["exception"]],
+      ]);
+    } finally {
+      store.close();
+      unregister();
+      await capture.shutdown();
+    }
+  });
+});
+
+// The model: a small evaluator of PromQL in TypeScript, over the same points. The property tests compare the sink with it.
+
+/** A generated series of the gauge `g`: its service, its route and its points (time in seconds from T0, value) */
+interface GaugeSeries {
+  readonly service: string;
+  readonly route: string;
+  readonly points: readonly (readonly [number, number])[];
+}
+
+type Aggregation = "sum" | "avg" | "min" | "max" | "count";
+type Grouping = { readonly by: boolean; readonly labels: readonly ("service" | "route")[] } | null;
+type ScalarOp = { readonly op: "*" | "+" | "-" | ">" | "<="; readonly k: number } | null;
+
+/** One generated query: an instant selector of `g`, an optional matcher and offset, an optional aggregation and an optional operation with a scalar */
+interface ModelQuery {
+  readonly service: string | null;
+  readonly offsetS: 0 | 30;
+  readonly aggregation: { readonly op: Aggregation; readonly grouping: Grouping } | null;
+  readonly scalar: ScalarOp;
+}
+
+/** The steps of the window of the property tests, in seconds from T0 */
+const MODEL_STEPS = [30, 60, 90, 120];
+const MODEL_WINDOW = { sinceMs: T0 + 30 * S, untilMs: T0 + 120 * S, limit: 50, stepMs: 30 * S };
+
+const textOf = (q: ModelQuery): string => {
+  let text = q.service === null ? "g" : `g{service="${q.service}"}`;
+  if (q.offsetS > 0) text += ` offset ${q.offsetS}s`;
+  if (q.aggregation !== null) {
+    const { op, grouping } = q.aggregation;
+    const modifier = grouping === null ? "" : ` ${grouping.by ? "by" : "without"} (${grouping.labels.join(", ")})`;
+    text = `${op}${modifier} (${text})`;
+  }
+  if (q.scalar !== null) text = `${text} ${q.scalar.op} ${q.scalar.k}`;
+  return text;
+};
+
+const sortedLabels = (labels: Record<string, string>): string => JSON.stringify(Object.fromEntries(Object.keys(labels).sort().map((k) => [k, labels[k]])));
+
+/** The answer of the model: the series in the order of the text of their labels, each point as (seconds from T0, value) */
+const modelAnswer = (data: readonly GaugeSeries[], q: ModelQuery): { labels: Record<string, string>; points: [number, number][] }[] => {
+  const out = new Map<string, Map<number, number>>();
+  const put = (labels: Record<string, string>, t: number, value: number): void => {
+    const key = sortedLabels(labels);
+    if (!out.has(key)) out.set(key, new Map());
+    out.get(key)!.set(t, value);
+  };
+  for (const t of MODEL_STEPS) {
+    // The instant selector: the newest point of each series in (t - offset - 5m, t - offset]
+    const end = t - q.offsetS;
+    const selected: { labels: Record<string, string>; value: number }[] = [];
+    for (const series of data) {
+      if (q.service !== null && series.service !== q.service) continue;
+      const inLookback = series.points.filter(([at]) => at > end - PROMQL_LOOKBACK_S && at <= end);
+      if (inLookback.length === 0) continue;
+      const newest = inLookback.reduce((a, b) => (b[0] > a[0] ? b : a));
+      selected.push({ labels: { __name__: "g", route: series.route, service: series.service }, value: newest[1] });
+    }
+    let vector = selected;
+    if (q.aggregation !== null) {
+      const { op, grouping } = q.aggregation;
+      const groups = new Map<string, { labels: Record<string, string>; values: number[] }>();
+      for (const { labels, value } of vector) {
+        const { __name__: _name, ...rest } = labels;
+        let key: Record<string, string> = {};
+        if (grouping?.by === true) key = Object.fromEntries(grouping.labels.filter((l) => rest[l] !== undefined).map((l) => [l, rest[l]!]));
+        else if (grouping?.by === false) key = Object.fromEntries(Object.entries(rest).filter(([l]) => !grouping.labels.includes(l as "service" | "route")));
+        const text = sortedLabels(key);
+        if (!groups.has(text)) groups.set(text, { labels: key, values: [] });
+        groups.get(text)!.values.push(value);
+      }
+      vector = [...groups.values()].map(({ labels, values }) => {
+        const sum = values.reduce((a, b) => a + b, 0);
+        const value = op === "sum" ? sum : op === "avg" ? sum / values.length : op === "min" ? Math.min(...values) : op === "max" ? Math.max(...values) : values.length;
+        return { labels, value };
+      });
+    }
+    if (q.scalar !== null) {
+      const { op, k } = q.scalar;
+      if (op === ">" || op === "<=") vector = vector.filter(({ value }) => (op === ">" ? value > k : value <= k));
+      else
+        vector = vector.map(({ labels: { __name__: _name, ...rest }, value }) => ({ labels: rest, value: op === "*" ? value * k : op === "+" ? value + k : value - k }));
+    }
+    for (const { labels, value } of vector) put(labels, t, value);
+  }
+  return [...out.keys()].sort().map((key) => ({
+    labels: JSON.parse(key) as Record<string, string>,
+    points: [...out.get(key)!.entries()].sort((a, b) => a[0] - b[0]),
+  }));
+};
+
+const PROMQL_LOOKBACK_S = 300;
+const MODEL_SEEDS = seedsFrom(process.env["SEED"], [seedOf("promql-model"), seedOf("promql-model-2")]);
+
+const gaugeData: fc.Arbitrary<GaugeSeries[]> = fc.uniqueArray(
+  fc.record({
+    service: fc.constantFrom("a", "b", "c"),
+    route: fc.constantFrom("/", "/pay", "/x"),
+    points: fc.uniqueArray(fc.tuple(fc.integer({ min: 1, max: 120 }), fc.integer({ min: -50, max: 50 })), { maxLength: 6, selector: ([at]) => at }),
+  }),
+  { maxLength: 6, selector: (s) => `${s.service} ${s.route}` },
+);
+
+const grouping: fc.Arbitrary<Grouping> = fc.oneof(
+  fc.constant(null),
+  fc.record({ by: fc.boolean(), labels: fc.subarray(["route", "service"] as ("service" | "route")[], { minLength: 1 }) }),
+);
+
+const modelQuery: fc.Arbitrary<ModelQuery> = fc.record({
+  service: fc.constantFrom(null, "a", "b"),
+  offsetS: fc.constantFrom(0 as const, 30 as const),
+  aggregation: fc.oneof(fc.constant(null), fc.record({ op: fc.constantFrom<Aggregation>("sum", "avg", "min", "max", "count"), grouping })),
+  scalar: fc.oneof(fc.constant(null), fc.record({ op: fc.constantFrom("*" as const, "+" as const, "-" as const, ">" as const, "<=" as const), k: fc.integer({ min: -3, max: 3 }) })),
+});
+
+const storeOf = (data: readonly GaugeSeries[], metric = "g"): Store => {
+  const store = openStore(":memory:");
+  store.insert({ points: data.flatMap((s) => s.points.map(([at, value]) => row(at, s.service, metric, { route: s.route }, value))) });
+  return store;
+};
+
+describe("PromQL against a model", () => {
+  it("gives the answer of the model for selectors, matchers, offsets, aggregations and operations with a scalar", () => {
+    for (const seed of MODEL_SEEDS)
+      fc.assert(
+        fc.property(gaugeData, modelQuery, (data, q) => {
+          const store = storeOf(data);
+          try {
+            const answer = promql(store.db, { ...MODEL_WINDOW, query: textOf(q) }, NOW);
+            const got = answer.series.map((s) => ({ labels: s.labels, points: s.points.map((p) => [(p.timeMs - T0) / S, rounded(p.value)]) }));
+            const want = modelAnswer(data, q).map((s) => ({ labels: s.labels, points: s.points.map(([at, value]) => [at, rounded(value)]) }));
+            expect(got).toEqual(want);
+          } finally {
+            store.close();
+          }
+        }),
+        { seed, numRuns: 150 },
+      );
+  });
+
+  it("gives increase(c[r]) = rate(c[r]) * r, and sum(c) = sum(sum by (route) (c))", () => {
+    // A counter: values that do not go down, thus with no reset
+    const counters = gaugeData.map((data) =>
+      data.map((s) => {
+        let total = 0;
+        return { ...s, points: [...s.points].sort((a, b) => a[0] - b[0]).map(([at, step]): [number, number] => [at, (total += Math.abs(step))]) };
+      }),
+    );
+    const run = (store: Store, query: string) =>
+      promql(store.db, { ...MODEL_WINDOW, query }, NOW).series.map((s) => ({ labels: s.labels, points: s.points.map((p) => [p.timeMs, rounded(p.value)]) }));
+    for (const seed of MODEL_SEEDS)
+      fc.assert(
+        fc.property(counters, fc.constantFrom(30, 60, 90), (data, rangeS) => {
+          const store = storeOf(data, "c");
+          try {
+            expect(run(store, `increase(c[${rangeS}s])`)).toEqual(run(store, `rate(c[${rangeS}s]) * ${rangeS}`));
+            expect(run(store, "sum(c)")).toEqual(run(store, "sum(sum by (route) (c))"));
+          } finally {
+            store.close();
+          }
+        }),
+        { seed, numRuns: 100 },
+      );
+  });
+
+  it("answers each text with series or a PromqlError with a position in the text", () => {
+    const pieces = fc.constantFrom("g", "c", "{", "}", "(", ")", "[", "]", " ", ",", "service", "=", "!=", "=~", '"a"', "sum", "by", "without", "rate", "offset", "5m", "30s", "1", "*", "+", ">", "bool", "histogram_quantile", "topk", "@", ":");
+    const store = storeOf([{ service: "a", route: "/", points: [[10, 1], [40, 3]] }]);
+    try {
+      for (const seed of MODEL_SEEDS)
+        fc.assert(
+          fc.property(fc.array(pieces, { maxLength: 12 }), (parts) => {
+            const query = parts.join("");
+            try {
+              promql(store.db, { ...MODEL_WINDOW, query }, NOW);
+            } catch (error) {
+              expect(error).toBeInstanceOf(PromqlError);
+              const { position } = error as PromqlError;
+              expect(position >= 0 && position <= query.length).toBe(true);
+            }
+          }),
+          { seed, numRuns: 400 },
+        );
     } finally {
       store.close();
     }
