@@ -5,6 +5,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app.tsx";
+import { readLink, withLink, type ViewLink } from "./link.ts";
 import type { SavedView, SinkQuery, TabId, ThemeMode } from "./model.ts";
 
 /** The options of a mount */
@@ -32,17 +33,59 @@ export interface MountOptions {
   readonly promql?: string | undefined;
   /** The TraceQL query that the traces view runs first. When it is given, the traces view opens the saved view "TraceQL", unless `saved` names another one. */
   readonly traceql?: string | undefined;
+  /** The first service filter. The default is all services. */
+  readonly service?: string | undefined;
+  /** The id of the first time range preset: `15m`, `1h`, `6h`, `24h` or `7d`. The default is `1h`. */
+  readonly range?: string | undefined;
+  /**
+   * When it is true, the URL of the page is the shareable link of the view. The views open the view of the link in the
+   * URL, before the other options. After each change of the view, they write it into the URL with `history.replaceState`.
+   * They keep the other keys of the URL. The default is false: the views do not read or change the URL.
+   */
+  readonly link?: boolean | undefined;
+  /** This function gets the view as a link: first, and then after each change of the view. */
+  readonly onLink?: ((link: ViewLink) => void) | undefined;
 }
+
+/** This function puts the link of the view into the URL of the page, and keeps its path, its other keys and its hash. */
+const writeLink = (link: ViewLink): void => {
+  const { pathname, search, hash } = globalThis.location;
+  const next = withLink(search, link);
+  if (next !== search) globalThis.history.replaceState(globalThis.history.state, "", `${pathname}${next}${hash}`);
+};
 
 /** This function renders the views into `element` and gives the function that removes them. */
 export const mount = (element: Element, options: MountOptions): (() => void) => {
+  const first: MountOptions = options.link === true ? { ...options, ...readLink(globalThis.location.search) } : options;
+  const onLink =
+    options.link === true
+      ? (link: ViewLink): void => {
+          writeLink(link);
+          options.onLink?.(link);
+        }
+      : options.onLink;
   const root = createRoot(element);
   root.render(
     <StrictMode>
-      <App query={options.query} mode={options.mode} tab={options.tab} trace={options.trace} saved={options.saved} span={options.span} now={options.now} logql={options.logql} promql={options.promql} traceql={options.traceql} />
+      <App
+        query={first.query}
+        mode={first.mode}
+        tab={first.tab}
+        trace={first.trace}
+        saved={first.saved}
+        span={first.span}
+        now={first.now}
+        logql={first.logql}
+        promql={first.promql}
+        traceql={first.traceql}
+        service={first.service}
+        range={first.range}
+        onLink={onLink}
+      />
     </StrictMode>,
   );
   return () => root.unmount();
 };
 
 export type { SinkParams, SinkQuery, SinkRoute, TabId, ThemeMode } from "./model.ts";
+export type { ViewLink } from "./link.ts";

@@ -102,6 +102,22 @@ sends one TraceQL query. The options `trace`, `span`, `logql`, `promql`, `traceq
 With `promql` and no `tab`, the page opens the Metrics tab. With `saved` or `traceql` and no `tab`, the page opens the
 Traces tab.
 
+## Shareable link
+
+The URL of the demo is a shareable link of the view. `?service=<name>` and `?range=15m|1h|6h|24h|7d` set the service and
+the time range. After each change of the view, the demo writes the tab, the service, the range, the saved view, the
+query texts and the open trace into the URL. A person who opens that URL gets the same view.
+
+A page sets the option `link: true` of `mount` to get the same link. The views then read their first view from the URL,
+before the other options. They write each change into the URL with `history.replaceState`, and they keep the other keys
+of the URL. Without `link`, the views do not read or change the URL. The option `onLink` gets each view as an object.
+
+The root entry has the functions of the link, with no browser API:
+
+- `readLink(search)` reads a view from the search part of a URL. It ignores the keys that are not valid.
+- `linkSearch(view)` writes a view as the search part of a URL.
+- `withLink(search, view)` puts a view into the search part of the URL of a page, and keeps its other keys.
+
 The demo has no sink. Its sample answers only a small part of each query language, and refuses the other queries:
 
 - LogQL: a service selector, line filters and `count_over_time`, with `sum by (service)`.
