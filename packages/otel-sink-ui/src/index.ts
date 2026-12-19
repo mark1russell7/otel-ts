@@ -8,4 +8,5 @@ export * from "./metrics.ts";
 export * from "./traces.ts";
 export * from "./traceql.ts";
 export * from "./shape.ts";
+export * from "./link.ts";
 export { sampleLogs, sampleQuery, sampleServices, sampleShapeRecord, sampleSpans, sampleTraces } from "./sample.ts";

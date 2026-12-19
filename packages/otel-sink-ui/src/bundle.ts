@@ -10,3 +10,4 @@ page.__grafana_build_path__ ??= new URL("./", import.meta.url).href;
 export { mount, type MountOptions } from "./mount.tsx";
 export { sampleQuery } from "./sample.ts";
 export { logParams, readLogs, readServices, serviceParams } from "./model.ts";
+export { linkSearch, readLink, withLink, type ViewLink } from "./link.ts";
