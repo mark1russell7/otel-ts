@@ -1,7 +1,7 @@
 // The screenshot gate of the views: it serves dist/bundle with the content security policy of a page of the site
 // (no eval, connect-src 'self'), opens the demo in headless Chrome at 1280 and 390 wide, in dark and light, and writes
 // a PNG of each view (the logs, the trace search, one failed trace with its span details, events and links) to the folder of its
-// argument. It also shows the series of a LogQL metric query and the problem of a refused LogQL query. In the metrics
+// argument. It also shows the series of a LogQL metric query, the problem of a refused LogQL query and the recent queries. In the metrics
 // view, it shows the series of a PromQL query and the problem of a refused PromQL query. It fails in these conditions:
 //
 // - a view does not render;
@@ -22,6 +22,7 @@ import { tmpdir } from "node:os";
 import { dirname, extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { HISTORY_KEY, type PastQuery } from "../src/history.ts";
 import { metricQuery } from "../src/metrics.ts";
 import { sampleSpans } from "../src/sample.ts";
 import { readGate, type GateView } from "./gate.ts";
@@ -143,12 +144,16 @@ setInterval(() => {
 }, 250);
 </script>`;
 
-/** The frame page of the gate: the demo in an iframe of the width of the screen, and a copy of its DOM */
-const framePage = (src: string, width: number, height: number): string => `<!doctype html><html><head><meta charset="utf-8"><title>gate</title>
+/**
+ * The frame page of the gate: the demo in an iframe of the width of the screen, and a copy of its DOM. With `past`, it
+ * stores these queries as the history of the browser before the demo loads, and opens the list of the recent queries.
+ */
+const framePage = (src: string, width: number, height: number, past: readonly PastQuery[] = []): string => `<!doctype html><html><head><meta charset="utf-8"><title>gate</title>
 <style>html, body { margin: 0; overflow: hidden; background: #808080; } iframe { display: block; border: 0; }</style></head><body>
+<script>const past = ${JSON.stringify(past)}; if (past.length > 0) localStorage.setItem("${HISTORY_KEY}", JSON.stringify(past));</script>
 <iframe id="demo" src="${src}" style="width: ${width}px; height: ${height}px"></iframe>
 <template id="demo-dom"></template>
-<script>setInterval(() => { const d = document.getElementById("demo").contentDocument; if (d && d.body) document.getElementById("demo-dom").innerHTML = d.body.innerHTML; }, 250);</script>
+<script>setInterval(() => { const d = document.getElementById("demo").contentDocument; if (!d || !d.body) return; if (past.length > 0) d.querySelector('[data-testid="recent-queries"][aria-expanded="false"]')?.click(); document.getElementById("demo-dom").innerHTML = d.body.innerHTML; }, 250);</script>
 </body></html>`;
 
 /** The fixed clock of the demo, so each run shows the same records */
@@ -159,13 +164,22 @@ const FAILED = sampleSpans(NOW, 11);
 const failedSpan = FAILED.find((s) => s.status === 2 && s.parentId !== null);
 
 /** The views of the gate, each with the search of its demo page. The search has only ids of the sample. */
-const VIEWS: readonly { readonly name: GateView; readonly search: string }[] = [
+const VIEWS: readonly { readonly name: GateView; readonly search: string; readonly past?: readonly PastQuery[] }[] = [
   { name: "logs", search: "" },
   { name: "traces", search: "&tab=traces" },
   { name: "trace", search: `&tab=traces&trace=${failedSpan?.traceId ?? ""}&span=${failedSpan?.spanId ?? ""}` },
   { name: "logql", search: `&logql=${encodeURIComponent('sum by (service) (count_over_time({service=~".+"}[5m]))')}` },
   // A sink refuses line_format, and the sample refuses it too: the view shows the problem and marks its position.
   { name: "logql-problem", search: `&logql=${encodeURIComponent('{service="checkout"} |= "503" | line_format "{{.body}}"')}` },
+  // The open list of the recent queries, under the LogQL box. One query is longer than the narrow screen.
+  {
+    name: "recent",
+    search: `&logql=${encodeURIComponent('count_over_time({service="checkout"}[5m])')}`,
+    past: [
+      { language: "LogQL", query: 'sum by (service) (count_over_time({service=~".+"} |= "a text that is longer than the narrow screen" [5m]))' },
+      { language: "LogQL", query: '{service="checkout"} |= "503"' },
+    ],
+  },
   // The query of a picked metric: the page opens the metrics view, and the picker shows the metric.
   { name: "metrics", search: `&promql=${encodeURIComponent(metricQuery("nodejs.eventloop.delay.max"))}` },
   // A sink answers offset, and the sample refuses it: the view shows the problem and marks its position.
@@ -187,7 +201,7 @@ const server = createServer((req, res) => {
     const view = VIEWS.find((v) => v.name === url.searchParams.get("view")) ?? VIEWS[0];
     if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) return void res.writeHead(400).end();
     res.writeHead(200, { "content-type": "text/html", "content-security-policy": POLICY });
-    return void res.end(framePage(`/demo.html?mode=${mode}&now=${NOW}${view?.search ?? ""}`, width, height));
+    return void res.end(framePage(`/demo.html?mode=${mode}&now=${NOW}${view?.search ?? ""}`, width, height, view?.past));
   }
   const path = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, "");
   const file = join(root, path === "" ? "demo.html" : path);

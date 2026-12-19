@@ -19,6 +19,10 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   axis. Each event of a span has a mark on its bar. A pointer or the focus on a mark shows the name and
   the time of the event. A span opens its details: its times, its ids, its status message and its scope. The details also show its
   attributes, its resource, its events, its links and its log records.
+- the recent queries of each query box: the last 50 LogQL and PromQL queries together, with the newest first. A press on
+  a query runs it again and moves it to the first place. They stay in the local storage of the browser, under the key
+  `otel-sink-ui.query-history`. When the browser refuses its storage, they stay until the page closes. The first query
+  of a link (`logql`, `promql`) is not in the list.
 - the saved view "Shape" of the traces view: the record of the daily checks of the shape of the traces. It comes from
   the route `trace-shape/ratchet` of a sink with the daily check. Each service shows each measure with its newest value, its level,
   its limit and its state: gain, hold, loss or too few runs. A measure of a service that stopped its traces shows as quiet,

@@ -1,13 +1,14 @@
 /**
  * The parts that the two query views share: the LogQL mode of the logs view and the metrics view. They are the query
- * box with its example queries, the problem of a refused query with a mark at its position, and the chart of the
- * series with the list of their labels.
+ * box with its recent queries and its example queries, the problem of a refused query with a mark at its position, and
+ * the chart of the series with the list of their labels.
  */
 import { applyFieldOverrides, dateTime, FieldColorModeId, FieldType, toDataFrame, type DataFrame, type GrafanaTheme2 } from "@grafana/data";
 import { GraphDrawStyle, LegendDisplayMode, VisibilityMode } from "@grafana/schema";
 import { Button, EmptyState, Input, TimeSeries } from "@grafana/ui";
-import { useId, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useId, useMemo, type CSSProperties, type ReactNode } from "react";
 import { seriesTable, valueText, type QueryExample, type SeriesResult, type SeriesRow, type TimeRange } from "./model.ts";
+import { RecentQueries, type QueryBoxState } from "./query-box.tsx";
 import { colorsOf } from "./shared.ts";
 import { durationText } from "./traces.ts";
 
@@ -44,45 +45,6 @@ const seriesFrames = (series: readonly SeriesRow[], theme: GrafanaTheme2, name: 
 export const seriesCountText = (result: SeriesResult): string => {
   const step = result.stepMs > 0 ? `, a point each ${durationText(result.stepMs)}` : "";
   return `${result.series.length} series${step}${result.truncated ? ` (the first ${result.series.length})` : ""}`;
-};
-
-/** The state of a query box: the text in the box, and the query that runs */
-export interface QueryBoxState {
-  /** The text in the box */
-  readonly draft: string;
-  readonly setDraft: (text: string) => void;
-  /** The query that runs. Each run is a new object, so the same query runs again. Give it to the keys of the load. */
-  readonly run: { readonly text: string };
-  /** This function puts a query in the box and runs it. */
-  readonly start: (text: string) => void;
-  readonly input: RefObject<HTMLInputElement | null>;
-  /** This function puts the last query back in the box, and selects the character at a position. */
-  readonly showPosition: (position: number) => void;
-}
-
-/**
- * This hook gives the state of a query box. `first` is the query that runs first, when it is given. `onRun` gets each
- * query that runs.
- */
-export const useQueryBox = (first: string | undefined, onRun?: (text: string) => void): QueryBoxState => {
-  const [draft, setDraft] = useState(first ?? "");
-  const [run, setRun] = useState({ text: first ?? "" });
-  const input = useRef<HTMLInputElement | null>(null);
-  const start = (text: string): void => {
-    setDraft(text);
-    setRun({ text });
-    onRun?.(text);
-  };
-  const showPosition = (position: number): void => {
-    setDraft(run.text);
-    requestAnimationFrame(() => {
-      const element = input.current;
-      if (element === null) return;
-      element.focus();
-      element.setSelectionRange(position, Math.min(position + 1, element.value.length));
-    });
-  };
-  return { draft, setDraft, run, start, input, showPosition };
 };
 
 interface QueryButtonsProps {
@@ -126,8 +88,6 @@ export const QueryButtons = ({ label, queries, theme, onPick }: QueryButtonsProp
 
 interface QueryBoxProps {
   readonly box: QueryBoxState;
-  /** The name of the query language, for example "LogQL" */
-  readonly language: string;
   readonly placeholder: string;
   readonly examples: readonly QueryExample[];
   /** The problem of the query that ran, when the sink refused it */
@@ -138,11 +98,12 @@ interface QueryBoxProps {
 }
 
 /**
- * The query box of a view: one input, a run button and the example queries. Under them, it shows the problem of a
- * refused query with a mark at its position.
+ * The query box of a view: one input, a run button, the recent queries and the example queries. Under them, it shows
+ * the problem of a refused query with a mark at its position.
  */
-export const QueryBox = ({ box, language, placeholder, examples, failed, problemTestId, theme }: QueryBoxProps): ReactNode => {
+export const QueryBox = ({ box, placeholder, examples, failed, problemTestId, theme }: QueryBoxProps): ReactNode => {
   const problemId = useId();
+  const { language } = box;
   const position = failed?.position;
   return (
     <>
@@ -172,6 +133,7 @@ export const QueryBox = ({ box, language, placeholder, examples, failed, problem
           Run
         </Button>
       </form>
+      <RecentQueries box={box} theme={theme} />
       <QueryButtons label="Examples:" queries={examples} theme={theme} onPick={box.start} />
       {/* The live region stays in the page, so a screen reader reads each new problem. */}
       <div id={problemId} aria-live="polite" aria-atomic="true">
