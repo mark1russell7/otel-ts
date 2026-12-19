@@ -32,6 +32,16 @@ const METRIC_PARTS: readonly GatePart[] = [
   { re: /data-testid="metric-picker"/g, missing: "the metrics view shows no metric picker" },
 ];
 
+/**
+ * The parts of the series of a picked metric: the unit of the metric, and the smallest, largest and last values of each
+ * series in the legend
+ */
+const METRIC_SERIES_PARTS: readonly GatePart[] = [
+  ...METRIC_PARTS,
+  { re: /data-testid="series-unit"/g, missing: "the series of a picked metric show no unit" },
+  { re: /data-series-stats=/g, missing: "the legend shows no smallest, largest and last values" },
+];
+
 /** The parts of each result of a TraceQL query: the first matched spans, and the fields of `select` */
 const TRACEQL_PARTS: readonly GatePart[] = [
   { re: /data-set-span=/g, missing: "the TraceQL results show no matched span" },
@@ -50,7 +60,7 @@ const COUNTS: Readonly<
   trace: { records: /role="treeitem"/g, charts: /data-testid="span-details"/g, noRecords: "the waterfall shows no span", noCharts: "the span details are not open", parts: TRACE_PARTS },
   logql: { records: /<li [^>]*data-series=/g, charts: /class="u-over"/g, noRecords: "the LogQL view shows no series", noCharts: "the LogQL series chart did not render" },
   "logql-problem": { records: /<mark[ >]/g, charts: /data-testid="logql-problem"/g, noRecords: "the LogQL problem has no mark at its position", noCharts: "the LogQL view shows no problem" },
-  metrics: { records: /<li [^>]*data-series=/g, charts: /class="u-over"/g, noRecords: "the metrics view shows no series", noCharts: "the metrics chart did not render", parts: METRIC_PARTS },
+  metrics: { records: /<li [^>]*data-series=/g, charts: /class="u-over"/g, noRecords: "the metrics view shows no series", noCharts: "the metrics chart did not render", parts: METRIC_SERIES_PARTS },
   "promql-problem": {
     records: /<mark[ >]/g,
     charts: /data-testid="promql-problem"/g,

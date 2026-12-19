@@ -13,6 +13,7 @@ import {
   readMetricNames,
   readPromql,
   SERIES_LIMIT,
+  unitOfQuery,
   type MetricName,
 } from "./metrics.ts";
 import { positionOf, problemOf, rangeOf, readSeries, type SeriesResult } from "./model.ts";
@@ -36,6 +37,23 @@ describe("metric names", () => {
     ]);
   });
 
+  it("reads the unit of each metric, and gives no unit for a row with no unit, an empty unit or a unit that is not text", () => {
+    const answer = [
+      { name: "a", count: 1, lastMs: 5, services: [], unit: "s" },
+      { name: "b", count: 1, lastMs: 5, services: [], unit: "" },
+      { name: "c", count: 1, lastMs: 5, services: [], unit: 3 },
+      { name: "d", count: 1, lastMs: 5, services: [] },
+    ];
+    const read = readMetricNames(answer);
+    expect(read.map((m) => [m.name, m.unit])).toEqual([
+      ["a", "s"],
+      ["b", undefined],
+      ["c", undefined],
+      ["d", undefined],
+    ]);
+    expect(read.filter((m) => "unit" in m).map((m) => m.name)).toEqual(["a"]);
+  });
+
   it("reads the answer of a procedure host, an object with the field names, and gives no names for other answers", () => {
     expect(readMetricNames({ names: [{ name: "up", count: 1, lastMs: 5, services: ["api"] }] })).toEqual([{ name: "up", count: 1, lastMs: 5, services: ["api"] }]);
     for (const answer of [null, {}, "up", { names: "up" }, { problems: ["bad"] }]) expect(readMetricNames(answer)).toEqual([]);
@@ -44,6 +62,20 @@ describe("metric names", () => {
   it("gives the detail of a metric: the count of its points and its services", () => {
     expect(metricDetail({ name: "up", count: 240, lastMs: NOW, services: ["api", "web"] })).toBe("points: 240 · api, web");
     expect(metricDetail({ name: "up", count: 0, lastMs: 0, services: [] })).toBe("points: 0");
+    expect(metricDetail({ name: "heap", count: 3, lastMs: 0, services: ["api"], unit: "By" })).toBe("points: 3 · unit: By · api");
+  });
+
+  it("gives the unit of the query of a picked metric, and no unit for a query of another form", () => {
+    const all: readonly MetricName[] = [
+      { name: "nodejs.eventloop.delay.max", count: 1, lastMs: 0, services: [], unit: "s" },
+      { name: "up", count: 1, lastMs: 0, services: [] },
+    ];
+    expect(unitOfQuery(all, metricQuery("nodejs.eventloop.delay.max"))).toBe("s");
+    expect(unitOfQuery(all, `  ${metricQuery("nodejs.eventloop.delay.max")} `)).toBe("s");
+    expect(unitOfQuery(all, metricQuery("up"))).toBeUndefined();
+    // rate changes the unit: the view does not show the unit of the metric for it.
+    expect(unitOfQuery(all, "sum by (service) (rate(nodejs_eventloop_delay_max[5m]))")).toBeUndefined();
+    expect(unitOfQuery(all, metricQuery("other"))).toBeUndefined();
   });
 });
 
@@ -121,6 +153,7 @@ describe("sample metrics", () => {
     // A point each 30 seconds of one hour, of 3 services. The time of a state and the heap of a space have 2 series for each service.
     expect(all.map((m) => m.count)).toEqual([360, 720, 360, 720]);
     expect(all.every((m) => m.lastMs === NOW - 30_000 && m.services.join() === "checkout,gateway,inventory")).toBe(true);
+    expect(all.map((m) => m.unit)).toEqual(["s", "s", "1", "By"]);
     expect((await names("gateway")).map((m) => [m.count, m.services])).toEqual([
       [120, ["gateway"]],
       [240, ["gateway"]],

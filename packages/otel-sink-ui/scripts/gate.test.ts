@@ -98,7 +98,8 @@ describe("readGate", () => {
 
   it("counts the series of the metrics view, and the mark and problem of a refused PromQL query", () => {
     const view = 'role="tab" role="tab" role="tab" role="tab" data-view="metrics" data-testid="metric-picker"';
-    const series = readGate(frame(FIT, [], `${view} class="u-over" <li data-series="a" style="x"> <li data-series="b" style="x">`), "metrics-390-dark", 390, "metrics");
+    const legend = 'data-testid="series-unit" <span data-series-stats="">';
+    const series = readGate(frame(FIT, [], `${view} ${legend} class="u-over" <li data-series="a" style="x"> <li data-series="b" style="x">`), "metrics-390-dark", 390, "metrics");
     expect(series).toMatchObject({ records: 2, charts: 1, problems: [] });
     const problem = readGate(frame(FIT, [], `${view} data-testid="promql-problem" <mark style="x">o</mark>`), "promql-problem-390-dark", 390, "promql-problem");
     expect(problem).toMatchObject({ records: 1, charts: 1, problems: [] });
@@ -111,6 +112,8 @@ describe("readGate", () => {
       "x: the metrics chart did not render",
       "x: the metrics view did not render",
       "x: the metrics view shows no metric picker",
+      "x: the series of a picked metric show no unit",
+      "x: the legend shows no smallest, largest and last values",
     ]);
     expect(readGate(frame(FIT, [], `${tabs} data-view="metrics" data-testid="metric-picker"`), "x", 390, "promql-problem").problems).toEqual([
       "x: the PromQL problem has no mark at its position",

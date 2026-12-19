@@ -516,6 +516,11 @@ export interface NameView {
   readonly lastMs: number;
   /** The services of the rows, in the order of their names */
   readonly services: readonly string[];
+  /**
+   * The unit of a metric in the form of UCUM, for example `s` or `By`. A span, an event and a metric with no unit have
+   * none. When the points of a metric have more than one unit, the unit is the last of them in the order of the text.
+   */
+  readonly unit?: string;
 }
 
 /** The window and the signal of a query of names */
@@ -529,11 +534,11 @@ export const nameWindowProblems = (window: NameWindow): string[] => [
   ...((NAME_SIGNALS as readonly string[]).includes(window.signal) ? [] : [`of must be one of ${NAME_SIGNALS.join(", ")}`]),
 ];
 
-/** The table, the name column and the time column of each signal of a query of names */
-const NAME_SOURCES: Readonly<Record<NameSignal, { readonly from: string; readonly name: string; readonly time: string }>> = {
-  metrics: { from: "points", name: "metric", time: "time_ns" },
-  spans: { from: "spans", name: "name", time: "start_ns" },
-  events: { from: ALL_LOGS, name: "event_name", time: "time_ns" },
+/** The table, the name column, the time column and the unit column of each signal of a query of names */
+const NAME_SOURCES: Readonly<Record<NameSignal, { readonly from: string; readonly name: string; readonly time: string; readonly unit: string }>> = {
+  metrics: { from: "points", name: "metric", time: "time_ns", unit: "MAX(unit)" },
+  spans: { from: "spans", name: "name", time: "start_ns", unit: "NULL" },
+  events: { from: ALL_LOGS, name: "event_name", time: "time_ns", unit: "NULL" },
 };
 
 /**
@@ -544,7 +549,7 @@ const NAME_SOURCES: Readonly<Record<NameSignal, { readonly from: string; readonl
 export const namesQuery = (window: NameWindow): SqlPart => {
   const source = NAME_SOURCES[window.signal as NameSignal];
   return {
-    sql: `SELECT ${source.name} AS name, COUNT(*) AS count, MAX(${source.time}) / 1000000 AS lastMs, json_group_array(DISTINCT service) AS services
+    sql: `SELECT ${source.name} AS name, COUNT(*) AS count, MAX(${source.time}) / 1000000 AS lastMs, json_group_array(DISTINCT service) AS services, ${source.unit} AS unit
        FROM ${source.from} WHERE ${source.name} IS NOT NULL AND ${source.time} >= ?${serviceFilter(window, source.time)}
        GROUP BY +${source.name} ORDER BY +${source.name} LIMIT ?`,
     params: [sinceNs(window), ...serviceParam(window), window.limit],
@@ -565,5 +570,6 @@ export const names = (db: DatabaseSync, window: NameWindow): NameView[] => {
       count: Number(row["count"]),
       lastMs: Number(row["lastMs"]),
       services: (JSON.parse(String(row["services"])) as string[]).sort(),
+      ...(typeof row["unit"] === "string" && row["unit"] !== "" ? { unit: row["unit"] } : {}),
     }));
 };
