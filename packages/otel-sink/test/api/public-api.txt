@@ -14,6 +14,7 @@ BudgetView: dist/slo.d.ts#BudgetView
 CHECKPOINT_NOTE_KINDS: dist/store.d.ts#CHECKPOINT_NOTE_KINDS
 CONVENTION_NAMESPACES: dist/shape.d.ts#CONVENTION_NAMESPACES
 COVERAGE_SIGNALS: dist/coverage.d.ts#COVERAGE_SIGNALS
+CROSS_SERVICE_TRACES: dist/shape-floor.d.ts#CROSS_SERVICE_TRACES
 CheckpointNoteKind: dist/store.d.ts#CheckpointNoteKind
 CheckpointPlace: dist/store.d.ts#CheckpointPlace
 CheckpointStats: dist/store.d.ts#CheckpointStats
@@ -171,9 +172,13 @@ TRACEQL_STATUSES: dist/traceql.d.ts#TRACEQL_STATUSES
 TRACEQL_TRACE_SPANS: dist/traceql.d.ts#TRACEQL_TRACE_SPANS
 TRACE_ID: dist/query.d.ts#TRACE_ID
 TRACE_ID_KEY: dist/coverage.d.ts#TRACE_ID_KEY
+TRACE_SHAPE_FLOOR_MEASURES: dist/shape-floor.d.ts#TRACE_SHAPE_FLOOR_MEASURES
 TRACE_SHAPE_MEASURES: dist/shape.d.ts#TRACE_SHAPE_MEASURES
 TraceDetail: dist/query.d.ts#TraceDetail
 TraceShape: dist/shape.d.ts#TraceShape
+TraceShapeBreak: dist/shape-floor.d.ts#TraceShapeBreak
+TraceShapeFloor: dist/shape-floor.d.ts#TraceShapeFloor
+TraceShapeFloors: dist/shape-floor.d.ts#TraceShapeFloors
 TraceShapeMeasure: dist/shape.d.ts#TraceShapeMeasure
 TraceShapeOptions: dist/shape.d.ts#TraceShapeOptions
 TraceShapeRatchetOptions: dist/shape-ratchet.d.ts#TraceShapeRatchetOptions
@@ -268,6 +273,7 @@ spanRows: dist/otlp.d.ts#spanRows
 trace: dist/query.d.ts#trace
 traceSearch: dist/query.d.ts#traceSearch
 traceShape: dist/shape.d.ts#traceShape
+traceShapeBreaks: dist/shape-floor.d.ts#traceShapeBreaks
 traceShapeLosses: dist/shape-ratchet.d.ts#traceShapeLosses
 traceShapeRatchet: dist/shape-ratchet.d.ts#traceShapeRatchet
 traceShapeReadings: dist/shape.d.ts#traceShapeReadings
@@ -1180,6 +1186,37 @@ export declare const shapeRecord: (db: DatabaseSync, options?: ShapeCheckOptions
 
 ### dist/shape-check.d.ts#shapeRuns
 export declare const shapeRuns: (db: DatabaseSync, limit?: number) => TraceShapeRun[];
+
+### dist/shape-floor.d.ts#CROSS_SERVICE_TRACES
+export declare const CROSS_SERVICE_TRACES = "cross_service.traces";
+
+### dist/shape-floor.d.ts#TRACE_SHAPE_FLOOR_MEASURES
+export declare const TRACE_SHAPE_FLOOR_MEASURES: readonly TraceShapeMeasure[];
+
+### dist/shape-floor.d.ts#TraceShapeBreak
+export interface TraceShapeBreak {
+    readonly service: string | null;
+    readonly measure: string;
+    readonly better: ShapeDirection;
+    readonly limit: number;
+    readonly value: number | null;
+}
+
+### dist/shape-floor.d.ts#TraceShapeFloor
+export interface TraceShapeFloor {
+    readonly service: string;
+    readonly measure: string;
+    readonly limit: number;
+}
+
+### dist/shape-floor.d.ts#TraceShapeFloors
+export interface TraceShapeFloors {
+    readonly services?: readonly TraceShapeFloor[] | undefined;
+    readonly crossService?: number | undefined;
+}
+
+### dist/shape-floor.d.ts#traceShapeBreaks
+export declare const traceShapeBreaks: (shape: TraceShape, floors: TraceShapeFloors, measures?: readonly TraceShapeMeasure[]) => TraceShapeBreak[];
 
 ### dist/shape-ratchet.d.ts#TraceShapeRatchetOptions
 export type TraceShapeRatchetOptions = Pick<RatchetOptions, "window" | "recent" | "k">;
