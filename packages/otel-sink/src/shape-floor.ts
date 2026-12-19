@@ -85,13 +85,11 @@ export const traceShapeBreaks = (
     const limit = finiteLimit(floors.crossService, CROSS_SERVICE_TRACES);
     if (worse(shape.crossService, limit, "higher")) breaks.push({ service: null, measure: CROSS_SERVICE_TRACES, better: "higher", limit, value: shape.crossService });
   }
-  const byId = new Map(measures.map((measure) => [measure.id, measure]));
-  const views = new Map(shape.services.map((view) => [view.service, view]));
   for (const floor of floors.services ?? []) {
-    const measure = byId.get(floor.measure);
+    const measure = measures.find((candidate) => candidate.id === floor.measure);
     if (measure === undefined) throw new RangeError(`The floor of ${floor.service} names the measure ${floor.measure}, which is not a measure of the shape`);
     const limit = finiteLimit(floor.limit, `${floor.service} ${floor.measure}`);
-    const view = views.get(floor.service);
+    const view = shape.services.find((candidate) => candidate.service === floor.service);
     const value = view === undefined ? null : measure.read(view);
     if (value === null || worse(value, limit, measure.better)) breaks.push({ service: floor.service, measure: measure.id, better: measure.better, limit, value });
   }
