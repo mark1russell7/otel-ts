@@ -136,6 +136,12 @@ describe("the lifecycle of the service", () => {
       expect(slow.map((span) => [span.name, span.durationMs])).toEqual([["GET /slow", 250]]);
       const failed = (await (await fetch(url("/api/errors"))).json()) as { spans: { name: string }[]; logs: { body: string }[] };
       expect([failed.spans.map((span) => span.name), failed.logs.map((log) => log.body)]).toEqual([["SELECT"], ["the query failed"]]);
+      // The person filter of the errors and of the trace search: no record is of the person "nobody", and a long person gets 400
+      expect(await (await fetch(url("/api/errors?enduser=nobody"))).json()).toEqual({ spans: [], logs: [] });
+      expect(await (await fetch(url("/api/traces?enduser=nobody"))).json()).toEqual([]);
+      expect((await (await fetch(url("/api/traces?status=2"))).json()) as unknown[]).toHaveLength(1);
+      expect((await fetch(url(`/api/errors?enduser=${"x".repeat(300)}`))).status).toBe(400);
+      expect((await fetch(url(`/api/traces?enduser=${"x".repeat(300)}`))).status).toBe(400);
       const one = (await (await fetch(url(`/api/trace?id=${traceId(1)}`))).json()) as { spans: unknown[]; logs: unknown[] };
       expect([one.spans.length, one.logs.length]).toEqual([2, 1]);
       const stats = (await (await fetch(url("/api/stats"))).json()) as { sizes: { events: Record<string, { rows: number }> } & Record<string, { rows: number }> };

@@ -24,6 +24,7 @@ DEFAULT_COVERAGE_KEYS: dist/coverage.d.ts#DEFAULT_COVERAGE_KEYS
 DEFAULT_PROFILE_RULE: dist/retention.d.ts#DEFAULT_PROFILE_RULE
 DEFAULT_RETENTION: dist/retention.d.ts#DEFAULT_RETENTION
 ERROR_SEVERITY: dist/query.d.ts#ERROR_SEVERITY
+ErrorWindow: dist/query.d.ts#ErrorWindow
 EventRule: dist/retention.d.ts#EventRule
 EventWindow: dist/query.d.ts#EventWindow
 FAST_BURN: dist/slo.d.ts#FAST_BURN
@@ -66,6 +67,7 @@ type LogsExport: @mark1russell7/otel-ts/otlp#LogsExport (external)
 MAX_BODY_BYTES: dist/api.d.ts#MAX_BODY_BYTES
 MAX_COVERAGE_KEYS: dist/coverage.d.ts#MAX_COVERAGE_KEYS
 MAX_COVERAGE_KEY_LENGTH: dist/coverage.d.ts#MAX_COVERAGE_KEY_LENGTH
+MAX_ENDUSER: dist/query.d.ts#MAX_ENDUSER
 MAX_LIMIT: dist/query.d.ts#MAX_LIMIT
 MAX_PATTERN: dist/logql.d.ts#MAX_PATTERN
 MAX_POINTS: dist/logql.d.ts#MAX_POINTS
@@ -212,6 +214,9 @@ coverageWindowOf: dist/api.d.ts#coverageWindowOf
 coverageWindowProblems: dist/coverage.d.ts#coverageWindowProblems
 declare: dist/index.d.ts#declare
 downTime: dist/slo.d.ts#downTime
+enduserProblems: dist/query.d.ts#enduserProblems
+errorWindowOf: dist/api.d.ts#errorWindowOf
+errorWindowProblems: dist/query.d.ts#errorWindowProblems
 errors: dist/query.d.ts#errors
 eventRuleOf: dist/retention.d.ts#eventRuleOf
 eventSizeKey: dist/store.d.ts#eventSizeKey
@@ -320,6 +325,9 @@ export declare const attachApi: (svc: ServiceBuilder, options: ApiOptions) => Se
 
 ### dist/api.d.ts#coverageWindowOf
 export declare const coverageWindowOf: (url: string | undefined, nowMs: number) => CoverageWindow;
+
+### dist/api.d.ts#errorWindowOf
+export declare const errorWindowOf: (url: string | undefined, nowMs: number) => ErrorWindow;
 
 ### dist/api.d.ts#eventWindowOf
 export declare const eventWindowOf: (url: string | undefined, nowMs: number) => EventWindow;
@@ -838,6 +846,11 @@ export declare const promqlWindowProblems: (window: PromqlWindow, nowMs: number)
 ### dist/query.d.ts#ERROR_SEVERITY
 export declare const ERROR_SEVERITY = 17;
 
+### dist/query.d.ts#ErrorWindow
+export interface ErrorWindow extends Window {
+    readonly enduser?: string | undefined;
+}
+
 ### dist/query.d.ts#EventWindow
 export interface EventWindow extends Window {
     readonly name: string;
@@ -882,6 +895,9 @@ export interface LogWindow extends Window {
     readonly severity?: number | undefined;
     readonly text?: string | undefined;
 }
+
+### dist/query.d.ts#MAX_ENDUSER
+export declare const MAX_ENDUSER = 256;
 
 ### dist/query.d.ts#MAX_LIMIT
 export declare const MAX_LIMIT = 1000;
@@ -1007,6 +1023,7 @@ export interface TraceView {
     readonly spans: number;
     readonly failed: number;
     readonly services: readonly string[];
+    readonly endusers: readonly string[];
 }
 
 ### dist/query.d.ts#TraceWindow
@@ -1014,6 +1031,7 @@ export interface TraceWindow extends Window {
     readonly name?: string | undefined;
     readonly minMs?: number | undefined;
     readonly status?: number | undefined;
+    readonly enduser?: string | undefined;
 }
 
 ### dist/query.d.ts#Window
@@ -1024,8 +1042,14 @@ export interface Window {
     readonly untilMs?: number | undefined;
 }
 
+### dist/query.d.ts#enduserProblems
+export declare const enduserProblems: (enduser: string | undefined) => string[];
+
+### dist/query.d.ts#errorWindowProblems
+export declare const errorWindowProblems: (window: ErrorWindow) => string[];
+
 ### dist/query.d.ts#errors
-export declare const errors: (db: DatabaseSync, window: Window) => {
+export declare const errors: (db: DatabaseSync, window: ErrorWindow) => {
     readonly spans: SpanView[];
     readonly logs: LogView[];
 };
