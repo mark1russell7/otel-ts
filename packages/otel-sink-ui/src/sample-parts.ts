@@ -4,7 +4,7 @@
  * sink reads each query with the grammar of Grafana. It also has the row of a trace from its spans.
  */
 import type { SeriesRow, SinkParams } from "./model.ts";
-import { SPAN_STATUS, type SpanRow, type TraceRow } from "./traces.ts";
+import { SPAN_STATUS, spanPerson, type SpanRow, type TraceRow } from "./traces.ts";
 
 /** The services of the sample data */
 export const SAMPLE_SERVICES: readonly ["checkout", "inventory", "gateway"] = ["checkout", "inventory", "gateway"];
@@ -25,6 +25,7 @@ export const traceRowOf = (spans: readonly SpanRow[]): TraceRow => {
     spans: spans.length,
     failed: spans.filter((s) => s.status === SPAN_STATUS.error).length,
     services: [...new Set(spans.map((s) => s.service))].sort(),
+    endusers: [...new Set(spans.flatMap((s) => spanPerson(s) ?? []))].sort(),
   };
 };
 

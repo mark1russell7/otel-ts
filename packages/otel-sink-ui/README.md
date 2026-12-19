@@ -19,6 +19,8 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   axis. Each event of a span has a mark on its bar. A pointer or the focus on a mark shows the name and
   the time of the event. A span opens its details: its times, its ids, its status message and its scope. The details also show its
   attributes, its resource, its events, its links and its log records.
+- the person menu of the traces view: it shows when the traces carry persons (`endusers` of the sink). A pick keeps the
+  traces of one person, for example the errors of one reader. A reader whose answers carry no persons sees no menu.
 - the saved view "TraceQL" of the traces view: one query box for the route `traceql` of the sink, with example queries.
   Each trace of the answer shows its root, the count of its matched spans and the first 3 of them. Each matched span
   shows the values of the fields of `select`. A press on a matched span opens its trace at that span, and the button
