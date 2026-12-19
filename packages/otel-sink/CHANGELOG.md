@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.18
+
+### Patch Changes
+
+- b88c6b7: Each PromQL query is now one client span `promql points`, with the names of the semantic conventions of databases. A refused query gives the status ERROR, `error.type` and the position of the problem. Property tests compare the answers with a model of PromQL.
+- 24dccc2: The services query and the route `GET /api/services` give `lastMs` for each service: the end of its newest span in the window, in milliseconds since the epoch. A reader can use it to see a stale service. PATCH: a new field of a result before 1.0.0.
+
 ## 0.4.17
 
 ### Patch Changes
