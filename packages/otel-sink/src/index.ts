@@ -54,6 +54,7 @@ export * from "./retention.ts";
 export * from "./slo.ts";
 export * from "./shape.ts";
 export * from "./shape-ratchet.ts";
+export * from "./shape-floor.ts";
 export * from "./shape-check.ts";
 export * from "./store.ts";
 

@@ -126,6 +126,7 @@ SECRET_ANCHORS: dist/shape.d.ts#SECRET_ANCHORS
 SHAPE_CHECK_EVERY_MS: dist/shape-check.d.ts#SHAPE_CHECK_EVERY_MS
 SHAPE_CHECK_LAG_MS: dist/shape-check.d.ts#SHAPE_CHECK_LAG_MS
 SHAPE_CHECK_WINDOW_MS: dist/shape-check.d.ts#SHAPE_CHECK_WINDOW_MS
+SHAPE_FLOOR_TOLERANCE: dist/shape-floor.d.ts#SHAPE_FLOOR_TOLERANCE
 SHAPE_RECORD_KEEP: dist/shape-check.d.ts#SHAPE_RECORD_KEEP
 SHAPE_RECORD_RUNS: dist/shape-check.d.ts#SHAPE_RECORD_RUNS
 SIGNALS: dist/retention.d.ts#SIGNALS
@@ -174,6 +175,8 @@ TRACE_ID_KEY: dist/coverage.d.ts#TRACE_ID_KEY
 TRACE_SHAPE_MEASURES: dist/shape.d.ts#TRACE_SHAPE_MEASURES
 TraceDetail: dist/query.d.ts#TraceDetail
 TraceShape: dist/shape.d.ts#TraceShape
+TraceShapeFloorKind: dist/shape-floor.d.ts#TraceShapeFloorKind
+TraceShapeFloorMiss: dist/shape-floor.d.ts#TraceShapeFloorMiss
 TraceShapeMeasure: dist/shape.d.ts#TraceShapeMeasure
 TraceShapeOptions: dist/shape.d.ts#TraceShapeOptions
 TraceShapeRatchetOptions: dist/shape-ratchet.d.ts#TraceShapeRatchetOptions
@@ -268,6 +271,7 @@ spanRows: dist/otlp.d.ts#spanRows
 trace: dist/query.d.ts#trace
 traceSearch: dist/query.d.ts#traceSearch
 traceShape: dist/shape.d.ts#traceShape
+traceShapeFloor: dist/shape-floor.d.ts#traceShapeFloor
 traceShapeLosses: dist/shape-ratchet.d.ts#traceShapeLosses
 traceShapeRatchet: dist/shape-ratchet.d.ts#traceShapeRatchet
 traceShapeReadings: dist/shape.d.ts#traceShapeReadings
@@ -1178,6 +1182,29 @@ export declare const shapeRecord: (db: DatabaseSync, options?: ShapeCheckOptions
 
 ### dist/shape-check.d.ts#shapeRuns
 export declare const shapeRuns: (db: DatabaseSync, limit?: number) => TraceShapeRun[];
+
+### dist/shape-floor.d.ts#SHAPE_FLOOR_TOLERANCE
+export declare const SHAPE_FLOOR_TOLERANCE = 1e-9;
+
+### dist/shape-floor.d.ts#TraceShapeFloorKind
+export type TraceShapeFloorKind =
+"below"
+ | "above"
+ | "missing"
+ | "unfloored";
+
+### dist/shape-floor.d.ts#TraceShapeFloorMiss
+export interface TraceShapeFloorMiss {
+    readonly kind: TraceShapeFloorKind;
+    readonly service: string;
+    readonly measure: string;
+    readonly better: ShapeDirection;
+    readonly floor: number | null;
+    readonly value: number | null;
+}
+
+### dist/shape-floor.d.ts#traceShapeFloor
+export declare const traceShapeFloor: (readings: readonly TraceShapeReading[], floor: readonly TraceShapeReading[], measures?: readonly TraceShapeMeasure[]) => TraceShapeFloorMiss[];
 
 ### dist/shape-ratchet.d.ts#TraceShapeRatchetOptions
 export type TraceShapeRatchetOptions = Pick<RatchetOptions, "window" | "recent" | "k">;
