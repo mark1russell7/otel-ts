@@ -8,6 +8,7 @@
 
 LABEL_LIMIT: dist/labels.d.ts#LABEL_LIMIT
 LINK_CHECKS: dist/traces.d.ts#LINK_CHECKS
+LINK_KEYS: dist/link.d.ts#LINK_KEYS
 LOGQL_EXAMPLES: dist/model.d.ts#LOGQL_EXAMPLES
 LOG_LIMIT: dist/model.d.ts#LOG_LIMIT
 LabelPick: dist/labels.d.ts#LabelPick
@@ -71,6 +72,7 @@ TraceqlFilter: dist/traceql.d.ts#TraceqlFilter
 TraceqlResult: dist/traceql.d.ts#TraceqlResult
 TraceqlRow: dist/traceql.d.ts#TraceqlRow
 TraceqlSpanRow: dist/traceql.d.ts#TraceqlSpanRow
+ViewLink: dist/link.d.ts#ViewLink
 VolumeBucket: dist/model.d.ts#VolumeBucket
 Waterfall: dist/traces.d.ts#Waterfall
 WaterfallRow: dist/traces.d.ts#WaterfallRow
@@ -83,6 +85,7 @@ labelNameOf: dist/labels.d.ts#labelNameOf
 labelParams: dist/labels.d.ts#labelParams
 labelSelector: dist/labels.d.ts#labelSelector
 levelOf: dist/model.d.ts#levelOf
+linkSearch: dist/link.d.ts#linkSearch
 linkTarget: dist/traces.d.ts#linkTarget
 linkedTraces: dist/traces.d.ts#linkedTraces
 logParams: dist/model.d.ts#logParams
@@ -93,12 +96,15 @@ metricNameParams: dist/metrics.d.ts#metricNameParams
 metricOfQuery: dist/metrics.d.ts#metricOfQuery
 metricQuery: dist/metrics.d.ts#metricQuery
 metricSelector: dist/metrics.d.ts#metricSelector
+personChoices: dist/traces.d.ts#personChoices
+personText: dist/traces.d.ts#personText
 positionOf: dist/model.d.ts#positionOf
 problemOf: dist/model.d.ts#problemOf
 promqlParams: dist/metrics.d.ts#promqlParams
 promqlSeriesName: dist/metrics.d.ts#promqlSeriesName
 rangeOf: dist/model.d.ts#rangeOf
 readLabelRows: dist/labels.d.ts#readLabelRows
+readLink: dist/link.d.ts#readLink
 readLogql: dist/model.d.ts#readLogql
 readLogqlLogs: dist/model.d.ts#readLogqlLogs
 readLogqlSeries: dist/model.d.ts#readLogqlSeries
@@ -131,12 +137,14 @@ shapeLosses: dist/shape.d.ts#shapeLosses
 shapeServices: dist/shape.d.ts#shapeServices
 shapeValueText: dist/shape.d.ts#shapeValueText
 shortId: dist/traces.d.ts#shortId
+spanPerson: dist/traces.d.ts#spanPerson
 spanSetText: dist/traceql.d.ts#spanSetText
 traceParams: dist/traces.d.ts#traceParams
 traceqlCountText: dist/traceql.d.ts#traceqlCountText
 traceqlParams: dist/traceql.d.ts#traceqlParams
 valueText: dist/model.d.ts#valueText
 waterfall: dist/traces.d.ts#waterfall
+withLink: dist/link.d.ts#withLink
 withSelector: dist/labels.d.ts#withSelector
 
 ## ./mount (dist/mount.d.ts): names
@@ -147,6 +155,7 @@ type SinkQuery: dist/model.d.ts#SinkQuery
 type SinkRoute: dist/model.d.ts#SinkRoute
 type TabId: dist/model.d.ts#TabId
 type ThemeMode: dist/model.d.ts#ThemeMode
+type ViewLink: dist/link.d.ts#ViewLink
 mount: dist/mount.d.ts#mount
 
 ## ./bundle: no declaration file for ./dist/bundle/otel-sink-ui.js
@@ -184,6 +193,31 @@ export declare const readLabelRows: (answer: unknown) => readonly LabelRow[];
 
 ### dist/labels.d.ts#withSelector
 export declare const withSelector: (query: string, selector: string) => string;
+
+### dist/link.d.ts#LINK_KEYS
+export declare const LINK_KEYS: readonly (keyof ViewLink)[];
+
+### dist/link.d.ts#ViewLink
+export interface ViewLink {
+    readonly tab?: TabId | undefined;
+    readonly service?: string | undefined;
+    readonly range?: string | undefined;
+    readonly saved?: SavedView | undefined;
+    readonly logql?: string | undefined;
+    readonly promql?: string | undefined;
+    readonly traceql?: string | undefined;
+    readonly trace?: string | undefined;
+    readonly span?: string | undefined;
+}
+
+### dist/link.d.ts#linkSearch
+export declare const linkSearch: (link: ViewLink) => string;
+
+### dist/link.d.ts#readLink
+export declare const readLink: (search: string) => ViewLink;
+
+### dist/link.d.ts#withLink
+export declare const withLink: (search: string, link: ViewLink) => string;
 
 ### dist/metrics.d.ts#METRIC_NAME_LIMIT
 export declare const METRIC_NAME_LIMIT = 1000;
@@ -479,6 +513,10 @@ export interface MountOptions {
     readonly logql?: string | undefined;
     readonly promql?: string | undefined;
     readonly traceql?: string | undefined;
+    readonly service?: string | undefined;
+    readonly range?: string | undefined;
+    readonly link?: boolean | undefined;
+    readonly onLink?: ((link: ViewLink) => void) | undefined;
 }
 
 ### dist/mount.d.ts#mount
@@ -696,6 +734,7 @@ export interface TraceFilter {
     readonly name?: string | undefined;
     readonly minMs?: number | undefined;
     readonly status?: number | undefined;
+    readonly enduser?: string | undefined;
     readonly limit?: number | undefined;
 }
 
@@ -709,6 +748,7 @@ export interface TraceRow {
     readonly spans: number;
     readonly failed: number;
     readonly services: readonly string[];
+    readonly endusers: readonly string[];
 }
 
 ### dist/traces.d.ts#Waterfall
@@ -740,6 +780,12 @@ export declare const linkTarget: (traceId: string, spanId: string, open: OpenTra
 ### dist/traces.d.ts#linkedTraces
 export declare const linkedTraces: (spans: readonly SpanRow[], traceId: string, max?: number) => string[];
 
+### dist/traces.d.ts#personChoices
+export declare const personChoices: (known: readonly string[], rows: readonly Pick<TraceRow, "endusers">[]) => readonly string[];
+
+### dist/traces.d.ts#personText
+export declare const personText: (endusers: readonly string[]) => string;
+
 ### dist/traces.d.ts#readTrace
 export declare const readTrace: (answer: unknown) => TraceDetail;
 
@@ -748,6 +794,9 @@ export declare const readTraces: (answer: unknown) => readonly TraceRow[];
 
 ### dist/traces.d.ts#shortId
 export declare const shortId: (id: string) => string;
+
+### dist/traces.d.ts#spanPerson
+export declare const spanPerson: (span: Pick<SpanRow, "attributes" | "resource">) => string | undefined;
 
 ### dist/traces.d.ts#traceParams
 export declare const traceParams: (filter: TraceFilter) => SinkParams;

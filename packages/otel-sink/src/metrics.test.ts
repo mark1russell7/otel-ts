@@ -131,12 +131,14 @@ describe("the metrics of the sink", () => {
         ...store,
         checkpointStats: () => ({ place: "worker", notes, lastNote: undefined, ended: undefined, holds, holdMs: 1500 }),
         checkpointBehind: () => 12,
+        pruneStats: () => ({ ...store.pruneStats(), longestLogStartMs: 250 }),
       };
       const read = await valuesOf(() => worker);
       expect(read.errors).toBe(0);
       expect(read.values.get(SINK_METRICS.checkpointWorker)).toBe(1);
       for (const kind of CHECKPOINT_NOTE_KINDS) expect(read.values.get(`${SINK_METRICS.checkpointNotes}{otel_sink.checkpoint.note="${kind}"}`)).toBe(notes[kind]);
       expect(read.values.get(SINK_METRICS.checkpointBehind)).toBe(12);
+      expect(read.values.get(SINK_METRICS.pruneLogStartLongest)).toBe(0.25);
       for (const end of HOLD_ENDS) expect(read.values.get(`${SINK_METRICS.pruneHolds}{otel_sink.prune.hold.end="${end}"}`)).toBe(holds[end]);
       expect(read.values.get(SINK_METRICS.pruneHoldTime)).toBe(1.5);
     } finally {

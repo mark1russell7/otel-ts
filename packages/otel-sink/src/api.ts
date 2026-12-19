@@ -8,6 +8,7 @@ import { sinkMetrics } from "./metrics.ts";
 import { coverage, coverageWindowProblems, type CoverageWindow } from "./coverage.ts";
 import {
   errors,
+  errorWindowProblems,
   eventWindowProblems,
   events,
   logs,
@@ -23,6 +24,7 @@ import {
   traceSearch,
   traceWindowProblems,
   windowProblems,
+  type ErrorWindow,
   type EventWindow,
   type LogWindow,
   type NameWindow,
@@ -241,7 +243,19 @@ export const logWindowOf = (url: string | undefined, nowMs: number): LogWindow =
   return { ...windowOf(url, nowMs), ...(severity === null ? {} : { severity: Number(severity) }), ...(text === null ? {} : { text }) };
 };
 
-/** This function gives the window of a trace search: the window, `name`, `minMs` and `status` of the query string. */
+/** This function gives the person of a query string: the parameter `enduser`. An empty text gives no person. */
+const enduserOf = (query: URLSearchParams): { readonly enduser?: string } => {
+  const enduser = query.get("enduser");
+  return enduser === null || enduser === "" ? {} : { enduser };
+};
+
+/** This function gives the window of a query of errors: the window and `enduser` (a person) of the query string. */
+export const errorWindowOf = (url: string | undefined, nowMs: number): ErrorWindow => ({
+  ...windowOf(url, nowMs),
+  ...enduserOf(new URL(url ?? "/", "http://sink").searchParams),
+});
+
+/** This function gives the window of a trace search: the window, `name`, `minMs`, `status` and `enduser` of the query string. */
 export const traceWindowOf = (url: string | undefined, nowMs: number): TraceWindow => {
   const query = new URL(url ?? "/", "http://sink").searchParams;
   const name = query.get("name");
@@ -252,6 +266,7 @@ export const traceWindowOf = (url: string | undefined, nowMs: number): TraceWind
     ...(name === null || name === "" ? {} : { name }),
     ...(minMs === null || minMs === "" ? {} : { minMs: Number(minMs) }),
     ...(status === null || status === "" ? {} : { status: Number(status) }),
+    ...enduserOf(query),
   };
 };
 
@@ -322,6 +337,7 @@ export const coverageWindowOf = (url: string | undefined, nowMs: number): Covera
 /** This function gives the problems of the parameters of a query route. */
 const problemsOf = (route: (typeof QUERY_ROUTES)[number], url: string | undefined, window: Window, nowMs: number): string[] => {
   if (route === "GET /api/trace") return TRACE_ID.test(traceIdOf(url)) ? [] : ["id must be a trace id of 32 hex digits"];
+  if (route === "GET /api/errors") return errorWindowProblems(errorWindowOf(url, nowMs));
   if (route === "GET /api/events") return eventWindowProblems(eventWindowOf(url, nowMs));
   if (route === "GET /api/points") return pointWindowProblems(pointWindowOf(url, nowMs));
   if (route === "GET /api/logs") return logWindowProblems(logWindowOf(url, nowMs));
@@ -381,7 +397,7 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   // Each export and each query goes through the service, with its own status. No handler writes a raw response.
   http.mount(receiver(store));
   http.mount(query("GET /api/slowest", (window) => slowest(store().db, window), now));
-  http.mount(query("GET /api/errors", (window) => errors(store().db, window), now));
+  http.mount(query("GET /api/errors", (window, req) => errors(store().db, { ...errorWindowOf(req.url, 0), ...window }), now));
   http.mount(query("GET /api/services", (window) => services(store().db, window), now));
   http.mount(query("GET /api/trace", (_window, req) => trace(store().db, traceIdOf(req.url)), now));
   http.mount(query("GET /api/events", (window, req) => events(store().db, { ...eventWindowOf(req.url, 0), ...window }), now));

@@ -172,6 +172,7 @@ describe("traceql on a fixed store", () => {
           spans: 3,
           failed: 0,
           services: ["api", "db", "payments"],
+          endusers: [],
           matched: 1,
           partial: false,
           spanSet: [

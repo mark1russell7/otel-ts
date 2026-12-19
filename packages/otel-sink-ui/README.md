@@ -22,6 +22,8 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   axis. Each event of a span has a mark on its bar. A pointer or the focus on a mark shows the name and
   the time of the event. A span opens its details: its times, its ids, its status message and its scope. The details also show its
   attributes, its resource, its events, its links and its log records.
+- the person menu of the traces view: it shows when the traces carry persons (`endusers` of the sink). A pick keeps the
+  traces of one person, for example the errors of one reader. A reader whose answers carry no persons sees no menu.
 - the saved view "TraceQL" of the traces view: one query box for the route `traceql` of the sink, with example queries.
   Each trace of the answer shows its root, the count of its matched spans and the first 3 of them. Each matched span
   shows the values of the fields of `select`. A press on a matched span opens its trace at that span, and the button
@@ -104,6 +106,22 @@ of the traces, and `?saved=traceql` opens the saved view "TraceQL". `?traceql=<q
 sends one TraceQL query. The options `trace`, `span`, `logql`, `promql`, `traceql` and `saved` of `mount` do the same.
 With `promql` and no `tab`, the page opens the Metrics tab. With `saved` or `traceql` and no `tab`, the page opens the
 Traces tab.
+
+## Shareable link
+
+The URL of the demo is a shareable link of the view. `?service=<name>` and `?range=15m|1h|6h|24h|7d` set the service and
+the time range. After each change of the view, the demo writes the tab, the service, the range, the saved view, the
+query texts and the open trace into the URL. A person who opens that URL gets the same view.
+
+A page sets the option `link: true` of `mount` to get the same link. The views then read their first view from the URL,
+before the other options. They write each change into the URL with `history.replaceState`, and they keep the other keys
+of the URL. Without `link`, the views do not read or change the URL. The option `onLink` gets each view as an object.
+
+The root entry has the functions of the link, with no browser API:
+
+- `readLink(search)` reads a view from the search part of a URL. It ignores the keys that are not valid.
+- `linkSearch(view)` writes a view as the search part of a URL.
+- `withLink(search, view)` puts a view into the search part of the URL of a page, and keeps its other keys.
 
 The demo has no sink. Its sample answers only a small part of each query language, and refuses the other queries:
 
