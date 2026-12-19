@@ -2,7 +2,8 @@
 // (no eval, connect-src 'self'), opens the demo in headless Chrome at 1280 and 390 wide, in dark and light, and writes
 // a PNG of each view (the logs, the trace search, one failed trace with its span details, events and links) to the folder of its
 // argument. It also shows the series of a LogQL metric query and the problem of a refused LogQL query. In the metrics
-// view, it shows the series of a PromQL query and the problem of a refused PromQL query. It fails in these conditions:
+// view, it shows the series of a PromQL query and the problem of a refused PromQL query. In the saved view "TraceQL", it
+// shows the traces of a TraceQL query and the problem of a refused one. It fails in these conditions:
 //
 // - a view does not render;
 // - the page is wider than its screen, or a form control is wider than its box;
@@ -170,6 +171,10 @@ const VIEWS: readonly { readonly name: GateView; readonly search: string }[] = [
   { name: "metrics", search: `&promql=${encodeURIComponent(metricQuery("nodejs.eventloop.delay.max"))}` },
   // A sink answers offset, and the sample refuses it: the view shows the problem and marks its position.
   { name: "promql-problem", search: `&promql=${encodeURIComponent("max by (service) (nodejs_eventloop_delay_max offset 1h)")}` },
+  // The failed spans of the sample, with a field of select
+  { name: "traceql", search: `&traceql=${encodeURIComponent("{ status = error } | select(statusMessage, duration)")}` },
+  // No sink answers the descendant operator: the view shows the problem and marks its position.
+  { name: "traceql-problem", search: `&traceql=${encodeURIComponent('{ resource.service.name = "gateway" } >> { status = error }')}` },
   // The flame graph of the sample CPU profiles
   { name: "profiles", search: "&tab=profiles" },
 ];

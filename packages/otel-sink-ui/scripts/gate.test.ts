@@ -118,6 +118,25 @@ describe("readGate", () => {
     ]);
   });
 
+  it("counts the traces of a TraceQL query with their matched spans, and the mark and problem of a refused one", () => {
+    const tabs = 'role="tab" role="tab" role="tab" role="tab"';
+    const list = readGate(frame(FIT, [], `${tabs} <li style="x" data-trace="a"> data-testid="span-set" <li data-set-span="b"> data-selected="name"`), "traceql-390-dark", 390, "traceql");
+    expect(list).toMatchObject({ records: 1, charts: 1, problems: [] });
+    const problem = readGate(frame(FIT, [], `${tabs} data-testid="traceql-problem" <mark style="x">></mark>`), "traceql-problem-390-dark", 390, "traceql-problem");
+    expect(problem).toMatchObject({ records: 1, charts: 1, problems: [] });
+  });
+
+  it("fails a TraceQL view with no trace or no matched spans, and a refused TraceQL query with no problem or no mark", () => {
+    const tabs = 'role="tab" role="tab" role="tab" role="tab"';
+    expect(readGate(frame(FIT, [], tabs), "x", 390, "traceql").problems).toEqual([
+      "x: the TraceQL view shows no trace",
+      "x: the TraceQL view shows no span set",
+      "x: the TraceQL results show no matched span",
+      "x: the matched spans show no field of select",
+    ]);
+    expect(readGate(frame(FIT, [], tabs), "x", 390, "traceql-problem").problems).toEqual(["x: the TraceQL problem has no mark at its position", "x: the TraceQL view shows no problem"]);
+  });
+
   it("fails a demo that did not render, and a page with no report", () => {
     expect(readGate(frame(FIT, [], ""), "x", 390).problems).toEqual(["x: the logs view shows no record", "x: the log volume chart did not render", "x: the tabs did not render"]);
     expect(readGate("<html></html>", "x", 390).problems[0]).toBe("x: the demo has no report of the catcher");

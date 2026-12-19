@@ -3,10 +3,11 @@
 
 /**
  * The views that the gate shows. They are the logs, the trace search and one trace with the details of one span. They
- * are also the series of a LogQL metric query and the problem of a refused LogQL query. The last two are the metrics
- * view with the series of a PromQL query, and the problem of a refused PromQL query.
+ * are also the series of a LogQL metric query and the problem of a refused LogQL query. The metrics view shows the
+ * series of a PromQL query, and the problem of a refused PromQL query. The saved view "TraceQL" shows the traces of a
+ * TraceQL query, and the problem of a refused TraceQL query.
  */
-export type GateView = "logs" | "traces" | "trace" | "logql" | "logql-problem" | "metrics" | "promql-problem" | "profiles";
+export type GateView = "logs" | "traces" | "trace" | "logql" | "logql-problem" | "metrics" | "promql-problem" | "traceql" | "traceql-problem" | "profiles";
 
 /** A part that a view must show, and the problem when it does not */
 interface GatePart {
@@ -31,6 +32,12 @@ const METRIC_PARTS: readonly GatePart[] = [
   { re: /data-testid="metric-picker"/g, missing: "the metrics view shows no metric picker" },
 ];
 
+/** The parts of each result of a TraceQL query: the first matched spans, and the fields of `select` */
+const TRACEQL_PARTS: readonly GatePart[] = [
+  { re: /data-set-span=/g, missing: "the TraceQL results show no matched span" },
+  { re: /data-selected=/g, missing: "the matched spans show no field of select" },
+];
+
 /**
  * The facts that the gate counts in each view. `records` counts the rows of the view, and `charts` counts its chart or
  * its open details. Each text is the problem when a count is 0. `parts` are the other parts that the view must show.
@@ -51,6 +58,8 @@ const COUNTS: Readonly<
     noCharts: "the metrics view shows no problem",
     parts: METRIC_PARTS,
   },
+  traceql: { records: /<li [^>]*data-trace=/g, charts: /data-testid="span-set"/g, noRecords: "the TraceQL view shows no trace", noCharts: "the TraceQL view shows no span set", parts: TRACEQL_PARTS },
+  "traceql-problem": { records: /<mark[ >]/g, charts: /data-testid="traceql-problem"/g, noRecords: "the TraceQL problem has no mark at its position", noCharts: "the TraceQL view shows no problem" },
   profiles: { records: /role="treeitem"/g, charts: /aria-label="Flame graph"/g, noRecords: "the flame graph shows no function", noCharts: "the flame graph did not render" },
 };
 
