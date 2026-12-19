@@ -1,18 +1,21 @@
 /**
  * The traces view. It searches the traces by span name, least duration and status, and shows a bar of each duration.
+ * A person menu shows when the traces carry persons (`enduser.id`): it keeps the traces of one person, for example the errors of one reader.
  * One trace shows as a waterfall of its spans, with a mark at each event of a span. A span opens its details: its times,
  * its attributes, its resource, its events, its links and its log records. A link opens the trace that it names, and the
  * trace view lists the spans of other traces that link to it. The saved view "TraceQL" shows the traces of a query, and
  * the saved view "Shape" shows the daily checks of the shape.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
-import { Alert, Badge, type BadgeColor, Button, EmptyState, Input, RadioButtonGroup, Tooltip } from "@grafana/ui";
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { Alert, Badge, type BadgeColor, Button, Combobox, EmptyState, Input, RadioButtonGroup, Tooltip } from "@grafana/ui";
+import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   durationText,
   eventPlace,
   linkedTraces,
   linkTarget,
+  personChoices,
+  personText,
   readTrace,
   readTraces,
   shortId,
@@ -118,12 +121,17 @@ const TraceList = ({ query, range, service, theme, reload, onTrace, narrow }: Tr
   const [draft, setDraft] = useState({ name: "", minMs: "" });
   const [filter, setFilter] = useState({ name: "", minMs: "" });
   const [status, setStatus] = useState(-1);
+  const [person, setPerson] = useState("");
   const minMs = filter.minMs === "" ? undefined : Number(filter.minMs);
   const load = useLoad(
-    async () => readTraces(await query("traces", traceParams({ range, service, name: filter.name, minMs, status: status < 0 ? undefined : status }))),
-    [query, range.fromMs, range.toMs, service, filter.name, filter.minMs, status, reload],
+    async () => readTraces(await query("traces", traceParams({ range, service, name: filter.name, minMs, status: status < 0 ? undefined : status, enduser: person }))),
+    [query, range.fromMs, range.toMs, service, filter.name, filter.minMs, status, person, reload],
   );
   const rows = load.state === "done" ? load.data : [];
+  // The menu keeps each person that a search found, so a pick does not empty the list of the other persons.
+  const known = useRef<readonly string[]>([]);
+  const persons = useMemo(() => (known.current = personChoices(known.current, rows)), [rows]);
+  const personOptions = useMemo(() => [{ label: "All persons", value: "" }, ...persons.map((id) => ({ label: id, value: id }))], [persons]);
   const apply = (): void => setFilter(draft);
   const muted: CSSProperties = { color: colorsOf(theme).muted };
   return (
@@ -142,6 +150,11 @@ const TraceList = ({ query, range, service, theme, reload, onTrace, narrow }: Tr
           <Input aria-label="Least duration in ms" placeholder="Min ms" type="number" min={0} value={draft.minMs} onChange={(e) => setDraft({ ...draft, minMs: e.currentTarget.value })} onBlur={apply} />
         </div>
         <RadioButtonGroup aria-label="Span status" options={STATUS_FILTERS} value={status} onChange={setStatus} size="sm" />
+        {persons.length > 0 || person !== "" ? (
+          <div style={{ width: narrow ? "100%" : 180 }} data-testid="person-menu">
+            <Combobox aria-label="Person" options={personOptions} value={person} onChange={(option) => setPerson(option.value)} />
+          </div>
+        ) : null}
         <Button size="sm" type="submit" variant="secondary">
           Search
         </Button>
@@ -227,6 +240,11 @@ const TraceLine = ({ row, longest, theme, narrow, color, onOpen, children }: Tra
           <span style={{ fontFamily: theme.typography.fontFamilyMonospace, minWidth: 64, textAlign: "right" }}>{durationText(row.durationMs)}</span>
         </span>
         <span style={{ display: "flex", gap: 6, alignItems: "center", justifyContent: "flex-end", whiteSpace: "nowrap" }}>
+          {row.endusers.length > 0 ? (
+            <span style={{ color: c.muted, overflow: "hidden", textOverflow: "ellipsis" }} title={`Person: ${row.endusers.join(", ")}`} data-persons={row.endusers.join(" ")}>
+              {personText(row.endusers)}
+            </span>
+          ) : null}
           {failed ? <Badge color={"red" as BadgeColor} text={`${row.failed} failed`} style={BADGE} /> : null}
           <span style={{ color: c.muted, flex: "0 0 auto" }}>{row.spans} spans</span>
         </span>

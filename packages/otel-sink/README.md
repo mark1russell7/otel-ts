@@ -68,18 +68,26 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | Route | Result |
 | --- | --- |
 | `GET /api/slowest` | The slowest spans of the window, the slowest first |
-| `GET /api/errors` | The spans with the status error and the logs from the severity ERROR (17), the newest first |
+| `GET /api/errors` | The spans with the status error and the logs from the severity ERROR (17), the newest first. With `enduser=<person>`, only the records of that person. Refer to [The person of a record](#the-person-of-a-record). |
 | `GET /api/trace?id=<trace id>` | The spans and the logs of one trace, in the order of their times, and `linkedBy`: the spans of other traces with a link into this trace |
-| `GET /api/services` | For each service: the count of spans, the count of failed spans, the error rate and the slowest span |
+| `GET /api/services` | For each service: the count of spans, the count of failed spans, the error rate, the slowest span and the end of the newest span (`lastMs`) |
 | `GET /api/events?name=<name>` | The log records with that event name, the newest first. Refer to [Events](#events). |
 | `GET /api/points?name=<name>` | The metric points with that metric name, the newest first. The name can be a prefix with a last `*`, for example `netdiag.*`. A point of a sum or a gauge has its `value`. A point of a histogram has its sum as `value`, and its `histogram` with the count and the buckets. |
 | `GET /api/stats` | The rows and the bytes of each signal, the size of the file, and the retention rules |
 | `GET /api/metrics` | The metrics of the sink as readings. Refer to [The metrics of the sink](#the-metrics-of-the-sink). |
 | `GET /api/slo` | The error budget of each SLO at the time of the request. Refer to [SLOs and error budgets](#slos-and-error-budgets). |
 | `GET /api/logs` | The log records of the window, the newest first. With `severity=<number>`, only the records from that severity number. With `text=<text>`, only the records whose body contains the text (case is ignored for A to Z). |
-| `GET /api/traces` | The traces with a span in the window that matches each filter, the newest first: `name` (a span name, or a prefix with a last `*`), `minMs` (the least duration of the span), `status` (0, 1 or 2) and `service`. Each trace has its root span, its time, its counts and its services. |
+| `GET /api/traces` | The traces with a span in the window that matches each filter, the newest first: `name` (a span name, or a prefix with a last `*`), `minMs` (the least duration of the span), `status` (0, 1 or 2), `enduser` (a person) and `service`. Each trace has its root span, its time, its counts, its services and its persons (`endusers`). |
 | `GET /api/names?of=<signal>` | The names of the `metrics`, the `spans` or the `events` of the window, in the order of the names, each with its count, its newest time and its services. A metric also has its `unit` of UCUM, when its export gives one. |
 | `GET /api/health` | The identity of the sink: its version, its process ID and its start time. `otel-sink service restart` reads it. |
+
+### The person of a record
+
+The person of a record is the attribute `enduser.id` of the record, or else of its resource. A page of a site can put its reader in the resource of its spans. A server can put the person in each span with the context keys of `@mark1russell7/otel-ts`.
+
+- The filter `enduser` of `GET /api/errors` and `GET /api/traces` keeps only the records of one person. It is a text of 1 to 256 characters.
+- Each trace of `GET /api/traces` gives `endusers`: the persons of its spans, in the order of their ids.
+- The routes have no access rule. A consumer that serves the answers to other readers removes the persons for a reader who does not see them.
 | `GET /api/links` | The 12 links between the signals, with the state of each one. Refer to [Links between the signals](#links-between-the-signals). |
 | `GET /api/logql?query=<LogQL>` | The log records or the series of a LogQL query. Refer to [LogQL](#logql). |
 | `GET /api/promql?query=<PromQL>` | The series of a PromQL query over the metric points. Refer to [PromQL](#promql). |
@@ -108,6 +116,7 @@ The search of the traces and the query of the names read the rows of the window 
 | `otel_sink.prune.count` | The prunes after the store opened |
 | `otel_sink.prune.time` | The sum of the times of the prunes after the store opened, in seconds |
 | `otel_sink.prune.longest` | The longest prune after the store opened, in seconds: the longest stop of the intake by a prune |
+| `otel_sink.prune.log_start.longest` | The longest write that started the write-ahead log before a prune, in seconds. The intake also stops for this write. |
 | `otel_sink.prune.behind` | 1 when the last prune stopped at its limits with work left, else 0 |
 | `otel_sink.prune.row.cost` | The measured time of the delete of one row of each signal, in seconds: the work of its triggers and its indexes |
 | `otel_sink.checkpoint.worker` | 1 when only a worker thread does the checkpoints of the write-ahead log, else 0 |
@@ -176,6 +185,8 @@ The sink supports these parts of PromQL:
 - **`offset`** on a selector, for example `rate(requests[5m] offset 1h)`.
 
 The sink refuses other parts of PromQL with 400. For example, it refuses operators between two series, `on`, `ignoring`, `and`, `or`, `topk`, `quantile`, `@`, subqueries and other functions. A query that is not valid PromQL also gets 400. The answer has the `problems` and the `position` of the problem in the query, from 0. A regular expression uses the syntax of RE2, as in Prometheus, and the sink runs it with `re2js`.
+
+Each query is one client span `promql points` with the names of the semantic conventions of databases. The span has the count of the series and the points, the step and `truncated`. For a refused query, the span has the status ERROR, the attribute `error.type` and the position of the problem in `otel_sink.promql.error_position`.
 
 The store does not keep the temporality of a sum. Thus `rate`, `irate` and `increase` think that each sum is cumulative. When a service sends deltas, use the values of the points.
 
@@ -303,6 +314,8 @@ For example, `GET /api/coverage?service=api&keys=enduser.id,trace_id` can give t
 - **The trace id.** The key `trace_id` is the trace id of the record, not an attribute. Each span has one. A log record has one when its sender made it in a span. The store keeps no exemplars, thus a row of the metrics has no entry for `trace_id`.
 - **The metrics.** A context key of high cardinality must not be an attribute of a metric point. Thus the correct share of such a key on the metrics is 0.
 - **The logs.** The rows of the logs include the events of the event rules.
+- **The floors.** A floor is a fixed limit of one measure of one service, so it reads one shape with no record. `traceShapeBreaks(shape, floors)` gives each value that is worse than its floor. An empty list is a pass. A floor can name each measure of `TRACE_SHAPE_FLOOR_MEASURES`: the measures of the ratchet, and the counts `deep.count`, `cross_service.count` and `orphans.count`. The floor `crossService` is the least count of the traces across services. A service with no spans breaks each of its floors with the value null. A floor with an unknown measure or a limit that is not finite throws a `RangeError`.
+- **The gate in CI.** The test `shape-gate.test.ts` runs two services in their own processes with `startNodeTelemetry`. They export to a sink over OTLP/HTTP. `front` calls `back` with `tracedFetch`, and `back` reads SQLite through the trace of `@mark1russell7/sqlite`. The shape of the sink must hold the floors: each trace is deep, each trace crosses the two services, and no parent is missing. Two controls show that the floors fail for a caller with no `traceparent`, and for a caller that names a parent that it does not export.
 - **The limit.** The parameter `limit` is the most services of each signal, in the order of their names.
 - **The cost.** SQLite counts the records, with one query for each signal. Each query reads the rows of the window through an index on the time. The events have no such index, thus the query of the logs reads each event. The time of a query grows with the count of the records in the window.
 
@@ -373,6 +386,7 @@ The retention rules are data (`RetentionRules`). Each signal has a maximum age a
 - **The file.** The file uses `auto_vacuum = INCREMENTAL`, and each prune gives the free pages back to the disk. A prune with a time budget frees pages only in its budget, and the next prune frees the rest.
 - **The checkpoints.** A worker thread copies the write-ahead log into the file (`startCheckpointWorker` of `@mark1russell7/sqlite`), and no commit does a checkpoint. Before, the commit that filled 1000 pages of the log copied the log and synced the file on the event loop. That one step stopped the intake for up to 450 ms in CI. The option `checkpoints` of `openStore` and of the sink selects the place: `worker` (the default of the sink) or `commit` (the default of `openStore`). When the worker does not start or ends, the commits do the checkpoints again. `Store.checkpointStats()` gives the place, the notes of the worker and the holds.
 - **The step of a prune.** A copy of the worker syncs the log and the file. In CI, a delete statement that ran in that time stopped the event loop for up to 287 ms. Thus the retention worker does each prune as a step (`Store.pruneStep()`). The prune runs in a pause of the worker of checkpoints, so no copy and no sync share the disk with a delete. Then each prune with work left holds (`Store.holdForCheckpoints()`). The hold asks the worker for a round, until the log has `HOLD_PAGES` (64) pages or fewer that wait for a copy. A hold ends after `HOLD_MAX_MS` (1 s) at most. Then a slow worker does not stop the retention. The log then starts again at its first page before each prune.
+- **The start of the log.** After a full copy, the next write starts the log again. SQLite then syncs the header of the log on the thread of that write, also in a pause of the worker. Thus each step does a small write first, and then the event loop turns. The sync still stops the event loop for its own time, but it adds to no prune. It is also no part of the measured cost of a row. Before, a sync of 60 ms held each prune at 16 rows. `Store.pruneStats()` gives the longest start as `longestLogStartMs`.
 - **The prune gate.** The workflow `measure-prune.yml` prunes 100k spans in fresh processes on each pull request that changes the store. It gives the cost of each part of the delete of one span row. The parts are the triggers of the size, the links and the references, and the indexes of the spans. Its gate holds the longest stop of the event loop by a prune of the worker at 100 ms, with the steps of the retention worker. A second gate holds the write-ahead log after the prunes at 20 MiB. A time gate holds the prune of the store at 12.3 times the bare table. A second time gate holds the budget prune at 1.04 times the full prune. The arm `budget-no-pause` does the same prunes with no pause, and its timer starts a round each 100 ms. The arm `budget-commit` does them with the checkpoints at a commit. These two arms only report. Refer to `bench/prune-gate.ts`.
 - **The event rules.** The field `events` is a list of rules, each with a `pattern`, a maximum age and a maximum size. The sink keeps the events of a rule apart from the logs, with the age and the size of the rule. Thus a rare event, for example a change of state, can stay 30 days while the logs stay 3 days. An exact name has priority over a prefix, and a longer prefix has priority over a shorter one. The sizes of the event rules count toward the hard limit.
 - **A change of the rules.** At each start, the sink moves each event to the rule that it matches, or to the logs when no rule matches it. A prune starts at the rule where the last prune stopped, so each rule gets its turn.
@@ -385,7 +399,7 @@ The file of `SINK_RETENTION` gives the rules as JSON. Each signal that the file 
 
 ## As a library
 
-`openStore`, the decoders (`spanRows`, `logRows`, `pointRows`) and the queries (`slowest`, `errors`, `trace`, `services`, `events`) are plain functions. `retentionOf(json)` reads the rules of a JSON text. `budget`, `downTime`, `sloProblems` and `sloOf(json)` are the functions of the SLOs. `LINKS` and `linkTarget` give the links between the signals. `coverage(db, window)` gives the coverage of the context keys. `traceShape(db, window)` gives the shape of the traces, and `traceShapeReadings(shape)` gives its readings. `traceShapeRatchet(runs)` gives the ratchet of each measure over a record of runs.
+`openStore`, the decoders (`spanRows`, `logRows`, `pointRows`) and the queries (`slowest`, `errors`, `trace`, `services`, `events`) are plain functions. `retentionOf(json)` reads the rules of a JSON text. `budget`, `downTime`, `sloProblems` and `sloOf(json)` are the functions of the SLOs. `LINKS` and `linkTarget` give the links between the signals. `coverage(db, window)` gives the coverage of the context keys. `traceShape(db, window)` gives the shape of the traces, and `traceShapeReadings(shape)` gives its readings. `traceShapeRatchet(runs)` gives the ratchet of each measure over a record of runs, and `traceShapeBreaks(shape, floors)` gives the values below their floors.
 
 `profileRows` decodes an export of profiles. `framePath` removes the home folder from the path of a frame. `profiles(db, window)` and `flame(db, window)` are the queries of the profiles. `compileLogql(query)` gives the plan of a LogQL query, and `logql(db, window, nowMs)` runs it. `compilePromql(query)` and `promql(db, window, nowMs)` do the same for PromQL. `compileTraceql(query)` and `traceql(db, window)` do the same for TraceQL. `traceqlText(plan)` gives the text of a plan, and `traceqlSpans(set, spans)` runs a span set on the spans of one trace. `declare(options)` gives the service with its receiver, its queries and its retention worker, and it starts nothing.
 

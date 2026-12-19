@@ -140,6 +140,25 @@ describe("readGate", () => {
     expect(readGate(frame(FIT, [], tabs), "x", 390, "traceql-problem").problems).toEqual(["x: the TraceQL problem has no mark at its position", "x: the TraceQL view shows no problem"]);
   });
 
+  it("passes a link whose view the page opens and writes back into the URL, and fails a page that does not", () => {
+    const view = 'role="tab" role="tab" role="tab" role="tab" class="u-over" <li data-severity=1> data-tab="logs" data-service="checkout" data-range="6h"';
+    const written = "?mode=dark&amp;tab=logs&amp;service=checkout&amp;range=6h&amp;saved=traceql&amp;traceql=%7B+status+%3D+error+%7D";
+    const page = (url: string, parts: string): string => frame(FIT, [], parts).replace('<template id="demo-dom">', `<template id="demo-dom" data-url="${url}">`);
+    expect(readGate(page(written, view), "link-390-dark", 390, "link")).toMatchObject({ records: 1, charts: 1, problems: [] });
+    // The URL of the link as the gate opened it: the page did not write its saved view.
+    const opened = "?mode=dark&amp;tab=logs&amp;service=checkout&amp;range=6h&amp;traceql=%7B+status+%3D+error+%7D";
+    expect(readGate(page(opened, view), "x", 390, "link").problems).toEqual(["x: the URL of the page does not hold saved=traceql"]);
+    expect(readGate(page("", 'role="tab" role="tab" role="tab" role="tab" class="u-over" <li data-severity=1> data-tab="logs"'), "x", 390, "link").problems).toEqual([
+      "x: the page did not open the service of the link",
+      "x: the page did not open the time range of the link",
+      "x: the URL of the page does not hold tab=logs",
+      "x: the URL of the page does not hold service=checkout",
+      "x: the URL of the page does not hold range=6h",
+      "x: the URL of the page does not hold traceql={ status = error }",
+      "x: the URL of the page does not hold saved=traceql",
+    ]);
+  });
+
   it("fails a demo that did not render, and a page with no report", () => {
     expect(readGate(frame(FIT, [], ""), "x", 390).problems).toEqual(["x: the logs view shows no record", "x: the log volume chart did not render", "x: the tabs did not render"]);
     expect(readGate("<html></html>", "x", 390).problems[0]).toBe("x: the demo has no report of the catcher");

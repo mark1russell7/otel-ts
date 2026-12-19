@@ -26,6 +26,8 @@ export interface TraceFilter {
   readonly minMs?: number | undefined;
   /** The status code of a span: 0 unset, 1 ok, 2 error */
   readonly status?: number | undefined;
+  /** A person: the attribute `enduser.id` of a span or of its resource. The empty text is no filter. */
+  readonly enduser?: string | undefined;
   readonly limit?: number | undefined;
 }
 
@@ -40,8 +42,27 @@ export const traceParams = (filter: TraceFilter): SinkParams => {
     ...(name === "" ? {} : { name }),
     ...(filter.minMs === undefined || !Number.isFinite(filter.minMs) || filter.minMs <= 0 ? {} : { minMs: filter.minMs }),
     ...(filter.status === undefined ? {} : { status: filter.status }),
+    ...(filter.enduser === undefined || filter.enduser === "" ? {} : { enduser: filter.enduser }),
   };
 };
+
+/**
+ * This function gives the persons of the person menu: the persons that the view knows, and the persons of the traces
+ * of `rows`, in the order of their ids. A reader whose answers carry no person (a guest) gets no person, so the view
+ * shows no menu.
+ */
+export const personChoices = (known: readonly string[], rows: readonly Pick<TraceRow, "endusers">[]): readonly string[] =>
+  [...new Set([...known, ...rows.flatMap((row) => row.endusers)])].filter((person) => person !== "").sort();
+
+/** This function gives the person of a span, as a sink reads it: `enduser.id` of the span, else of its resource, else `undefined`. */
+export const spanPerson = (span: Pick<SpanRow, "attributes" | "resource">): string | undefined => {
+  const of = (value: unknown): string | undefined => (typeof value === "string" && value !== "" ? value : undefined);
+  return of(span.attributes["enduser.id"]) ?? of(span.resource?.["enduser.id"]);
+};
+
+/** This function gives the short text of the persons of a trace, for example `ana` or `ana +2`. A trace with no person gives the empty text. */
+export const personText = (endusers: readonly string[]): string =>
+  endusers.length === 0 ? "" : endusers.length === 1 ? (endusers[0] ?? "") : `${endusers[0] ?? ""} +${String(endusers.length - 1)}`;
 
 /** A trace in the result of a search */
 export interface TraceRow {
@@ -55,6 +76,8 @@ export interface TraceRow {
   readonly spans: number;
   readonly failed: number;
   readonly services: readonly string[];
+  /** The persons of the spans (`enduser.id`). A sink before the person filter, and a reader who does not see the persons, give none. */
+  readonly endusers: readonly string[];
 }
 
 /** An event of a span at one time, for example an exception */
@@ -128,6 +151,7 @@ const readTraceRow = (value: unknown): TraceRow | undefined => {
     spans: numberOf(value, "spans") ?? 0,
     failed: numberOf(value, "failed") ?? 0,
     services: arrayOf(value, "services", readText) ?? [],
+    endusers: arrayOf(value, "endusers", readText) ?? [],
   };
 };
 

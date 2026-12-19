@@ -5,7 +5,7 @@
 import { applyFieldOverrides, createTheme, dateTime, FieldColorModeId, FieldType, toDataFrame, type DataFrame, type GrafanaTheme2 } from "@grafana/data";
 import { GraphDrawStyle, LegendDisplayMode, StackingMode } from "@grafana/schema";
 import { Alert, Badge, type BadgeColor, Button, Combobox, EmptyState, RadioButtonGroup, Tab, TabsBar, ThemeContext, TimeSeries } from "@grafana/ui";
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import {
   attributeEntries,
   levelOf,
@@ -31,6 +31,7 @@ import { LinkButton, Pairs, ResourceBlock, type Pair } from "./details.tsx";
 import { LogqlView } from "./logql-view.tsx";
 import { ProfilesView } from "./profiles-view.tsx";
 import { MetricsView } from "./metrics-view.tsx";
+import { linkSearch, type ViewLink } from "./link.ts";
 import { firstSaved, firstTab } from "./start.ts";
 import { TracesView } from "./traces-view.tsx";
 
@@ -57,6 +58,12 @@ export interface AppProps {
   readonly promql?: string | undefined;
   /** The TraceQL query that the traces view runs first. When it is given, the traces view opens the saved view "TraceQL", unless `saved` names another one. */
   readonly traceql?: string | undefined;
+  /** The first service filter. The default is all services. */
+  readonly service?: string | undefined;
+  /** The id of the first time range preset, for example `6h`. The default is `1h`. */
+  readonly range?: string | undefined;
+  /** This function gets the view of the page as a link: first, and then after each change of the view. */
+  readonly onLink?: ((link: ViewLink) => void) | undefined;
 }
 
 const TABS: readonly { readonly id: TabId; readonly label: string }[] = [
@@ -132,6 +139,8 @@ interface LogsProps {
   readonly onTrace: (traceId: string, spanId?: string) => void;
   /** The LogQL query that runs first. When it is given, the view opens in the LogQL mode. */
   readonly logql?: string | undefined;
+  /** This function gets the LogQL query of the view: the last query in the LogQL mode, and no query in the filter mode. */
+  readonly onLogql?: ((text: string | undefined) => void) | undefined;
 }
 
 /** The modes of the logs view: the filters, or one LogQL query */
@@ -147,6 +156,10 @@ const LogsView = (props: LogsProps): ReactNode => {
   const [mode, setMode] = useState<LogsMode>(props.logql === undefined ? "filters" : "logql");
   // The last LogQL query stays when the mode changes, and runs again in the LogQL mode.
   const [logql, setLogql] = useState(props.logql);
+  const { onLogql } = props;
+  useEffect(() => {
+    onLogql?.(mode === "logql" ? logql : undefined);
+  }, [onLogql, mode, logql]);
   const [ref, width] = useWidth();
   const narrow = width > 0 && width < 640;
   const modeSwitch = <RadioButtonGroup aria-label="Query mode" options={[...LOG_MODES]} value={mode} onChange={setMode} size="sm" />;
@@ -345,7 +358,8 @@ const BOX_SIZING = [
 ].join("\n");
 
 /** The page: the frame and the selected view */
-export const App = ({ query, mode: initialMode = "dark", now = Date.now, tab: initialTab, trace, saved, span, logql, promql, traceql }: AppProps): ReactNode => {
+export const App = (props: AppProps): ReactNode => {
+  const { query, mode: initialMode = "dark", now = Date.now, tab: initialTab, trace, saved, span, logql, promql, traceql, onLink } = props;
   const [mode, setMode] = useState<ThemeMode>(initialMode);
   const theme = useMemo(() => createTheme({ colors: { mode } }), [mode]);
   const [tab, setTab] = useState<TabId>(() => firstTab({ tab: initialTab, saved, promql, traceql }));
@@ -354,8 +368,10 @@ export const App = ({ query, mode: initialMode = "dark", now = Date.now, tab: in
   // The saved view and the last TraceQL query stay while a trace is open, so the way back gives the same results.
   const [savedView, setSavedView] = useState<SavedView>(() => firstSaved({ saved, traceql }));
   const [tracesQuery, setTracesQuery] = useState(traceql);
-  const [preset, setPreset] = useState("1h");
-  const [service, setService] = useState("");
+  // The last LogQL query of the logs view stays when the tab changes, and its link opens the LogQL mode again.
+  const [logsQuery, setLogsQuery] = useState(logql);
+  const [preset, setPreset] = useState(() => RANGE_PRESETS.find((p) => p.id === props.range)?.id ?? "1h");
+  const [service, setService] = useState(props.service ?? "");
   const [reload, setReload] = useState(0);
   // The open trace and the span whose details it opens first. A link of a log record or of a span changes both.
   const [target, setTarget] = useState<{ readonly traceId: string | undefined; readonly span: string | undefined }>({ traceId: trace, span });
@@ -363,6 +379,22 @@ export const App = ({ query, mode: initialMode = "dark", now = Date.now, tab: in
   const range = useMemo(() => rangeOf(preset, now()), [preset, reload, now]);
   const services = useLoad(async () => readServices(await query("services", serviceParams(range))), [query, range.fromMs, range.toMs]);
   const serviceOptions = [{ label: "All services", value: "" }, ...(services.state === "done" ? services.data.map((s) => ({ label: s.service, value: s.service })) : [])];
+  const link: ViewLink = {
+    tab,
+    service: service === "" ? undefined : service,
+    range: preset,
+    saved: savedView,
+    logql: logsQuery,
+    promql: metricsQuery,
+    traceql: tracesQuery,
+    trace: target.traceId,
+    span: target.traceId === undefined ? undefined : target.span,
+  };
+  // The page gets the link once for each view, not for each render: the search text of the link is the key.
+  const search = linkSearch(link);
+  useEffect(() => {
+    onLink?.(link);
+  }, [onLink, search]);
   const openTrace = (id: string, spanId?: string): void => {
     setTarget({ traceId: id, span: spanId });
     setTab("traces");
@@ -375,6 +407,9 @@ export const App = ({ query, mode: initialMode = "dark", now = Date.now, tab: in
       <div
         data-otel-sink-ui=""
         data-mode={mode}
+        data-tab={tab}
+        data-range={preset}
+        data-service={service}
         style={{
           background: colorsOf(theme).canvas,
           color: colorsOf(theme).text,
@@ -415,7 +450,7 @@ export const App = ({ query, mode: initialMode = "dark", now = Date.now, tab: in
             <Tab key={t.id} label={t.label} active={tab === t.id} onChangeTab={() => setTab(t.id)} />
           ))}
         </TabsBar>
-        {tab === "logs" ? <LogsView query={query} range={range} service={service} theme={theme} reload={reload} onTrace={openTrace} logql={logql} /> : null}
+        {tab === "logs" ? <LogsView query={query} range={range} service={service} theme={theme} reload={reload} onTrace={openTrace} logql={logsQuery} onLogql={setLogsQuery} /> : null}
         {tab === "traces" ? (
           <TracesView
             query={query}

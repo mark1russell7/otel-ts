@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { nameWindowOf, traceWindowOf, logWindowOf } from "./api.ts";
-import { logs as logExport, metrics, traces, traceId } from "./fixtures.test-util.ts";
+import { errorWindowOf, nameWindowOf, traceWindowOf, logWindowOf } from "./api.ts";
+import { logs as logExport, metrics, spanId, traces, traceId } from "./fixtures.test-util.ts";
 import { logRows, pointRows, spanRows } from "./otlp.ts";
-import { logs, logWindowProblems, MAX_TEXT, names, namesQuery, nameWindowProblems, newestTraceIds, traceSearch, traceWalk, traceWindowProblems } from "./query.ts";
+import { errors, errorWindowProblems, logs, logWindowProblems, MAX_ENDUSER, MAX_TEXT, names, namesQuery, nameWindowProblems, newestTraceIds, traceSearch, traceWalk, traceWindowProblems } from "./query.ts";
 import { openStore, type Store } from "./store.ts";
 
 const T0 = 1_700_000_000_000;
@@ -47,6 +47,7 @@ describe("traceSearch", () => {
         spans: 2,
         failed: 0,
         services: ["api", "payments"],
+        endusers: [],
       });
     } finally {
       store.close();
@@ -88,6 +89,75 @@ describe("traceSearch", () => {
       "minMs must be a duration in milliseconds from 0",
       "status must be a status code of OTLP: 0, 1 or 2",
     ]);
+  });
+});
+
+/**
+ * A store with the records of two persons. The page spans of ana and bo carry the person in their resource, as the spans
+ * of a page that a site sends for its reader. A server span carries the person in its attributes, as the context keys give it.
+ */
+function people(): Store {
+  const store = openStore(":memory:");
+  store.insert({
+    spans: spanRows(
+      traces([
+        { trace: 11, span: 11, name: "files.put", startMs: T0, durationMs: 5, error: true, service: "pages", resource: { "enduser.id": "ana", "enduser.source": "tailnet" } },
+        { trace: 12, span: 12, name: "files.put", startMs: T0 + 10, durationMs: 5, error: true, service: "pages", resource: { "enduser.id": "bo", "enduser.source": "tailnet" } },
+        { trace: 12, span: 13, parent: 12, name: "store.put", startMs: T0 + 11, durationMs: 2, error: true, attributes: { "enduser.id": "bo" } },
+        { trace: 13, span: 14, name: "GET /health", startMs: T0 + 20, durationMs: 1, error: true },
+      ]),
+    ),
+    logs: logRows(
+      logExport([
+        { timeMs: T0 + 1, severity: 17, body: "too many files", attributes: { "enduser.id": "ana" } },
+        { timeMs: T0 + 2, severity: 17, body: "disk full" },
+      ]),
+    ),
+  });
+  return store;
+}
+
+describe("the person filter", () => {
+  it("gives only the error spans and the error logs of one person, from the resource or from the attributes", () => {
+    const store = people();
+    try {
+      const all = errors(store.db, ALL);
+      expect([all.spans.length, all.logs.length]).toEqual([4, 2]);
+      const ana = errors(store.db, { ...ALL, enduser: "ana" });
+      expect(ana.spans.map((span) => [span.name, span.resource?.["enduser.id"], span.resource?.["enduser.source"]])).toEqual([["files.put", "ana", "tailnet"]]);
+      expect(ana.logs.map((log) => log.body)).toEqual(["too many files"]);
+      const bo = errors(store.db, { ...ALL, enduser: "bo" });
+      expect(bo.spans.map((span) => span.spanId)).toEqual([spanId(13), spanId(12)]);
+      expect(bo.logs).toEqual([]);
+      expect(errors(store.db, { ...ALL, enduser: "nobody" })).toEqual({ spans: [], logs: [] });
+    } finally {
+      store.close();
+    }
+  });
+
+  it("gives the persons of each trace, and finds the traces of one person", () => {
+    const store = people();
+    try {
+      expect(traceSearch(store.db, ALL).map((t) => [parseInt(t.traceId, 16), t.endusers])).toEqual([
+        [13, []],
+        [12, ["bo"]],
+        [11, ["ana"]],
+      ]);
+      expect(traceSearch(store.db, { ...ALL, enduser: "bo", status: 2 }).map((t) => [parseInt(t.traceId, 16), t.spans])).toEqual([[12, 2]]);
+      expect(traceSearch(store.db, { ...ALL, enduser: "ana", name: "store.*" })).toEqual([]);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("reads the person from the query string and refuses an empty or a long person", () => {
+    expect(errorWindowOf("/api/errors?enduser=ana%40x&since=0", 0)).toMatchObject({ enduser: "ana@x", sinceMs: 0 });
+    expect(errorWindowOf("/api/errors?enduser=", 0).enduser).toBeUndefined();
+    expect(traceWindowOf("/api/traces?enduser=bo", 0).enduser).toBe("bo");
+    expect(errorWindowProblems({ ...ALL, enduser: "" })).toEqual([`enduser must have from 1 to ${MAX_ENDUSER} characters`]);
+    expect(errorWindowProblems({ ...ALL, enduser: "x".repeat(MAX_ENDUSER + 1) })).toHaveLength(1);
+    expect(traceWindowProblems({ ...ALL, enduser: "x".repeat(MAX_ENDUSER + 1) })).toHaveLength(1);
+    expect(errorWindowProblems({ ...ALL, enduser: "x".repeat(MAX_ENDUSER) })).toEqual([]);
   });
 });
 

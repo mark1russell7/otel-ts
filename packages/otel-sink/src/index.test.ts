@@ -136,6 +136,12 @@ describe("the lifecycle of the service", () => {
       expect(slow.map((span) => [span.name, span.durationMs])).toEqual([["GET /slow", 250]]);
       const failed = (await (await fetch(url("/api/errors"))).json()) as { spans: { name: string }[]; logs: { body: string }[] };
       expect([failed.spans.map((span) => span.name), failed.logs.map((log) => log.body)]).toEqual([["SELECT"], ["the query failed"]]);
+      // The person filter of the errors and of the trace search: no record is of the person "nobody", and a long person gets 400
+      expect(await (await fetch(url("/api/errors?enduser=nobody"))).json()).toEqual({ spans: [], logs: [] });
+      expect(await (await fetch(url("/api/traces?enduser=nobody"))).json()).toEqual([]);
+      expect((await (await fetch(url("/api/traces?status=2"))).json()) as unknown[]).toHaveLength(1);
+      expect((await fetch(url(`/api/errors?enduser=${"x".repeat(300)}`))).status).toBe(400);
+      expect((await fetch(url(`/api/traces?enduser=${"x".repeat(300)}`))).status).toBe(400);
       const one = (await (await fetch(url(`/api/trace?id=${traceId(1)}`))).json()) as { spans: unknown[]; logs: unknown[] };
       expect([one.spans.length, one.logs.length]).toEqual([2, 1]);
       const stats = (await (await fetch(url("/api/stats"))).json()) as { sizes: { events: Record<string, { rows: number }> } & Record<string, { rows: number }> };
@@ -145,7 +151,9 @@ describe("the lifecycle of the service", () => {
       const read = (await (await fetch(url("/api/metrics"))).json()) as { readings: { series: string; value: number }[]; errors: number };
       const values = new Map(read.readings.map((reading) => [reading.series, reading.value]));
       expect([read.errors, values.get('otel_sink.store.rows{signal="spans"}'), values.get('otel_sink.store.rows{rule="alerts.uptime.*",signal="events"}')]).toEqual([0, 2, 2]);
-      expect((await (await fetch(url("/api/services"))).json()) as unknown[]).toHaveLength(1);
+      // One service, with the end of its newest span: the span GET /slow ends 750 ms before now.
+      const rows = (await (await fetch(url("/api/services"))).json()) as { service: string; spans: number; lastMs: number }[];
+      expect(rows.map((row) => [row.service, row.spans, row.lastMs])).toEqual([["api", 2, now - 750]]);
       // The record of the checks of the shape: one run at most, because the worker checks at its start, and no loss
       const shape = (await (await fetch(url("/api/trace-shape/ratchet"))).json()) as { runs: number; losses: unknown[] };
       expect([shape.runs <= 1, shape.losses]).toEqual([true, []]);

@@ -10,7 +10,7 @@ import { sampleMetricNames, samplePromql, sampleSeries } from "./sample-metrics.
 import { sampleFlame } from "./sample-profiles.ts";
 import { numberParam, SAMPLE_SERVICES, sampleWindow, scannerOf, seriesAnswer, traceRowOf, type SampleProblem } from "./sample-parts.ts";
 import { sampleTraceql } from "./sample-traceql.ts";
-import type { LinkedBy, SpanLink, SpanRow, TraceDetail, TraceRow } from "./traces.ts";
+import { spanPerson, type LinkedBy, type SpanLink, type SpanRow, type TraceDetail, type TraceRow } from "./traces.ts";
 
 const SERVICES = SAMPLE_SERVICES;
 
@@ -277,6 +277,7 @@ const searchTraces = (nowMs: number, traces: readonly TraceRow[], params: SinkPa
   const limit = numberParam(params, "limit") ?? 100;
   const service = params["service"];
   const name = params["name"];
+  const enduser = params["enduser"];
   return traces
     .filter((_, k) =>
       sampleSpans(nowMs, k).some(
@@ -286,7 +287,8 @@ const searchTraces = (nowMs: number, traces: readonly TraceRow[], params: SinkPa
           (service === undefined || s.service === service) &&
           (name === undefined || nameMatches(s.name, String(name))) &&
           (minMs === undefined || s.durationMs >= minMs) &&
-          (status === undefined || s.status === status),
+          (status === undefined || s.status === status) &&
+          (enduser === undefined || spanPerson(s) === enduser),
       ),
     )
     .slice(0, limit);

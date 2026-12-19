@@ -38,7 +38,7 @@ describe("the answer of the route traceql", () => {
   it("reads each trace with its root, its matched count and the first spans of its span set", () => {
     const { parentId: _parent, kind: _kind, ...span } = SPAN;
     expect(readTraceql({ traces: [TRACE], scannedSpans: 9, scannedTraces: 2, complete: false })).toEqual({
-      traces: [{ ...TRACE, spanSet: [span] }],
+      traces: [{ ...TRACE, endusers: [], spanSet: [span] }],
       scannedSpans: 9,
       scannedTraces: 2,
       complete: false,
@@ -53,7 +53,7 @@ describe("the answer of the route traceql", () => {
   });
 
   it("gives the texts of the counts", () => {
-    const row = (matched: number, shown: number, partial = false): TraceqlRow => ({ ...TRACE, matched, partial, spanSet: Array.from({ length: shown }, () => SPAN) });
+    const row = (matched: number, shown: number, partial = false): TraceqlRow => ({ ...TRACE, endusers: [], matched, partial, spanSet: Array.from({ length: shown }, () => SPAN) });
     expect([spanSetText(row(1, 1)), spanSetText(row(3, 3)), spanSetText(row(4, 3))]).toEqual(["1 matched span", "3 matched spans", "4 matched spans, the first 3"]);
     expect(spanSetText(row(4, 3, true))).toBe("4 matched spans, the first 3 (the query read only the first spans of this trace)");
     const result = (n: number): TraceqlResult => ({ traces: Array.from({ length: n }, () => row(1, 1)), scannedSpans: 0, scannedTraces: 0, complete: true });
