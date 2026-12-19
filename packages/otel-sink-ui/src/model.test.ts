@@ -26,6 +26,7 @@ import {
   severityName,
   SEVERITY_LEVELS,
   valueText,
+  type LogRow,
 } from "./model.ts";
 import { sampleLogs, sampleQuery } from "./sample.ts";
 
@@ -253,6 +254,19 @@ describe("sample LogQL", () => {
     expect(none?.kind === "logs" ? none.rows : undefined).toEqual([]);
   });
 
+  it("runs label filters of the service and of an attribute, with a dot as an _ in the label name", async () => {
+    const rowsOf = async (query: string): Promise<readonly LogRow[]> => {
+      const result = readLogql(await run(query));
+      return result?.kind === "logs" ? result.rows : [];
+    };
+    const kept = await rowsOf('{service=~".+"} | code_function="handler1" | service!="gateway"');
+    expect(kept.length).toBeGreaterThan(0);
+    expect(kept.every((r) => r.attributes["code.function"] === "handler1" && r.service !== "gateway")).toBe(true);
+    const out = await rowsOf('{service="checkout"} | code_function!~"handler[01]"');
+    expect(out.length).toBeGreaterThan(0);
+    expect(out.every((r) => r.attributes["code.function"] === "handler2" || r.attributes["code.function"] === "handler3")).toBe(true);
+  });
+
   it("runs a metric query: one series of each service with sum by (service), and one series with sum", async () => {
     const by = readLogql(await run('sum by (service) (count_over_time({service=~".+"}[5m]))'));
     expect(by?.kind).toBe("series");
@@ -274,6 +288,8 @@ describe("sample LogQL", () => {
     expect(problemOf(error)).toMatch(/^The demo has no sink\./);
     expect(positionOf(await run("topk(3, x)").catch((e: unknown) => e))).toBe(0);
     expect(positionOf(await run('{service=~"("}').catch((e: unknown) => e))).toBe(10);
+    const numeric = '{service="checkout"} | code_function == "handler0"';
+    expect(positionOf(await run(numeric).catch((e: unknown) => e))).toBe(numeric.indexOf("| code_function"));
     const empty: unknown = await run("  ").catch((e: unknown) => e);
     expect([problemOf(empty), positionOf(empty)]).toEqual(["query must be a LogQL query of 1 to 4096 characters", undefined]);
   });

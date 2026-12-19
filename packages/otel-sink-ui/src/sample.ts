@@ -333,7 +333,9 @@ const samplePlan = (query: string): SamplePlan => {
   need(/\}/, "}");
   const lines: ((body: string) => boolean)[] = [];
   const labels: ((record: LogRow) => boolean)[] = [];
-  for (let filter = take(/\|=|!=|\|~|!~|\|/); filter !== undefined; filter = take(/\|=|!=|\|~|!~|\|/)) {
+  // A line filter, or the `|` of a label filter: a label name and a matcher come after it. Other stages stay out.
+  const stage = /\|=|!=|\|~|!~|\|(?=\s*[A-Za-z_][A-Za-z0-9_]*\s*(?:=~|!~|!=|=(?!=)))/;
+  for (let filter = take(stage); filter !== undefined; filter = take(stage)) {
     const lineOp = filter[0];
     if (lineOp === "|") {
       // A label filter: a label of the record, an operator and a quoted value
