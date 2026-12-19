@@ -26,7 +26,8 @@ import {
   type TabId,
   type ThemeMode,
 } from "./model.ts";
-import { colorsOf, timeText, useLoad, useWidth } from "./shared.ts";
+import { colorsOf, timeText, useLoad, useTail, useWidth } from "./shared.ts";
+import { TAIL_CAP } from "./tail.ts";
 import { LinkButton, Pairs, ResourceBlock, type Pair } from "./details.tsx";
 import { LogqlView } from "./logql-view.tsx";
 import { ProfilesView } from "./profiles-view.tsx";
@@ -163,7 +164,7 @@ const LogsView = (props: LogsProps): ReactNode => {
   const [ref, width] = useWidth();
   const narrow = width > 0 && width < 640;
   const modeSwitch = <RadioButtonGroup aria-label="Query mode" options={[...LOG_MODES]} value={mode} onChange={setMode} size="sm" />;
-  const logList = (rows: readonly LogRow[]): ReactNode => <LogRecords rows={rows} range={props.range} theme={props.theme} width={width} narrow={narrow} onTrace={props.onTrace} />;
+  const logList = (rows: readonly LogRow[], range: TimeRange = props.range): ReactNode => <LogRecords rows={rows} range={range} theme={props.theme} width={width} narrow={narrow} onTrace={props.onTrace} />;
   return (
     <div ref={ref} data-view="logs">
       {mode === "filters" ? (
@@ -178,34 +179,67 @@ const LogsView = (props: LogsProps): ReactNode => {
 interface FilterProps extends LogsProps {
   readonly narrow: boolean;
   readonly modeSwitch: ReactNode;
-  readonly logList: (rows: readonly LogRow[]) => ReactNode;
+  readonly logList: (rows: readonly LogRow[], range?: TimeRange) => ReactNode;
 }
 
-/** The filter mode of the logs view: the severity filter and the records of the service */
+/** The text of the count of the records of the live tail */
+const liveText = (count: number, paused: boolean, dropped: number): string =>
+  `${paused ? "Paused" : "Live"} · ${count} records${dropped > 0 ? ` (the newest ${TAIL_CAP})` : ""}`;
+
+/**
+ * The filter mode of the logs view: the severity filter and the records of the service. In the live mode, a poll each
+ * 2 s puts the new records at the top, and Pause holds the list still.
+ */
 const FilterLogs = ({ query, range, service, theme, reload, narrow, modeSwitch, logList }: FilterProps): ReactNode => {
   const [severity, setSeverity] = useState(0);
+  const [live, setLive] = useState(false);
   const load = useLoad(
     async () => readLogs(await query("logs", logParams({ range, service, severity: severity === 0 ? undefined : severity }))),
     [query, range.fromMs, range.toMs, service, severity, reload],
   );
-  const rows = load.state === "done" ? load.data : [];
+  const loaded = load.state === "done" ? load.data : [];
+  // The tail starts from the records of the range, after they load. A change of a filter loads them again.
+  const tail = useTail(
+    live && load.state === "done" ? { query, filter: { service, severity: severity === 0 ? undefined : severity }, rows: loaded, sinceMs: range.toMs } : undefined,
+    [query, service, severity],
+  );
+  const rows = tail.state?.rows ?? loaded;
+  // The volume of the live records reaches the newest record.
+  const toMs = Math.max(range.toMs, rows[0]?.timeMs ?? range.toMs);
+  const shown = useMemo((): TimeRange => ({ fromMs: range.fromMs, toMs }), [range.fromMs, toMs]);
   const muted: CSSProperties = { color: colorsOf(theme).muted };
+  const paused = tail.state?.paused ?? false;
   return (
     <>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", margin: "12px 0" }}>
         {modeSwitch}
         <RadioButtonGroup aria-label="Least severity" options={SEVERITY_FILTERS} value={severity} onChange={setSeverity} size="sm" />
-        <span style={muted} data-testid="log-count">
-          {load.state === "loading" ? "Loading…" : load.state === "done" ? `${rows.length} records${rows.length >= LOG_LIMIT ? ` (the newest ${LOG_LIMIT})` : ""}` : ""}
+        <Button size="sm" variant={live ? "primary" : "secondary"} icon={live ? "square-shape" : "play"} aria-pressed={live} onClick={() => setLive(!live)}>
+          {live ? "Stop live" : "Live"}
+        </Button>
+        {tail.state !== undefined ? (
+          <Button size="sm" variant="secondary" icon={paused ? "play" : "pause"} onClick={paused ? tail.resume : tail.pause}>
+            {paused ? "Resume" : "Pause"}
+          </Button>
+        ) : null}
+        <span style={muted} data-testid="log-count" aria-live="polite">
+          {tail.state !== undefined
+            ? liveText(rows.length, paused, tail.state.dropped)
+            : load.state === "loading"
+              ? "Loading…"
+              : load.state === "done"
+                ? `${rows.length} records${rows.length >= LOG_LIMIT ? ` (the newest ${LOG_LIMIT})` : ""}`
+                : ""}
         </span>
       </div>
       {load.state === "failed" ? <Alert severity="error" title="The logs query failed">{load.problem}</Alert> : null}
-      {load.state === "done" && rows.length === 0 ? (
+      {tail.state?.problem !== undefined ? <Alert severity="warning" title="The live poll failed. It tries again in 2 s.">{tail.state.problem}</Alert> : null}
+      {load.state === "done" && rows.length === 0 && !live ? (
         <EmptyState variant="not-found" message="No log records in this range" hideImage={narrow}>
           Pick a longer range, another service or a lower severity.
         </EmptyState>
       ) : null}
-      {logList(rows)}
+      {logList(rows, shown)}
     </>
   );
 };
