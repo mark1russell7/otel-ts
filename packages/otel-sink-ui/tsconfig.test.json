@@ -10,11 +10,12 @@
     "types": [
       "node"
     ],
-    "rootDir": "."
+    "rootDir": "../.."
   },
   "include": [
     "src/**/*",
     "scripts/**/*",
+    "test/**/*",
     "vitest.config.ts"
   ],
   "exclude": [

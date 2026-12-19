@@ -638,7 +638,8 @@ main {
 .lane-track {
   position: relative;
   height: 46px;
-  margin-right: 18px;
+  /* The newest packet sits at the right end: half of the largest packet (17px) and its hit area (6px) must fit. */
+  margin-right: 24px;
   border-bottom: 1px solid var(--rule);
 }
 
