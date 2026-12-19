@@ -97,7 +97,8 @@ describe("the spans of the statements of the store", () => {
 
     const found = inRequest(() => readServices(store));
 
-    expect(found).toHaveLength(1);
+    // The row gives the end of the newest span of the service, and the query still has its one span.
+    expect(found.map((row) => [row.service, row.lastMs])).toEqual([["api", T0 + 5]]);
     expectQuerySpan(await capture.spans());
   });
 

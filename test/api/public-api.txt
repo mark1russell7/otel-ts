@@ -843,6 +843,7 @@ export interface ExportLogOptions {
 export interface ExportMetricOptions {
     env?: NodeJS.ProcessEnv;
     exporter?: PushMetricExporter;
+    contextAttributes?: boolean;
 }
 
 ### dist/node-export.d.ts#ExportSpanOptions

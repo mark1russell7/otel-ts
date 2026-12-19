@@ -15,7 +15,8 @@
  *
  * It registers the one context (docs/CONTEXT-DESIGN.md) also with export
  * off: AsyncLocalStorage, the propagator of otel-ts (the trace context on each
- * call, the baggage on internal calls only), and the metric view that removes
+ * call, the baggage on internal calls only), and the metric view that gives each
+ * point its `service.version` and the keys of low cardinality, and removes
  * the keys of high cardinality. The context processors add the context keys
  * (the common keys and the keys of the program) to each span and each log
  * record; the option `contextAttributes` turns them off. Only one part of a
@@ -37,6 +38,7 @@ import { contextMetricViews } from "./context-processors.js";
 import { shareLoggerProvider, unshareLoggerProvider } from "./logs-api.js";
 import { histogramAggregation, nodeLogRecordProcessors, nodeSpanProcessors } from "./node-exporters.js";
 import { nodeResourceDetectors, nodeServiceName, registerNodeContext } from "./node-registration.js";
+import { nodeServiceVersion } from "./node-service-version.js";
 
 export { exporterNames, histogramAggregation, otlpProtocol, type ExporterName, type OtlpProtocol, type OtlpSignal } from "./node-exporters.js";
 
@@ -198,7 +200,7 @@ function startSdk(options: NodeTelemetryOptions, env: NodeJS.ProcessEnv, registe
       textMapPropagator: new ContextPropagator(),
       // The aggregation of OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION:
       // the views replace the preference of each reader
-      views: contextMetricViews(histogramAggregation(env)),
+      views: contextMetricViews(histogramAggregation(env), { serviceVersion: nodeServiceVersion(env, options.resourceAttributes ?? {}), contextAttributes }),
       spanProcessors: exporting.length > 0 ? exporting : [new NoopSpanProcessor()],
       logRecordProcessors: nodeLogRecordProcessors(env, options.logExporter, contextAttributes),
       ...(options.metricReaders ? { metricReaders: options.metricReaders } : {}),

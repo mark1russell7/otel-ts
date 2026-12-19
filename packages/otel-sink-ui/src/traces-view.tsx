@@ -2,7 +2,8 @@
  * The traces view. It searches the traces by span name, least duration and status, and shows a bar of each duration.
  * One trace shows as a waterfall of its spans, with a mark at each event of a span. A span opens its details: its times,
  * its attributes, its resource, its events, its links and its log records. A link opens the trace that it names, and the
- * trace view lists the spans of other traces that link to it. The saved view "Shape" shows the daily checks of the shape.
+ * trace view lists the spans of other traces that link to it. The saved view "TraceQL" shows the traces of a query, and
+ * the saved view "Shape" shows the daily checks of the shape.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
 import { Alert, Badge, type BadgeColor, Button, EmptyState, Input, RadioButtonGroup, Tooltip } from "@grafana/ui";
@@ -31,6 +32,7 @@ import { attributeEntries, scopeText, severityName, type LogRow, type SavedView,
 import { DetailHeading, LinkTo, Pairs, ResourceBlock, type Pair } from "./details.tsx";
 import { colorsOf, timeText, useLoad, useWidth } from "./shared.ts";
 import { ShapeView } from "./shape-view.tsx";
+import { TraceqlView } from "./traceql-view.tsx";
 
 /** The status filters of the search */
 const STATUS_FILTERS = [
@@ -54,8 +56,13 @@ interface TracesProps {
   readonly reload: number;
   /** The clock of the age of the record of the shape checks. The default is `Date.now`. */
   readonly now?: (() => number) | undefined;
-  /** The first saved view of the search: the traces (the default) or the shape */
-  readonly saved?: SavedView | undefined;
+  /** The saved view. The page keeps it while a trace is open. */
+  readonly saved: SavedView;
+  readonly onSaved: (saved: SavedView) => void;
+  /** The TraceQL query that the view "TraceQL" runs first, when it is given */
+  readonly traceql?: string | undefined;
+  /** This function gets each TraceQL query that runs, so the page keeps it while a trace is open */
+  readonly onTraceql: (text: string) => void;
   /** The open trace, or undefined for the search */
   readonly traceId: string | undefined;
   /** This function opens a trace, with the details of one of its spans when `spanId` is given, or the search for undefined. */
@@ -66,6 +73,7 @@ interface TracesProps {
 
 const SAVED_VIEWS: { readonly label: string; readonly value: SavedView }[] = [
   { label: "Search", value: "search" },
+  { label: "TraceQL", value: "traceql" },
   { label: "Shape", value: "shape" },
 ];
 
@@ -73,18 +81,31 @@ const SAVED_VIEWS: { readonly label: string; readonly value: SavedView }[] = [
 export const TracesView = (props: TracesProps): ReactNode =>
   props.traceId === undefined ? <TraceSearch {...props} /> : <TraceDetailView key={props.traceId} {...props} traceId={props.traceId} />;
 
-/** The search: the filters and the traces, newest first */
+/** The traces view with no open trace: the switch of the saved views, and the selected one */
 const TraceSearch = (props: TracesProps): ReactNode => {
-  const [saved, setSaved] = useState<SavedView>(props.saved ?? "search");
+  const { saved, theme } = props;
   const [ref, width] = useWidth();
   const narrow = width > 0 && width < 640;
   return (
     <div ref={ref}>
       <div style={{ marginTop: 12 }}>
-        <RadioButtonGroup aria-label="Saved view" options={SAVED_VIEWS} value={saved} onChange={setSaved} size="sm" />
+        <RadioButtonGroup aria-label="Saved view" options={SAVED_VIEWS} value={saved} onChange={props.onSaved} size="sm" />
       </div>
       {saved === "shape" ? (
-        <ShapeView query={props.query} theme={props.theme} reload={props.reload} now={props.now ?? Date.now} narrow={narrow} />
+        <ShapeView query={props.query} theme={theme} reload={props.reload} now={props.now ?? Date.now} narrow={narrow} />
+      ) : saved === "traceql" ? (
+        <TraceqlView
+          query={props.query}
+          range={props.range}
+          service={props.service}
+          theme={theme}
+          reload={props.reload}
+          narrow={narrow}
+          first={props.traceql}
+          onRun={props.onTraceql}
+          onTrace={props.onTrace}
+          traceList={(rows, below) => <TraceRows rows={rows} theme={theme} narrow={narrow} onTrace={props.onTrace} below={below} />}
+        />
       ) : (
         <TraceList {...props} narrow={narrow} />
       )}
@@ -103,8 +124,6 @@ const TraceList = ({ query, range, service, theme, reload, onTrace, narrow }: Tr
     [query, range.fromMs, range.toMs, service, filter.name, filter.minMs, status, reload],
   );
   const rows = load.state === "done" ? load.data : [];
-  const longest = Math.max(1, ...rows.map((r) => r.durationMs));
-  const colors = useMemo(() => serviceColors(rows.flatMap((r) => r.services), theme), [rows, theme]);
   const apply = (): void => setFilter(draft);
   const muted: CSSProperties = { color: colorsOf(theme).muted };
   return (
@@ -136,12 +155,32 @@ const TraceList = ({ query, range, service, theme, reload, onTrace, narrow }: Tr
           Pick a longer range, another service or fewer filters.
         </EmptyState>
       ) : null}
-      <ol style={{ listStyle: "none", margin: 0, padding: 0, fontSize: theme.typography.bodySmall.fontSize }} aria-label="Traces">
-        {rows.map((row) => (
-          <TraceLine key={row.traceId} row={row} longest={longest} theme={theme} narrow={narrow} color={colors.get(row.service) ?? colorsOf(theme).muted} onOpen={() => onTrace(row.traceId)} />
-        ))}
-      </ol>
+      <TraceRows rows={rows} theme={theme} narrow={narrow} onTrace={onTrace} />
     </div>
+  );
+};
+
+interface TraceRowsProps<R extends TraceRow> {
+  readonly rows: readonly R[];
+  readonly theme: GrafanaTheme2;
+  readonly narrow: boolean;
+  readonly onTrace: (traceId: string) => void;
+  /** This function gives the part under the line of a trace, for example its matched spans */
+  readonly below?: ((row: R) => ReactNode) | undefined;
+}
+
+/** The list of traces of the search and of a TraceQL query. The bars of the durations have one scale. */
+const TraceRows = <R extends TraceRow>({ rows, theme, narrow, onTrace, below }: TraceRowsProps<R>): ReactNode => {
+  const longest = Math.max(1, ...rows.map((r) => r.durationMs));
+  const colors = useMemo(() => serviceColors(rows.flatMap((r) => r.services), theme), [rows, theme]);
+  return (
+    <ol style={{ listStyle: "none", margin: 0, padding: 0, fontSize: theme.typography.bodySmall.fontSize }} aria-label="Traces">
+      {rows.map((row) => (
+        <TraceLine key={row.traceId} row={row} longest={longest} theme={theme} narrow={narrow} color={colors.get(row.service) ?? colorsOf(theme).muted} onOpen={() => onTrace(row.traceId)}>
+          {below?.(row)}
+        </TraceLine>
+      ))}
+    </ol>
   );
 };
 
@@ -152,6 +191,8 @@ interface TraceLineProps {
   readonly narrow: boolean;
   readonly color: string;
   readonly onOpen: () => void;
+  /** The part under the line */
+  readonly children?: ReactNode;
 }
 
 /**
@@ -162,7 +203,7 @@ const ROW_LINE = "20px";
 const BADGE: CSSProperties = { lineHeight: "16px" };
 
 /** One trace of the search: the time, the root span, a bar of its duration and its counts */
-const TraceLine = ({ row, longest, theme, narrow, color, onOpen }: TraceLineProps): ReactNode => {
+const TraceLine = ({ row, longest, theme, narrow, color, onOpen, children }: TraceLineProps): ReactNode => {
   const c = colorsOf(theme);
   const failed = row.failed > 0;
   const grid: CSSProperties = narrow
@@ -190,6 +231,7 @@ const TraceLine = ({ row, longest, theme, narrow, color, onOpen }: TraceLineProp
           <span style={{ color: c.muted, flex: "0 0 auto" }}>{row.spans} spans</span>
         </span>
       </button>
+      {children}
     </li>
   );
 };

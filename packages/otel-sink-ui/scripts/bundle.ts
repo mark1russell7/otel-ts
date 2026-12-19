@@ -68,9 +68,11 @@ if (gzip > GZIP_LIMIT) {
   process.exitCode = 1;
 }
 
-// The demo: the views on the sample data. ?mode=light|dark, ?tab=logs|traces|metrics|profiles, ?now=<ms> for a fixed clock,
-// ?trace=<trace id> and ?span=<span id> to open one trace and the details of one of its spans, ?logql=<query> to run
-// one LogQL query in the logs view, ?promql=<query> to open the metrics view and run one PromQL query.
+// The demo: the views on the sample data. ?mode=light|dark, ?now=<ms> for a fixed clock. The other keys are the
+// shareable link of the view, and the demo keeps the URL current: ?tab=logs|traces|metrics|profiles, ?service=<name>,
+// ?range=15m|1h|6h|24h|7d, ?trace=<trace id> and ?span=<span id> to open one trace and the details of one of its spans,
+// ?logql=<query> to run one LogQL query in the logs view, ?promql=<query> to open the metrics view and run one PromQL
+// query, ?traceql=<query> to open the saved view "TraceQL" and run one TraceQL query, ?saved=search|traceql|shape.
 writeFileSync(
   join(out, "demo.html"),
   `<!doctype html>
@@ -88,7 +90,7 @@ writeFileSync(
 import { mount, sampleQuery } from "./otel-sink-ui.js";
 const p = new URLSearchParams(location.search);
 const now = Number(p.get("now")) || Date.now();
-mount(document.getElementById("root"), { query: sampleQuery(now), mode: p.get("mode") === "light" ? "light" : "dark", tab: p.get("tab") ?? undefined, trace: p.get("trace") ?? undefined, saved: p.get("saved") === "shape" ? "shape" : undefined, span: p.get("span") ?? undefined, logql: p.get("logql") ?? undefined, promql: p.get("promql") ?? undefined, now: () => now });
+mount(document.getElementById("root"), { query: sampleQuery(now), mode: p.get("mode") === "light" ? "light" : "dark", now: () => now, link: true });
 </script>
 </body>
 </html>

@@ -19,6 +19,11 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   axis. Each event of a span has a mark on its bar. A pointer or the focus on a mark shows the name and
   the time of the event. A span opens its details: its times, its ids, its status message and its scope. The details also show its
   attributes, its resource, its events, its links and its log records.
+- the saved view "TraceQL" of the traces view: one query box for the route `traceql` of the sink, with example queries.
+  Each trace of the answer shows its root, the count of its matched spans and the first 3 of them. Each matched span
+  shows the values of the fields of `select`. A press on a matched span opens its trace at that span, and the button
+  "Traces" goes back to the same results. The view shows the problem of a refused query, and marks its position in the
+  query. The route needs an otel-sink later than 0.4.16.
 - the saved view "Shape" of the traces view: the record of the daily checks of the shape of the traces. It comes from
   the route `trace-shape/ratchet` of a sink with the daily check. Each service shows each measure with its newest value, its level,
   its limit and its state: gain, hold, loss or too few runs. A measure of a service that stopped its traces shows as quiet,
@@ -75,21 +80,51 @@ The entry `./bundle` is one ES module with React, @grafana/ui and the views (`di
 
 The query function gets a route of the sink (`logs`, `services`, `trace` and the others) and the query string of the
 route as an object. It resolves to the JSON body of the answer. A 400 answer of the sink has the field `problems`: give
-it as the error, and the view shows the problems. A 400 answer of the routes `logql` and `promql` also has the field
-`position`, and the view marks that character of the query.
+it as the error, and the view shows the problems. A 400 answer of the routes `logql`, `promql` and `traceql` also has
+the field `position`, and the view marks that character of the query.
+
+A page with guests adds its access rule in the query function. The route `traceql` of the sink takes `hidden`, a list of
+service names with commas. The answer then has no span of these services. The views send no `hidden` of their own:
+
+```js
+const guest = (route, params) => query(route, route === "traceql" ? { ...params, hidden: "billing,ledger" } : params);
+```
+
+The other routes do not take `hidden`. For a guest, the page must refuse these routes, or cut the hidden services from
+their answers.
 
 The bundle needs no `unsafe-eval` in the content security policy of the page. The demo page `dist/bundle/demo.html`
 shows the views on sample data: `?mode=light`, `?tab=traces` and `?now=<ms>` change it. `?trace=<trace id>` opens one
 trace, and `?span=<span id>` opens the details of one of its spans. `?logql=<query>` sends one LogQL query from the logs
 view. `?promql=<query>` opens the metrics view and sends one PromQL query. `?saved=shape` opens the saved view "Shape"
-of the traces. The options `trace`, `span`, `logql`, `promql` and `saved` of `mount` do the same. With `promql` and no
-`tab`, the page opens the Metrics tab. With `saved` and no `tab`, the page opens the Traces tab.
+of the traces, and `?saved=traceql` opens the saved view "TraceQL". `?traceql=<query>` opens the saved view "TraceQL" and
+sends one TraceQL query. The options `trace`, `span`, `logql`, `promql`, `traceql` and `saved` of `mount` do the same.
+With `promql` and no `tab`, the page opens the Metrics tab. With `saved` or `traceql` and no `tab`, the page opens the
+Traces tab.
+
+## Shareable link
+
+The URL of the demo is a shareable link of the view. `?service=<name>` and `?range=15m|1h|6h|24h|7d` set the service and
+the time range. After each change of the view, the demo writes the tab, the service, the range, the saved view, the
+query texts and the open trace into the URL. A person who opens that URL gets the same view.
+
+A page sets the option `link: true` of `mount` to get the same link. The views then read their first view from the URL,
+before the other options. They write each change into the URL with `history.replaceState`, and they keep the other keys
+of the URL. Without `link`, the views do not read or change the URL. The option `onLink` gets each view as an object.
+
+The root entry has the functions of the link, with no browser API:
+
+- `readLink(search)` reads a view from the search part of a URL. It ignores the keys that are not valid.
+- `linkSearch(view)` writes a view as the search part of a URL.
+- `withLink(search, view)` puts a view into the search part of the URL of a page, and keeps its other keys.
 
 The demo has no sink. Its sample answers only a small part of each query language, and refuses the other queries:
 
 - LogQL: a service selector, line filters and `count_over_time`, with `sum by (service)`.
 - PromQL: one metric with label matchers, `rate` of it over a range, and `sum`, `avg`, `min`, `max` or `count` of the
   result, with `by (labels)`. The sample metrics are four metrics of the Node.js runtime, from three services.
+- TraceQL: span sets with conditions and `&&`, the operator `>` between span sets, and `select`. A test gives the sample
+  spans to a real sink, and the two answers must be the same.
 
 ## Use with a bundler
 
@@ -101,8 +136,8 @@ mount(element, { query: sampleQuery(Date.now()) });
 ```
 
 The root entry has no React. It has the query function type, the time ranges and the severity levels of OTLP. It also
-has the decoders of the answers, the query of a metric (`metricQuery`, `promqlParams`, `readPromql`) and the sample
-data.
+has the decoders of the answers, the query of a metric (`metricQuery`, `promqlParams`, `readPromql`), the TraceQL query
+(`traceqlParams`, `readTraceql`) and the sample data.
 
 The entry `./mount` is the bundle, so the page and the bundle each have their own React. The package depends only on
 @mark1russell7/optional: a page that installs it does not install @grafana/ui and its dependencies. @grafana/ui and React
@@ -122,7 +157,8 @@ page has the policy of a site page. The CI fails in these conditions:
 
 - a view does not render. In the trace view, the open span must show its event marks, its resource and its links. The
   trace must also show the spans that link to it. The metrics view must show its picker, the chart and the series of
-  a query, and the problem of a refused query with its mark. The profiles view must show the flame graph and its
+  a query, and the problem of a refused query with its mark. The TraceQL view must show its traces, their matched spans
+  and the fields of `select`, and the problem of a refused query with its mark. The profiles view must show the flame graph and its
   functions.
 - the page is wider than its screen, or a form control is wider than its box.
 - the page asks for a file that the bundle does not have.

@@ -946,6 +946,7 @@ export interface ServiceView {
     readonly failed: number;
     readonly errorRate: number;
     readonly slowestMs: number;
+    readonly lastMs: number;
 }
 
 ### dist/query.d.ts#SpanEventView

@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.4.18
+
+### Patch Changes
+
+- b88c6b7: Each PromQL query is now one client span `promql points`, with the names of the semantic conventions of databases. A refused query gives the status ERROR, `error.type` and the position of the problem. Property tests compare the answers with a model of PromQL.
+- 24dccc2: The services query and the route `GET /api/services` give `lastMs` for each service: the end of its newest span in the window, in milliseconds since the epoch. A reader can use it to see a stale service. PATCH: a new field of a result before 1.0.0.
+
+## 0.4.17
+
+### Patch Changes
+
+- 9444695: A prune with a time budget corrects a cost of a row that is too high. Before, a small first delete set the cost of a part, and its time is mostly the fixed cost of the commit. When 80% of the budget held fewer than 16 rows at that cost, no later delete changed it. Then the part deleted at most 13 rows in each prune until a restart, and an intake above that rate grew the store with no bound. Now the first delete of each prune has 16 rows at least. The first delete of 16 rows or more replaces a cost that only a small delete measured.
+  
+  PATCH: a fix with no change of the API, before 1.0.0.
+- a18994d: The prune has a time budget, so the intake continues during a long prune. A prune of the retention worker stops after 50 ms (`PRUNE_BUDGET_MS`, the new option `pruneBudgetMs`) or 20 deletes. Then the event loop turns, and the next prune continues the work. The store measures the time of the delete of one row of each signal, and sizes each delete so that it ends in the budget. The first delete of a prune always runs. A prune with a time budget also frees the empty pages of the file in its budget only. Before, one prune of 100k spans stopped the intake for 11 to 14 seconds.
+  
+  `Store.prune(nowMs, limits)` takes `{ batches, budgetMs }` or the old count of batches. The result also gives `ms`, `deletes`, `vacuumMs` and `steps`: the longest step of each kind (a delete statement, its commit, the sweep and a step of the page free). `Store.pruneStats()` gives the count and the times of the prunes, the longest prune, the state `behind` and the measured cost of a row. The option `clock` of `openStore` gives the clock of these times. The metrics of the sink add `otel_sink.prune.count`, `otel_sink.prune.time`, `otel_sink.prune.longest`, `otel_sink.prune.behind` and `otel_sink.prune.row.cost`.
+  
+  The checkpoints of the write-ahead log move to a worker thread (`startCheckpointWorker` of `@mark1russell7/sqlite` 0.8). Before, the commit that filled 1000 pages of the log did the checkpoint on the event loop. That one step stopped the intake for up to 450 ms. The new option `checkpoints` of `openStore` is `commit` (the default) or `worker`, and the sink uses `worker`. `Store.checkpointsReady` resolves when the checkpoints are at their place. `Store.closed` resolves when the worker stopped. `Store.checkpointStats()` gives the place and the notes of the worker. The metrics add `otel_sink.checkpoint.worker` and `otel_sink.checkpoint.notes`.
+  
+  A copy of the worker syncs the log and the file. A delete statement that ran in that time stopped the intake for up to 287 ms in CI. Thus the retention worker of the sink does each prune as a step (`Store.pruneStep()`). The prune runs in a pause of the worker (`pause` of `@mark1russell7/sqlite` 0.8.3), so no copy and no sync share the disk with a delete. Then a prune with work left holds (`Store.holdForCheckpoints()`). The hold asks the worker for a round, until 64 pages or fewer wait for a copy (`HOLD_PAGES`). A hold ends after 1 s at most (`HOLD_MAX_MS`). The option `checkpointEveryMs` of `openStore` gives the time between two rounds of the timer of the worker. `Store.checkpointBehind()` gives the pages that wait, from the checkpoint mode `NOOP` of SQLite 3.51.0. The metrics add `otel_sink.checkpoint.behind`, `otel_sink.prune.holds` and `otel_sink.prune.hold.time`.
+  
+  PATCH: a new feature with no break, before 1.0.0. A call with no limits keeps the old behavior, and a store opens with the checkpoints at a commit by default.
+- b992f56: The shape gate fails a service that stops its traces. Before, a service with no spans in the newest runs kept the state of its older readings, so the gate did not fail. Each verdict of `traceShapeRatchet` has the new fields `silentRuns`, `longestGap` and `quiet`. A measure is quiet when its ratchet has a level and its silence is longer than each gap of the record. Thus a silence that the record already shows, for example a weekend with no load, does not fail the gate. `traceShapeLosses`, the route `GET /api/trace-shape/ratchet` and the metric `otel_sink.shape.losses` count each quiet measure as a loss. The view "Shape" of the UI shows a quiet measure with a red badge and counts it as a loss. PATCH: a fix and new fields of an output type before 1.0.0.
+- d71652e: The store moves to `@mark1russell7/sqlite` 0.9.0, and its connection gets `sqliteTrace({ namespace: "otel-sink" })`. Each statement and each transaction of a query gets a CLIENT span of SQLite under the span of its request. The writes of an export get no span. Two sinks can send their own spans to each other, and a span for each write then makes a new export for each export.
+  
+  SemVer: PATCH. Before 1.0.0, a new feature raises PATCH. The public API does not change.
+- f1846c3: TraceQL: `&&` and `||` have one precedence and group from the left, as in Tempo. This rule applies in a span set and between span sets. Thus `{ .a = 1 || .b = 2 && .c = 3 }` is `{ (.a = 1 || .b = 2) && .c = 3 }`, and a query from Grafana or Tempo gives the same answer in the sink.
+- 455d040: `GET /api/traceql?query=<TraceQL>` runs a TraceQL query over the spans of the store. The sink supports span sets with conditions on `name`, `status`, `kind`, `duration`, `statusMessage` and attributes, `&&`, `||` and `!` in a span set, `&&`, `||`, `>` and `|` between span sets, and `select`. The parameter `hidden` gives the services that the reader must not see. Their spans are not in the store for the query. `compileTraceql`, `traceqlText`, `traceqlSpans` and `traceql` are the functions of the library. Each query is one span `traceql spans` with the names of the semantic conventions of databases.
+- Updated dependencies [7c5530e]
+- Updated dependencies [eee102e]
+- Updated dependencies [bb513ba]
+  - @mark1russell7/otel-ts@0.17.0
+
 ## 0.4.16
 
 ### Patch Changes
