@@ -10,7 +10,8 @@ The views have the page frame, the logs view, the traces view, the metrics view 
 - the frame: the time range, the service, the light or dark theme, and the tabs Logs, Traces, Metrics and Profiles.
 - the logs view: a filter by least severity, the log volume by severity as stacked bars, and the records with the newest
   first. Each record with a trace has a link to its trace. The body of a record opens its details: its trace id and
-  span id (each opens the trace), its scope, its attributes and its resource.
+  span id (each opens the trace), its scope, its attributes and its resource. Each value that a LogQL label reads has
+  the buttons "filter for" and "filter out". A button adds a label filter to the LogQL query, and runs it.
 - the LogQL mode of the logs view: one query box for the route `logql` of the sink, and example queries. A log query shows in the log list. A metric query shows as lines on one
   chart, with the labels of each series. The view shows the problem of a refused query, and marks its position in the
   query.

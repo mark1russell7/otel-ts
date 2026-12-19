@@ -27,7 +27,8 @@ import {
   type ThemeMode,
 } from "./model.ts";
 import { colorsOf, timeText, useLoad, useWidth } from "./shared.ts";
-import { LinkButton, Pairs, ResourceBlock, type Pair } from "./details.tsx";
+import { FilterValue, LinkButton, Pairs, ResourceBlock, type Pair } from "./details.tsx";
+import { attributeLabel, filterValue, resourceLabel, withLabelFilter, type LabelFilter } from "./log-filter.ts";
 import { LogqlView } from "./logql-view.tsx";
 import { ProfilesView } from "./profiles-view.tsx";
 import { MetricsView } from "./metrics-view.tsx";
@@ -151,7 +152,10 @@ const LOG_MODES: readonly { readonly label: string; readonly value: LogsMode }[]
   { label: "LogQL", value: "logql" },
 ];
 
-/** The logs view: the filters or a LogQL query, the log volume and the records, newest first */
+/**
+ * The logs view: the filters or a LogQL query, the log volume and the records, newest first. A filter of the details
+ * of a record adds a label filter to the LogQL query. In the filter mode, it starts a new query in the LogQL mode.
+ */
 const LogsView = (props: LogsProps): ReactNode => {
   const [mode, setMode] = useState<LogsMode>(props.logql === undefined ? "filters" : "logql");
   // The last LogQL query stays when the mode changes, and runs again in the LogQL mode.
@@ -160,16 +164,25 @@ const LogsView = (props: LogsProps): ReactNode => {
   useEffect(() => {
     onLogql?.(mode === "logql" ? logql : undefined);
   }, [onLogql, mode, logql]);
+  // Each filter of a record increments it: the LogQL mode then starts again with the new query.
+  const [filters, setFilters] = useState(0);
   const [ref, width] = useWidth();
   const narrow = width > 0 && width < 640;
+  const addFilter = (filter: LabelFilter): void => {
+    setLogql(withLabelFilter(mode === "logql" ? logql : undefined, filter, props.service));
+    setMode("logql");
+    setFilters((n) => n + 1);
+  };
   const modeSwitch = <RadioButtonGroup aria-label="Query mode" options={[...LOG_MODES]} value={mode} onChange={setMode} size="sm" />;
-  const logList = (rows: readonly LogRow[]): ReactNode => <LogRecords rows={rows} range={props.range} theme={props.theme} width={width} narrow={narrow} onTrace={props.onTrace} />;
+  const logList = (rows: readonly LogRow[]): ReactNode => (
+    <LogRecords rows={rows} range={props.range} theme={props.theme} width={width} narrow={narrow} onTrace={props.onTrace} onFilter={addFilter} />
+  );
   return (
     <div ref={ref} data-view="logs">
       {mode === "filters" ? (
         <FilterLogs {...props} narrow={narrow} modeSwitch={modeSwitch} logList={logList} />
       ) : (
-        <LogqlView {...props} width={width} narrow={narrow} first={logql} onRun={setLogql} modeSwitch={modeSwitch} logList={logList} />
+        <LogqlView key={filters} {...props} width={width} narrow={narrow} first={logql} onRun={setLogql} modeSwitch={modeSwitch} logList={logList} />
       )}
     </div>
   );
@@ -217,10 +230,12 @@ interface RecordsProps {
   readonly width: number;
   readonly narrow: boolean;
   readonly onTrace: (traceId: string, spanId?: string) => void;
+  /** This function adds a label filter to the query */
+  readonly onFilter: (filter: LabelFilter) => void;
 }
 
 /** The log volume and the list of the records. The filter mode and the LogQL mode show their records with it. */
-const LogRecords = ({ rows, range, theme, width, narrow, onTrace }: RecordsProps): ReactNode => {
+const LogRecords = ({ rows, range, theme, width, narrow, onTrace, onFilter }: RecordsProps): ReactNode => {
   const frames = useMemo(() => volumeFrame(rows, range, theme, narrow ? 24 : 60), [rows, range, theme, narrow]);
   return (
     <>
@@ -236,7 +251,7 @@ const LogRecords = ({ rows, range, theme, width, narrow, onTrace }: RecordsProps
       ) : null}
       <ol style={{ listStyle: "none", margin: "12px 0 0", padding: 0, fontSize: theme.typography.bodySmall.fontSize }} aria-label="Log records">
         {rows.map((row, i) => (
-          <LogLine key={`${row.timeMs}-${i}`} row={row} theme={theme} narrow={narrow} onTrace={onTrace} />
+          <LogLine key={`${row.timeMs}-${i}`} row={row} theme={theme} narrow={narrow} onTrace={onTrace} onFilter={onFilter} />
         ))}
       </ol>
     </>
@@ -248,13 +263,14 @@ interface LineProps {
   readonly theme: GrafanaTheme2;
   readonly narrow: boolean;
   readonly onTrace: (traceId: string, spanId?: string) => void;
+  readonly onFilter: (filter: LabelFilter) => void;
 }
 
 /**
  * One log record: the time, the level, the service, the body and the link to its trace. The body is a button that
  * opens the details of the record.
  */
-const LogLine = ({ row, theme, narrow, onTrace }: LineProps): ReactNode => {
+const LogLine = ({ row, theme, narrow, onTrace, onFilter }: LineProps): ReactNode => {
   const [open, setOpen] = useState(false);
   const level = levelOf(row.severity)?.name ?? "UNSET";
   const bar = theme.visualization.getColorByName(LEVEL_COLORS[level] ?? "text");
@@ -298,20 +314,26 @@ const LogLine = ({ row, theme, narrow, onTrace }: LineProps): ReactNode => {
           Trace
         </Button>
       )}
-      {open ? <LogDetails row={row} theme={theme} narrow={narrow} onTrace={onTrace} /> : null}
+      {open ? <LogDetails row={row} theme={theme} narrow={narrow} onTrace={onTrace} onFilter={onFilter} /> : null}
     </li>
   );
 };
 
 /**
  * The details of one log record: its time, its service and level, its trace id and span id (each opens the trace), its
- * scope, its attributes and its resource. A record from a sink before 0.4.10 has no resource and no scope.
+ * scope, its attributes and its resource. A record from a sink before 0.4.10 has no resource and no scope. The service,
+ * each attribute that a sink reads as a label, and the service of the resource have the buttons "filter for" and
+ * "filter out".
  */
-const LogDetails = ({ row, theme, narrow, onTrace }: LineProps): ReactNode => {
+const LogDetails = ({ row, theme, narrow, onTrace, onFilter }: LineProps): ReactNode => {
   const { traceId, spanId } = row;
+  const keys = Object.keys(row.attributes);
+  /** The value of a key with its filter buttons, when a label reads it. Else the text of the value. */
+  const filtered = (name: string, text: string, label: string | undefined, value: string | undefined): ReactNode =>
+    label === undefined || value === undefined ? text : <FilterValue text={text} name={name} filter={{ label, value }} onFilter={onFilter} />;
   const pairs: Pair[] = [
     ["Time", timeText(row.timeMs)],
-    ["Service", row.service],
+    ["Service", filtered("service", row.service, "service", row.service)],
     ["Severity", row.severity === null ? severityName(null) : `${severityName(row.severity)} (${row.severity})`],
     [
       "Trace id",
@@ -336,12 +358,12 @@ const LogDetails = ({ row, theme, narrow, onTrace }: LineProps): ReactNode => {
       ),
     ],
     ...(row.scope === null ? [] : [["Scope", scopeText(row.scope)] as const]),
-    ...attributeEntries(row.attributes),
+    ...attributeEntries(row.attributes).map(([key, text]): Pair => [key, filtered(key, text, attributeLabel(key, keys), filterValue(row.attributes[key]))]),
   ];
   return (
     <div data-testid="log-details" style={{ gridColumn: "1 / -1", display: "grid", gap: 8, padding: "4px 0 8px" }}>
       <Pairs pairs={pairs} theme={theme} narrow={narrow} label="Details of the record" />
-      <ResourceBlock resource={row.resource} theme={theme} narrow={narrow} />
+      <ResourceBlock resource={row.resource} theme={theme} narrow={narrow} renderValue={(key, text) => filtered(key, text, resourceLabel(key), text)} />
     </div>
   );
 };
