@@ -6,10 +6,13 @@
 
 ## . (dist/index.d.ts): names
 
+LABEL_LIMIT: dist/labels.d.ts#LABEL_LIMIT
 LINK_CHECKS: dist/traces.d.ts#LINK_CHECKS
 LINK_KEYS: dist/link.d.ts#LINK_KEYS
 LOGQL_EXAMPLES: dist/model.d.ts#LOGQL_EXAMPLES
 LOG_LIMIT: dist/model.d.ts#LOG_LIMIT
+LabelPick: dist/labels.d.ts#LabelPick
+LabelRow: dist/labels.d.ts#LabelRow
 LinkTarget: dist/traces.d.ts#LinkTarget
 LinkedBy: dist/traces.d.ts#LinkedBy
 LogFilter: dist/model.d.ts#LogFilter
@@ -32,6 +35,7 @@ RESOURCE_FOLD: dist/model.d.ts#RESOURCE_FOLD
 RangePreset: dist/model.d.ts#RangePreset
 Resource: dist/model.d.ts#Resource
 SERIES_LIMIT: dist/metrics.d.ts#SERIES_LIMIT
+SERVICE_LABEL: dist/labels.d.ts#SERVICE_LABEL
 SEVERITY_LEVELS: dist/model.d.ts#SEVERITY_LEVELS
 SHAPE_STALE_MS: dist/shape.d.ts#SHAPE_STALE_MS
 SPAN_KINDS: dist/traces.d.ts#SPAN_KINDS
@@ -77,6 +81,9 @@ attributeText: dist/model.d.ts#attributeText
 durationText: dist/traces.d.ts#durationText
 eventPlace: dist/traces.d.ts#eventPlace
 histogramQueries: dist/metrics.d.ts#histogramQueries
+labelNameOf: dist/labels.d.ts#labelNameOf
+labelParams: dist/labels.d.ts#labelParams
+labelSelector: dist/labels.d.ts#labelSelector
 levelOf: dist/model.d.ts#levelOf
 linkSearch: dist/link.d.ts#linkSearch
 linkTarget: dist/traces.d.ts#linkTarget
@@ -96,6 +103,7 @@ problemOf: dist/model.d.ts#problemOf
 promqlParams: dist/metrics.d.ts#promqlParams
 promqlSeriesName: dist/metrics.d.ts#promqlSeriesName
 rangeOf: dist/model.d.ts#rangeOf
+readLabelRows: dist/labels.d.ts#readLabelRows
 readLink: dist/link.d.ts#readLink
 readLogql: dist/model.d.ts#readLogql
 readLogqlLogs: dist/model.d.ts#readLogqlLogs
@@ -137,6 +145,7 @@ traceqlParams: dist/traceql.d.ts#traceqlParams
 valueText: dist/model.d.ts#valueText
 waterfall: dist/traces.d.ts#waterfall
 withLink: dist/link.d.ts#withLink
+withSelector: dist/labels.d.ts#withSelector
 
 ## ./mount (dist/mount.d.ts): names
 
@@ -154,6 +163,36 @@ mount: dist/mount.d.ts#mount
 file ./bundle: dist/bundle/otel-sink-ui.js
 
 ## Declarations
+
+### dist/labels.d.ts#LABEL_LIMIT
+export declare const LABEL_LIMIT = 1000;
+
+### dist/labels.d.ts#LabelPick
+export interface LabelPick {
+    readonly label: string;
+    readonly values: readonly string[];
+}
+
+### dist/labels.d.ts#LabelRow
+export type LabelRow = MetricName;
+
+### dist/labels.d.ts#SERVICE_LABEL
+export declare const SERVICE_LABEL = "service";
+
+### dist/labels.d.ts#labelNameOf
+export declare const labelNameOf: (key: string) => string | undefined;
+
+### dist/labels.d.ts#labelParams
+export declare const labelParams: (range: TimeRange, label?: string, service?: string) => SinkParams;
+
+### dist/labels.d.ts#labelSelector
+export declare const labelSelector: (picks: readonly LabelPick[]) => string;
+
+### dist/labels.d.ts#readLabelRows
+export declare const readLabelRows: (answer: unknown) => readonly LabelRow[];
+
+### dist/labels.d.ts#withSelector
+export declare const withSelector: (query: string, selector: string) => string;
 
 ### dist/link.d.ts#LINK_KEYS
 export declare const LINK_KEYS: readonly (keyof ViewLink)[];

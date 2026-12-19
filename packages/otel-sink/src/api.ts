@@ -318,11 +318,12 @@ export const flameWindowOf = (url: string | undefined, nowMs: number): FlameWind
   return { ...windowOf(url, nowMs), ...(type === null ? {} : { type }), ...(unit === null ? {} : { unit }) };
 };
 
-/** This function gives the window of a query of names: the window and `of` of the query string. */
-export const nameWindowOf = (url: string | undefined, nowMs: number): NameWindow => ({
-  ...windowOf(url, nowMs),
-  signal: new URL(url ?? "/", "http://sink").searchParams.get("of") ?? "",
-});
+/** This function gives the window of a query of names: the window, `of` and `label` of the query string. */
+export const nameWindowOf = (url: string | undefined, nowMs: number): NameWindow => {
+  const query = new URL(url ?? "/", "http://sink").searchParams;
+  const label = query.get("label");
+  return { ...windowOf(url, nowMs), signal: query.get("of") ?? "", ...(label === null ? {} : { label }) };
+};
 
 /**
  * This function gives the window of a coverage query: the window and `keys` of the query string. `keys` is a list of

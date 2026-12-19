@@ -216,7 +216,7 @@ describe("names", () => {
   it("reads the signal from the query string and refuses another signal", () => {
     expect(nameWindowOf("/api/names?of=spans", 0).signal).toBe("spans");
     expect(nameWindowProblems(nameWindowOf("/api/names?of=spans&since=0", 0))).toEqual([]);
-    expect(nameWindowProblems(nameWindowOf("/api/names?since=0", 0))).toEqual(["of must be one of metrics, spans, events"]);
+    expect(nameWindowProblems(nameWindowOf("/api/names?since=0", 0))).toEqual(["of must be one of metrics, spans, events, labels"]);
   });
 });
 

@@ -545,8 +545,11 @@ export const newestTraceIds = (db: DatabaseSync, window: TraceWindow): string[] 
  */
 export const traceSearch = (db: DatabaseSync, window: TraceWindow): TraceView[] => readTransaction(db, () => tracesOf(db, newestTraceIds(db, window)));
 
-/** The signals of a query of names */
-export const NAME_SIGNALS = ["metrics", "spans", "events"] as const;
+/**
+ * The signals of a query of names. The signal `labels` gives the attribute keys of the log records and the events. With
+ * a `label`, it gives the values of that key.
+ */
+export const NAME_SIGNALS = ["metrics", "spans", "events", "labels"] as const;
 /** A signal of a query of names */
 export type NameSignal = (typeof NAME_SIGNALS)[number];
 
@@ -564,16 +567,31 @@ export interface NameView {
 /** The window and the signal of a query of names */
 export interface NameWindow extends Window {
   readonly signal: string;
+  /**
+   * With the signal `labels`, an attribute key. Then the query gives the values of the key, as text. The key
+   * `service` (`SERVICE_LABEL`) gives the services of the records.
+   */
+  readonly label?: string | undefined;
 }
+
+/** The label of a query of names that gives the services of the log records, as the LogQL label `service` does */
+export const SERVICE_LABEL = "service";
 
 /** This function gives the problems of a query of names. The receiver answers a query with problems with 400. */
 export const nameWindowProblems = (window: NameWindow): string[] => [
   ...windowProblems(window),
   ...((NAME_SIGNALS as readonly string[]).includes(window.signal) ? [] : [`of must be one of ${NAME_SIGNALS.join(", ")}`]),
+  ...(window.label === undefined
+    ? []
+    : window.signal !== "labels"
+      ? ["label needs of=labels"]
+      : window.label.length === 0 || window.label.length > MAX_TEXT
+        ? [`label must have 1 to ${MAX_TEXT} characters`]
+        : []),
 ];
 
-/** The table, the name column and the time column of each signal of a query of names */
-const NAME_SOURCES: Readonly<Record<NameSignal, { readonly from: string; readonly name: string; readonly time: string }>> = {
+/** The table, the name column and the time column of each signal of a query of names, other than `labels` */
+const NAME_SOURCES: Readonly<Record<Exclude<NameSignal, "labels">, { readonly from: string; readonly name: string; readonly time: string }>> = {
   metrics: { from: "points", name: "metric", time: "time_ns" },
   spans: { from: "spans", name: "name", time: "start_ns" },
   events: { from: ALL_LOGS, name: "event_name", time: "time_ns" },
@@ -585,7 +603,8 @@ const NAME_SOURCES: Readonly<Record<NameSignal, { readonly from: string; readonl
  * the table, in or out of the window. Thus the statement reads the window from the time index.
  */
 export const namesQuery = (window: NameWindow): SqlPart => {
-  const source = NAME_SOURCES[window.signal as NameSignal];
+  if (window.signal === "labels") return labelsQuery(window);
+  const source = NAME_SOURCES[window.signal as Exclude<NameSignal, "labels">];
   return {
     sql: `SELECT ${source.name} AS name, COUNT(*) AS count, MAX(${source.time}) / 1000000 AS lastMs, json_group_array(DISTINCT service) AS services
        FROM ${source.from} WHERE ${source.name} IS NOT NULL AND ${source.time} >= ?${serviceFilter(window, source.time)}
@@ -595,8 +614,42 @@ export const namesQuery = (window: NameWindow): SqlPart => {
 };
 
 /**
+ * The text of an attribute value of `json_each`, as the LogQL label of the value reads it: `true` and `false` for a
+ * boolean, and the text of the JSON for another value.
+ */
+const LABEL_TEXT = "CASE j.type WHEN 'true' THEN 'true' WHEN 'false' THEN 'false' ELSE CAST(j.value AS TEXT) END";
+
+/**
+ * This function gives the statement of a query of labels: the attribute keys of the log records and the events of the
+ * window, or the values of the key `window.label`. The label `service` gives the services of the records. The statement
+ * reads each record of the window, and each of its attributes. An attribute with the value null has no label value.
+ */
+export const labelsQuery = (window: NameWindow): SqlPart => {
+  const tail = { sql: `l.time_ns >= ?${serviceFilter(window, "time_ns")}`, params: [sinceNs(window), ...serviceParam(window)] };
+  const columns = "COUNT(*) AS count, MAX(l.time_ns) / 1000000 AS lastMs, json_group_array(DISTINCT l.service) AS services";
+  if (window.label === SERVICE_LABEL) {
+    return {
+      sql: `SELECT l.service AS name, ${columns} FROM ${ALL_LOGS} AS l WHERE ${tail.sql} GROUP BY l.service ORDER BY l.service LIMIT ?`,
+      params: [...tail.params, window.limit],
+    };
+  }
+  if (window.label !== undefined) {
+    return {
+      sql: `SELECT ${LABEL_TEXT} AS name, ${columns} FROM ${ALL_LOGS} AS l, json_each(l.attributes) AS j
+       WHERE j.key = ? AND j.type != 'null' AND ${tail.sql} GROUP BY 1 ORDER BY 1 LIMIT ?`,
+      params: [window.label, ...tail.params, window.limit],
+    };
+  }
+  return {
+    sql: `SELECT j.key AS name, ${columns} FROM ${ALL_LOGS} AS l, json_each(l.attributes) AS j WHERE ${tail.sql} GROUP BY j.key ORDER BY j.key LIMIT ?`,
+    params: [...tail.params, window.limit],
+  };
+};
+
+/**
  * This function gives the names of the metrics, the spans or the events of the window, in the order of the names. Each
- * name has its count, its newest time and its services. A page shows them in a picker.
+ * name has its count, its newest time and its services. A page shows them in a picker. The signal `labels` gives the
+ * attribute keys of the log records, or the values of one key (`labelsQuery`). A label browser shows them.
  */
 export const names = (db: DatabaseSync, window: NameWindow): NameView[] => {
   const query = namesQuery(window);

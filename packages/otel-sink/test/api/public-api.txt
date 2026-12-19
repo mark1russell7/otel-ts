@@ -126,6 +126,7 @@ type RowContext: dist/otlp.d.ts#RowContext
 RowCosts: dist/store.d.ts#RowCosts
 Rows: dist/store.d.ts#Rows
 SECRET_ANCHORS: dist/shape.d.ts#SECRET_ANCHORS
+SERVICE_LABEL: dist/query.d.ts#SERVICE_LABEL
 SHAPE_CHECK_EVERY_MS: dist/shape-check.d.ts#SHAPE_CHECK_EVERY_MS
 SHAPE_CHECK_LAG_MS: dist/shape-check.d.ts#SHAPE_CHECK_LAG_MS
 SHAPE_CHECK_WINDOW_MS: dist/shape-check.d.ts#SHAPE_CHECK_WINDOW_MS
@@ -234,6 +235,7 @@ flameWindowProblems: dist/profiles.d.ts#flameWindowProblems
 framePath: dist/profile-otlp.d.ts#framePath
 isOwnEndpoint: dist/index.d.ts#isOwnEndpoint
 labelPaths: dist/logql.d.ts#labelPaths
+labelsQuery: dist/query.d.ts#labelsQuery
 lastShapeRun: dist/shape-check.d.ts#lastShapeRun
 linkTarget: dist/links.d.ts#linkTarget
 logRows: dist/otlp.d.ts#logRows
@@ -913,7 +915,7 @@ export declare const MAX_LIMIT = 1000;
 export declare const MAX_TEXT = 200;
 
 ### dist/query.d.ts#NAME_SIGNALS
-export declare const NAME_SIGNALS: readonly ["metrics", "spans", "events"];
+export declare const NAME_SIGNALS: readonly ["metrics", "spans", "events", "labels"];
 
 ### dist/query.d.ts#NameSignal
 export type NameSignal = (typeof NAME_SIGNALS)[number];
@@ -929,6 +931,7 @@ export interface NameView {
 ### dist/query.d.ts#NameWindow
 export interface NameWindow extends Window {
     readonly signal: string;
+    readonly label?: string | undefined;
 }
 
 ### dist/query.d.ts#PointView
@@ -954,6 +957,9 @@ export interface PointWindow extends Window {
 export type ResourceView = {
     readonly [key: string]: Value;
 };
+
+### dist/query.d.ts#SERVICE_LABEL
+export declare const SERVICE_LABEL = "service";
 
 ### dist/query.d.ts#ScopeView
 export interface ScopeView {
@@ -1066,6 +1072,9 @@ export declare const eventWindowProblems: (window: EventWindow) => string[];
 
 ### dist/query.d.ts#events
 export declare const events: (db: DatabaseSync, window: EventWindow) => LogView[];
+
+### dist/query.d.ts#labelsQuery
+export declare const labelsQuery: (window: NameWindow) => SqlPart;
 
 ### dist/query.d.ts#logWindowProblems
 export declare const logWindowProblems: (window: LogWindow) => string[];
