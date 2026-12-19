@@ -398,6 +398,28 @@ export const seriesTable = (series: readonly SeriesRow[]): SeriesTable => {
  */
 export const valueText = (value: number): string => (Number.isInteger(value) ? String(value) : String(Number(value.toPrecision(3))));
 
+/** The smallest, the largest and the last value of a series */
+export interface SeriesStats {
+  readonly min: number;
+  readonly max: number;
+  /** The value of the newest point */
+  readonly last: number;
+}
+
+/** This function gives the smallest, the largest and the last value of the points of a series. No points give `undefined`. */
+export const seriesStats = (points: readonly SeriesPoint[]): SeriesStats | undefined => {
+  const first = points[0];
+  const newest = points.at(-1);
+  if (first === undefined || newest === undefined) return undefined;
+  let min = first.value;
+  let max = first.value;
+  for (const point of points) {
+    if (point.value < min) min = point.value;
+    if (point.value > max) max = point.value;
+  }
+  return { min, max, last: newest.value };
+};
+
 /** An example query that the box of a query view offers */
 export interface QueryExample {
   /** What the query gives, in a few words */

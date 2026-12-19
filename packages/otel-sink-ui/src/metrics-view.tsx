@@ -1,7 +1,7 @@
 /**
  * The metrics view. It has a picker of the metric names of the sink and one PromQL query box with example queries. A
- * picked metric fills the box with its query and runs it. The answer shows as series on one chart, with a list of the
- * labels of each series. A refused query shows its problem with a mark at its position. The box, the problem and the
+ * picked metric fills the box with its query and runs it. The answer shows as series on one chart, with a legend of the
+ * labels and the smallest, largest and last values of each series. The query of a picked metric shows its unit. A refused query shows its problem with a mark at its position. The box, the problem and the
  * chart are the parts of `query-parts.tsx`, which the LogQL mode of the logs view also uses.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
@@ -18,6 +18,7 @@ import {
   promqlSeriesName,
   readMetricNames,
   readPromql,
+  unitOfQuery,
   type MetricName,
 } from "./metrics.ts";
 import type { SeriesResult, SinkQuery, TimeRange } from "./model.ts";
@@ -55,6 +56,8 @@ export const MetricsView = ({ query, range, service, theme, reload, first, onRun
   const options = useMemo(() => metrics.map((metric) => ({ label: metric.name, value: metric.name, description: metricDetail(metric) })), [metrics]);
   // The metric of the running query, so the picker shows it also for a query from an example or from the address.
   const picked = metricOfQuery(metrics, box.run.text);
+  // The query of a picked metric keeps its unit. The unit of another query is not known.
+  const unit = unitOfQuery(metrics, box.run.text);
   const c = colorsOf(theme);
   const result = load.state === "done" ? load.data : null;
   const count = load.state === "loading" ? "Running…" : result !== null ? seriesCountText(result) : names.state === "done" ? `${metrics.length} metrics` : "";
@@ -93,7 +96,7 @@ export const MetricsView = ({ query, range, service, theme, reload, first, onRun
       />
       {load.state === "done" && result === null ? <p style={{ color: c.muted, margin: "12px 0" }}>Pick a metric, or type a PromQL query and press Enter, or pick an example.</p> : null}
       {result === null ? null : (
-        <SeriesChart series={result.series} range={range} theme={theme} width={width} narrow={narrow} name={promqlSeriesName} testId="promql-series">
+        <SeriesChart series={result.series} range={range} theme={theme} width={width} narrow={narrow} name={promqlSeriesName} testId="promql-series" unit={unit}>
           {/* The sink has points of the picked metric in this range, and its plain name gives no series: it is a histogram. */}
           {picked === undefined ? null : <QueryButtons label="A histogram has its series under other names. Try:" queries={histogramQueries(picked)} theme={theme} onPick={box.start} />}
         </SeriesChart>

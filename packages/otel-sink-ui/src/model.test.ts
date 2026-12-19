@@ -25,6 +25,7 @@ import {
   seriesTable,
   severityName,
   SEVERITY_LEVELS,
+  seriesStats,
   valueText,
 } from "./model.ts";
 import { sampleLogs, sampleQuery } from "./sample.ts";
@@ -236,6 +237,20 @@ describe("LogQL", () => {
   it("gives the text of a value: a whole number as it is, other numbers with 3 digits", () => {
     expect([3, 52_428_800, -4, 0].map(valueText)).toEqual(["3", "52428800", "-4", "0"]);
     expect([1.5, 0.123456, 1234.5, -0.5, 0.019].map(valueText)).toEqual(["1.5", "0.123", "1230", "-0.5", "0.019"]);
+  });
+});
+
+describe("the values of a series", () => {
+  it("gives the smallest, the largest and the last value, and nothing for a series with no points", () => {
+    const points = [3, -2, 7, 1].map((value, i) => ({ timeMs: i * 1000, value }));
+    expect(seriesStats(points)).toEqual({ min: -2, max: 7, last: 1 });
+    expect(seriesStats([{ timeMs: 0, value: 5 }])).toEqual({ min: 5, max: 5, last: 5 });
+    expect(seriesStats([])).toBeUndefined();
+  });
+
+  it("reads a long series with no limit of the call stack", () => {
+    const points = Array.from({ length: 300_000 }, (_, i) => ({ timeMs: i, value: i % 1000 }));
+    expect(seriesStats(points)).toEqual({ min: 0, max: 999, last: 999 });
   });
 });
 

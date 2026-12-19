@@ -40,6 +40,7 @@ Scope: dist/model.d.ts#Scope
 SeriesPoint: dist/model.d.ts#SeriesPoint
 SeriesResult: dist/model.d.ts#SeriesResult
 SeriesRow: dist/model.d.ts#SeriesRow
+SeriesStats: dist/model.d.ts#SeriesStats
 SeriesTable: dist/model.d.ts#SeriesTable
 ServiceRow: dist/model.d.ts#ServiceRow
 SeverityLevel: dist/model.d.ts#SeverityLevel
@@ -115,6 +116,7 @@ sampleTraces: dist/sample.d.ts#sampleTraces
 scopeText: dist/model.d.ts#scopeText
 selectedEntries: dist/traceql.d.ts#selectedEntries
 seriesName: dist/model.d.ts#seriesName
+seriesStats: dist/model.d.ts#seriesStats
 seriesTable: dist/model.d.ts#seriesTable
 serviceParams: dist/model.d.ts#serviceParams
 severityName: dist/model.d.ts#severityName
@@ -127,6 +129,7 @@ spanSetText: dist/traceql.d.ts#spanSetText
 traceParams: dist/traces.d.ts#traceParams
 traceqlCountText: dist/traceql.d.ts#traceqlCountText
 traceqlParams: dist/traceql.d.ts#traceqlParams
+unitOfQuery: dist/metrics.d.ts#unitOfQuery
 valueText: dist/model.d.ts#valueText
 waterfall: dist/traces.d.ts#waterfall
 
@@ -155,6 +158,7 @@ export interface MetricName {
     readonly count: number;
     readonly lastMs: number;
     readonly services: readonly string[];
+    readonly unit?: string;
 }
 
 ### dist/metrics.d.ts#PROMQL_EXAMPLES
@@ -195,6 +199,9 @@ export declare const readMetricNames: (answer: unknown) => readonly MetricName[]
 
 ### dist/metrics.d.ts#readPromql
 export declare const readPromql: (answer: unknown) => SeriesResult | undefined;
+
+### dist/metrics.d.ts#unitOfQuery
+export declare const unitOfQuery: (names: readonly MetricName[], query: string) => string | undefined;
 
 ### dist/model.d.ts#LOGQL_EXAMPLES
 export declare const LOGQL_EXAMPLES: readonly LogqlExample[];
@@ -310,6 +317,13 @@ export interface SeriesRow {
     readonly points: readonly SeriesPoint[];
 }
 
+### dist/model.d.ts#SeriesStats
+export interface SeriesStats {
+    readonly min: number;
+    readonly max: number;
+    readonly last: number;
+}
+
 ### dist/model.d.ts#SeriesTable
 export interface SeriesTable {
     readonly times: readonly number[];
@@ -415,6 +429,9 @@ export declare const scopeText: (scope: Scope) => string;
 
 ### dist/model.d.ts#seriesName
 export declare const seriesName: (labels: Readonly<Record<string, string>>) => string;
+
+### dist/model.d.ts#seriesStats
+export declare const seriesStats: (points: readonly SeriesPoint[]) => SeriesStats | undefined;
 
 ### dist/model.d.ts#seriesTable
 export declare const seriesTable: (series: readonly SeriesRow[]) => SeriesTable;
