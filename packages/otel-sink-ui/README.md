@@ -14,6 +14,9 @@ The views have the page frame, the logs view, the traces view, the metrics view 
 - the LogQL mode of the logs view: one query box for the route `logql` of the sink, and example queries. A log query shows in the log list. A metric query shows as lines on one
   chart, with the labels of each series. The view shows the problem of a refused query, and marks its position in the
   query.
+- the label browser of the LogQL mode. It shows the label `service` and the attribute keys of the log records, each
+  with its count, from the route `names` with `of=labels`. Pick a key, then one or more values. The browser writes the
+  stream selector, and "Use the selector" puts it into the query.
 - the traces view: a search by span name (one name, or a prefix with a last `*`), by least duration and by status, with
   a bar of the duration of each trace. One trace shows as a waterfall of its spans under their parents, on one time
   axis. Each event of a span has a mark on its bar. A pointer or the focus on a mark shows the name and
@@ -104,7 +107,8 @@ Traces tab.
 
 The demo has no sink. Its sample answers only a small part of each query language, and refuses the other queries:
 
-- LogQL: a service selector, line filters and `count_over_time`, with `sum by (service)`.
+- LogQL: a stream selector on the service and the attributes, line filters and `count_over_time`, with `sum by (service)`.
+  A test gives the sample log records to a real sink: the labels and the records of a selector must be the same.
 - PromQL: one metric with label matchers, `rate` of it over a range, and `sum`, `avg`, `min`, `max` or `count` of the
   result, with `by (labels)`. The sample metrics are four metrics of the Node.js runtime, from three services.
 - TraceQL: span sets with conditions and `&&`, the operator `>` between span sets, and `select`. A test gives the sample

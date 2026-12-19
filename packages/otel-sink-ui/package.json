@@ -65,17 +65,18 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
-    "@mark1russell7/optional": "^1.6.0"
+    "@mark1russell7/optional": "^1.6.0",
+    "@mark1russell7/text": "^0.0.30"
   },
   "devDependencies": {
     "@grafana/data": "13.3.2",
     "@grafana/schema": "13.3.2",
     "@grafana/ui": "13.3.2",
     "@mark1russell7/cue": "^2.0.0",
-    "@mark1russell7/text": "^0.0.30",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "esbuild": "^0.28.2",
+    "happy-dom": "^21.0.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "typescript": "^7.0.0",
