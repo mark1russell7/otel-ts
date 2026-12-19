@@ -89,6 +89,8 @@ metricNameParams: dist/metrics.d.ts#metricNameParams
 metricOfQuery: dist/metrics.d.ts#metricOfQuery
 metricQuery: dist/metrics.d.ts#metricQuery
 metricSelector: dist/metrics.d.ts#metricSelector
+personChoices: dist/traces.d.ts#personChoices
+personText: dist/traces.d.ts#personText
 positionOf: dist/model.d.ts#positionOf
 problemOf: dist/model.d.ts#problemOf
 promqlParams: dist/metrics.d.ts#promqlParams
@@ -127,6 +129,7 @@ shapeLosses: dist/shape.d.ts#shapeLosses
 shapeServices: dist/shape.d.ts#shapeServices
 shapeValueText: dist/shape.d.ts#shapeValueText
 shortId: dist/traces.d.ts#shortId
+spanPerson: dist/traces.d.ts#spanPerson
 spanSetText: dist/traceql.d.ts#spanSetText
 traceParams: dist/traces.d.ts#traceParams
 traceqlCountText: dist/traceql.d.ts#traceqlCountText
@@ -692,6 +695,7 @@ export interface TraceFilter {
     readonly name?: string | undefined;
     readonly minMs?: number | undefined;
     readonly status?: number | undefined;
+    readonly enduser?: string | undefined;
     readonly limit?: number | undefined;
 }
 
@@ -705,6 +709,7 @@ export interface TraceRow {
     readonly spans: number;
     readonly failed: number;
     readonly services: readonly string[];
+    readonly endusers: readonly string[];
 }
 
 ### dist/traces.d.ts#Waterfall
@@ -736,6 +741,12 @@ export declare const linkTarget: (traceId: string, spanId: string, open: OpenTra
 ### dist/traces.d.ts#linkedTraces
 export declare const linkedTraces: (spans: readonly SpanRow[], traceId: string, max?: number) => string[];
 
+### dist/traces.d.ts#personChoices
+export declare const personChoices: (known: readonly string[], rows: readonly Pick<TraceRow, "endusers">[]) => readonly string[];
+
+### dist/traces.d.ts#personText
+export declare const personText: (endusers: readonly string[]) => string;
+
 ### dist/traces.d.ts#readTrace
 export declare const readTrace: (answer: unknown) => TraceDetail;
 
@@ -744,6 +755,9 @@ export declare const readTraces: (answer: unknown) => readonly TraceRow[];
 
 ### dist/traces.d.ts#shortId
 export declare const shortId: (id: string) => string;
+
+### dist/traces.d.ts#spanPerson
+export declare const spanPerson: (span: Pick<SpanRow, "attributes" | "resource">) => string | undefined;
 
 ### dist/traces.d.ts#traceParams
 export declare const traceParams: (filter: TraceFilter) => SinkParams;

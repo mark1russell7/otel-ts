@@ -68,7 +68,7 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | Route | Result |
 | --- | --- |
 | `GET /api/slowest` | The slowest spans of the window, the slowest first |
-| `GET /api/errors` | The spans with the status error and the logs from the severity ERROR (17), the newest first |
+| `GET /api/errors` | The spans with the status error and the logs from the severity ERROR (17), the newest first. With `enduser=<person>`, only the records of that person. Refer to [The person of a record](#the-person-of-a-record). |
 | `GET /api/trace?id=<trace id>` | The spans and the logs of one trace, in the order of their times, and `linkedBy`: the spans of other traces with a link into this trace |
 | `GET /api/services` | For each service: the count of spans, the count of failed spans, the error rate, the slowest span and the end of the newest span (`lastMs`) |
 | `GET /api/events?name=<name>` | The log records with that event name, the newest first. Refer to [Events](#events). |
@@ -77,9 +77,17 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/metrics` | The metrics of the sink as readings. Refer to [The metrics of the sink](#the-metrics-of-the-sink). |
 | `GET /api/slo` | The error budget of each SLO at the time of the request. Refer to [SLOs and error budgets](#slos-and-error-budgets). |
 | `GET /api/logs` | The log records of the window, the newest first. With `severity=<number>`, only the records from that severity number. With `text=<text>`, only the records whose body contains the text (case is ignored for A to Z). |
-| `GET /api/traces` | The traces with a span in the window that matches each filter, the newest first: `name` (a span name, or a prefix with a last `*`), `minMs` (the least duration of the span), `status` (0, 1 or 2) and `service`. Each trace has its root span, its time, its counts and its services. |
+| `GET /api/traces` | The traces with a span in the window that matches each filter, the newest first: `name` (a span name, or a prefix with a last `*`), `minMs` (the least duration of the span), `status` (0, 1 or 2), `enduser` (a person) and `service`. Each trace has its root span, its time, its counts, its services and its persons (`endusers`). |
 | `GET /api/names?of=<signal>` | The names of the `metrics`, the `spans` or the `events` of the window, in the order of the names, each with its count, its newest time and its services |
 | `GET /api/health` | The identity of the sink: its version, its process ID and its start time. `otel-sink service restart` reads it. |
+
+### The person of a record
+
+The person of a record is the attribute `enduser.id` of the record, or else of its resource. A page of a site can put its reader in the resource of its spans. A server can put the person in each span with the context keys of `@mark1russell7/otel-ts`.
+
+- The filter `enduser` of `GET /api/errors` and `GET /api/traces` keeps only the records of one person. It is a text of 1 to 256 characters.
+- Each trace of `GET /api/traces` gives `endusers`: the persons of its spans, in the order of their ids.
+- The routes have no access rule. A consumer that serves the answers to other readers removes the persons for a reader who does not see them.
 | `GET /api/links` | The 12 links between the signals, with the state of each one. Refer to [Links between the signals](#links-between-the-signals). |
 | `GET /api/logql?query=<LogQL>` | The log records or the series of a LogQL query. Refer to [LogQL](#logql). |
 | `GET /api/promql?query=<PromQL>` | The series of a PromQL query over the metric points. Refer to [PromQL](#promql). |
