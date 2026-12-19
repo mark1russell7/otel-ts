@@ -78,7 +78,7 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/slo` | The error budget of each SLO at the time of the request. Refer to [SLOs and error budgets](#slos-and-error-budgets). |
 | `GET /api/logs` | The log records of the window, the newest first. With `severity=<number>`, only the records from that severity number. With `text=<text>`, only the records whose body contains the text (case is ignored for A to Z). |
 | `GET /api/traces` | The traces with a span in the window that matches each filter, the newest first: `name` (a span name, or a prefix with a last `*`), `minMs` (the least duration of the span), `status` (0, 1 or 2) and `service`. Each trace has its root span, its time, its counts and its services. |
-| `GET /api/names?of=<signal>` | The names of the `metrics`, the `spans` or the `events` of the window, in the order of the names, each with its count, its newest time and its services |
+| `GET /api/names?of=<signal>` | The names of the `metrics`, the `spans` or the `events` of the window, in the order of the names, each with its count, its newest time and its services. A metric also has its `unit` of UCUM, when its export gives one. |
 | `GET /api/health` | The identity of the sink: its version, its process ID and its start time. `otel-sink service restart` reads it. |
 | `GET /api/links` | The 12 links between the signals, with the state of each one. Refer to [Links between the signals](#links-between-the-signals). |
 | `GET /api/logql?query=<LogQL>` | The log records or the series of a LogQL query. Refer to [LogQL](#logql). |

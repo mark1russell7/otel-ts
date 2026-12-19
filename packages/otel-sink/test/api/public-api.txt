@@ -636,6 +636,7 @@ export interface PointRow extends RowContext {
     readonly attributes: string;
     readonly value: number | null;
     readonly histogram: string | null;
+    readonly unit?: string;
 }
 
 ### dist/otlp.d.ts#ResourceRow
@@ -901,6 +902,7 @@ export interface NameView {
     readonly count: number;
     readonly lastMs: number;
     readonly services: readonly string[];
+    readonly unit?: string;
 }
 
 ### dist/query.d.ts#NameWindow

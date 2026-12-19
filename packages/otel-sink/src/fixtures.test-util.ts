@@ -125,7 +125,7 @@ export const logs = (records: readonly LogSpec[], service = "api"): LogsExport =
   ],
 });
 
-/** This function gives an export of metrics with one sum and one histogram of the service `api`. */
+/** This function gives an export of metrics with one sum and one histogram of the service `api`, each with its unit. */
 export const metrics = (timeMs: number): MetricsExport => ({
   resourceMetrics: [
     {
@@ -133,9 +133,10 @@ export const metrics = (timeMs: number): MetricsExport => ({
       scopeMetrics: [
         {
           metrics: [
-            { name: "requests", sum: { dataPoints: [{ timeUnixNano: nanos(timeMs), asInt: "7", attributes: [{ key: "route", value: { stringValue: "/" } }] }] } },
+            { name: "requests", unit: "{request}", sum: { dataPoints: [{ timeUnixNano: nanos(timeMs), asInt: "7", attributes: [{ key: "route", value: { stringValue: "/" } }] }] } },
             {
               name: "duration",
+              unit: "s",
               histogram: { dataPoints: [{ timeUnixNano: nanos(timeMs), count: "3", sum: 0.6, explicitBounds: [0.1, 1], bucketCounts: ["1", "2", "0"] }] },
             },
           ],

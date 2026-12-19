@@ -112,6 +112,8 @@ export interface PointRow extends RowContext {
   readonly value: number | null;
   /** The count and the buckets of a histogram, as JSON text, or null for a sum or a gauge */
   readonly histogram: string | null;
+  /** The unit of the metric in the form of UCUM, for example `s`, `By` or `{request}`. A metric with no unit has none. */
+  readonly unit?: string;
 }
 
 /** The service name of a resource without `service.name`, as in the SDK of OpenTelemetry */
@@ -284,6 +286,7 @@ export const pointRows = (body: MetricsExport): PointRow[] => {
     for (const { scope: givenScope, metrics } of list(scopeMetrics, "scopeMetrics")) {
       const scope = scopeOf(givenScope);
       for (const metric of list(metrics, "metrics")) {
+        const unit = typeof metric.unit === "string" && metric.unit !== "" ? { unit: metric.unit } : {};
         const numbers = [...list(metric.sum?.dataPoints, "sum.dataPoints"), ...list(metric.gauge?.dataPoints, "gauge.dataPoints")];
         for (const point of numbers)
           rows.push({
@@ -293,6 +296,7 @@ export const pointRows = (body: MetricsExport): PointRow[] => {
             attributes: JSON.stringify(attributesOf(point.attributes)),
             value: point.asDouble ?? (point.asInt === undefined ? null : Number(point.asInt)),
             histogram: null,
+            ...unit,
             resource,
             scope,
           });
@@ -304,6 +308,7 @@ export const pointRows = (body: MetricsExport): PointRow[] => {
             attributes: JSON.stringify(attributesOf(point.attributes)),
             value: point.sum ?? null,
             histogram: JSON.stringify({ count: Number(point.count ?? 0), explicitBounds: point.explicitBounds ?? [], bucketCounts: (point.bucketCounts ?? []).map(Number) }),
+            ...unit,
             resource,
             scope,
           });
