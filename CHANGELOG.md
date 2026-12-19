@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.17.0
+
+### Minor Changes
+
+- 7c5530e: Each metric point carries its context, as each span and each log record does.
+  
+  - A point gets the value of each active context key with `cardinality: "low"`. The design had this rule, but only the caller could set the key before.
+  - A point gets the `service.version` of the resource. A page with the default version `0.0.0` gets none.
+  - A point gets no key with `cardinality: "high"`, as before. The views now also remove `client.address`.
+  - An attribute that the caller set stays. An observable instrument has no context, so its points get only the version.
+  - `contextAttributes: false` adds no context key to the points. `exportMeterProvider()` has this option too.
+  
+  SemVer: MINOR. Before 1.0.0, a breaking change raises MINOR. The attributes of each point change, so a query that compares the full set of attributes must change.
+- bb513ba: In a page, `init()` starts the browser monitors of the optional peer `@mark1russell7/lag`. They record the lag of the main thread, the long animation frames, the Web Vitals (INP, LCP, CLS and others) and the changes of the page lifecycle. Their metrics go to the meter provider of the instance, so the OTLP export sends them. Their events and spans go to the logger and the tracer of the instance. `shutdown()` stops them.
+  
+  - The code of the monitors loads with `import()` after `init()`, so the entry chunk of an app does not have it. The CI job `entry-size` measures the start chunks and the lazy chunks of each browser entry, and it fails when a start chunk has the code of lag.
+  - Each series of the monitors has the route of the page in `url.template` (the new constant `ATTR_URL_TEMPLATE`). The new option `lagMonitors.routes` is the closed set of its values. A route outside the set becomes `_OTHER`. The option `lagMonitors.route` reads the route; the default is `location.pathname`.
+  - A series has no id attribute. The id of the page view stays on the events and the spans of the monitors.
+  - `lagMonitors: false` starts no monitor, for an app that starts the monitors itself.
+  - The new option `attributes` of `lagDeps()` adds attributes to each value of the meter of lag.
+  
+  SemVer: MINOR. Before 1.0.0, a breaking change raises MINOR. Two changes can break an app. First, the monitors start by default, so an app that starts them itself gets a second copy until it gives `lagMonitors: false`. Second, the bundler of an app of the main entries resolves the `import()` of lag, so the app must install `@mark1russell7/lag`.
+
+### Patch Changes
+
+- eee102e: `startRuntimeMetrics()` and `withRuntimeMetrics()` of `/node/env` also record the blocks of the event loop. When the optional peer `@mark1russell7/lag` is installed and its entry `/node` has `recordEventLoop()`, the function starts it on the meter `lag`. Then `lag.event_loop.blocks` and `lag.event_loop.block.duration` go to the meter provider of the service, with no code in the service. An older lag records no block, and the start does not fail. With neither optional peer, `startRuntimeMetrics()` gives `undefined`, as before.
+  
+  SemVer: PATCH. Before 1.0.0, a new feature raises PATCH. No signature changes.
+
 ## 0.16.9
 
 ### Patch Changes
