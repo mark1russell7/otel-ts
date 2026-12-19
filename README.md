@@ -280,7 +280,7 @@ Each common key has `cardinality: "high"` and `propagate: "internal"`. Thus a sp
 
 The rules:
 
-- `cardinality` tells how many values a key has. A key with `"high"` never becomes a metric attribute.
+- `cardinality` tells how many values a key has. A key with `"low"` goes on each metric point that the code records in its context. A key with `"high"` never becomes a metric attribute.
 - `propagate: "internal"` puts the key in the W3C baggage, for internal calls. `propagate: "none"` keeps the key in the process.
 - `maxLength` is the longest value. The default is 256.
 - A key that no `defineContextKeys` call defined is an error. A second definition of a key with other rules is an error too.
@@ -298,7 +298,7 @@ In the browser, `init()` registers the context when `tracing` is on (the default
 - The context manager of the entry, so a value of `withContext()` stays after `await` (refer to [Context manager](#context-manager)).
 - The propagator of otel-ts. The fetch and XHR instrumentations add `traceparent` to each request that [`propagateTraceHeaderCorsUrls`](#trace-headers-to-other-origins) permits. They add `baggage` only to an internal call: start the calls to your own API in `withInternalCall()`.
 - Processors that add the value of each context key to each span and each log record. An attribute that the caller sets stays. One processor writes `session.id`: a `session.id` of `withContext()` wins over the session of the page. The option `contextAttributes: false` removes the context keys, and `session.id` of the session stays.
-- Metric views that remove each key with `cardinality: "high"` from each metric.
+- Metric views that set the attributes of each point. A point gets the `serviceVersion` of the app as `service.version`, and the value of each context key with `cardinality: "low"`. The views remove each key with `cardinality: "high"`, and `client.address`.
 
 Only one part of a program registers the context. A second `init()` before the `shutdown()` of the first is an error. `shutdown()` removes the registration. With `tracing: false`, `init()` registers no context manager and no propagator.
 
@@ -695,8 +695,8 @@ The instrumentations patch a module when it loads, so this module must load befo
 
 - AsyncLocalStorage as the context manager, so a value of `withContext()` stays after `await`.
 - The propagator of otel-ts: `traceparent` and `tracestate` go on each call, and the context keys go in `baggage` only on an internal call (`withInternalCall()`).
-- A metric view that removes each key with `cardinality: "high"` from each metric.
-- A processor that adds the value of each context key to each span and each log record. An attribute that the caller sets stays. The option `contextAttributes: false` installs no such processor.
+- A metric view that sets the attributes of each point. A point gets the `service.version` of the resource, and the value of each context key with `cardinality: "low"`. The view removes each key with `cardinality: "high"`, and `client.address`.
+- A processor that adds the value of each context key to each span and each log record. An attribute that the caller sets stays. The option `contextAttributes: false` installs no such processor, and the metric points then get no context key.
 
 Only one part of a program registers the context. A second `startNodeTelemetry()` before the `shutdown()` of the first is an error. `shutdown()` removes the registration.
 
@@ -747,7 +747,7 @@ export const telemetry = startNodeContext({
 - `preloadOtlpExporters()` loads the OTLP exporters that the variables name with `import()`. Without it, the synchronous functions load each exporter with `require()`. In an ES module program, that load adds a CommonJS copy of the exporter and of its OpenTelemetry dependencies.
 - The processors are those of `/node`: the context processor, then one processor for each exporter of `OTEL_TRACES_EXPORTER` (`otlp`, `console` or `none`), with the protocol of `OTEL_EXPORTER_OTLP_PROTOCOL`.
 - With no value in `OTEL_EXPORTER_OTLP_ENDPOINT`, `exportSpanProcessors()` gives no processor. The option `exporter` exports to an exporter of the program.
-- The meter provider has the resource of the spans and the views of `/node`: a metric gets no attribute of a context key with `cardinality: "high"`. It has one periodic reader for each exporter of `OTEL_METRICS_EXPORTER`, each `OTEL_METRIC_EXPORT_INTERVAL` ms (default 60000).
+- The meter provider has the resource of the spans and the views of `/node`: a point gets `service.version` and the context keys with `cardinality: "low"`, and no key with `cardinality: "high"`. It has one periodic reader for each exporter of `OTEL_METRICS_EXPORTER`, each `OTEL_METRIC_EXPORT_INTERVAL` ms (default 60000).
 - With no value in `OTEL_EXPORTER_OTLP_ENDPOINT`, `exportMeterProvider()` gives `undefined`, and the meters of the API record nothing. The option `exporter` exports to a metric exporter of the program.
 - The meter provider takes the metrics of an instrumentation, for example the event loop and garbage collector metrics of `@opentelemetry/instrumentation-runtime-node`.
 - The logger provider has the resource of the spans and the log processors of `/node`: the context processor, then one processor for each exporter of `OTEL_LOGS_EXPORTER`. A log record of the API gets the trace context and the context values of its call.
