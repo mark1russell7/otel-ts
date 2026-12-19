@@ -54,6 +54,8 @@ SinkRoute: dist/model.d.ts#SinkRoute
 SpanEvent: dist/traces.d.ts#SpanEvent
 SpanLink: dist/traces.d.ts#SpanLink
 SpanRow: dist/traces.d.ts#SpanRow
+TRACEQL_EXAMPLES: dist/traceql.d.ts#TRACEQL_EXAMPLES
+TRACEQL_SPANS: dist/traceql.d.ts#TRACEQL_SPANS
 TRACE_LIMIT: dist/traces.d.ts#TRACE_LIMIT
 TabId: dist/model.d.ts#TabId
 ThemeMode: dist/model.d.ts#ThemeMode
@@ -61,6 +63,10 @@ TimeRange: dist/model.d.ts#TimeRange
 TraceDetail: dist/traces.d.ts#TraceDetail
 TraceFilter: dist/traces.d.ts#TraceFilter
 TraceRow: dist/traces.d.ts#TraceRow
+TraceqlFilter: dist/traceql.d.ts#TraceqlFilter
+TraceqlResult: dist/traceql.d.ts#TraceqlResult
+TraceqlRow: dist/traceql.d.ts#TraceqlRow
+TraceqlSpanRow: dist/traceql.d.ts#TraceqlSpanRow
 VolumeBucket: dist/model.d.ts#VolumeBucket
 Waterfall: dist/traces.d.ts#Waterfall
 WaterfallRow: dist/traces.d.ts#WaterfallRow
@@ -97,6 +103,7 @@ readSeries: dist/model.d.ts#readSeries
 readServices: dist/model.d.ts#readServices
 readShapeRecord: dist/shape.d.ts#readShapeRecord
 readTrace: dist/traces.d.ts#readTrace
+readTraceql: dist/traceql.d.ts#readTraceql
 readTraces: dist/traces.d.ts#readTraces
 resourceEntries: dist/model.d.ts#resourceEntries
 sampleLogs: dist/sample.d.ts#sampleLogs
@@ -106,6 +113,7 @@ sampleShapeRecord: dist/sample.d.ts#sampleShapeRecord
 sampleSpans: dist/sample.d.ts#sampleSpans
 sampleTraces: dist/sample.d.ts#sampleTraces
 scopeText: dist/model.d.ts#scopeText
+selectedEntries: dist/traceql.d.ts#selectedEntries
 seriesName: dist/model.d.ts#seriesName
 seriesTable: dist/model.d.ts#seriesTable
 serviceParams: dist/model.d.ts#serviceParams
@@ -115,7 +123,10 @@ shapeLosses: dist/shape.d.ts#shapeLosses
 shapeServices: dist/shape.d.ts#shapeServices
 shapeValueText: dist/shape.d.ts#shapeValueText
 shortId: dist/traces.d.ts#shortId
+spanSetText: dist/traceql.d.ts#spanSetText
 traceParams: dist/traces.d.ts#traceParams
+traceqlCountText: dist/traceql.d.ts#traceqlCountText
+traceqlParams: dist/traceql.d.ts#traceqlParams
 valueText: dist/model.d.ts#valueText
 waterfall: dist/traces.d.ts#waterfall
 
@@ -271,7 +282,7 @@ export type Resource = Readonly<Record<string, unknown>>;
 export declare const SEVERITY_LEVELS: readonly SeverityLevel[];
 
 ### dist/model.d.ts#SavedView
-export type SavedView = "search" | "shape";
+export type SavedView = "search" | "traceql" | "shape";
 
 ### dist/model.d.ts#Scope
 export interface Scope {
@@ -325,7 +336,7 @@ export type SinkParams = Readonly<Record<string, string | number>>;
 export type SinkQuery = (route: SinkRoute, params: SinkParams) => Promise<unknown>;
 
 ### dist/model.d.ts#SinkRoute
-export type SinkRoute = "logs" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "flame" | "trace-shape/ratchet";
+export type SinkRoute = "logs" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "traceql" | "flame" | "trace-shape/ratchet";
 
 ### dist/model.d.ts#TabId
 export type TabId = "logs" | "traces" | "metrics" | "profiles";
@@ -428,6 +439,7 @@ export interface MountOptions {
     readonly now?: (() => number) | undefined;
     readonly logql?: string | undefined;
     readonly promql?: string | undefined;
+    readonly traceql?: string | undefined;
 }
 
 ### dist/mount.d.ts#mount
@@ -508,6 +520,62 @@ export declare const shapeServices: (verdicts: readonly ShapeVerdict[]) => Shape
 
 ### dist/shape.d.ts#shapeValueText
 export declare const shapeValueText: (value: number | null, unit: string) => string;
+
+### dist/traceql.d.ts#TRACEQL_EXAMPLES
+export declare const TRACEQL_EXAMPLES: readonly QueryExample[];
+
+### dist/traceql.d.ts#TRACEQL_SPANS
+export declare const TRACEQL_SPANS = 3;
+
+### dist/traceql.d.ts#TraceqlFilter
+export interface TraceqlFilter {
+    readonly range: TimeRange;
+    readonly query: string;
+    readonly service?: string | undefined;
+    readonly limit?: number | undefined;
+    readonly spans?: number | undefined;
+}
+
+### dist/traceql.d.ts#TraceqlResult
+export interface TraceqlResult {
+    readonly traces: readonly TraceqlRow[];
+    readonly scannedSpans: number;
+    readonly scannedTraces: number;
+    readonly complete: boolean;
+}
+
+### dist/traceql.d.ts#TraceqlRow
+export interface TraceqlRow extends TraceRow {
+    readonly matched: number;
+    readonly spanSet: readonly TraceqlSpanRow[];
+    readonly partial: boolean;
+}
+
+### dist/traceql.d.ts#TraceqlSpanRow
+export interface TraceqlSpanRow {
+    readonly spanId: string;
+    readonly service: string;
+    readonly name: string;
+    readonly startMs: number;
+    readonly durationMs: number;
+    readonly status: number;
+    readonly selected: Readonly<Record<string, unknown>>;
+}
+
+### dist/traceql.d.ts#readTraceql
+export declare const readTraceql: (answer: unknown) => TraceqlResult | undefined;
+
+### dist/traceql.d.ts#selectedEntries
+export declare const selectedEntries: (selected: Readonly<Record<string, unknown>>) => (readonly [string, string])[];
+
+### dist/traceql.d.ts#spanSetText
+export declare const spanSetText: (row: Pick<TraceqlRow, "matched" | "spanSet" | "partial">) => string;
+
+### dist/traceql.d.ts#traceqlCountText
+export declare const traceqlCountText: (result: TraceqlResult, limit?: number) => string;
+
+### dist/traceql.d.ts#traceqlParams
+export declare const traceqlParams: (filter: TraceqlFilter) => SinkParams;
 
 ### dist/traces.d.ts#LINK_CHECKS
 export declare const LINK_CHECKS = 20;
