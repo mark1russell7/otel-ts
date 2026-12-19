@@ -23,6 +23,8 @@ const ALL = { sinceMs: 0, limit: 50 };
 const TOKEN = `ghp_${"a".repeat(36)}`;
 
 const count = (n: number, of: number) => ({ count: n, share: n / of });
+/** A count of 0 of 0 records: its share is 0 */
+const NONE = { count: 0, share: 0 };
 
 /**
  * The spans of three services. Trace 1 has three spans of api and payments. Trace 2 has one span of api, with a
@@ -73,6 +75,8 @@ describe("traceShape", () => {
           orphans: count(1, 4),
           conventions: count(3, 4),
           secrets: 0,
+          linked: count(0, 4),
+          danglingLinks: NONE,
         },
         {
           service: "payments",
@@ -84,6 +88,8 @@ describe("traceShape", () => {
           orphans: count(0, 1),
           conventions: count(1, 1),
           secrets: 0,
+          linked: count(0, 1),
+          danglingLinks: NONE,
         },
         {
           service: "web",
@@ -96,8 +102,37 @@ describe("traceShape", () => {
           conventions: count(0, 2),
           // One value with two tokens counts one time, and one key holds a token
           secrets: 2,
+          linked: count(0, 2),
+          danglingLinks: NONE,
         },
       ]);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("counts the linked spans of each service, and the links that name a span that is not in the store", () => {
+    // A request of api, a job of worker with a link to it and a link to a span that no exporter sent, and a job of
+    // worker with one link and a child span with one link. The spans of worker start after the request.
+    const store = seeded([
+      { trace: 10, span: 10, startMs: T0, durationMs: 5 },
+      { trace: 11, span: 11, startMs: T0 + 1000, durationMs: 5, service: "worker", links: [{ trace: 10, span: 10 }, { trace: 98, span: 99 }] },
+      { trace: 12, span: 12, startMs: T0 + 1000, durationMs: 5, service: "worker", links: [{ trace: 10, span: 10 }] },
+      { trace: 12, span: 13, parent: 12, startMs: T0 + 1002, durationMs: 1, service: "worker", links: [{ trace: 10, span: 10 }] },
+    ]);
+    try {
+      const worker = { linked: count(3, 3), danglingLinks: count(1, 4) };
+      const all = traceShape(store.db, ALL).services;
+      expect(all.map((view) => [view.service, view.linked, view.danglingLinks])).toEqual([
+        ["api", count(0, 1), NONE],
+        ["worker", worker.linked, worker.danglingLinks],
+      ]);
+      // The request starts before the window, and its row in the store keeps the links to it known
+      const late = traceShape(store.db, { sinceMs: T0 + 500, limit: 50 }).services;
+      expect(late.map((view) => [view.service, view.linked, view.danglingLinks])).toEqual([["worker", worker.linked, worker.danglingLinks]]);
+      // The end of the window holds the links too: the child span and its link start after it
+      const early = traceShape(store.db, { ...ALL, service: "worker", untilMs: T0 + 1001 }).services;
+      expect(early.map((view) => [view.service, view.linked, view.danglingLinks])).toEqual([["worker", count(2, 2), count(1, 3)]]);
     } finally {
       store.close();
     }
@@ -240,9 +275,13 @@ const POOL: readonly (readonly [string, string])[] = [
   ["note", "ghp_short"],
 ];
 
-/** A store of seeded traces: some spans start before the window, and some name a parent that is not in the store */
+/**
+ * A store of seeded traces: some spans start before the window, some name a parent that is not in the store, and some
+ * have links to earlier spans or to spans that are not in the store
+ */
 const drawSpans = (r: Random): SpanSpec[] => {
   const spans: SpanSpec[] = [];
+  const earlier: { trace: number; span: number }[] = [];
   let id = 1;
   const traceCount = r.int(1, 12);
   for (let trace = 1; trace <= traceCount; trace += 1) {
@@ -252,6 +291,7 @@ const drawSpans = (r: Random): SpanSpec[] => {
       id += 1;
       const parent = ids.length > 0 && r.chance(0.7) ? r.pick(ids) : r.chance(0.2) ? 100_000 + span : undefined;
       const attributes = Object.fromEntries(r.sample(POOL, r.int(0, 3)));
+      const causes = r.chance(0.3) ? [...(earlier.length > 0 ? r.sample(earlier, r.int(0, Math.min(2, earlier.length))) : []), ...(r.chance(0.4) ? [{ trace: 900_000 + span, span }] : [])] : [];
       spans.push({
         trace,
         span,
@@ -261,8 +301,10 @@ const drawSpans = (r: Random): SpanSpec[] => {
         service: r.pick(["a", "b", "c"]),
         bare: true,
         attributes,
+        ...(causes.length === 0 ? {} : { links: causes }),
       });
       ids.push(span);
+      earlier.push({ trace, span });
     }
   }
   return spans;
@@ -282,6 +324,8 @@ const modelShape = (spans: readonly SpanSpec[], sinceMs: number): TraceShape => 
     const sizes = ids.map(sizeOf).toSorted((a, b) => a - b);
     const orphans = mine.filter((span) => span.parent !== undefined && !known.has(`${String(span.trace)}/${String(span.parent)}`)).length;
     const conventional = mine.filter((span) => Object.keys(span.attributes ?? {}).some((key) => CONVENTION_NAMESPACES.includes(key.split(".")[0] ?? ""))).length;
+    const links = mine.flatMap((span) => span.links ?? []);
+    const dangling = links.filter((link) => !known.has(`${String(link.trace)}/${String(link.span)}`)).length;
     const secrets = mine.reduce(
       (total, span) => total + new Set(findSecretShapesInValue(span.attributes ?? {}).map((match) => JSON.stringify([match.inKey, ...match.path]))).size,
       0,
@@ -296,6 +340,8 @@ const modelShape = (spans: readonly SpanSpec[], sinceMs: number): TraceShape => 
       orphans: count(orphans, mine.length),
       conventions: count(conventional, mine.length),
       secrets,
+      linked: count(mine.filter((span) => (span.links ?? []).length > 0).length, mine.length),
+      danglingLinks: links.length === 0 ? NONE : count(dangling, links.length),
     };
   });
   return { traces: traceIds.length, crossService: traceIds.filter(crosses).length, services: views };

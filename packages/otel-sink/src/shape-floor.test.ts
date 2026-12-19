@@ -2,12 +2,29 @@ import { seedOf, seedsFrom } from "@mark1russell7/rigor-generators";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { TraceShape, TraceShapeView } from "./shape.ts";
-import { CROSS_SERVICE_TRACES, TRACE_SHAPE_FLOOR_MEASURES, traceShapeBreaks, type TraceShapeFloor } from "./shape-floor.ts";
+import { CROSS_SERVICE_TRACES, TRACE_SHAPE_FLOOR_MEASURES, traceShapeBreaks, traceShapeGains, type TraceShapeFloor } from "./shape-floor.ts";
 
 const share = (count: number, of: number) => ({ count, share: of === 0 ? 0 : count / of });
 
+/** The links of the spans of a service: the linked spans, their links and the links to a span that is not in the store */
+interface LinkCounts {
+  readonly linked: number;
+  readonly links: number;
+  readonly dangling: number;
+}
+
+const NO_LINKS: LinkCounts = { linked: 0, links: 0, dangling: 0 };
+
 /** A row of a service with `traces` traces, of which `deep` have 2 or more spans */
-const view = (service: string, traces: number, deep: number, crosses: number, orphans: number, spans: number): TraceShapeView => ({
+const view = (
+  service: string,
+  traces: number,
+  deep: number,
+  crosses: number,
+  orphans: number,
+  spans: number,
+  links: LinkCounts = NO_LINKS,
+): TraceShapeView => ({
   service,
   spans,
   traces,
@@ -17,13 +34,18 @@ const view = (service: string, traces: number, deep: number, crosses: number, or
   orphans: share(orphans, spans),
   conventions: share(spans, spans),
   secrets: 0,
+  linked: share(links.linked, spans),
+  danglingLinks: share(links.dangling, links.links),
 });
 
-/** The shape of a fixture: front makes 4 traces, each with a call to back, and back has 1 orphan */
+/**
+ * The shape of a fixture: front makes 4 traces, each with a call to back, and back has 1 orphan. 2 spans of front have
+ * a link each, and 1 of these links names a span that is not in the store.
+ */
 const SHAPE: TraceShape = {
   traces: 4,
   crossService: 4,
-  services: [view("back", 4, 4, 4, 1, 8), view("front", 4, 4, 4, 0, 12)],
+  services: [view("back", 4, 4, 4, 1, 8), view("front", 4, 4, 4, 0, 12, { linked: 2, links: 2, dangling: 1 })],
 };
 
 describe("traceShapeBreaks", () => {
@@ -83,7 +105,57 @@ describe("traceShapeBreaks", () => {
   it("names each measure one time, with the counts that a ratchet does not read", () => {
     const ids = TRACE_SHAPE_FLOOR_MEASURES.map((measure) => measure.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toEqual(expect.arrayContaining(["deep.share", "deep.count", "cross_service.count", "orphans.count", "orphans.share"]));
+    expect(ids).toEqual(
+      expect.arrayContaining(["deep.share", "deep.count", "cross_service.count", "orphans.count", "orphans.share", "linked.count", "dangling_links.count"]),
+    );
+  });
+
+  it("reads the linked spans and the dangling links of a service", () => {
+    const breaks = traceShapeBreaks(SHAPE, {
+      services: [
+        { service: "front", measure: "linked.count", limit: 3 },
+        { service: "front", measure: "dangling_links.count", limit: 0 },
+        { service: "back", measure: "linked.count", limit: 0 },
+        { service: "back", measure: "dangling_links.count", limit: 0 },
+      ],
+    });
+    expect(breaks).toEqual([
+      { service: "front", measure: "linked.count", better: "higher", limit: 3, value: 2 },
+      { service: "front", measure: "dangling_links.count", better: "lower", limit: 0, value: 1 },
+    ]);
+  });
+});
+
+describe("traceShapeGains", () => {
+  it("gives no gain when each value is at its floor", () => {
+    const floors: TraceShapeFloor[] = [
+      { service: "front", measure: "deep.share", limit: 1 },
+      { service: "front", measure: "linked.count", limit: 2 },
+      { service: "back", measure: "orphans.count", limit: 1 },
+    ];
+    expect(traceShapeGains(SHAPE, { crossService: 4, services: floors })).toEqual([]);
+  });
+
+  it("gives each value that is better than its floor, in the direction of its measure, with the floor of the traces across services first", () => {
+    const gains = traceShapeGains(SHAPE, {
+      services: [
+        { service: "front", measure: "linked.count", limit: 1 },
+        { service: "back", measure: "orphans.count", limit: 2 },
+        { service: "front", measure: "deep.count", limit: 5 },
+      ],
+      crossService: 3,
+    });
+    expect(gains).toEqual([
+      { service: null, measure: CROSS_SERVICE_TRACES, better: "higher", limit: 3, value: 4 },
+      { service: "front", measure: "linked.count", better: "higher", limit: 1, value: 2 },
+      { service: "back", measure: "orphans.count", better: "lower", limit: 2, value: 1 },
+    ]);
+  });
+
+  it("gives no gain for a service with no spans, and throws for a floor that traceShapeBreaks refuses", () => {
+    expect(traceShapeGains(SHAPE, { services: [{ service: "cart", measure: "orphans.count", limit: 5 }] })).toEqual([]);
+    expect(() => traceShapeGains(SHAPE, { services: [{ service: "front", measure: "deep.shares", limit: 1 }] })).toThrow(RangeError);
+    expect(() => traceShapeGains(SHAPE, { crossService: Number.NaN })).toThrow(RangeError);
   });
 });
 
@@ -101,13 +173,16 @@ const shapes: fc.Arbitrary<TraceShape> = fc
           crosses: fc.integer({ min: 0, max: traces }),
           spans: fc.constant(traces * spansEach),
           orphans: fc.integer({ min: 0, max: traces * spansEach }),
+          links: fc
+            .integer({ min: 0, max: traces * spansEach })
+            .chain((linked) => fc.integer({ min: linked, max: 2 * linked }).chain((links) => fc.record({ linked: fc.constant(linked), links: fc.constant(links), dangling: fc.integer({ min: 0, max: links }) }))),
           name: fc.constantFrom("a", "b", "c", "d"),
         }),
       ),
     { minLength: 1, maxLength: 4, selector: (row) => row.name },
   )
   .map((rows) => {
-    const services = rows.map((row) => view(row.name, row.traces, row.deep, row.crosses, row.orphans, row.spans));
+    const services = rows.map((row) => view(row.name, row.traces, row.deep, row.crosses, row.orphans, row.spans, row.links));
     return { traces: Math.max(...rows.map((row) => row.traces)), crossService: Math.max(...rows.map((row) => row.crosses)), services };
   });
 
@@ -146,6 +221,25 @@ describe("traceShapeBreaks: properties", () => {
             expect(traceShapeBreaks(shape, { services: [{ service: view.service, measure: measure.id, limit }] })).toEqual([
               { service: view.service, measure: measure.id, better: measure.better, limit, value },
             ]);
+          },
+        ),
+        { seed, numRuns: 200 },
+      );
+  });
+
+  it("gives each floor of a service with spans as a break, as a gain, or as neither when the floor equals the value", () => {
+    for (const seed of SEEDS)
+      fc.assert(
+        fc.property(
+          shapes.chain((shape) => fc.tuple(fc.constant(shape), pick(shape), fc.double({ min: -1, max: 50, noNaN: true }), fc.boolean())),
+          ([shape, { view, measure }, other, atValue]) => {
+            const value = measure.read(view);
+            const limit = atValue ? value : other;
+            const floors = { services: [{ service: view.service, measure: measure.id, limit }] };
+            const breaks = traceShapeBreaks(shape, floors);
+            const gains = traceShapeGains(shape, floors);
+            const delta = measure.better === "higher" ? value - limit : limit - value;
+            expect([breaks.length, gains.length]).toEqual(delta === 0 ? [0, 0] : delta < 0 ? [1, 0] : [0, 1]);
           },
         ),
         { seed, numRuns: 200 },

@@ -44,6 +44,8 @@ export interface SpanSpec {
   readonly values?: { readonly [key: string]: string | number | boolean };
   /** More attributes of the resource of the span, after `service.name` */
   readonly resource?: { readonly [key: string]: string };
+  /** The links of the span to other spans, by the numbers of their trace and span */
+  readonly links?: readonly { readonly trace: number; readonly span: number }[];
 }
 
 /** The OTLP value of a string, a number or a boolean. A whole number is an integer. */
@@ -85,6 +87,7 @@ export const traces = (spans: readonly SpanSpec[]): TracesExport => {
               ...Object.entries(span.values ?? {}).map(([key, value]) => ({ key, value: anyValueOf(value) })),
             ],
             status: { code: span.statusCode ?? (span.error === true ? 2 : 0), ...(span.statusMessage === undefined ? {} : { message: span.statusMessage }) },
+            ...(span.links === undefined ? {} : { links: span.links.map((link) => ({ traceId: traceId(link.trace), spanId: spanId(link.span) })) }),
           })),
         },
       ],
