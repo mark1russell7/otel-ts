@@ -501,8 +501,8 @@ describe("the queries", () => {
     const store = filled();
     try {
       expect(services(store.db, window)).toEqual([
-        { service: "api", spans: 2, failed: 1, errorRate: 0.5, slowestMs: 900 },
-        { service: "db", spans: 1, failed: 0, errorRate: 0, slowestMs: 800 },
+        { service: "api", spans: 2, failed: 1, errorRate: 0.5, slowestMs: 900, lastMs: T0 + 900 },
+        { service: "db", spans: 1, failed: 0, errorRate: 0, slowestMs: 800, lastMs: T0 + 810 },
       ]);
     } finally {
       store.close();
