@@ -145,7 +145,9 @@ describe("the lifecycle of the service", () => {
       const read = (await (await fetch(url("/api/metrics"))).json()) as { readings: { series: string; value: number }[]; errors: number };
       const values = new Map(read.readings.map((reading) => [reading.series, reading.value]));
       expect([read.errors, values.get('otel_sink.store.rows{signal="spans"}'), values.get('otel_sink.store.rows{rule="alerts.uptime.*",signal="events"}')]).toEqual([0, 2, 2]);
-      expect((await (await fetch(url("/api/services"))).json()) as unknown[]).toHaveLength(1);
+      // One service, with the end of its newest span: the span GET /slow ends 750 ms before now.
+      const rows = (await (await fetch(url("/api/services"))).json()) as { service: string; spans: number; lastMs: number }[];
+      expect(rows.map((row) => [row.service, row.spans, row.lastMs])).toEqual([["api", 2, now - 750]]);
       // The record of the checks of the shape: one run at most, because the worker checks at its start, and no loss
       const shape = (await (await fetch(url("/api/trace-shape/ratchet"))).json()) as { runs: number; losses: unknown[] };
       expect([shape.runs <= 1, shape.losses]).toEqual([true, []]);
