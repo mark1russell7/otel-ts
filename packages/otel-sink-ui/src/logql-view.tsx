@@ -8,7 +8,8 @@ import type { GrafanaTheme2 } from "@grafana/data";
 import { EmptyState } from "@grafana/ui";
 import type { ReactNode } from "react";
 import { LOG_LIMIT, LOGQL_EXAMPLES, logqlParams, readLogql, seriesName, type LogqlResult, type LogRow, type SinkQuery, type TimeRange } from "./model.ts";
-import { QueryBox, SeriesChart, seriesCountText, useQueryBox } from "./query-parts.tsx";
+import { useQueryBox } from "./query-box.tsx";
+import { QueryBox, SeriesChart, seriesCountText } from "./query-parts.tsx";
 import { colorsOf, useLoad } from "./shared.ts";
 
 interface LogqlProps {
@@ -31,7 +32,7 @@ interface LogqlProps {
 
 /** The LogQL mode of the logs view */
 export const LogqlView = ({ query, range, service, theme, reload, width, narrow, first, onRun, modeSwitch, logList }: LogqlProps): ReactNode => {
-  const box = useQueryBox(first, onRun);
+  const box = useQueryBox({ language: "LogQL", first, onRun });
   const load = useLoad(async (): Promise<LogqlResult | null> => {
     if (box.run.text.trim() === "") return null;
     const result = readLogql(await query("logql", logqlParams({ range, query: box.run.text, service })));
@@ -50,7 +51,6 @@ export const LogqlView = ({ query, range, service, theme, reload, width, narrow,
       </div>
       <QueryBox
         box={box}
-        language="LogQL"
         placeholder='{service="api"} |= "error"'
         examples={LOGQL_EXAMPLES}
         failed={load.state === "failed" ? load : undefined}

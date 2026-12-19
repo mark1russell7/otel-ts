@@ -96,6 +96,13 @@ describe("readGate", () => {
     expect(readGate(frame(FIT, [], tabs), "x", 390, "logql-problem").problems).toEqual(["x: the LogQL problem has no mark at its position", "x: the LogQL view shows no problem"]);
   });
 
+  it("counts the recent queries of a query box, and fails a box with no recent query", () => {
+    const tabs = 'role="tab" role="tab" role="tab" role="tab" class="u-over"';
+    const read = (parts: string) => readGate(frame(FIT, [], `${tabs} ${parts}`), "recent-390-dark", 390, "recent");
+    expect(read('<li data-recent-query=""> <li data-recent-query="">')).toMatchObject({ records: 2, charts: 1, problems: [] });
+    expect(read("").problems).toEqual(["recent-390-dark: the query box shows no recent query"]);
+  });
+
   it("counts the series of the metrics view, and the mark and problem of a refused PromQL query", () => {
     const view = 'role="tab" role="tab" role="tab" role="tab" data-view="metrics" data-testid="metric-picker"';
     const series = readGate(frame(FIT, [], `${view} class="u-over" <li data-series="a" style="x"> <li data-series="b" style="x">`), "metrics-390-dark", 390, "metrics");

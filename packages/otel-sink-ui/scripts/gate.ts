@@ -3,10 +3,11 @@
 
 /**
  * The views that the gate shows. They are the logs, the trace search and one trace with the details of one span. They
- * are also the series of a LogQL metric query and the problem of a refused LogQL query. The last two are the metrics
- * view with the series of a PromQL query, and the problem of a refused PromQL query.
+ * are also the series of a LogQL metric query, the problem of a refused LogQL query and the open list of the recent
+ * queries. The others are the metrics view with the series of a PromQL query, the problem of a refused PromQL query,
+ * and the profiles view.
  */
-export type GateView = "logs" | "traces" | "trace" | "logql" | "logql-problem" | "metrics" | "promql-problem" | "profiles";
+export type GateView = "logs" | "traces" | "trace" | "logql" | "logql-problem" | "recent" | "metrics" | "promql-problem" | "profiles";
 
 /** A part that a view must show, and the problem when it does not */
 interface GatePart {
@@ -43,6 +44,7 @@ const COUNTS: Readonly<
   trace: { records: /role="treeitem"/g, charts: /data-testid="span-details"/g, noRecords: "the waterfall shows no span", noCharts: "the span details are not open", parts: TRACE_PARTS },
   logql: { records: /<li [^>]*data-series=/g, charts: /class="u-over"/g, noRecords: "the LogQL view shows no series", noCharts: "the LogQL series chart did not render" },
   "logql-problem": { records: /<mark[ >]/g, charts: /data-testid="logql-problem"/g, noRecords: "the LogQL problem has no mark at its position", noCharts: "the LogQL view shows no problem" },
+  recent: { records: /<li [^>]*data-recent-query=/g, charts: /class="u-over"/g, noRecords: "the query box shows no recent query", noCharts: "the LogQL series chart did not render" },
   metrics: { records: /<li [^>]*data-series=/g, charts: /class="u-over"/g, noRecords: "the metrics view shows no series", noCharts: "the metrics chart did not render", parts: METRIC_PARTS },
   "promql-problem": {
     records: /<mark[ >]/g,
