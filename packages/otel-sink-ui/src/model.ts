@@ -7,14 +7,17 @@ import { arrayOf, fieldOf, isRecord, numberOf, readArray, readText, recordOf, te
 /** The tabs of the page */
 export type TabId = "logs" | "traces" | "metrics" | "profiles";
 
-/** The saved views of the traces tab: the search of the traces, and the record of the daily checks of their shape */
-export type SavedView = "search" | "shape";
+/**
+ * The saved views of the traces tab: the search of the traces, the traces of a TraceQL query, and the record of the daily
+ * checks of their shape
+ */
+export type SavedView = "search" | "traceql" | "shape";
 
 /** The light or dark theme of Grafana */
 export type ThemeMode = "light" | "dark";
 
 /** The query routes of an otel-sink that the views read */
-export type SinkRoute = "logs" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "flame" | "trace-shape/ratchet";
+export type SinkRoute = "logs" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "traceql" | "flame" | "trace-shape/ratchet";
 
 /** The parameters of one query: the query string of the route */
 export type SinkParams = Readonly<Record<string, string | number>>;
@@ -255,9 +258,9 @@ export const problemOf = (error: unknown): string => {
 };
 
 /**
- * This function gives the position of the problem in a failed LogQL or PromQL query: the field `position` of a 400
- * answer of the route `logql` or `promql`. It is the index of a character of the query, from 0. Other errors give
- * `undefined`.
+ * This function gives the position of the problem in a failed LogQL, PromQL or TraceQL query: the field `position`
+ * of a 400 answer of the route `logql`, `promql` or `traceql`. It is the index of a character of the query, from 0.
+ * Other errors give `undefined`.
  */
 export const positionOf = (error: unknown): number | undefined => {
   const position = isRecord(error) ? numberOf(error, "position") : undefined;

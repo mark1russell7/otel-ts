@@ -1,12 +1,32 @@
 /**
  * The parts that the sample routes share: the services, the reader of a number parameter, the window of a query and
- * the scanner of the sample routes `logql` and `promql`. The scanner is not a grammar of LogQL or PromQL: a sink reads
- * each query with the grammar of Grafana.
+ * the scanner of the sample routes `logql`, `promql` and `traceql`. The scanner is not a grammar of these languages: a
+ * sink reads each query with the grammar of Grafana. It also has the row of a trace from its spans.
  */
 import type { SeriesRow, SinkParams } from "./model.ts";
+import { SPAN_STATUS, type SpanRow, type TraceRow } from "./traces.ts";
 
 /** The services of the sample data */
 export const SAMPLE_SERVICES: readonly ["checkout", "inventory", "gateway"] = ["checkout", "inventory", "gateway"];
+
+/**
+ * This function gives the row of a trace from its spans, in the order of their start. As in a sink, the root is the
+ * span with no parent, or else the first span.
+ */
+export const traceRowOf = (spans: readonly SpanRow[]): TraceRow => {
+  const root = spans.find((s) => s.parentId === null) ?? spans[0];
+  const startMs = Math.min(...spans.map((s) => s.startMs));
+  return {
+    traceId: root?.traceId ?? "",
+    service: root?.service ?? "",
+    name: root?.name ?? "",
+    startMs,
+    durationMs: Math.max(...spans.map((s) => s.startMs + s.durationMs)) - startMs,
+    spans: spans.length,
+    failed: spans.filter((s) => s.status === SPAN_STATUS.error).length,
+    services: [...new Set(spans.map((s) => s.service))].sort(),
+  };
+};
 
 /** This function gives the number of a parameter, or `undefined` when the query does not have it. */
 export const numberParam = (params: SinkParams, key: string): number | undefined => {
@@ -53,7 +73,7 @@ export const seriesAnswer = (window: SampleWindow, series: readonly SeriesRow[])
   truncated: series.length > window.limit,
 });
 
-/** A 400 answer of the sample, in the shape of a 400 answer of the routes `logql` and `promql` of the sink */
+/** A 400 answer of the sample, in the shape of a 400 answer of the routes `logql`, `promql` and `traceql` of the sink */
 export interface SampleProblem {
   readonly problems: readonly string[];
   readonly position?: number;

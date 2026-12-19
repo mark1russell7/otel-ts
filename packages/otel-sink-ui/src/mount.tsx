@@ -13,11 +13,14 @@ export interface MountOptions {
   readonly query: SinkQuery;
   /** The first theme. The default is dark. */
   readonly mode?: ThemeMode | undefined;
-  /** The first tab. The default is the metrics when `promql` is given, the traces when `saved` is `shape`, else the logs. */
+  /**
+   * The first tab. The default is the metrics when `promql` is given. Else it is the traces when `traceql` is given or
+   * `saved` is `traceql` or `shape`, else the logs.
+   */
   readonly tab?: TabId | undefined;
   /** The trace that the traces view opens first, for a link to one trace */
   readonly trace?: string | undefined;
-  /** The saved view that the traces view opens first. With `shape` and no `tab`, the page opens the traces. */
+  /** The saved view that the traces view opens first. With `traceql` or `shape` and no `tab`, the page opens the traces. */
   readonly saved?: SavedView | undefined;
   /** The span of that trace whose details are open first */
   readonly span?: string | undefined;
@@ -27,6 +30,8 @@ export interface MountOptions {
   readonly logql?: string | undefined;
   /** The PromQL query that the metrics view runs first. When it is given and `tab` is not, the page opens the metrics. */
   readonly promql?: string | undefined;
+  /** The TraceQL query that the traces view runs first. When it is given, the traces view opens the saved view "TraceQL", unless `saved` names another one. */
+  readonly traceql?: string | undefined;
 }
 
 /** This function renders the views into `element` and gives the function that removes them. */
@@ -34,7 +39,7 @@ export const mount = (element: Element, options: MountOptions): (() => void) => 
   const root = createRoot(element);
   root.render(
     <StrictMode>
-      <App query={options.query} mode={options.mode} tab={options.tab} trace={options.trace} saved={options.saved} span={options.span} now={options.now} logql={options.logql} promql={options.promql} />
+      <App query={options.query} mode={options.mode} tab={options.tab} trace={options.trace} saved={options.saved} span={options.span} now={options.now} logql={options.logql} promql={options.promql} traceql={options.traceql} />
     </StrictMode>,
   );
   return () => root.unmount();

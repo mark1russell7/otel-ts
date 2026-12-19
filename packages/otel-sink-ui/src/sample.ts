@@ -8,7 +8,8 @@
 import type { LogRow, Resource, Scope, SeriesRow, ServiceRow, SinkParams, SinkQuery, SinkRoute } from "./model.ts";
 import { sampleMetricNames, samplePromql, sampleSeries } from "./sample-metrics.ts";
 import { sampleFlame } from "./sample-profiles.ts";
-import { numberParam, SAMPLE_SERVICES, sampleWindow, scannerOf, seriesAnswer, type SampleProblem } from "./sample-parts.ts";
+import { numberParam, SAMPLE_SERVICES, sampleWindow, scannerOf, seriesAnswer, traceRowOf, type SampleProblem } from "./sample-parts.ts";
+import { sampleTraceql } from "./sample-traceql.ts";
 import type { LinkedBy, SpanLink, SpanRow, TraceDetail, TraceRow } from "./traces.ts";
 
 const SERVICES = SAMPLE_SERVICES;
@@ -171,20 +172,7 @@ const sampleLinkedBy = (nowMs: number, k: number): LinkedBy[] => {
 
 /** This function gives the sample traces of the hour before `nowMs`, newest first, as the route `traces` gives them. */
 export const sampleTraces = (nowMs: number): TraceRow[] =>
-  Array.from({ length: TRACES }, (_, k) => {
-    const spans = sampleSpans(nowMs, k);
-    const root = spans[0];
-    return {
-      traceId: traceIdOf(k),
-      service: root?.service ?? "gateway",
-      name: root?.name ?? "",
-      startMs: root?.startMs ?? nowMs,
-      durationMs: root?.durationMs ?? 0,
-      spans: spans.length,
-      failed: spans.filter((s) => s.status === 2).length,
-      services: [...new Set(spans.map((s) => s.service))].sort(),
-    };
-  });
+  Array.from({ length: TRACES }, (_, k) => traceRowOf(sampleSpans(nowMs, k)));
 
 /** This function tells if a span name matches a pattern of the sink: one name, or a prefix with a last `*`. */
 const nameMatches = (name: string, pattern: string): boolean => (pattern.endsWith("*") ? name.startsWith(pattern.slice(0, -1)) : name === pattern);
@@ -239,8 +227,8 @@ export const sampleShapeRecord = (nowMs: number): unknown => {
  * This function gives a query function over the sample data that ends at `nowMs`. As the sink does, it filters the logs
  * by `since`, `until`, `service`, `severity` and `limit`.
  *
- * The routes `logql` and `promql` answer only a small part of LogQL and of PromQL. Their refusals say that the demo has
- * no sink. The route `names` answers the names of the sample metrics. The route `flame` answers one fixed flame graph.
+ * The routes `logql`, `promql` and `traceql` answer only a small part of their languages. Their refusals say that the
+ * demo has no sink. The route `names` answers the names of the sample metrics. The route `flame` answers one fixed flame graph.
  * The route `trace-shape/ratchet` answers a record of daily checks with one loss and one quiet measure.
  * A route with no sample data answers an empty array.
  */
@@ -263,6 +251,7 @@ export const sampleQuery = (nowMs: number): SinkQuery => {
       } satisfies TraceDetail;
     }
     if (route === "logql") return sampleLogql(nowMs, logs, params);
+    if (route === "traceql") return sampleTraceql(nowMs, traces.map((_, k) => sampleSpans(nowMs, k)), params);
     if (route === "flame") return sampleFlame(params);
     if (route === "trace-shape/ratchet") return sampleShapeRecord(nowMs);
     if (route !== "logs") return [];
