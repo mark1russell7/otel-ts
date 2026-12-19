@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { armOrder } from "@mark1russell7/rigor-bench";
 import { canonicalJson, sha256Hex } from "@mark1russell7/rigor-generators";
 import { describe, expect, it } from "vitest";
@@ -10,7 +11,10 @@ import {
   BUDGET_MS,
   caseQuery,
   fixtureRows,
+  GROWTH_MARGIN,
+  growthLimit,
   LARGE_ARM,
+  MIN_MARGIN_RUNS,
   QUERY_CASES,
   QUERY_LIMIT,
   QUERY_NOW_MS,
@@ -37,26 +41,89 @@ function children(jobs: number, rounds: number, smallMs: number, largeMs: number
   return records;
 }
 
+/** The times of one recorded run: by job, case and arm, in the order of the rounds */
+interface RecordedRun {
+  readonly run: number;
+  readonly jobs: Readonly<Record<string, Readonly<Record<string, Readonly<Record<string, readonly number[]>>>>>>;
+}
+
+const recorded = JSON.parse(readFileSync(new URL("./queries-run.json", import.meta.url), "utf8")) as RecordedRun;
+
+/**
+ * The children of the recorded run. The queries of the run are the queries of the main branch, and 3 of its 6 cases had
+ * no outcome at the margin 1.0274. `planted` gives a factor on the times of the large arm for one case.
+ */
+function recordedChildren(planted: Readonly<Partial<Record<string, number>>> = {}): ChildRecord[] {
+  const records: ChildRecord[] = [];
+  for (const [job, cases] of Object.entries(recorded.jobs))
+    for (const [name, arms] of Object.entries(cases)) {
+      const rounds = arms[BASE_ARM]?.length ?? 0;
+      for (let index = 0; index < rounds; index++) {
+        const round = (Number(job) - 1) * rounds + index;
+        // The order of `freshRun`: each case starts two rounds after the case before it.
+        const order = armOrder([BASE_ARM, LARGE_ARM, AA_ARM], round + 2 * (QUERY_CASES as readonly string[]).indexOf(name));
+        for (const [position, arm] of order.entries())
+          records.push({ record: "child", job, arm, case: name, round, position, ms: (arms[arm]?.[index] ?? Number.NaN) * (arm === LARGE_ARM ? (planted[name] ?? 1) : 1), rows: 50, answer: `answer of ${name}` });
+      }
+    }
+  return records;
+}
+
+describe("the growth claim on a recorded run", () => {
+  it("passes the queries of the main branch, where the margin of one run gave no read", () => {
+    const records = recordedChildren();
+    expect(records).toHaveLength(5 * QUERY_CASES.length * 24 * 3);
+    const old = queriesRead(records, [], 1.0274);
+    expect(old.gate?.outcome).toBe("no read");
+    expect(old.gate?.cases.filter((item) => item.outcome === "cannot decide").map((item) => item.case)).toEqual(["traces-15m", "traces-1h", "traces-6h"]);
+    const read = queriesRead(records);
+    expect(read.gate?.outcome).toBe("pass");
+    expect(read.gate?.cases.map((item) => item.outcome)).toEqual(QUERY_CASES.map(() => "within"));
+  });
+
+  it.each(QUERY_CASES)("blocks a growth of 1.5 times in the case %s only", (name) => {
+    const read = queriesRead(recordedChildren({ [name]: 1.5 }));
+    expect(read.gate?.outcome).toBe("block");
+    expect(read.gate?.cases.filter((item) => item.outcome === "beyond").map((item) => item.case)).toEqual([name]);
+  });
+
+  it("blocks a growth of 1.15 times, the smallest growth that the margin promises", () => {
+    for (const name of QUERY_CASES) expect(queriesRead(recordedChildren({ [name]: 1.15 })).gate?.outcome).toBe("block");
+  });
+});
+
+describe("growthLimit", () => {
+  it("gives the worst ratio plus the range over the jobs of many runs, and refuses fewer runs", () => {
+    const runs = Array.from({ length: MIN_MARGIN_RUNS }, (_, index) => children(2, 12, 2, index === 0 ? 2.1 : 2));
+    const limit = growthLimit(runs);
+    expect(limit.values).toHaveLength(2 * MIN_MARGIN_RUNS);
+    expect(Math.abs(Math.exp(limit.worst) - 1.05)).toBeLessThan(0.01);
+    expect(limit.limit).toBeGreaterThan(limit.worst);
+    expect(() => growthLimit(runs.slice(1))).toThrow(RangeError);
+  });
+
+  it("gives the margin in the code a value above each job of the recorded run", () => {
+    const worst = Math.max(...queriesRead(recordedChildren()).ratios.map((item) => item.ratio));
+    expect(worst).toBeGreaterThan(1.0274);
+    expect(GROWTH_MARGIN).toBeGreaterThan(worst);
+  });
+});
+
 describe("queriesRead", () => {
-  it("passes a large store that takes the time of the small store, and derives the margin of 5 jobs", () => {
+  it("passes a large store that takes the time of the small store", () => {
     const read = queriesRead(children(5, 24, 2, 2.1));
     expect(read.budget).toBe("within");
     expect(read.answer).toBe("within");
     expect(read.budgets).toHaveLength(5 * QUERY_CASES.length);
     expect(read.ratios.every((item) => Math.abs(item.ratio - 1.05) < 0.01)).toBe(true);
-    expect(read.derived).toBeDefined();
-    expect(Math.exp(read.derived?.limit ?? 0)).toBeGreaterThan(1.05);
-    expect(read.gate).toBeUndefined();
-    const gated = queriesRead(children(5, 24, 2, 2.1), [], Math.log(1.5));
-    expect(gated.gate?.outcome).toBe("pass");
+    expect(read.gate?.outcome).toBe("pass");
   });
 
   it("blocks a large store that reads each row: over the budget, and slower than the margin", () => {
-    const read = queriesRead(children(5, 24, 60, 600), [], Math.log(1.5));
+    const read = queriesRead(children(5, 24, 60, 600));
     expect(read.budget).toBe("beyond");
     expect(read.budgets.every((item) => item.outcome === "beyond" && (item.ms ?? 0) > BUDGET_MS)).toBe(true);
     expect(read.gate?.outcome).toBe("block");
-    expect(Math.exp(read.derived?.limit ?? 0)).toBeGreaterThan(9);
   });
 
   it("reads a skip over the time limit as beyond, and another skip as no read", () => {
@@ -67,13 +134,13 @@ describe("queriesRead", () => {
     expect(queriesRead(records).budget).toBe("no read");
   });
 
-  it("blocks two answers of one case, and gives no margin with fewer than 5 jobs", () => {
+  it("blocks two answers of one case, and gives no growth verdict with no children", () => {
     const records = children(4, 12, 2, 2).map((child) => (child.arm === LARGE_ARM && child.case === "metric-names-1h" ? { ...child, answer: "another answer" } : child));
     const read = queriesRead(records);
     expect(read.answer).toBe("beyond");
     expect(read.answers.find((item) => item.case === "metric-names-1h")?.answers).toBe(2);
-    expect(read.derived).toBeUndefined();
     expect(queriesRead([]).budget).toBe("no read");
+    expect(queriesRead([]).gate).toBeUndefined();
   });
 
   it("refuses two children of one arm in one round", () => {

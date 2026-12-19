@@ -15,9 +15,8 @@
  * - The budget: the median time of the large arm in each case and each job is at most `BUDGET_MS`. It is the limit of
  *   the product, and it decides the check from the first run.
  * - The answer: the two stores give the same answer to each case. Thus the large arm does the same work.
- * - The growth: the large arm is not slower than the small arm by more than the margin. Until the workflow
- *   `measure-queries.yml` sets the margin, the claim only reports. With 5 jobs or more, the read gives the margin:
- *   `runLimit()` over the worst log ratio of each job.
+ * - The growth: the large arm is not slower than the small arm by more than `GROWTH_MARGIN`. The margin comes from the
+ *   records of many runs (`growthLimit`), not from the 5 jobs of one run.
  */
 import { caseRatios, notSlowerVerdict, runLimit, type JobRecords, type NotSlowerVerdict, type PairedTime, type RunLimit } from "@mark1russell7/rigor-bench";
 import { median } from "@mark1russell7/rigor-statistics";
@@ -56,8 +55,28 @@ export const QUERY_LIMIT = 50;
 /** The longest median time of a query of the large arm, in milliseconds: the limit of the product for a page of the sink */
 export const BUDGET_MS = 300;
 
-/** The fewest jobs that give a margin: the limit of a gate comes from 5 or more runs. */
-export const MIN_QUERY_JOBS = 5;
+/**
+ * The margin of the growth claim, as a ratio of the large arm to the small arm.
+ *
+ * The trace search takes approximately 1.5 % more time in the large store. The ratio of one job is 0.995 to 1.049. The
+ * first margin was 1.0274, from the 5 jobs of one run. It was inside this spread: 25 of 46 runs had no read, with no
+ * growth of the queries.
+ *
+ * This margin is `growthLimit` over the 224 jobs of 47 runs, from 2026-12-12 to 2026-12-19. The worst log ratio of a job
+ * (0.0476) plus the range (0.0387) gives a log limit of 0.0864, rounded up. With it, each of the 46 runs with 2 jobs or
+ * more passes. Each of these runs also blocks when one case takes 1.15 times more. The old statements, which read each
+ * row of a table, took 1.45 to 11.5 times more.
+ *
+ * To set it again, use `node bench/queries.ts margin <folder>`.
+ */
+export const GROWTH_MARGIN = 1.0903;
+
+/**
+ * The fewest runs that give a margin. The jobs of one run do not show the spread between days and computers. The margin
+ * of the first 5 runs of `GROWTH_MARGIN` gave no read for 17 of the 41 later runs, and the margin of the first 25 runs
+ * for 1 of 22. The margin of the first 30 runs gave a read for each later run.
+ */
+export const MIN_MARGIN_RUNS = 30;
 
 /** The windows of the cases, by name */
 export const WINDOWS = { "15m": 15 * MINUTE_MS, "1h": HOUR_MS, "6h": 6 * HOUR_MS } as const;
@@ -202,9 +221,7 @@ export interface QueriesRead {
   readonly answers: readonly CaseAnswer[];
   /** `beyond` when a case has two answers, `no read` when a case has no answer */
   readonly answer: "within" | "beyond" | "no read";
-  /** The margin of the growth claim that the jobs give, on a log scale. It is `undefined` with fewer than 5 jobs. */
-  readonly derived: RunLimit | undefined;
-  /** The verdict of the growth claim with a margin */
+  /** The verdict of the growth claim. It is `undefined` when no job has a pair of the two arms. */
   readonly gate: NotSlowerVerdict | undefined;
 }
 
@@ -245,9 +262,9 @@ const worstOf = (outcomes: readonly ("within" | "beyond" | "no read")[]): "withi
 /**
  * This function gives the read of the gate over the children and the skips of all jobs.
  *
- * @param margin - the margin of the growth claim on a log scale, for example `Math.log(1.5)`. Without it, the claim only reports.
+ * @param growthMargin - the margin of the growth claim, as a ratio of 1 or more
  */
-export function queriesRead(children: readonly ChildRecord[], skips: readonly SkipRecord[] = [], margin?: number): QueriesRead {
+export function queriesRead(children: readonly ChildRecord[], skips: readonly SkipRecord[] = [], growthMargin: number = GROWTH_MARGIN): QueriesRead {
   const jobs = roundsOf(children);
   const jobIds = [...new Set([...children.map((child) => child.job), ...skips.map((skip) => skip.job)])];
 
@@ -284,9 +301,21 @@ export function queriesRead(children: readonly ChildRecord[], skips: readonly Sk
     for (const item of caseRatios(candidate)) ratios.push({ job, case: item.case, ratio: item.ratio, aaRatio: aaRatios.get(item.case), rounds: item.rounds });
     records.push({ job, candidate, aa, skipped: skips.filter((skip) => skip.job === job) });
   }
-  const byJob = new Map<string, number>();
-  for (const item of ratios) byJob.set(item.job, Math.max(byJob.get(item.job) ?? Number.NEGATIVE_INFINITY, Math.log(item.ratio)));
-  const derived = byJob.size >= MIN_QUERY_JOBS ? runLimit([...byJob.values()], { digits: 4 }) : undefined;
-  const gate = margin === undefined || records.length === 0 ? undefined : notSlowerVerdict(records, { margin });
-  return { ratios, budgets, budget: worstOf(budgets.map((item) => item.outcome)), answers, answer, derived, gate };
+  const gate = records.length === 0 ? undefined : notSlowerVerdict(records, { margin: Math.log(growthMargin) });
+  return { ratios, budgets, budget: worstOf(budgets.map((item) => item.outcome)), answers, answer, gate };
+}
+
+/**
+ * This function gives the margin of the growth claim on a log scale, from the children of many runs. It takes the worst
+ * log ratio of each job of each run. The margin is the worst of these values plus their range. It refuses fewer runs than
+ * `MIN_MARGIN_RUNS`.
+ */
+export function growthLimit(runs: readonly (readonly ChildRecord[])[]): RunLimit {
+  if (runs.length < MIN_MARGIN_RUNS) throw new RangeError(`growthLimit: a margin needs ${MIN_MARGIN_RUNS} runs or more, not ${runs.length}.`);
+  const worst = runs.flatMap((children) => {
+    const byJob = new Map<string, number>();
+    for (const { job, ratio } of queriesRead(children).ratios) byJob.set(job, Math.max(byJob.get(job) ?? Number.NEGATIVE_INFINITY, Math.log(ratio)));
+    return [...byJob.values()];
+  });
+  return runLimit(worst, { digits: 4 });
 }
