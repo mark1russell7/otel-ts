@@ -396,7 +396,7 @@ interface ModelQuery {
 const MODEL_STEPS = [30, 60, 90, 120];
 const MODEL_WINDOW = { sinceMs: T0 + 30 * S, untilMs: T0 + 120 * S, limit: 50, stepMs: 30 * S };
 
-const textOf = (q: ModelQuery): string => {
+const queryTextOf = (q: ModelQuery): string => {
   let text = q.service === null ? "g" : `g{service="${q.service}"}`;
   if (q.offsetS > 0) text += ` offset ${q.offsetS}s`;
   if (q.aggregation !== null) {
@@ -499,7 +499,7 @@ describe("PromQL against a model", () => {
         fc.property(gaugeData, modelQuery, (data, q) => {
           const store = storeOf(data);
           try {
-            const answer = promql(store.db, { ...MODEL_WINDOW, query: textOf(q) }, NOW);
+            const answer = promql(store.db, { ...MODEL_WINDOW, query: queryTextOf(q) }, NOW);
             const got = answer.series.map((s) => ({ labels: s.labels, points: s.points.map((p) => [(p.timeMs - T0) / S, rounded(p.value)]) }));
             const want = modelAnswer(data, q).map((s) => ({ labels: s.labels, points: s.points.map(([at, value]) => [at, rounded(value)]) }));
             expect(got).toEqual(want);
