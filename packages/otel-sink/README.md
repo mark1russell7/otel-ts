@@ -25,8 +25,9 @@ Point a sender at the sink:
 
 ```sh
 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
-OTEL_EXPORTER_OTLP_PROTOCOL=http/json
 ```
+
+The sink takes `http/protobuf`, the default protocol of the OTLP exporters, and `http/json`.
 
 ### Start it at logon
 
@@ -54,11 +55,12 @@ otel-sink service uninstall
 
 ## The receiver
 
-- `POST /v1/traces`, `POST /v1/logs` and `POST /v1/metrics` take a body of OTLP JSON, with gzip or without it.
-- **Only JSON.** The default protocol of the OTLP exporters is `http/protobuf`. The sink answers it with 415, and the body of the answer names the setting `OTEL_EXPORTER_OTLP_PROTOCOL=http/json`.
-- **The limits.** A body larger than 8 MiB gets 413. A body that is not OTLP JSON gets 400. The sink reads and drops the rest of a refused body, thus the sender reads the answer and gets no reset.
+- `POST /v1/traces`, `POST /v1/logs` and `POST /v1/metrics` take a body of OTLP JSON or OTLP protobuf, with gzip or without it.
+- **The two formats.** The content type gives the format: `application/json` or `application/x-protobuf`. The two formats give the same rows. The success reply has the format of the request.
+- **Another content type** gets 415. A refusal of each format has a JSON body with the field `error`.
+- **The limits.** A body larger than 8 MiB gets 413, also after gzip. A body that the sink cannot decode gets 400. The sink reads and drops the rest of a refused body, thus the sender reads the answer and gets no reset.
 - **The metrics.** The sink keeps the points of sums, gauges and histograms. It keeps the count, the sum and the buckets of each histogram point.
-- **The profiles.** `POST /v1development/profiles` takes a body of OTLP profiles JSON (opentelemetry-proto 1.12.0). The signal is in development, and its format can change. The sink keeps each profile with the samples of each stack. It keeps each stack once, with the SHA-256 of its frames. A body with an index past the end of its table gets 400.
+- **The profiles.** `POST /v1development/profiles` takes a body of OTLP profiles JSON (opentelemetry-proto 1.12.0). It does not take protobuf. The signal is in development, and its format can change. The sink keeps each profile with the samples of each stack. It keeps each stack once, with the SHA-256 of its frames. A body with an index past the end of its table gets 400.
 - **No home folder in a frame.** The sink changes the path of each frame before it keeps it. A path in the working folder of the process (`process.working_directory`) is relative to it. A path in a package starts after the last folder `node_modules`. Another path in a home folder starts with `~`.
 
 ## The queries
