@@ -3,8 +3,8 @@
  * query and the text of a time.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
-import { useEffect, useRef, useState, type RefObject } from "react";
-import { positionOf, problemOf } from "./model.ts";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { positionOf, problemOf, type Page } from "./model.ts";
 import { startTail, type Tail, type TailOptions, type TailState } from "./tail.ts";
 
 /**
@@ -68,6 +68,63 @@ export const useLoad = <T>(run: () => Promise<T>, keys: readonly unknown[]): Loa
     // The keys are the inputs of `run`.
   }, keys);
   return load;
+};
+
+/** The pages of a list: the load of the first page, the rows of the pages so far, and the load of the next page */
+export interface Pages<T> {
+  /** The load of the first page */
+  readonly load: Load<Page<T>>;
+  /** The rows of the first page and of each older page, in their order */
+  readonly rows: readonly T[];
+  /** The count of all the matches, from the first page, or undefined when the answer has no count */
+  readonly total: number | undefined;
+  /** The cursor of the next page, or null when the list has the last page */
+  readonly next: string | null;
+  /** The state of the load of an older page */
+  readonly older: { readonly state: "idle" } | { readonly state: "loading" } | { readonly state: "failed"; readonly problem: string };
+  /** This function loads the next page and adds its rows at the end. It does nothing while a page loads or with no next page. */
+  readonly loadOlder: () => void;
+}
+
+interface Older<T> {
+  /** The first page that the older pages follow. A new first page drops the older pages. */
+  readonly of: Page<T>;
+  readonly rows: readonly T[];
+  readonly next: string | null;
+  readonly older: Pages<T>["older"];
+}
+
+/**
+ * This hook loads the first page of a list again when one of its keys changes, and gives the next pages on request.
+ * `run` gives the page after a cursor, or the first page with no cursor. An answer for an old first page is dropped.
+ */
+export const usePages = <T>(run: (cursor: string | undefined) => Promise<Page<T>>, keys: readonly unknown[]): Pages<T> => {
+  const load = useLoad(() => run(undefined), keys);
+  const [state, setState] = useState<Older<T> | undefined>(undefined);
+  const first = load.state === "done" ? load.data : undefined;
+  const older = state !== undefined && state.of === first ? state : undefined;
+  const next = older !== undefined ? older.next : (first?.next ?? null);
+  // One array for each change of the pages, so a memo of the rows in a view does not run at each render
+  const olderRows = older?.rows;
+  const rows = useMemo(() => (first === undefined ? [] : olderRows === undefined ? first.rows : [...first.rows, ...olderRows]), [first, olderRows]);
+  const loadOlder = (): void => {
+    if (first === undefined || next === null || older?.older.state === "loading") return;
+    const of = first;
+    const rows = older?.rows ?? [];
+    setState({ of, rows, next, older: { state: "loading" } });
+    run(next).then(
+      (page) => setState((now) => (now?.of !== of ? now : { of, rows: [...now.rows, ...page.rows], next: page.next, older: { state: "idle" } })),
+      (error: unknown) => setState((now) => (now?.of !== of ? now : { ...now, older: { state: "failed", problem: problemOf(error) } })),
+    );
+  };
+  return {
+    load,
+    rows,
+    total: first?.total,
+    next,
+    older: older?.older ?? { state: "idle" },
+    loadOlder,
+  };
 };
 
 /** The live tail of a view: its state, or undefined when it is off, and its pause and resume */
