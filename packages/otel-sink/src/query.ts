@@ -7,7 +7,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { readTransaction } from "@mark1russell7/sqlite";
 import type { SqlPart } from "./logql.ts";
 import type { Value } from "./otlp.ts";
-import { ALL_LOGS, containsOf, contextsOf, enduserFilter, LOG_COLUMNS, logsOf, serviceFilter, serviceParam, sinceNs, tracesOf, type Contexts } from "./tables.ts";
+import { ALL_LOGS, containsOf, contextsOf, enduserFilter, jsonPathOf, LOG_COLUMNS, logsOf, serviceFilter, serviceParam, sinceNs, tracesOf, type Contexts } from "./tables.ts";
 
 /** The attributes of the resource of a record, for example `service.name`, `service.version` and `host.name` */
 export type ResourceView = { readonly [key: string]: Value };
@@ -354,7 +354,7 @@ export const events = (db: DatabaseSync, window: EventWindow): LogView[] => {
           `SELECT ${LOG_COLUMNS}, MAX(time_ns) / 1000000 AS newest FROM ${ALL_LOGS} WHERE ${where}
            GROUP BY event_name, json_extract(attributes, ?) ORDER BY newest DESC LIMIT ?`,
         )
-        .all(...params, `$."${distinct}"`, window.limit),
+        .all(...params, jsonPathOf(distinct), window.limit),
     ),
   );
 };
