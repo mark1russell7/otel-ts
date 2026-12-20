@@ -2,7 +2,8 @@
  * The gate of OTLP protobuf. The bodies come from the real exporters of OpenTelemetry: the protobuf exporters, which
  * are the default of the SDK, and the JSON exporters. The two formats of the same records must give the same rows.
  */
-import { createServer, type AddressInfo } from "node:http";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
 import { embeddedProcess, localDev } from "@mark1russell7/service";
 import { ROOT_CONTEXT, SpanStatusCode, trace } from "@opentelemetry/api";

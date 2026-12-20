@@ -217,7 +217,8 @@ const receive = async (req: IncomingMessage, store: () => Store): Promise<JsonRe
 /**
  * This function gives the handler of the OTLP/HTTP receiver: `POST /v1/traces`, `/v1/logs` and `/v1/metrics` with a
  * body of OTLP JSON or OTLP protobuf, with gzip or without it. `POST /v1development/profiles` takes only OTLP JSON.
- * The handler answers 415 to another type, 413 to a large body and 400 to a body that it cannot decode. Each export goes through the service, as each query does. Thus the drain waits for it.
+ * The handler answers 415 to another type, 413 to a large body and 400 to a body that it cannot decode. Each export
+ * goes through the service, as each query does. Thus the drain waits for it.
  */
 export const receiver = (store: () => Store): RequestHandler =>
   handle<JsonReply>("receiver", receiverRouteOf, (req) => receive(req, store), asJson);
