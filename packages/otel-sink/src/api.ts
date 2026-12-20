@@ -40,10 +40,11 @@ import { promql, PromqlError, promqlWindowProblems, type PromqlWindow } from "./
 import { traceql, TraceqlError, traceqlWindowProblems, type TraceqlWindow } from "./traceql.ts";
 import { profileRows, type ProfilesExport } from "./profile-otlp.ts";
 import { flame, flameWindowProblems, profiles, type FlameWindow } from "./profiles.ts";
-import { GRAFANA_ROUTES, QUERY_ROUTES } from "./routes.ts";
+import { GRAFANA_ROUTES, QUERY_ROUTES, WRITE_ROUTES } from "./routes.ts";
 import { grafanaAnswer, grafanaRouteOf, type GrafanaReply } from "./grafana.ts";
 import { traceShape } from "./shape.ts";
 import { shapeRecord } from "./shape-check.ts";
+import { retireShapeService, shapeRetirementProblems, shapeRetirements, type ShapeRetirementInput } from "./shape-retire.ts";
 import type { Rows, Store } from "./store.ts";
 
 const unzip = promisify(gunzip);
@@ -92,7 +93,7 @@ export const DEFAULT_WINDOW_MS: number = 60 * 60 * 1000;
 /** The most rows of a query without `limit` */
 export const DEFAULT_LIMIT = 50;
 
-export { GRAFANA_ROUTES, QUERY_ROUTES };
+export { GRAFANA_ROUTES, QUERY_ROUTES, WRITE_ROUTES };
 
 const s = (value: number) => ({ value, unit: "s" });
 
@@ -208,6 +209,30 @@ const receive = async (req: IncomingMessage, store: () => Store): Promise<JsonRe
  */
 export const receiver = (store: () => Store): RequestHandler =>
   handle<JsonReply>("receiver", receiverRouteOf, (req) => receive(req, store), asJson);
+
+/**
+ * This function reads the input of one retire and stores its record with the time of the sink. It takes only the content
+ * type `application/json`. A browser asks the sink before it sends that type from another origin, and the sink does not
+ * permit it. Thus a web page of another origin cannot retire a service.
+ */
+const retire = async (req: IncomingMessage, store: () => Store, now: () => number): Promise<JsonReply> => {
+  const type = String(req.headers["content-type"] ?? "").split(";")[0]?.trim().toLowerCase();
+  if (type !== "application/json") {
+    await discard(req);
+    return refusal(415, "a retire takes only JSON with the content type application/json");
+  }
+  let input: unknown;
+  try {
+    input = JSON.parse((await readBody(req)).toString("utf8")) as unknown;
+  } catch (error) {
+    if (error instanceof TooLargeError) return refusal(413, `the body is larger than ${MAX_BODY_BYTES} bytes`);
+    if (error instanceof SyntaxError) return refusal(400, error.message);
+    throw error;
+  }
+  const problems = shapeRetirementProblems(input);
+  if (problems.length > 0) return { status: 400, body: { problems } };
+  return { status: 200, body: retireShapeService(store().db, input as ShapeRetirementInput, now()) };
+};
 
 /** This function gives the window of a query from the query string of its target. */
 export const windowOf = (url: string | undefined, nowMs: number): Window => {
@@ -494,6 +519,9 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   http.mount(query("GET /api/trace-shape", (window) => traceShape(store().db, window), now));
   // The ratchet of each measure of the shape over the record of the daily checks, and its losses
   http.mount(query("GET /api/trace-shape/ratchet", () => shapeRecord(store().db), now));
+  // The retired services: each record, and the write of a new one. The ratchet skips the series of a retired service.
+  http.mount(query("GET /api/trace-shape/retired", () => shapeRetirements(store().db), now));
+  http.mount(handle<JsonReply>("api", WRITE_ROUTES[0], (req) => retire(req, store, now), asJson));
   // A LogQL query: log records, or series on a step. Each query compiles to one SQLite query.
   http.mount(query("GET /api/logql", (window, req, nowMs) => logql(store().db, { ...logqlWindowOf(req.url, 0), ...window }, nowMs), now));
   // A PromQL query: series on a step, or one point of each series at a time. Each query compiles to one SQLite query.
@@ -515,5 +543,6 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   for (const route of QUERY_ROUTES) api.route(route, { idempotent: true });
   const grafanaApis = svc.controller("grafana").requires("store");
   for (const route of GRAFANA_ROUTES) grafanaApis.route(route, { idempotent: true });
+  for (const route of WRITE_ROUTES) api.route(route, { idempotent: false });
   return svc.server("http", http.knobs, http);
 };

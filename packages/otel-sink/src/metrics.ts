@@ -1,7 +1,7 @@
 /**
  * The metrics of the sink: the rows and the bytes of each signal, the size of the file and the deleted rows. They also
  * give the times of the prunes and their holds, the cost of the delete of a row and the state of the checkpoints. They
- * also give the losses and the age of the record of the checks of the shape.
+ * also give the losses, the age and the retired services of the record of the checks of the shape.
  * A pull reader of otel-ts (`/pull`) reads them when a caller asks, for example through
  * `GET /api/metrics`. The reader has no timer and no export. Thus the sink does not send telemetry to itself.
  */
@@ -48,6 +48,8 @@ export const SINK_METRICS = {
   shapeLosses: "otel_sink.shape.losses",
   /** The time from the end of the window of the newest check of the shape, in seconds. No value when the record has no run. */
   shapeAge: "otel_sink.shape.age",
+  /** The services of the record of the checks that are retired now, so the gate skips them */
+  shapeRetired: "otel_sink.shape.retired",
 } as const;
 
 /** The metrics of a sink, read on demand */
@@ -90,6 +92,7 @@ export function sinkMetrics(store: () => Store, now: () => number = Date.now): S
   const pruneHoldTime = meter.createObservableCounter(SINK_METRICS.pruneHoldTime, { description: "The sum of the times of the holds of the prunes", unit: "s" });
   const shapeLosses = meter.createObservableGauge(SINK_METRICS.shapeLosses, { description: "The measures of the shape with a loss or with no reading in the newest runs", unit: "{measure}" });
   const shapeAge = meter.createObservableGauge(SINK_METRICS.shapeAge, { description: "The time from the end of the newest check of the shape", unit: "s" });
+  const shapeRetired = meter.createObservableGauge(SINK_METRICS.shapeRetired, { description: "The retired services that the gate of the shape skips", unit: "{service}" });
   meter.addBatchObservableCallback(
     (result) => {
       const opened = store();
@@ -119,9 +122,10 @@ export function sinkMetrics(store: () => Store, now: () => number = Date.now): S
       result.observe(pruneHoldTime, checkpoints.holdMs / 1000);
       const shape = shapeRecord(opened.db);
       result.observe(shapeLosses, shape.losses.length);
+      result.observe(shapeRetired, shape.retired.length);
       if (shape.lastMs !== null) result.observe(shapeAge, Math.max(0, (now() - shape.lastMs) / 1000));
     },
-    [rows, bytes, fileSize, deleted, prunes, pruneTime, pruneLongest, pruneLogStartLongest, pruneBehind, rowCost, checkpointWorker, checkpointNotes, checkpointBehind, pruneHolds, pruneHoldTime, shapeLosses, shapeAge],
+    [rows, bytes, fileSize, deleted, prunes, pruneTime, pruneLongest, pruneLogStartLongest, pruneBehind, rowCost, checkpointWorker, checkpointNotes, checkpointBehind, pruneHolds, pruneHoldTime, shapeLosses, shapeAge, shapeRetired],
   );
   return { reader, readings: (at) => collectReadings(reader, at) };
 }

@@ -134,6 +134,9 @@ export const MIGRATIONS: readonly Migration[] = [
   // window (`at_ms`). The retention rules do not apply: the check keeps the newest runs (`SHAPE_RECORD_KEEP`).
   `CREATE TABLE shape_runs (at_ms INTEGER NOT NULL, service TEXT NOT NULL, measure TEXT NOT NULL, value REAL NOT NULL,
      PRIMARY KEY (at_ms, service, measure)) WITHOUT ROWID;`,
+  // The retired services of the shape record: one row for each retire. The retention rules do not apply.
+  `CREATE TABLE shape_retired (service TEXT NOT NULL, at_ms INTEGER NOT NULL, reason TEXT NOT NULL,
+     PRIMARY KEY (service, at_ms)) WITHOUT ROWID;`,
 ];
 
 /** The key of the size of the events of a rule in the table `sizes`: `event:` and the pattern of the rule */
