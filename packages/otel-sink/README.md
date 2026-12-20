@@ -57,7 +57,7 @@ otel-sink service uninstall
 - `POST /v1/traces`, `POST /v1/logs` and `POST /v1/metrics` take a body of OTLP JSON, with gzip or without it.
 - **Only JSON.** The default protocol of the OTLP exporters is `http/protobuf`. The sink answers it with 415, and the body of the answer names the setting `OTEL_EXPORTER_OTLP_PROTOCOL=http/json`.
 - **The limits.** A body larger than 8 MiB gets 413. A body that is not OTLP JSON gets 400. The sink reads and drops the rest of a refused body, thus the sender reads the answer and gets no reset.
-- **The metrics.** The sink keeps the points of sums, gauges and histograms. It keeps the count, the sum and the buckets of each histogram point.
+- **The metrics.** The sink keeps the points of sums, gauges and histograms. It keeps the count, the sum and the buckets of each histogram point. It also keeps each exemplar with a trace id: its time, value, trace id, span id and filtered attributes. An exemplar with no trace id names no span, thus the sink does not keep it.
 - **The profiles.** `POST /v1development/profiles` takes a body of OTLP profiles JSON (opentelemetry-proto 1.12.0). The signal is in development, and its format can change. The sink keeps each profile with the samples of each stack. It keeps each stack once, with the SHA-256 of its frames. A body with an index past the end of its table gets 400.
 - **No home folder in a frame.** The sink changes the path of each frame before it keeps it. A path in the working folder of the process (`process.working_directory`) is relative to it. A path in a package starts after the last folder `node_modules`. Another path in a home folder starts with `~`.
 
@@ -72,7 +72,7 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/trace?id=<trace id>` | The spans and the logs of one trace, in the order of their times, and `linkedBy`: the spans of other traces with a link into this trace |
 | `GET /api/services` | For each service: the count of spans, the count of failed spans, the error rate, the slowest span and the end of the newest span (`lastMs`) |
 | `GET /api/events?name=<name>` | The log records with that event name, the newest first. Refer to [Events](#events). |
-| `GET /api/points?name=<name>` | The metric points with that metric name, the newest first. The name can be a prefix with a last `*`, for example `netdiag.*`. A point of a sum or a gauge has its `value`. A point of a histogram has its sum as `value`, and its `histogram` with the count and the buckets. |
+| `GET /api/points?name=<name>` | The metric points with that metric name, the newest first. The name can be a prefix with a last `*`, for example `netdiag.*`. A point of a sum or a gauge has its `value`. A point of a histogram has its sum as `value`, and its `histogram` with the count and the buckets. A point with exemplars also has `exemplars`. |
 | `GET /api/stats` | The rows and the bytes of each signal, the size of the file, and the retention rules |
 | `GET /api/metrics` | The metrics of the sink as readings. Refer to [The metrics of the sink](#the-metrics-of-the-sink). |
 | `GET /api/slo` | The error budget of each SLO at the time of the request. Refer to [SLOs and error budgets](#slos-and-error-budgets). |
@@ -282,9 +282,10 @@ Each span, log record and metric point keeps the full OTLP record, not only the 
 Logs, metrics, traces and profiles give 12 directed links. `LINKS` holds each link as data: its key, its precision and its state. `linkTarget(link, record)` gives the query of the API that gives the linked records of one record.
 
 - **By trace id** (exact): a log goes to its trace, and a trace goes to its logs, with `GET /api/trace`.
+- **By exemplar** (exact): a metric point goes to the trace of its exemplar with the largest value, for example the slowest request. Of equal values, the newest one counts. A point with no exemplar uses its `fallback`: resource and time. The OpenTelemetry SDK for JavaScript records no exemplars yet, thus its points use the fallback.
 - **By resource and time** (a window): a span, a log or a metric point goes to the records of its service in a window. The window starts 60 s (`LINK_WINDOW_MS`) before the record and ends 60 s after it. The default export interval of the metrics is 60 s, so the window holds at least one point.
 
-Six links are live: logs and traces by trace id, and the four links between traces, metrics and logs by resource and time. The six links of the profiles are missing, because the sink has no profiles signal yet. A test follows each live link through the API, from a record to its target record.
+Six links are live: logs and traces by trace id, metrics to traces by exemplar, and three links by resource and time (traces to metrics, logs to metrics and metrics to logs). The six links of the profiles are missing, because the sink has no profiles signal yet. A test follows each live link through the API, from a record to its target record.
 
 ## Coverage of the context keys
 
