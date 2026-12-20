@@ -8,13 +8,13 @@ import { Alert, Badge, type BadgeColor, Button, Combobox, EmptyState, RadioButto
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import {
   attributeEntries,
+  countText,
   levelOf,
   LOG_LIMIT,
-  logParams,
   logVolume,
   RANGE_PRESETS,
   rangeOf,
-  readLogs,
+  queryLogPage,
   readServices,
   scopeText,
   serviceParams,
@@ -26,7 +26,8 @@ import {
   type TabId,
   type ThemeMode,
 } from "./model.ts";
-import { colorsOf, timeText, useLoad, useTail, useWidth } from "./shared.ts";
+import { colorsOf, timeText, useLoad, usePages, useTail, useWidth } from "./shared.ts";
+import { OlderButton } from "./older-button.tsx";
 import { TAIL_CAP } from "./tail.ts";
 import { LinkButton, Pairs, ResourceBlock, type Pair } from "./details.tsx";
 import { LogqlView } from "./logql-view.tsx";
@@ -193,11 +194,13 @@ const liveText = (count: number, paused: boolean, dropped: number): string =>
 const FilterLogs = ({ query, range, service, theme, reload, narrow, modeSwitch, logList }: FilterProps): ReactNode => {
   const [severity, setSeverity] = useState(0);
   const [live, setLive] = useState(false);
-  const load = useLoad(
-    async () => readLogs(await query("logs", logParams({ range, service, severity: severity === 0 ? undefined : severity }))),
+  // A page of the newest records first, then an older page at each "Load older records"
+  const pages = usePages(
+    (cursor) => queryLogPage(query, { range, service, severity: severity === 0 ? undefined : severity }, cursor),
     [query, range.fromMs, range.toMs, service, severity, reload],
   );
-  const loaded = load.state === "done" ? load.data : [];
+  const load = pages.load;
+  const loaded = pages.rows;
   // The tail starts from the records of the range, after they load. A change of a filter loads them again.
   const tail = useTail(
     live && load.state === "done" ? { query, filter: { service, severity: severity === 0 ? undefined : severity }, rows: loaded, sinceMs: range.toMs } : undefined,
@@ -228,7 +231,7 @@ const FilterLogs = ({ query, range, service, theme, reload, narrow, modeSwitch, 
             : load.state === "loading"
               ? "Loading…"
               : load.state === "done"
-                ? `${rows.length} records${rows.length >= LOG_LIMIT ? ` (the newest ${LOG_LIMIT})` : ""}`
+                ? countText(rows.length, pages.total, "records", LOG_LIMIT)
                 : ""}
         </span>
       </div>
@@ -240,6 +243,7 @@ const FilterLogs = ({ query, range, service, theme, reload, narrow, modeSwitch, 
         </EmptyState>
       ) : null}
       {logList(rows, shown)}
+      {tail.state === undefined ? <OlderButton pages={pages} noun="records" /> : null}
     </>
   );
 };

@@ -46,6 +46,7 @@ export {
 export * from "./profile-otlp.ts";
 export * from "./profiles.ts";
 export * from "./query.ts";
+export * from "./pages.ts";
 export * from "./links.ts";
 export * from "./logql.ts";
 export * from "./promql.ts";
