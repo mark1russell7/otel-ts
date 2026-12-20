@@ -302,6 +302,8 @@ In the browser, `init()` registers the context when `tracing` is on (the default
 
 Only one part of a program registers the context. A second `init()` before the `shutdown()` of the first is an error. `shutdown()` removes the registration. With `tracing: false`, `init()` registers no context manager and no propagator.
 
+An SDK outside otel-ts can hold the global tracer provider, context manager or propagator. Then `init()` with tracing, `startNodeTelemetry()` and `startNodeContext()` each throw an error, and that SDK stays on. Stop that SDK before the start, or make the start only when `contextOwner()` gives `undefined`.
+
 `contextOwner()` of `/context` tells which part of the program registered the context. It gives the call of otel-ts that holds it, for example `"startNodeContext()"`. It gives `OTHER_SDK` (`"another SDK"`) when a part outside otel-ts registered the global tracer provider, context manager or propagator, for example the capture of a test. It gives `undefined` when nothing did. A runner that starts the context for a program does it only on `undefined`:
 
 ```ts
@@ -725,7 +727,7 @@ export const telemetry = startNodeContext({
 - The context keys go on each span and on each log record of `loggerProvider`. The context processor goes first in the span processors, unless the list has one. The option `contextAttributes: false` adds nothing.
 - It adds no listener for a signal. Call `telemetry.shutdown()` in the last stage of the service.
 
-`startNodeContext()` and `startNodeTelemetry()` refuse each other: only one part of a program registers the context.
+`startNodeContext()` and `startNodeTelemetry()` refuse each other: only one part of a program registers the context. Each of them also refuses to start over an SDK outside otel-ts.
 
 To export the spans, the metrics and the logs with no SDK of `sdk-node`, give the processors and the providers of the entry `@mark1russell7/otel-ts/node/export`. Import it only when the program exports:
 

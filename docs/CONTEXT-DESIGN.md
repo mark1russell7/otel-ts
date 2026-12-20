@@ -40,6 +40,8 @@ The change: both calls register the context manager and the propagators **also w
 
 A second registration is refused with an error that names the first caller. The OpenTelemetry API itself keeps the first registration and only writes a diagnostic message, which nobody reads.
 
+A registration over an SDK outside otel-ts is refused too. Without the error, the stop of otel-ts turns off that SDK.
+
 ### 3. One call adds context ids
 
 The entry `@mark1russell7/otel-ts/context` is light: it depends on `@opentelemetry/api` only, so application code and tests can import it in the browser and on Node.
