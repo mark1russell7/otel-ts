@@ -1,18 +1,16 @@
 /**
- * A caller that is not trusted cannot force sampling: with trust "trace", the samplers of `/node` and `/node/context`
- * do not follow the sampled flag of the caller. They decide with their own ratio, and the trace id stays.
+ * A caller that is not trusted cannot force sampling: with trust "trace", the sampler of `/node` does not follow the
+ * sampled flag of the caller. It decides with the ratio of the service, and the trace id stays.
  *
- * The draws of the samplers come from `Math.random`. Each test gives it a seeded generator, so a run gives the same
+ * The draws of the sampler come from `Math.random`. Each test gives it a seeded generator, so a run gives the same
  * counts each time.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { context, trace, TraceFlags } from "@opentelemetry/api";
-import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
 import { mulberry32, seedOf } from "@mark1russell7/rigor-generators";
 import { captureTelemetry, type TelemetryCapture } from "@mark1russell7/rigor-testkit/otel";
 import { incomingContext, type IncomingTrust } from "../../src/context.js";
 import { runInIncomingSpan } from "../../src/incoming-span.js";
-import { startNodeContext } from "../../src/node-context.js";
 import { startNodeTelemetry } from "../../src/node.js";
 
 const REQUESTS = 100;
@@ -151,18 +149,5 @@ describe("the sampler of /node from the variables of the SDK", () => {
     );
 
     expect([root, ...trusted].map(sampled)).toEqual(expected);
-  });
-});
-
-describe("a caller that is not trusted, on /node/context", () => {
-  it("gets the ratio of the service, which samples each new trace, also with the flag 00", async () => {
-    const exporter = new InMemorySpanExporter();
-    const telemetry = startNodeContext({ spanProcessors: [new SimpleSpanProcessor({ exporter })], env: {} });
-    const untrusted = runInIncomingSpan("untrusted", headers(hex(1), "00"), () => trace.getActiveSpan()?.spanContext());
-    const trusted = runInIncomingSpan("trusted", headers(hex(2), "00"), () => trace.getActiveSpan()?.spanContext(), { trust: "all" });
-    stop = () => telemetry.shutdown();
-
-    expect(untrusted).toMatchObject({ traceId: hex(1), traceFlags: TraceFlags.SAMPLED });
-    expect(trusted).toMatchObject({ traceId: hex(2), traceFlags: TraceFlags.NONE });
   });
 });

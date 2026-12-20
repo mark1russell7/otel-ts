@@ -24,7 +24,7 @@ export interface CallTrace {
   readonly spanId: string;
   /**
    * True when the trace is sampled. A server that trusts the caller, with a parent-based sampler, then records its span.
-   * A server of the Node entries that reads the call with trust "trace" samples it by its own ratio.
+   * A server of the entry `/node` that reads the call with trust "trace" samples it by its own ratio.
    */
   readonly sampled: boolean;
   /** The W3C `traceparent` of the call, in the form of version `00` */

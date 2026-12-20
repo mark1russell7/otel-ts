@@ -20,7 +20,9 @@
  * @packageDocumentation
  */
 import { context, createContextKey, propagation, ROOT_CONTEXT, trace, type Context, type TextMapGetter } from "@opentelemetry/api";
-import { withUntrustedParent } from "./untrusted-parent.js";
+
+// The mark of the span context of a caller that is not trusted. node-sampler.ts reads it with the same key.
+const UNTRUSTED_PARENT = createContextKey("@mark1russell7/otel-ts/context untrusted parent");
 
 /*
  * The key of the owner of the registration on globalThis: the key that each start of otel-ts claims (claimContextRegistration()
@@ -320,7 +322,7 @@ export type IncomingHeaders = IncomingHeaderRecord | Headers;
  * - "all": the trace and the baggage, for a caller that passed its check.
  * - "trace": the trace only, that is the span context of the caller (its trace id, span id, flags and trace state).
  *   Each other value that the propagator reads goes: the baggage, and each key of a propagator of the program.
- *   The samplers of the Node entries do not follow the sampled flag of such a caller: they decide with the ratio of
+ *   The sampler of the entry `/node` does not follow the sampled flag of such a caller: it decides with the ratio of
  *   the service. Thus an outside caller cannot force the sampling of its requests.
  * - "none": nothing. The call starts a new trace from the root context, for a public edge.
  *   The W3C trace context lets a server restart the trace of a caller that it does not trust.
@@ -372,6 +374,5 @@ export function incomingContext(headers: IncomingHeaders, options: IncomingConte
   if (trust === "all") return read;
   // Only the span context stays. Before, only the W3C baggage went, and each other key of the propagator stayed.
   const span = trace.getSpanContext(read);
-  // The mark tells the samplers of the Node entries not to follow the sampled flag of this caller
-  return span === undefined ? ROOT_CONTEXT : withUntrustedParent(ROOT_CONTEXT, span);
+  return span === undefined ? ROOT_CONTEXT : trace.setSpanContext(ROOT_CONTEXT, span).setValue(UNTRUSTED_PARENT, span);
 }

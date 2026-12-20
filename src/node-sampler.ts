@@ -1,13 +1,28 @@
 /**
- * The sampler of the Node entries for a caller that is not trusted (docs/CONTEXT-DESIGN.md, section 5).
+ * The sampler of the entry `/node` for a caller that is not trusted (docs/CONTEXT-DESIGN.md, section 5).
  *
  * A parent-based sampler follows the sampled flag of a remote parent. Thus an outside caller can force the sampling of
  * each request, and each sampled trace costs money at its store. For the parent of a caller that is not trusted, this
  * sampler asks the sampler of the service as for a new trace of the service. The span keeps the trace id of the caller.
  */
-import { trace, type SpanContext } from "@opentelemetry/api";
+import { createContextKey, trace, type Context, type SpanContext } from "@opentelemetry/api";
 import { RandomIdGenerator, type Sampler } from "@opentelemetry/sdk-trace";
-import { untrustedParent } from "./untrusted-parent.js";
+
+/**
+ * The key of the mark that `incomingContext` of `/context` sets with trust "trace". `createContextKey` gives a symbol of
+ * the registry, so this key is the key of context.ts, also from another copy of otel-ts.
+ */
+const UNTRUSTED_PARENT = createContextKey("@mark1russell7/otel-ts/context untrusted parent");
+
+/**
+ * This function gives the parent span context of `context` when a caller that is not trusted sent it. The mark is the
+ * span context of the caller itself. Thus it holds only while that span context is the parent: a local span in the same
+ * context takes its place.
+ */
+function untrustedParent(context: Context): SpanContext | undefined {
+  const parent = trace.getSpanContext(context);
+  return parent !== undefined && context.getValue(UNTRUSTED_PARENT) === parent ? parent : undefined;
+}
 
 /**
  * This function gives `sampler` with one change: it does not follow the parent of a caller that is not trusted. For such a
