@@ -5,7 +5,8 @@
 #
 # The gate: the bytes that /node/context adds to the bare API are at most the limits, and the bytes of /node are beyond
 # the limit of the resident set. Else the gate cannot tell the two entries apart, and it has no read. Each limit is the
-# worst of 5 runs plus their spread.
+# worst of the jobs of 5 runs or more plus their spread, never of one run. A margin below one heap mode (72 bytes)
+# between a limit and the worst job of a run gives a warning.
 # The job changes gives the match, and the job Measure memory OK gives the result.
 name: Measure memory
 
@@ -114,8 +115,9 @@ jobs:
           # The limits in bytes: the worst of the 15 jobs of runs 45890888717 (two attempts) and 45892067143, 2026-11-26,
           # 10 rounds each, plus their spread. The children run on one thread, as TypeScript with the type stripping of
           # Node. The stripping adds about 600 KB of resident memory to the context case. The heap of each arm has modes
-          # about 72 bytes apart, so the A/A limit of the heap is 2 of them. To set the limits again, empty the five
-          # values: the read then only reports, and it prints the limits and the stamp that its runs give.
+          # about 72 bytes apart, so the A/A limit of the heap is 2 of them. To set the limits again, put the artifacts
+          # of 5 runs or more in one folder. Then start `node bench/memory.ts verdict <folder>` with no limits: it prints
+          # the limits, their runs and the stamp. With the artifacts of one run, it gives no limit.
           # The heap limit moved from 1874248 in 0.11.1: contextOwner() adds about 2.4 KB of source and code to /context,
           # which /node/context loads. The new limit is the worst of the 5 jobs of run 45902888632 plus their spread.
           # The heap limit moved from 1876800 in 0.11.2: the option meterProvider of startNodeContext() adds about 1 KB
@@ -146,12 +148,19 @@ jobs:
           # The stamp got node@26.13.1 on 2026-12-18: the five jobs of run 47742214244 ran on Node.js 26.13.1. The jobs
           # on 26.15.0 of a newer runner image read about 20 KB more heap (run 50194984444), so the read names the
           # version of Node.js of its jobs. The limits did not change.
+          # The heap limit moved from 1912256 on 2026-12-20: it came from one run, and it was 152 bytes above the worst
+          # job of the 18 runs in MEMORY_LIMIT_RUNS. The new limit is runLimit() over the 90 jobs of these runs, the
+          # worst value (1912104) plus the range (824). The other three limits stay: they came from 11 runs, and the
+          # 90 jobs are within them. The stamp below is of these 18 runs.
+          MEMORY_LIMIT_RUNS: >-
+            50408602536 50410397347 50432965902 50437770792 50440298526 50442864840 50443225169 50458005918 50459931648
+            50503416636 50507824905 50529755455 50529789605 50548571023 50550895430 50553852583 50554271048 50562305984
           MEMORY_RSS_LIMIT: "5402624"
           MEMORY_RSS_AA: "485376"
-          MEMORY_HEAP_LIMIT: "1912256"
+          MEMORY_HEAP_LIMIT: "1912928"
           MEMORY_HEAP_AA: "960"
           MEMORY_ENGINES: >-
-            @mark1russell7/rigor-bench@0.3.23#61816d3ed91f
+            @mark1russell7/rigor-bench@0.3.23#22cb99572c21
             @mark1russell7/text@0.0.30#b0c28db10abd
             @opentelemetry/api@1.10.0#5c6e6fc938fb
             @opentelemetry/context-async-hooks@3.1.2#82b3b896921a
