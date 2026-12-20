@@ -5,6 +5,7 @@
 import type { GrafanaTheme2 } from "@grafana/data";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { positionOf, problemOf } from "./model.ts";
+import { startTail, type Tail, type TailOptions, type TailState } from "./tail.ts";
 
 /**
  * The colors that the views read from a theme. The theme types of @grafana/data 13.3.2 come from its zod schemas.
@@ -67,6 +68,37 @@ export const useLoad = <T>(run: () => Promise<T>, keys: readonly unknown[]): Loa
     // The keys are the inputs of `run`.
   }, keys);
   return load;
+};
+
+/** The live tail of a view: its state, or undefined when it is off, and its pause and resume */
+export interface LiveTail {
+  readonly state: TailState | undefined;
+  readonly pause: () => void;
+  readonly resume: () => void;
+}
+
+/**
+ * This hook runs a live tail while `options` is given. It starts the tail again when one of its keys changes, and it
+ * stops the tail when the view goes or `options` becomes undefined.
+ */
+export const useTail = (options: Omit<TailOptions, "onChange"> | undefined, keys: readonly unknown[]): LiveTail => {
+  const [state, setState] = useState<TailState | undefined>(undefined);
+  const tail = useRef<Tail | undefined>(undefined);
+  useEffect(() => {
+    if (options === undefined) {
+      setState(undefined);
+      return undefined;
+    }
+    const live = startTail({ ...options, onChange: setState });
+    tail.current = live;
+    setState(live.state());
+    return () => {
+      live.stop();
+      tail.current = undefined;
+    };
+    // The keys are the inputs of the tail. The first rows are not a key: a new answer does not start the tail again.
+  }, [options === undefined, ...keys]);
+  return { state, pause: () => tail.current?.pause(), resume: () => tail.current?.resume() };
 };
 
 export const timeText = (ms: number): string => {

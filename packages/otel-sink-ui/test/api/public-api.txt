@@ -59,10 +59,18 @@ SinkRoute: dist/model.d.ts#SinkRoute
 SpanEvent: dist/traces.d.ts#SpanEvent
 SpanLink: dist/traces.d.ts#SpanLink
 SpanRow: dist/traces.d.ts#SpanRow
+TAIL_CAP: dist/tail.d.ts#TAIL_CAP
+TAIL_POLL_MS: dist/tail.d.ts#TAIL_POLL_MS
 TRACEQL_EXAMPLES: dist/traceql.d.ts#TRACEQL_EXAMPLES
 TRACEQL_SPANS: dist/traceql.d.ts#TRACEQL_SPANS
 TRACE_LIMIT: dist/traces.d.ts#TRACE_LIMIT
 TabId: dist/model.d.ts#TabId
+Tail: dist/tail.d.ts#Tail
+TailFilter: dist/tail.d.ts#TailFilter
+TailMerge: dist/tail.d.ts#TailMerge
+TailOptions: dist/tail.d.ts#TailOptions
+TailState: dist/tail.d.ts#TailState
+TailTimers: dist/tail.d.ts#TailTimers
 ThemeMode: dist/model.d.ts#ThemeMode
 TimeRange: dist/model.d.ts#TimeRange
 TraceDetail: dist/traces.d.ts#TraceDetail
@@ -91,6 +99,7 @@ linkedTraces: dist/traces.d.ts#linkedTraces
 logParams: dist/model.d.ts#logParams
 logVolume: dist/model.d.ts#logVolume
 logqlParams: dist/model.d.ts#logqlParams
+mergeTail: dist/tail.d.ts#mergeTail
 metricDetail: dist/metrics.d.ts#metricDetail
 metricNameParams: dist/metrics.d.ts#metricNameParams
 metricOfQuery: dist/metrics.d.ts#metricOfQuery
@@ -139,6 +148,9 @@ shapeValueText: dist/shape.d.ts#shapeValueText
 shortId: dist/traces.d.ts#shortId
 spanPerson: dist/traces.d.ts#spanPerson
 spanSetText: dist/traceql.d.ts#spanSetText
+startTail: dist/tail.d.ts#startTail
+tailKey: dist/tail.d.ts#tailKey
+tailParams: dist/tail.d.ts#tailParams
 traceParams: dist/traces.d.ts#traceParams
 traceqlCountText: dist/traceql.d.ts#traceqlCountText
 traceqlParams: dist/traceql.d.ts#traceqlParams
@@ -597,6 +609,71 @@ export declare const shapeServices: (verdicts: readonly ShapeVerdict[]) => Shape
 
 ### dist/shape.d.ts#shapeValueText
 export declare const shapeValueText: (value: number | null, unit: string) => string;
+
+### dist/tail.d.ts#TAIL_CAP
+export declare const TAIL_CAP = 1000;
+
+### dist/tail.d.ts#TAIL_POLL_MS
+export declare const TAIL_POLL_MS = 2000;
+
+### dist/tail.d.ts#Tail
+export interface Tail {
+    readonly pause: () => void;
+    readonly resume: () => void;
+    readonly stop: () => void;
+    readonly state: () => TailState;
+}
+
+### dist/tail.d.ts#TailFilter
+export interface TailFilter {
+    readonly service?: string | undefined;
+    readonly severity?: number | undefined;
+    readonly limit?: number | undefined;
+}
+
+### dist/tail.d.ts#TailMerge
+export interface TailMerge {
+    readonly rows: readonly LogRow[];
+    readonly added: number;
+}
+
+### dist/tail.d.ts#TailOptions
+export interface TailOptions {
+    readonly query: SinkQuery;
+    readonly filter: TailFilter;
+    readonly rows?: readonly LogRow[] | undefined;
+    readonly sinceMs: number;
+    readonly onChange: (state: TailState) => void;
+    readonly pollMs?: number | undefined;
+    readonly cap?: number | undefined;
+    readonly timers?: TailTimers | undefined;
+}
+
+### dist/tail.d.ts#TailState
+export interface TailState {
+    readonly rows: readonly LogRow[];
+    readonly paused: boolean;
+    readonly dropped: number;
+    readonly problem: string | undefined;
+}
+
+### dist/tail.d.ts#TailTimers
+export interface TailTimers {
+    readonly setTimeout: (run: () => void, ms: number) => unknown;
+    readonly clearTimeout: (handle: unknown) => void;
+}
+
+### dist/tail.d.ts#mergeTail
+export declare const mergeTail: (rows: readonly LogRow[], poll: readonly LogRow[], cap: number) => TailMerge;
+
+### dist/tail.d.ts#startTail
+export declare const startTail: (options: TailOptions) => Tail;
+
+### dist/tail.d.ts#tailKey
+export declare const tailKey: (row: LogRow) => string;
+
+### dist/tail.d.ts#tailParams
+export declare const tailParams: (filter: TailFilter, sinceMs: number) => SinkParams;
 
 ### dist/traceql.d.ts#TRACEQL_EXAMPLES
 export declare const TRACEQL_EXAMPLES: readonly QueryExample[];
