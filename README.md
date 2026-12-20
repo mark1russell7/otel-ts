@@ -442,8 +442,10 @@ health.liveMark?.action("zoom"); // a short token, never typed text
 
 The folder `semconv/model` is the registry of the telemetry of otel-ts and otel-sink, over the semantic conventions of OpenTelemetry 1.45.0. It defines our own attributes, events and metrics. CI checks the registry with OpenTelemetry Weaver (`weaver registry check`). CI also compares the samples of `semconv/samples` with the registry (`weaver registry live-check`), and a violation stops the check.
 
-- The tests make the samples from the real record builders and pin them. `UPDATE_SEMCONV_SAMPLES=1` writes them again after a change of the telemetry.
-- `semconv/exceptions.json` lists each name that is outside the namespaces `otel_ts.` and `otel_sink.`. Each exception has the rule that it breaks, the reason and the roadmap item that ends it. A test refuses a name with no exception.
+- The tests make the samples from the real record builders, from `init()` in a page and from the Node entries, and pin them. `UPDATE_SEMCONV_SAMPLES=1` writes them again after a change of the telemetry.
+- `semconv/model/lag.yaml` has the names of the monitors of lag. A test makes it from the catalog of lag.
+- A test fails on a captured name that the registry does not have, before CI starts Weaver.
+- `semconv/exceptions.json` lists each name that is outside the namespaces `otel_ts.`, `otel_sink.` and `lag.`. Each exception has the rule that it breaks, the reason and the roadmap item that ends it. A test refuses a name with no exception.
 - The entry `@mark1russell7/otel-ts/weaver` gives the samples of Weaver from OTLP JSON bodies of logs, traces and metrics. Thus an app can check its own telemetry in the same way:
 
 ```ts
