@@ -6,7 +6,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { COMMON_CONTEXT_KEYS } from "@mark1russell7/otel-ts/context";
 import { readTransaction } from "@mark1russell7/sqlite";
 import { windowProblems, type Window } from "./query.ts";
-import { ALL_LOGS, serviceFilter, serviceParam, sinceNs } from "./tables.ts";
+import { ALL_LOGS, jsonPathOf, serviceFilter, serviceParam, sinceNs } from "./tables.ts";
 
 /** The signals of a coverage query, in the order of the answer */
 export const COVERAGE_SIGNALS = ["spans", "logs", "metrics"] as const;
@@ -82,7 +82,7 @@ const coverageOf = (db: DatabaseSync, signal: CoverageSignal, keys: readonly str
   const measured = keys.filter((key) => key !== TRACE_ID_KEY || source.traceId);
   const flags = measured.map((key, index) => `${key === TRACE_ID_KEY ? "trace_id" : "json_extract(attributes, ?)"} IS NOT NULL AS k${index}`);
   const sums = measured.map((_key, index) => `SUM(k${index}) AS k${index}`);
-  const paths = measured.filter((key) => key !== TRACE_ID_KEY).map((key) => `$."${key}"`);
+  const paths = measured.filter((key) => key !== TRACE_ID_KEY).map(jsonPathOf);
   return db
     .prepare(
       `WITH carried AS MATERIALIZED (

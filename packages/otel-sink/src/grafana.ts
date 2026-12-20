@@ -17,6 +17,7 @@ import { MAX_LIMIT, names, trace, TRACE_ID, type LogView } from "./query.ts";
 import type { Value } from "./otlp.ts";
 import { GRAFANA_ROUTES, QUERY_ROUTES } from "./routes.ts";
 import { traceByIdProto, traceProto, type ProtoBatch, type ProtoSpan } from "./tempo-proto.ts";
+import { jsonPathOf } from "./tables.ts";
 import { TRACEQL_KINDS, TRACEQL_MAX_SET_SPANS, TRACEQL_SET_SPANS, TRACEQL_STATUSES, traceql, TraceqlError, traceqlWindowProblems } from "./traceql.ts";
 
 /** A route of the Grafana APIs */
@@ -458,7 +459,7 @@ const tempoTagValues = (v2: boolean) => (db: DatabaseSync, req: GrafanaRequest, 
     const scope = scoped === null ? "any" : (scoped[1] ?? "any");
     const key = scoped === null ? tag : scoped[2]!;
     if (key.includes('"')) return text(400, `invalid tag ${JSON.stringify(tag)}`);
-    const path = `$."${key}"`;
+    const path = jsonPathOf(key);
     const read = (sql: string) =>
       db
         .prepare(sql)
