@@ -35,7 +35,7 @@ export interface MountOptions {
   readonly traceql?: string | undefined;
   /** The first service filter. The default is all services. */
   readonly service?: string | undefined;
-  /** The id of the first time range preset: `15m`, `1h`, `6h`, `24h` or `7d`. The default is `1h`. */
+  /** The first range id: a preset `15m`, `1h`, `6h`, `24h` or `7d`, or an absolute range `from-to`. The default is `1h`. */
   readonly range?: string | undefined;
   /**
    * When it is true, the URL of the page is the shareable link of the view. The views open the view of the link in the

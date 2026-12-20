@@ -13,7 +13,7 @@ const anyLink: fc.Arbitrary<ViewLink> = fc
     {
       tab: fc.constantFrom("logs", "traces", "metrics", "profiles"),
       service: fc.string({ minLength: 1 }),
-      range: fc.constantFrom(...RANGE_PRESETS.map((p) => p.id)),
+      range: fc.constantFrom(...RANGE_PRESETS.map((p) => p.id), "1764946800000-1764946860000"),
       saved: fc.constantFrom("search", "traceql", "shape"),
       // A query text can hold each sign of a URL: & = ? # % + and spaces.
       logql: fc.string({ unit: fc.oneof(fc.constantFrom(..."&=?#%+ {}|\"'~"), fc.string({ unit: "grapheme", minLength: 1, maxLength: 1 })) }),

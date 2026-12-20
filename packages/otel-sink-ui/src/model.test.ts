@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   attributeEntries,
   attributeText,
+  barRange,
   levelOf,
   LOGQL_EXAMPLES,
   logqlParams,
@@ -9,6 +10,8 @@ import {
   logVolume,
   positionOf,
   problemOf,
+  rangeId,
+  rangeIdOf,
   rangeOf,
   readLogql,
   readLogqlLogs,
@@ -150,6 +153,30 @@ describe("log volume", () => {
     const total = volume.reduce((sum, b) => sum + Object.values(b.counts).reduce((a, c) => a + c, 0), 0);
     expect(total).toBe(rows.filter((r) => r.timeMs >= range.fromMs && r.timeMs <= range.toMs).length);
     expect(volume.at(-1)?.counts.INFO).toBeGreaterThan(0);
+  });
+
+  it("gives the range of the bar at a time, and no range where there is no bar", () => {
+    const range = { fromMs: 1000, toMs: 5000 };
+    const row = (timeMs: number) => ({ ...sampleLogs(NOW)[0]!, timeMs });
+    const rows = [row(1000), row(2999), row(5000)];
+    expect(barRange(rows, range, 4, 1999)).toEqual({ fromMs: 1000, toMs: 2000 });
+    expect(barRange(rows, range, 4, 2000)).toEqual({ fromMs: 2000, toMs: 3000 });
+    // The last bucket holds the end of the range, as in the log volume.
+    expect(barRange(rows, range, 4, 5000)).toEqual({ fromMs: 4000, toMs: 5000 });
+    // The third bucket has no record, so it has no bar. A time out of the range has no bucket.
+    expect(barRange(rows, range, 4, 3500)).toBeUndefined();
+    expect(barRange(rows, range, 4, 999)).toBeUndefined();
+    expect(barRange(rows, range, 4, 5001)).toBeUndefined();
+  });
+
+  it("writes an absolute range as a range id, and reads it again", () => {
+    const id = rangeId({ fromMs: NOW - 60_000.5, toMs: NOW - 0.5 });
+    expect(id).toBe(`${NOW - 60_001}-${NOW}`);
+    expect(rangeIdOf(id)).toBe(id);
+    expect(rangeOf(id, NOW + 3_600_000)).toEqual({ fromMs: NOW - 60_001, toMs: NOW });
+    expect(rangeIdOf("6h")).toBe("6h");
+    for (const bad of [undefined, "", "2h", "5-5", "9-5", "-5-9", "1.5-9", "5-9x", `5-${"9".repeat(20)}`]) expect(rangeIdOf(bad)).toBeUndefined();
+    expect(rangeOf("9-5", NOW)).toEqual({ fromMs: NOW - 3_600_000, toMs: NOW });
   });
 });
 
