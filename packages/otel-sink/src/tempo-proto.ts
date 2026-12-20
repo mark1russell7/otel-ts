@@ -150,14 +150,17 @@ const span = (w: ProtoWriter, s: ProtoSpan): void => {
   keyValues(w, 9, s.attributes);
   for (const event of s.events) w.message(11, (e) => (e.fixed64(1, event.timeNs).string(2, event.name), keyValues(e, 3, event.attributes)));
   for (const link of s.links) w.message(13, (l) => (l.bytes(1, hexBytes(link.traceId)).bytes(2, hexBytes(link.spanId)), keyValues(l, 4, link.attributes)));
-  if (s.status !== 0 || (s.statusMessage ?? "") !== "") w.message(15, (st) => (st.string(2, s.statusMessage ?? ""), s.status !== 0 && st.uint(3, s.status)));
+  // The span always has a status message, also when it is empty. Grafana reads `Status` of `tempopb` as a pointer, and a
+  // missing status gives a nil pointer in the trace view of Grafana.
+  w.message(15, (st) => (st.string(2, s.statusMessage ?? ""), s.status !== 0 && st.uint(3, s.status)));
 };
 
 /** This function writes one batch as the message `ResourceSpans` of OTLP. */
 const resourceSpans = (w: ProtoWriter, batch: ProtoBatch): void => {
   w.message(1, (r) => keyValues(r, 1, batch.resource));
   w.message(2, (scoped) => {
-    if (batch.scope !== null) scoped.message(1, (sc) => sc.string(1, batch.scope!.name).string(2, batch.scope!.version ?? ""));
+    // The scope is always there, also when it is empty, for the same reason as the status of a span.
+    scoped.message(1, (sc) => batch.scope !== null && sc.string(1, batch.scope.name).string(2, batch.scope.version ?? ""));
     for (const s of batch.spans) scoped.message(2, (inner) => span(inner, s));
   });
 };

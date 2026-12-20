@@ -299,6 +299,10 @@ describe("the Tempo API", () => {
     expect(attributesOf(charge, 9)).toEqual({ "http.response.status_code": [3, 200n], attempt: [3, 2n], retry: [2, 1n], ratio: [4, 4598175219545276416n] });
     const status = fieldsOf(one(root, 15) as Uint8Array);
     expect([str(one(status, 2)), one(status, 3)]).toEqual(["card declined", 2n]);
+    // Grafana reads the status of a span and the scope of a batch as pointers: an unset status and a span with no scope
+    // still have an empty message, else the trace view of Grafana stops on a nil pointer.
+    expect(one(charge, 15)).toEqual(new Uint8Array());
+    expect(one(fieldsOf(all(batch, 2)[0]!), 1)).toEqual(new Uint8Array());
   });
 
   it("gives a trace of the v2 route as tempopb.TraceByIDResponse, and as OTLP JSON without protobuf", () => {
