@@ -23,6 +23,7 @@ LogqlLogsResult: dist/model.d.ts#LogqlLogsResult
 LogqlResult: dist/model.d.ts#LogqlResult
 LogqlSeriesResult: dist/model.d.ts#LogqlSeriesResult
 METRIC_NAME_LIMIT: dist/metrics.d.ts#METRIC_NAME_LIMIT
+MIN_RANGE_MS: dist/range.d.ts#MIN_RANGE_MS
 MetricName: dist/metrics.d.ts#MetricName
 OpenTrace: dist/traces.d.ts#OpenTrace
 PROMQL_EXAMPLES: dist/metrics.d.ts#PROMQL_EXAMPLES
@@ -33,6 +34,7 @@ RANGE_PRESETS: dist/model.d.ts#RANGE_PRESETS
 RESOURCE_FIRST: dist/model.d.ts#RESOURCE_FIRST
 RESOURCE_FOLD: dist/model.d.ts#RESOURCE_FOLD
 RangePreset: dist/model.d.ts#RangePreset
+RangeProblem: dist/range.d.ts#RangeProblem
 Resource: dist/model.d.ts#Resource
 SERIES_LIMIT: dist/metrics.d.ts#SERIES_LIMIT
 SERVICE_LABEL: dist/labels.d.ts#SERVICE_LABEL
@@ -84,11 +86,14 @@ ViewLink: dist/link.d.ts#ViewLink
 VolumeBucket: dist/model.d.ts#VolumeBucket
 Waterfall: dist/traces.d.ts#Waterfall
 WaterfallRow: dist/traces.d.ts#WaterfallRow
+absoluteRange: dist/range.d.ts#absoluteRange
 attributeEntries: dist/model.d.ts#attributeEntries
 attributeText: dist/model.d.ts#attributeText
+dragRange: dist/range.d.ts#dragRange
 durationText: dist/traces.d.ts#durationText
 eventPlace: dist/traces.d.ts#eventPlace
 histogramQueries: dist/metrics.d.ts#histogramQueries
+instantText: dist/range.d.ts#instantText
 labelNameOf: dist/labels.d.ts#labelNameOf
 labelParams: dist/labels.d.ts#labelParams
 labelSelector: dist/labels.d.ts#labelSelector
@@ -105,6 +110,8 @@ metricNameParams: dist/metrics.d.ts#metricNameParams
 metricOfQuery: dist/metrics.d.ts#metricOfQuery
 metricQuery: dist/metrics.d.ts#metricQuery
 metricSelector: dist/metrics.d.ts#metricSelector
+notAfter: dist/range.d.ts#notAfter
+parseInstant: dist/range.d.ts#parseInstant
 personChoices: dist/traces.d.ts#personChoices
 personText: dist/traces.d.ts#personText
 positionOf: dist/model.d.ts#positionOf
@@ -112,6 +119,7 @@ problemOf: dist/model.d.ts#problemOf
 promqlParams: dist/metrics.d.ts#promqlParams
 promqlSeriesName: dist/metrics.d.ts#promqlSeriesName
 rangeOf: dist/model.d.ts#rangeOf
+rangeText: dist/range.d.ts#rangeText
 readLabelRows: dist/labels.d.ts#readLabelRows
 readLink: dist/link.d.ts#readLink
 readLogql: dist/model.d.ts#readLogql
@@ -145,6 +153,7 @@ shapeAge: dist/shape.d.ts#shapeAge
 shapeLosses: dist/shape.d.ts#shapeLosses
 shapeServices: dist/shape.d.ts#shapeServices
 shapeValueText: dist/shape.d.ts#shapeValueText
+shiftRange: dist/range.d.ts#shiftRange
 shortId: dist/traces.d.ts#shortId
 spanPerson: dist/traces.d.ts#spanPerson
 spanSetText: dist/traceql.d.ts#spanSetText
@@ -158,6 +167,7 @@ valueText: dist/model.d.ts#valueText
 waterfall: dist/traces.d.ts#waterfall
 withLink: dist/link.d.ts#withLink
 withSelector: dist/labels.d.ts#withSelector
+zoomOut: dist/range.d.ts#zoomOut
 
 ## ./mount (dist/mount.d.ts): names
 
@@ -214,6 +224,8 @@ export interface ViewLink {
     readonly tab?: TabId | undefined;
     readonly service?: string | undefined;
     readonly range?: string | undefined;
+    readonly from?: number | undefined;
+    readonly to?: number | undefined;
     readonly saved?: SavedView | undefined;
     readonly logql?: string | undefined;
     readonly promql?: string | undefined;
@@ -527,12 +539,47 @@ export interface MountOptions {
     readonly traceql?: string | undefined;
     readonly service?: string | undefined;
     readonly range?: string | undefined;
+    readonly from?: number | undefined;
+    readonly to?: number | undefined;
     readonly link?: boolean | undefined;
     readonly onLink?: ((link: ViewLink) => void) | undefined;
 }
 
 ### dist/mount.d.ts#mount
 export declare const mount: (element: Element, options: MountOptions) => (() => void);
+
+### dist/range.d.ts#MIN_RANGE_MS
+export declare const MIN_RANGE_MS = 1000;
+
+### dist/range.d.ts#RangeProblem
+export interface RangeProblem {
+    readonly field: "from" | "to";
+    readonly message: string;
+}
+
+### dist/range.d.ts#absoluteRange
+export declare const absoluteRange: (fromText: string, toText: string) => Result<TimeRange, RangeProblem>;
+
+### dist/range.d.ts#dragRange
+export declare const dragRange: (aMs: number, bMs: number, nowMs: number) => TimeRange | null;
+
+### dist/range.d.ts#instantText
+export declare const instantText: (ms: number) => string;
+
+### dist/range.d.ts#notAfter
+export declare const notAfter: (range: TimeRange, nowMs: number) => TimeRange;
+
+### dist/range.d.ts#parseInstant
+export declare const parseInstant: (text: string) => number | null;
+
+### dist/range.d.ts#rangeText
+export declare const rangeText: (range: TimeRange) => string;
+
+### dist/range.d.ts#shiftRange
+export declare const shiftRange: (range: TimeRange, direction: -1 | 1, nowMs: number) => TimeRange;
+
+### dist/range.d.ts#zoomOut
+export declare const zoomOut: (range: TimeRange, nowMs: number, factor?: number) => TimeRange;
 
 ### dist/sample.d.ts#sampleLogs
 export declare const sampleLogs: (nowMs: number) => LogRow[];

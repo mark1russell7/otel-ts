@@ -75,7 +75,7 @@ export const instantText = (ms: number): string => {
 };
 
 /** The error of an absolute range: the field with the problem and a message for the reader */
-export interface RangeError {
+export interface RangeProblem {
   readonly field: "from" | "to";
   readonly message: string;
 }
@@ -84,7 +84,7 @@ export interface RangeError {
  * This function reads an absolute range from two typed times (see `parseInstant`). The start must be at least
  * `MIN_RANGE_MS` before the end. A time after `nowMs` is not an error, because the sink can get late records.
  */
-export const absoluteRange = (fromText: string, toText: string): Result<TimeRange, RangeError> => {
+export const absoluteRange = (fromText: string, toText: string): Result<TimeRange, RangeProblem> => {
   const fromMs = parseInstant(fromText);
   if (fromMs === null) return err({ field: "from", message: "Type the start as YYYY-MM-DD HH:mm:ss" });
   const toMs = parseInstant(toText);

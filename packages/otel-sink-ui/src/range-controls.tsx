@@ -5,7 +5,7 @@
 import { Button, Input } from "@grafana/ui";
 import { useId, useState, type ReactNode } from "react";
 import type { TimeRange } from "./model.ts";
-import { absoluteRange, instantText, rangeText, type RangeError } from "./range.ts";
+import { absoluteRange, instantText, rangeText, type RangeProblem } from "./range.ts";
 
 /** The properties of the range controls */
 export interface RangeControlsProps {
@@ -25,7 +25,7 @@ export const RangeControls = ({ range, absolute, onBack, onForward, onZoomOut, o
   const [open, setOpen] = useState(false);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const [problem, setProblem] = useState<RangeError | undefined>(undefined);
+  const [problem, setProblem] = useState<RangeProblem | undefined>(undefined);
   const problemId = useId();
   const toggle = (): void => {
     if (!open) {
