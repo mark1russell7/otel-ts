@@ -31,6 +31,8 @@ import { OlderButton } from "./older-button.tsx";
 import { TAIL_CAP } from "./tail.ts";
 import { LinkButton, Pairs, ResourceBlock, type Pair } from "./details.tsx";
 import { LogqlView } from "./logql-view.tsx";
+import { Inspector } from "./inspector-view.tsx";
+import { queryLog } from "./inspector.ts";
 import { ProfilesView } from "./profiles-view.tsx";
 import { MetricsView } from "./metrics-view.tsx";
 import { linkSearch, type ViewLink } from "./link.ts";
@@ -397,7 +399,12 @@ const BOX_SIZING = [
 
 /** The page: the frame and the selected view */
 export const App = (props: AppProps): ReactNode => {
-  const { query, mode: initialMode = "dark", now = Date.now, tab: initialTab, trace, saved, span, logql, promql, traceql, onLink } = props;
+  const { query: pageQuery, mode: initialMode = "dark", now = Date.now, tab: initialTab, trace, saved, span, logql, promql, traceql, onLink } = props;
+  // Each view reads through this log, so the inspector has the queries from before it opens. The panel alone reads the
+  // records: a new record does not draw the page again.
+  const log = useMemo(() => queryLog(pageQuery), [pageQuery]);
+  const query = log.query;
+  const [inspect, setInspect] = useState(false);
   const [mode, setMode] = useState<ThemeMode>(initialMode);
   const theme = useMemo(() => createTheme({ colors: { mode } }), [mode]);
   const [tab, setTab] = useState<TabId>(() => firstTab({ tab: initialTab, saved, promql, traceql }));
@@ -474,6 +481,9 @@ export const App = (props: AppProps): ReactNode => {
           <Button size="sm" variant="secondary" onClick={() => setReload((n) => n + 1)}>
             Reload
           </Button>
+          <Button size="sm" variant={inspect ? "primary" : "secondary"} aria-pressed={inspect} onClick={() => setInspect(!inspect)}>
+            Inspector
+          </Button>
           <Button
             size="sm"
             variant="secondary"
@@ -488,6 +498,7 @@ export const App = (props: AppProps): ReactNode => {
             <Tab key={t.id} label={t.label} active={tab === t.id} onChangeTab={() => setTab(t.id)} />
           ))}
         </TabsBar>
+        {inspect ? <Inspector log={log} theme={theme} /> : null}
         {tab === "logs" ? <LogsView query={query} range={range} service={service} theme={theme} reload={reload} onTrace={openTrace} logql={logsQuery} onLogql={setLogsQuery} /> : null}
         {tab === "traces" ? (
           <TracesView

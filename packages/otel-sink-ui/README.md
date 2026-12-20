@@ -48,6 +48,11 @@ The views have the page frame, the logs view, the traces view, the metrics view 
 - the profiles view: the flame graph of the CPU profiles of the time range and the service, from the route `flame`. The
   root is at the top, and the width of each function is in proportion to its total. A click, Enter or Space on a
   function fills the width with it, and "Show all" goes back. The tooltip shows its file and its total and self values.
+- the query inspector: the button "Inspector" of the frame opens a panel with the last 20 queries of the views. For one
+  query it shows the route, the params that the views gave to the query function, the time of the answer, the time that
+  it took, the count of rows and the raw JSON. A failed query shows its problem and the body of the refusal. The panel
+  follows the newest query of a view until you pick one. It shows the first 100,000 characters of a long answer, and
+  "Copy JSON" copies all of it.
 
 A metric name has dots in OpenTelemetry, and a PromQL name has none. The picker writes `_` for each dot, because the
 sink reads each `_` of a name as `_` or a dot. Thus `nodejs.eventloop.delay.max` gives the query
