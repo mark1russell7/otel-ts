@@ -40,6 +40,10 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   its limit and its state: gain, hold, loss or too few runs. A measure of a service that stopped its traces shows as quiet,
   with its count of runs with no reading. A quiet measure is a loss. The services with a loss come first. The view shows the age
   of the newest check, and marks it stale after 25 hours and 5 minutes.
+- the saved view "Graph" of the traces view: the service graph of the time range from the route `service-graph` of the
+  sink. Each service is a box with its count of spans and errors. Each call from one service to another is an arrow.
+  The width of an arrow follows its count of calls, and an arrow with errors is red. A table gives the rate, the error
+  share, the p50 and the p95 of each edge. The service picker keeps the edges of one service.
 - the metrics view: a picker of the metric names of the sink, and one query box for its route `promql`, with example
   queries. The names come from the route `names`. A picked metric fills the box with the query of its largest value
   by service, and runs it. The series show as lines on one chart, with the labels of each series. The time range and the
@@ -108,7 +112,7 @@ The bundle needs no `unsafe-eval` in the content security policy of the page. Th
 shows the views on sample data: `?mode=light`, `?tab=traces` and `?now=<ms>` change it. `?trace=<trace id>` opens one
 trace, and `?span=<span id>` opens the details of one of its spans. `?logql=<query>` sends one LogQL query from the logs
 view. `?promql=<query>` opens the metrics view and sends one PromQL query. `?saved=shape` opens the saved view "Shape"
-of the traces, and `?saved=traceql` opens the saved view "TraceQL". `?traceql=<query>` opens the saved view "TraceQL" and
+of the traces, `?saved=graph` opens the saved view "Graph", and `?saved=traceql` opens the saved view "TraceQL". `?traceql=<query>` opens the saved view "TraceQL" and
 sends one TraceQL query. The options `trace`, `span`, `logql`, `promql`, `traceql` and `saved` of `mount` do the same.
 With `promql` and no `tab`, the page opens the Metrics tab. With `saved` or `traceql` and no `tab`, the page opens the
 Traces tab.

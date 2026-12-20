@@ -223,6 +223,37 @@ export const sampleShapeRecord = (nowMs: number): unknown => {
   };
 };
 
+/** One sample edge: the client, the server, the calls, the errors, the p50 and the p95 */
+const SAMPLE_EDGES: readonly (readonly [string, string, number, number, number, number])[] = [
+  ["gateway", "checkout", 5400, 12, 38, 120],
+  ["gateway", "inventory", 9000, 0, 9, 22],
+  ["checkout", "payments", 2100, 63, 140, 610],
+  ["checkout", "inventory", 2100, 0, 7, 18],
+  ["payments", "ledger", 2040, 0, 21, 55],
+];
+
+/**
+ * This function gives a sample answer of the route `service-graph` for the window of `params` (the last hour by
+ * default): five services, and errors on the calls from `checkout` to `payments`. With `service`, it keeps the edges
+ * of that service.
+ */
+export const sampleServiceGraph = (params: SinkParams = {}): unknown => {
+  const since = numberParam(params, "since");
+  const until = numberParam(params, "until");
+  const seconds = since === undefined || until === undefined || until <= since ? 3600 : (until - since) / 1000;
+  const service = typeof params["service"] === "string" && params["service"] !== "" ? params["service"] : undefined;
+  const edges = SAMPLE_EDGES.filter(([client, server]) => service === undefined || client === service || server === service).map(
+    ([client, server, calls, errors, p50Ms, p95Ms]) => ({ client, server, calls, ratePerS: calls / seconds, errors, errorShare: errors / calls, p50Ms, p95Ms }),
+  );
+  const names = [...new Set(edges.flatMap((edge) => [edge.client, edge.server]))].sort();
+  const nodes = names.map((name) => ({
+    service: name,
+    spans: SAMPLE_EDGES.filter(([, server]) => server === name).reduce((sum, edge) => sum + edge[2], name === "gateway" ? 14_400 : 0),
+    errors: SAMPLE_EDGES.filter(([, server]) => server === name).reduce((sum, edge) => sum + edge[3], 0),
+  }));
+  return { nodes, edges };
+};
+
 /**
  * This function gives a query function over the sample data that ends at `nowMs`. As the sink does, it filters the logs
  * by `since`, `until`, `service`, `severity` and `limit`.
@@ -231,6 +262,7 @@ export const sampleShapeRecord = (nowMs: number): unknown => {
  * demo has no sink. The route `names` answers the names of the sample metrics, and with `of=labels` the attribute keys
  * and the values of the sample log records. The route `flame` answers one fixed flame graph.
  * The route `trace-shape/ratchet` answers a record of daily checks with one loss and one quiet measure.
+ * The route `service-graph` answers a graph of five services with errors on one edge.
  * The routes `logs/page` and `traces/page` answer pages with a total and a cursor, as the sink does.
  * A route with no sample data answers an empty array.
  */
@@ -258,6 +290,7 @@ export const sampleQuery = (nowMs: number): SinkQuery => {
     if (route === "traceql") return sampleTraceql(nowMs, traces.map((_, k) => sampleSpans(nowMs, k)), params);
     if (route === "flame") return sampleFlame(params);
     if (route === "trace-shape/ratchet") return sampleShapeRecord(nowMs);
+    if (route === "service-graph") return sampleServiceGraph(params);
     if (route !== "logs") return [];
     return filterLogs(nowMs, logs, params).slice(0, numberParam(params, "limit") ?? 100);
   };
