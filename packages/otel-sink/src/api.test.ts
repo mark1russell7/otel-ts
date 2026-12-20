@@ -15,10 +15,11 @@ describe("the API of the sink", () => {
     expect(source).not.toMatch(/\.writeHead\(|ServerResponse/);
   });
 
-  it("mounts only the receiver and the query routes, each one through handle", () => {
+  it("mounts only the receiver, the query routes and the Grafana APIs, each one through handle", () => {
     const mounts = [...source.matchAll(/http\.mount\(\s*(\w+)\(/g)].map((match) => match[1]);
-    expect(mounts.length).toBe(1 + QUERY_ROUTES.length);
-    expect(new Set(mounts)).toEqual(new Set(["receiver", "query"]));
+    expect(mounts.length).toBe(2 + QUERY_ROUTES.length);
+    expect(new Set(mounts)).toEqual(new Set(["receiver", "query", "grafana"]));
+    expect(source).toMatch(/export const grafana = [^]*?handle<GrafanaReply>\(\s*"grafana"/);
     expect(source).toMatch(/export const receiver = [^]*?handle<JsonReply>\("receiver"/);
     expect(source).toMatch(/const query = [^]*?handle<JsonReply>\(\s*"api"/);
   });

@@ -1,0 +1,32 @@
+# The sink as three data sources of a Grafana server: Loki, Prometheus and Tempo on the port of the sink.
+apiVersion: 1
+datasources:
+  - name: Sink logs
+    uid: sink-loki
+    type: loki
+    access: proxy
+    url: http://127.0.0.1:4318
+    jsonData:
+      derivedFields:
+        - name: trace
+          matcherRegex: "([0-9a-f]{32})"
+          datasourceUid: sink-tempo
+          url: "$${__value.raw}"
+  - name: Sink metrics
+    uid: sink-prometheus
+    type: prometheus
+    access: proxy
+    url: http://127.0.0.1:4318
+    jsonData:
+      httpMethod: POST
+  - name: Sink traces
+    uid: sink-tempo
+    type: tempo
+    access: proxy
+    url: http://127.0.0.1:4318
+    jsonData:
+      tracesToLogsV2:
+        datasourceUid: sink-loki
+        filterByTraceID: false
+        customQuery: true
+        query: '{service="$${__span.tags["service.name"]}"}'

@@ -1,0 +1,5 @@
+{
+  "source": "https://grafana.com/docs/tempo/latest/api_docs/#search-tag-values",
+  "strict": true,
+  "body": { "tagValues": ["shop-backend", "shop-frontend"] }
+}

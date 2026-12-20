@@ -7,6 +7,9 @@
  * export of logs (`POST /v1/logs`). It needs no SDK and no Faro: the caller sends the body, for example with `fetch`
  * and `keepalive`.
  *
+ * It also turns the spans that a page made with no SDK into the body of an export of traces (`POST /v1/traces`),
+ * with `toOtlpSpans()`.
+ *
  * The events of the records:
  * - `browser.page.error`: an uncaught error or an unhandled rejection of the page. Severity `ERROR`.
  * - `browser.page.notice`: a notice of the browser on the `error` event, with no error object, for example the
@@ -21,7 +24,7 @@
  */
 import { cleanPath, startLiveMark, type LiveMark, type LiveMarkHandle, type LiveMarkOptions, type LiveMarkState, type StaleBasis, type StaleMarkReport, type StaleProbe } from "page-lifecycle-tracker/live-mark";
 import { errorLogAttributes, errorRecord, type ErrorCause, type ErrorRecord } from "./error-record.js";
-import type { AnyValue, KeyValue, LogsExport, OtlpLogRecord } from "./otlp-json.js";
+import type { AnyValue, KeyValue, LogsExport, OtlpLogRecord, OtlpSpan, TracesExport } from "./otlp-json.js";
 
 /** The event names of the records */
 export const PAGE_HEALTH_EVENTS = {
@@ -446,6 +449,97 @@ export function toOtlpLogs(records: readonly PageHealthRecord[], resource: Reado
       {
         resource: { attributes },
         scopeLogs: [{ scope: { name: PAGE_HEALTH_SCOPE }, logRecords: records.filter((record) => Number.isFinite(record.timeMs)).map(toOtlpLogRecord) }],
+      },
+    ],
+  };
+}
+
+/** One span of a page that has no SDK. It is plain JSON. */
+export interface PageSpan {
+  /** The trace id, as 32 hex digits */
+  readonly traceId: string;
+  /** The span id, as 16 hex digits */
+  readonly spanId: string;
+  /** The span id of the parent in the same trace */
+  readonly parentSpanId?: string | undefined;
+  readonly name: string;
+  readonly kind: "internal" | "client";
+  /** The wall time of the start, in Unix milliseconds. A fraction keeps microseconds. */
+  readonly start: number;
+  /** The wall time of the end, in Unix milliseconds */
+  readonly end: number;
+  /** True for a span that failed */
+  readonly error?: boolean | undefined;
+  readonly attributes?: Readonly<Record<string, unknown>> | undefined;
+}
+
+/** The options of `toOtlpSpans()` */
+export interface PageSpanOptions {
+  /** The keys of the attributes that stay. Each other attribute of a span is dropped. */
+  readonly attributes: ReadonlySet<string>;
+  /** The attributes of the resource, for example `service.name`. The allow-list does not apply to them. */
+  readonly resource?: Readonly<Record<string, string | number | boolean>>;
+  /** The name of the instrumentation scope. The default is `PAGE_HEALTH_SCOPE`. */
+  readonly scope?: string;
+}
+
+/** The most characters of the text value of an attribute of a span of a page. A longer text is cut. */
+export const PAGE_SPAN_MAX_VALUE_CHARS = 200;
+
+/** The kept attributes of a span: text, finite numbers and booleans under a key of the allow-list */
+function spanAttributes(attributes: PageSpan["attributes"], allowed: ReadonlySet<string>): KeyValue[] {
+  return Object.entries(attributes ?? {}).flatMap(([key, value]): KeyValue[] => {
+    if (!allowed.has(key)) return [];
+    if (typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))) return [{ key, value: anyValue(value) }];
+    if (typeof value !== "string") return [];
+    // A path keeps no query and no hash: they can hold the words of a search
+    const text = key === "url.path" ? cleanPath(value) : value;
+    return [{ key, value: { stringValue: text.slice(0, PAGE_SPAN_MAX_VALUE_CHARS) } }];
+  });
+}
+
+/** The time of `ms` in nanoseconds, with its microseconds, or `undefined` for a time that OTLP cannot hold */
+function spanNanos(ms: number): string | undefined {
+  const micros = Math.round(ms * 1000);
+  return Number.isFinite(micros) ? (BigInt(micros) * 1000n).toString() : undefined;
+}
+
+function otlpSpan(span: PageSpan, allowed: ReadonlySet<string>): OtlpSpan[] {
+  const start = spanNanos(span.start);
+  const end = spanNanos(Math.max(span.start, span.end));
+  if (start === undefined || end === undefined) return [];
+  return [
+    {
+      traceId: span.traceId,
+      spanId: span.spanId,
+      ...(span.parentSpanId ? { parentSpanId: span.parentSpanId } : {}),
+      name: span.name,
+      // OTLP: 1 is INTERNAL, 3 is CLIENT
+      kind: span.kind === "client" ? 3 : 1,
+      startTimeUnixNano: start,
+      endTimeUnixNano: end,
+      attributes: spanAttributes(span.attributes, allowed),
+      // OTLP: 2 is ERROR, 0 is UNSET
+      status: { code: span.error === true ? 2 : 0 },
+    },
+  ];
+}
+
+/**
+ * This function gives the body of an OTLP/HTTP JSON export of traces (`POST /v1/traces`) with the spans of a page.
+ * It keeps only the attributes of `options.attributes`, so a page cannot send other text. A text value of
+ * `url.path` keeps no query string and no hash. A span that ends before its start ends at its start. A span with a
+ * time that is not a finite number is left out. The function does not check the ids: the caller does.
+ */
+export function toOtlpSpans(spans: readonly PageSpan[], options: PageSpanOptions): TracesExport {
+  const attributes = Object.entries(options.resource ?? {})
+    .map(([key, value]) => keyValue(key, value))
+    .filter((pair): pair is KeyValue => pair !== undefined);
+  return {
+    resourceSpans: [
+      {
+        resource: { attributes },
+        scopeSpans: [{ scope: { name: options.scope ?? PAGE_HEALTH_SCOPE }, spans: spans.flatMap((span) => otlpSpan(span, options.attributes)) }],
       },
     ],
   };
