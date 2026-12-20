@@ -10,7 +10,8 @@
  * table `span_links`, and a trigger deletes them with the last row of their span.
  *
  * A profile is a row of the table `profiles`, with a row in `samples` for each of its stacks. The table `stacks` keeps
- * each stack once. The profiles have a rule of their own (`profileRuleOf`), and the prune deletes a stack with no samples.
+ * each stack once. The profiles have a rule of their own (`profileRuleOf`). The size of the profiles counts each stack
+ * once: a trigger adds its bytes when the stack comes in, and the delete of its last sample deletes it and its bytes.
  */
 import {
   CHECKPOINT_EVERY_MS,
@@ -36,6 +37,13 @@ import type { DatabaseSync, StatementSync } from "node:sqlite";
 import type { LogRow, PointRow, ResourceRow, RowContext, ScopeRow, SpanLinkRow, SpanRow } from "./otlp.ts";
 import type { ProfileRow, SampleRow, StackRow } from "./profile-otlp.ts";
 import { DEFAULT_RETENTION, eventRuleOf, profileRuleOf, retentionProblems, SIGNALS, type RetentionRules, type Signal } from "./retention.ts";
+
+/**
+ * The size that the store counts for a row: the bytes of its text, 8 bytes for each number, and 32 bytes for the row.
+ * A row counts 8 bytes for the id of its resource and 8 for the id of its scope, not the bytes of the resource. The
+ * table `resources` keeps each resource once. A span also counts its status message, its events and its links.
+ */
+export const ROW_OVERHEAD = 32;
 
 /** The column of the time of each signal, in nanoseconds since the epoch */
 export const TIME_COLUMN: { readonly [signal in Signal]: string } = { spans: "start_ns", logs: "time_ns", points: "time_ns" };
@@ -134,6 +142,21 @@ export const MIGRATIONS: readonly Migration[] = [
   // window (`at_ms`). The retention rules do not apply: the check keeps the newest runs (`SHAPE_RECORD_KEEP`).
   `CREATE TABLE shape_runs (at_ms INTEGER NOT NULL, service TEXT NOT NULL, measure TEXT NOT NULL, value REAL NOT NULL,
      PRIMARY KEY (at_ms, service, measure)) WITHOUT ROWID;`,
+  // The size of the profiles counts each stack once. Before this step, each sample counted the frames of its stack
+  // again. The step gives each stack its bytes, deletes the stacks with no samples, takes the frames of the stacks off
+  // each profile, and counts the size of the profiles again. The delete of the last sample of a stack deletes the stack.
+  `ALTER TABLE stacks ADD COLUMN bytes INTEGER NOT NULL DEFAULT 0;
+   UPDATE stacks SET bytes = ${ROW_OVERHEAD} + 8 * 2 + 2 * length(CAST(hash AS BLOB)) + length(CAST(frames AS BLOB));
+   DELETE FROM stacks WHERE refs <= 0;
+   UPDATE profiles SET bytes = bytes - coalesce((SELECT sum(length(CAST(st.hash AS BLOB)) + length(CAST(st.frames AS BLOB)))
+     FROM samples s JOIN stacks st ON st.id = s.stack_id WHERE s.profile = profiles.id), 0);
+   UPDATE sizes SET bytes = (SELECT coalesce(sum(bytes), 0) FROM profiles) + (SELECT coalesce(sum(bytes), 0) FROM stacks) WHERE signal = 'profiles';
+   CREATE TRIGGER stacks_insert AFTER INSERT ON stacks BEGIN UPDATE sizes SET bytes = bytes + NEW.bytes WHERE signal = 'profiles'; END;
+   CREATE TRIGGER stacks_delete AFTER DELETE ON stacks BEGIN UPDATE sizes SET bytes = bytes - OLD.bytes WHERE signal = 'profiles'; END;
+   DROP TRIGGER samples_stack_delete;
+   CREATE TRIGGER samples_stack_delete AFTER DELETE ON samples BEGIN
+     UPDATE stacks SET refs = refs - 1 WHERE id = OLD.stack_id;
+     DELETE FROM stacks WHERE id = OLD.stack_id AND refs <= 0; END;`,
 ];
 
 /** The key of the size of the events of a rule in the table `sizes`: `event:` and the pattern of the rule */
@@ -177,7 +200,7 @@ export type Pruned = { readonly [signal in Signal]: SignalPrune } & {
  *
  * - `statement`: one delete statement with its triggers, from the start of its transaction.
  * - `commit`: the commit of one delete. It holds the checkpoint of the write-ahead log when the commit starts one.
- * - `sweep`: the delete of the resources, the scopes and the stacks that no row uses, in one transaction.
+ * - `sweep`: the delete of the resources and the scopes that no row uses, in one transaction.
  * - `vacuum`: one step of the free of the empty pages.
  */
 export interface PruneSteps {
@@ -437,12 +460,6 @@ const movingMean = (mean: number | undefined, value: number): number => (mean ==
 
 const textBytes = (text: string | null): number => (text === null ? 0 : Buffer.byteLength(text, "utf8"));
 
-/**
- * The size that the store counts for a row: the bytes of its text, 8 bytes for each number, and 32 bytes for the row.
- * A row counts 8 bytes for the id of its resource and 8 for the id of its scope, not the bytes of the resource. The
- * table `resources` keeps each resource once. A span also counts its status message, its events and its links.
- */
-export const ROW_OVERHEAD = 32;
 const contextBytes = (row: RowContext): number => (row.resource == null ? 0 : 8) + (row.scope == null ? 0 : 8);
 const linkBytes = (link: SpanLinkRow, from: SpanRow): number =>
   ROW_OVERHEAD + textBytes(from.traceId) + textBytes(from.spanId) + textBytes(link.traceId) + textBytes(link.spanId) + textBytes(link.attributes);
@@ -472,10 +489,15 @@ const logBytes = (row: LogRow): number =>
 const pointBytes = (row: PointRow): number =>
   ROW_OVERHEAD + 8 * 2 + textBytes(row.service) + textBytes(row.metric) + textBytes(row.attributes) + textBytes(row.histogram) + contextBytes(row);
 /**
- * A sample counts the bytes of its stack, as if the store kept a copy of the stack for each sample. The table `stacks`
- * keeps each stack once, so the count is an upper bound of the bytes on disk, and the hard limit holds.
+ * A sample counts its numbers and its times, not the bytes of its stack. The table `stacks` keeps each stack once, and
+ * a stack counts its own bytes (`stackBytes`) one time, in the size of the profiles.
  */
-const sampleBytes = (row: SampleRow): number => ROW_OVERHEAD + 8 * 4 + textBytes(row.offsetsUs) + textBytes(row.stack.hash) + textBytes(row.stack.frames);
+const sampleBytes = (row: SampleRow): number => ROW_OVERHEAD + 8 * 4 + textBytes(row.offsetsUs);
+/**
+ * A stack counts its frames, its id, its count of samples and its hash two times: one in the row and one in the unique
+ * index of the hashes. The migration step of the stack bytes uses the same formula in SQL.
+ */
+const stackBytes = (stack: StackRow): number => ROW_OVERHEAD + 8 * 2 + 2 * textBytes(stack.hash) + textBytes(stack.frames);
 const profileBytes = (row: ProfileRow): number =>
   ROW_OVERHEAD +
   8 * 3 +
@@ -533,9 +555,8 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   const insertSample = db.prepare("INSERT INTO samples (profile, stack_id, count, total, offsets_us) VALUES (?, ?, ?, ?, ?)");
-  const addStack = db.prepare("INSERT INTO stacks (hash, frames) VALUES (?, ?) ON CONFLICT (hash) DO NOTHING");
+  const addStack = db.prepare("INSERT INTO stacks (hash, frames, bytes) VALUES (?, ?, ?) ON CONFLICT (hash) DO NOTHING");
   const readStack = db.prepare("SELECT id FROM stacks WHERE hash = ?");
-  const sweepStacks = db.prepare("DELETE FROM stacks WHERE refs <= 0");
   const readSize = db.prepare("SELECT rows, bytes FROM sizes WHERE signal = ?");
   const addResource = db.prepare("INSERT INTO resources (hash, attributes) VALUES (?, ?) ON CONFLICT (hash) DO NOTHING");
   const readResource = db.prepare("SELECT id FROM resources WHERE hash = ?");
@@ -718,18 +739,17 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
   /** The rows that the store deleted after it opened, by the key of the size row of each part */
   const totals = new Map<string, { aged: number; capped: number }>();
   /**
-   * A delete can leave a resource, a scope or a stack that no row uses. The next prune deletes them. The first prune
-   * after the open also sweeps, for a delete of an earlier process that stopped before its sweep.
+   * A delete can leave a resource or a scope that no row uses. The next prune deletes them. The first prune after the
+   * open also sweeps, for a delete of an earlier process that stopped before its sweep. A stack needs no sweep: the
+   * delete of its last sample deletes it in the same transaction, so the next read of the size has its bytes off.
    */
   let unusedContext = true;
-  let unusedStacks = true;
   const count = (part: Part, reason: "aged" | "capped", rows: number): void => {
     if (rows === 0) return;
     const total = totals.get(part.sizeKey) ?? { aged: 0, capped: 0 };
     total[reason] += rows;
     totals.set(part.sizeKey, total);
     unusedContext = true;
-    if (part === profilePart) unusedStacks = true;
   };
   const totalOf = (part: Part): SignalPrune => ({ aged: totals.get(part.sizeKey)?.aged ?? 0, capped: totals.get(part.sizeKey)?.capped ?? 0 });
 
@@ -935,7 +955,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
           const stackId = (stack: StackRow): number => {
             const known = stackIds.get(stack.hash);
             if (known !== undefined) return known;
-            addStack.run(stack.hash, stack.frames);
+            addStack.run(stack.hash, stack.frames, stackBytes(stack));
             const id = Number(readStack.get(stack.hash)?.["id"]);
             stackIds.set(stack.hash, id);
             return id;
@@ -978,19 +998,16 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         }
       }
       if (budget.complete) cursor = 0;
-      // The resources, the scopes and the stacks that no row uses: the triggers count the rows of each one. Each sweep
-      // reads its whole table, so it runs only after a delete of rows.
-      if (unusedContext || unusedStacks) {
-        const stacks = unusedStacks;
+      // The resources and the scopes that no row uses: the triggers count the rows of each one. Each sweep reads its
+      // whole table, so it runs only after a delete of rows.
+      if (unusedContext) {
         const sweepStart = clock();
         transaction(db, () => {
           sweepResources.run();
           sweepScopes.run();
-          if (stacks) sweepStacks.run();
         });
         step(budget, "sweep", clock() - sweepStart);
         unusedContext = false;
-        unusedStacks = false;
       }
       const vacuumStart = clock();
       vacuum(budget);
