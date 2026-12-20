@@ -77,7 +77,9 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/metrics` | The metrics of the sink as readings. Refer to [The metrics of the sink](#the-metrics-of-the-sink). |
 | `GET /api/slo` | The error budget of each SLO at the time of the request. Refer to [SLOs and error budgets](#slos-and-error-budgets). |
 | `GET /api/logs` | The log records of the window, the newest first. With `severity=<number>`, only the records from that severity number. With `text=<text>`, only the records whose body contains the text (case is ignored for A to Z). |
+| `GET /api/logs/page` | One page of the log records of `GET /api/logs`, with the same filters: `{ logs, total, next }`. `total` is the count of all the matching records. To get the next page, send `cursor=<next>`. `next` is null on the last page. |
 | `GET /api/traces` | The traces with a span in the window that matches each filter, the newest first: `name` (a span name, or a prefix with a last `*`), `minMs` (the least duration of the span), `status` (0, 1 or 2), `enduser` (a person) and `service`. Each trace has its root span, its time, its counts, its services and its persons (`endusers`). |
+| `GET /api/traces/page` | One page of the traces of `GET /api/traces`, with the same filters: `{ traces, total, next }`. `total` is the count of all the matching traces. To get the next page, send `cursor=<next>`. `next` is null on the last page. |
 | `GET /api/names?of=<signal>` | The names of the `metrics`, the `spans` or the `events` of the window, in the order of the names, each with its count, its newest time and its services |
 | `GET /api/names?of=labels` | The attribute keys of the log records and the events of the window, each with its count, its newest time and its services |
 | `GET /api/names?of=labels&label=<key>` | The values of one attribute key, as the text that a LogQL matcher compares, each with its count. The key `service` gives the services |

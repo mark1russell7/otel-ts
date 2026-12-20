@@ -54,6 +54,8 @@ Link: dist/links.d.ts#Link
 LinkKey: dist/links.d.ts#LinkKey
 LinkSignal: dist/links.d.ts#LinkSignal
 LinkedByView: dist/query.d.ts#LinkedByView
+LogPage: dist/pages.d.ts#LogPage
+LogPageWindow: dist/pages.d.ts#LogPageWindow
 type LogRow: dist/otlp.d.ts#LogRow
 LogView: dist/query.d.ts#LogView
 LogWindow: dist/query.d.ts#LogWindow
@@ -99,6 +101,7 @@ PROFILES: dist/index.d.ts#PROFILES
 PROMQL_LOOKBACK_MS: dist/promql.d.ts#PROMQL_LOOKBACK_MS
 PRUNE_BATCHES: dist/index.d.ts#PRUNE_BATCHES
 PRUNE_BUDGET_MS: dist/index.d.ts#PRUNE_BUDGET_MS
+PageWindow: dist/pages.d.ts#PageWindow
 type PointRow: dist/otlp.d.ts#PointRow
 PointView: dist/query.d.ts#PointView
 PointWindow: dist/query.d.ts#PointWindow
@@ -178,6 +181,8 @@ TRACE_ID_KEY: dist/coverage.d.ts#TRACE_ID_KEY
 TRACE_SHAPE_FLOOR_MEASURES: dist/shape-floor.d.ts#TRACE_SHAPE_FLOOR_MEASURES
 TRACE_SHAPE_MEASURES: dist/shape.d.ts#TRACE_SHAPE_MEASURES
 TraceDetail: dist/query.d.ts#TraceDetail
+TracePage: dist/pages.d.ts#TracePage
+TracePageWindow: dist/pages.d.ts#TracePageWindow
 TraceShape: dist/shape.d.ts#TraceShape
 TraceShapeBreak: dist/shape-floor.d.ts#TraceShapeBreak
 TraceShapeFloor: dist/shape-floor.d.ts#TraceShapeFloor
@@ -238,6 +243,9 @@ labelPaths: dist/logql.d.ts#labelPaths
 labelsQuery: dist/query.d.ts#labelsQuery
 lastShapeRun: dist/shape-check.d.ts#lastShapeRun
 linkTarget: dist/links.d.ts#linkTarget
+logFilter: dist/query.d.ts#logFilter
+logPage: dist/pages.d.ts#logPage
+logPageWindowProblems: dist/pages.d.ts#logPageWindowProblems
 logRows: dist/otlp.d.ts#logRows
 logWindowProblems: dist/query.d.ts#logWindowProblems
 logfmtValue: dist/logql.d.ts#logfmtValue
@@ -278,6 +286,9 @@ sloProblems: dist/slo.d.ts#sloProblems
 slowest: dist/query.d.ts#slowest
 spanRows: dist/otlp.d.ts#spanRows
 trace: dist/query.d.ts#trace
+traceFilter: dist/query.d.ts#traceFilter
+tracePage: dist/pages.d.ts#tracePage
+tracePageWindowProblems: dist/pages.d.ts#tracePageWindowProblems
 traceSearch: dist/query.d.ts#traceSearch
 traceShape: dist/shape.d.ts#traceShape
 traceShapeBreaks: dist/shape-floor.d.ts#traceShapeBreaks
@@ -722,6 +733,45 @@ export declare const spanRows: (body: TracesExport) => SpanRow[];
 ### dist/otlp.d.ts#valueOf
 export declare const valueOf: (value: AnyValue | undefined) => Value;
 
+### dist/pages.d.ts#LogPage
+export interface LogPage {
+    readonly logs: LogView[];
+    readonly total: number;
+    readonly next: string | null;
+}
+
+### dist/pages.d.ts#LogPageWindow
+export interface LogPageWindow extends LogWindow, PageWindow {
+}
+
+### dist/pages.d.ts#PageWindow
+export interface PageWindow {
+    readonly cursor?: string | undefined;
+}
+
+### dist/pages.d.ts#TracePage
+export interface TracePage {
+    readonly traces: TraceView[];
+    readonly total: number;
+    readonly next: string | null;
+}
+
+### dist/pages.d.ts#TracePageWindow
+export interface TracePageWindow extends TraceWindow, PageWindow {
+}
+
+### dist/pages.d.ts#logPage
+export declare const logPage: (db: DatabaseSync, window: LogPageWindow) => LogPage;
+
+### dist/pages.d.ts#logPageWindowProblems
+export declare const logPageWindowProblems: (window: LogPageWindow) => string[];
+
+### dist/pages.d.ts#tracePage
+export declare const tracePage: (db: DatabaseSync, window: TracePageWindow) => TracePage;
+
+### dist/pages.d.ts#tracePageWindowProblems
+export declare const tracePageWindowProblems: (window: TracePageWindow) => string[];
+
 ### dist/profile-otlp.d.ts#Frame
 export interface Frame {
     readonly name: string;
@@ -1076,6 +1126,9 @@ export declare const events: (db: DatabaseSync, window: EventWindow) => LogView[
 ### dist/query.d.ts#labelsQuery
 export declare const labelsQuery: (window: NameWindow) => SqlPart;
 
+### dist/query.d.ts#logFilter
+export declare const logFilter: (window: LogWindow) => SqlPart;
+
 ### dist/query.d.ts#logWindowProblems
 export declare const logWindowProblems: (window: LogWindow) => string[];
 
@@ -1108,6 +1161,9 @@ export declare const slowest: (db: DatabaseSync, window: Window) => SpanView[];
 
 ### dist/query.d.ts#trace
 export declare const trace: (db: DatabaseSync, traceId: string) => TraceDetail;
+
+### dist/query.d.ts#traceFilter
+export declare const traceFilter: (window: TraceWindow) => SqlPart;
 
 ### dist/query.d.ts#traceSearch
 export declare const traceSearch: (db: DatabaseSync, window: TraceWindow) => TraceView[];
@@ -1168,7 +1224,7 @@ export declare const retentionOf: (json: string) => RetentionRules;
 export declare const retentionProblems: (rules: RetentionRules) => string[];
 
 ### dist/routes.d.ts#QUERY_ROUTES
-export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/traceql", "GET /api/coverage", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/profiles", "GET /api/flame", "GET /api/health"];
+export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/logs/page", "GET /api/traces/page", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/traceql", "GET /api/coverage", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/profiles", "GET /api/flame", "GET /api/health"];
 
 ### dist/shape-check.d.ts#SHAPE_CHECK_EVERY_MS
 export declare const SHAPE_CHECK_EVERY_MS: number;
