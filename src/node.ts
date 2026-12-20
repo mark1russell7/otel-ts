@@ -126,7 +126,7 @@ export interface NodeTelemetry {
 
 /**
  * Start OpenTelemetry for a Node service: the loader hook first, then the SDK.
- * A second call before the `shutdown()` of the first is an error.
+ * A second call before the `shutdown()` of the first is an error. A call over an SDK outside otel-ts is an error too.
  */
 export function startNodeTelemetry(options: NodeTelemetryOptions = {}): NodeTelemetry {
   const env = options.env ?? process.env;
@@ -211,6 +211,9 @@ function startSdk(options: NodeTelemetryOptions, env: NodeJS.ProcessEnv, registe
     // The SDK registers its logger provider in @opentelemetry/api only. The copies of @opentelemetry/api-logs get it too.
     shareLoggerProvider(logs.getLoggerProvider());
   } catch (error) {
+    // The SDK can throw after it registered the context manager and the propagator. The claim passed, so no other
+    // part had a global of the context. Remove them, else a next start reads them as an SDK outside otel-ts.
+    for (const api of [trace, propagation, context]) api.disable();
     release();
     throw error;
   }

@@ -46,6 +46,8 @@ const managers: EntryContextManagers = {
  *
  * @throws For `contextManager: "async"`: async-browser-context cannot share
  * the page with zone.js. Import `init` from `@mark1russell7/otel-ts`.
+ * @throws With tracing on, when a part of the program registered the context
+ * already, also an SDK outside otel-ts.
  */
 export function init(config?: OtelTsConfig): Types.OtelTsInstance {
   return initWith(managers, config);
