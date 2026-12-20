@@ -5,7 +5,7 @@
 import { applyFieldOverrides, createTheme, dateTime, FieldColorModeId, FieldType, toDataFrame, type DataFrame, type GrafanaTheme2 } from "@grafana/data";
 import { GraphDrawStyle, LegendDisplayMode, StackingMode } from "@grafana/schema";
 import { Alert, Badge, type BadgeColor, Button, Combobox, EmptyState, RadioButtonGroup, Tab, TabsBar, ThemeContext, TimeSeries } from "@grafana/ui";
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import {
   attributeEntries,
   levelOf,
@@ -35,6 +35,9 @@ import { MetricsView } from "./metrics-view.tsx";
 import { linkSearch, type ViewLink } from "./link.ts";
 import { firstSaved, firstTab } from "./start.ts";
 import { TracesView } from "./traces-view.tsx";
+import { RangeControls } from "./range-controls.tsx";
+import { dragRange, shiftRange, zoomOut } from "./range.ts";
+import { ChartRangeContext, ChartZoom } from "./zoom.tsx";
 
 /** The properties of the page */
 export interface AppProps {
@@ -63,6 +66,10 @@ export interface AppProps {
   readonly service?: string | undefined;
   /** The id of the first time range preset, for example `6h`. The default is `1h`. */
   readonly range?: string | undefined;
+  /** The start of the first absolute range, in milliseconds since the epoch. With `to`, it takes the place of `range`. */
+  readonly from?: number | undefined;
+  /** The end of the first absolute range, in milliseconds since the epoch */
+  readonly to?: number | undefined;
   /** This function gets the view of the page as a link: first, and then after each change of the view. */
   readonly onLink?: ((link: ViewLink) => void) | undefined;
 }
@@ -266,7 +273,9 @@ const LogRecords = ({ rows, range, theme, width, narrow, onTrace }: RecordsProps
           timeRange={{ from: dateTime(range.fromMs), to: dateTime(range.toMs), raw: { from: dateTime(range.fromMs), to: dateTime(range.toMs) } }}
           timeZone="browser"
           legend={{ showLegend: !narrow, displayMode: LegendDisplayMode.List, placement: "right", calcs: [] }}
-        />
+        >
+          {(config) => <ChartZoom config={config} />}
+        </TimeSeries>
       ) : null}
       <ol style={{ listStyle: "none", margin: "12px 0 0", padding: 0, fontSize: theme.typography.bodySmall.fontSize }} aria-label="Log records">
         {rows.map((row, i) => (
@@ -405,18 +414,35 @@ export const App = (props: AppProps): ReactNode => {
   // The last LogQL query of the logs view stays when the tab changes, and its link opens the LogQL mode again.
   const [logsQuery, setLogsQuery] = useState(logql);
   const [preset, setPreset] = useState(() => RANGE_PRESETS.find((p) => p.id === props.range)?.id ?? "1h");
+  // An absolute range takes the place of the preset. A zoom, a shift, a drag on a chart or the typed range sets it.
+  const [absolute, setAbsolute] = useState<TimeRange | undefined>(() =>
+    props.from !== undefined && props.to !== undefined && props.to > props.from ? { fromMs: props.from, toMs: props.to } : undefined,
+  );
   const [service, setService] = useState(props.service ?? "");
   const [reload, setReload] = useState(0);
   // The open trace and the span whose details it opens first. A link of a log record or of a span changes both.
   const [target, setTarget] = useState<{ readonly traceId: string | undefined; readonly span: string | undefined }>({ traceId: trace, span });
   // The range ends at the time of the last choice or reload, so the queries of one view read one range.
-  const range = useMemo(() => rangeOf(preset, now()), [preset, reload, now]);
+  const range = useMemo(() => absolute ?? rangeOf(preset, now()), [absolute, preset, reload, now]);
+  const pickPreset = (id: string): void => {
+    setPreset(id);
+    setAbsolute(undefined);
+  };
+  const onChartRange = useCallback(
+    (fromMs: number, toMs: number): void => {
+      const dragged = dragRange(fromMs, toMs, now());
+      if (dragged !== null) setAbsolute(dragged);
+    },
+    [now],
+  );
   const services = useLoad(async () => readServices(await query("services", serviceParams(range))), [query, range.fromMs, range.toMs]);
   const serviceOptions = [{ label: "All services", value: "" }, ...(services.state === "done" ? services.data.map((s) => ({ label: s.service, value: s.service })) : [])];
   const link: ViewLink = {
     tab,
     service: service === "" ? undefined : service,
-    range: preset,
+    range: absolute === undefined ? preset : undefined,
+    from: absolute?.fromMs,
+    to: absolute?.toMs,
     saved: savedView,
     logql: logsQuery,
     promql: metricsQuery,
@@ -442,7 +468,7 @@ export const App = (props: AppProps): ReactNode => {
         data-otel-sink-ui=""
         data-mode={mode}
         data-tab={tab}
-        data-range={preset}
+        data-range={absolute === undefined ? preset : "absolute"}
         data-service={service}
         style={{
           background: colorsOf(theme).canvas,
@@ -466,7 +492,21 @@ export const App = (props: AppProps): ReactNode => {
               loading={services.state === "loading"}
             />
           </div>
-          <RadioButtonGroup aria-label="Time range" options={RANGE_PRESETS.map((p) => ({ label: p.label, value: p.id }))} value={preset} onChange={setPreset} size="sm" />
+          <RadioButtonGroup
+            aria-label="Time range"
+            options={RANGE_PRESETS.map((p) => ({ label: p.label, value: p.id }))}
+            value={absolute === undefined ? preset : ""}
+            onChange={pickPreset}
+            size="sm"
+          />
+          <RangeControls
+            range={range}
+            absolute={absolute !== undefined}
+            onBack={() => setAbsolute(shiftRange(range, -1, now()))}
+            onForward={() => setAbsolute(shiftRange(range, 1, now()))}
+            onZoomOut={() => setAbsolute(zoomOut(range, now()))}
+            onAbsolute={setAbsolute}
+          />
           <Button size="sm" variant="secondary" onClick={() => setReload((n) => n + 1)}>
             Reload
           </Button>
@@ -479,6 +519,7 @@ export const App = (props: AppProps): ReactNode => {
             {mode === "dark" ? "Light" : "Dark"}
           </Button>
         </header>
+        <ChartRangeContext.Provider value={onChartRange}>
         <TabsBar>
           {TABS.map((t) => (
             <Tab key={t.id} label={t.label} active={tab === t.id} onChangeTab={() => setTab(t.id)} />
@@ -504,6 +545,7 @@ export const App = (props: AppProps): ReactNode => {
         ) : null}
         {tab === "metrics" ? <MetricsView query={query} range={range} service={service} theme={theme} reload={reload} first={metricsQuery} onRun={setMetricsQuery} /> : null}
         {tab === "profiles" ? <ProfilesView query={query} range={range} service={service} theme={theme} reload={reload} /> : null}
+        </ChartRangeContext.Provider>
       </div>
     </ThemeContext.Provider>
   );
