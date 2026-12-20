@@ -69,9 +69,9 @@
     "@mark1russell7/text": "^0.0.30"
   },
   "devDependencies": {
-    "@grafana/data": "13.3.2",
-    "@grafana/schema": "13.3.2",
-    "@grafana/ui": "13.3.2",
+    "@grafana/data": "13.4.0",
+    "@grafana/schema": "13.4.0",
+    "@grafana/ui": "13.4.0",
     "@mark1russell7/cue": "^2.0.0",
     "@mark1russell7/rigor-generators": "^0.2.10",
     "@types/react": "^19.2.0",
