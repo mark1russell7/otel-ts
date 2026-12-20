@@ -1,0 +1,4 @@
+{
+  "source": "https://grafana.com/docs/loki/latest/reference/loki-http-api/#query-labels",
+  "body": { "status": "success", "data": ["foo", "bar", "baz"] }
+}

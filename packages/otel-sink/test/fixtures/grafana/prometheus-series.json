@@ -1,0 +1,7 @@
+{
+  "source": "https://prometheus.io/docs/prometheus/latest/querying/api/#finding-series-by-label-matchers",
+  "body": {
+    "status": "success",
+    "data": [{ "__name__": "up", "job": "prometheus", "instance": "localhost:9090" }]
+  }
+}

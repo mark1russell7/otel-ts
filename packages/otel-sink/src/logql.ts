@@ -573,7 +573,7 @@ export const seriesSql = (plan: LogqlPlan, window: Window, nowMs: number, stepMs
 };
 
 /** The label name of an attribute key: each character that is not a letter, a digit or `_` becomes `_`, as in Loki */
-const labelNameOf = (key: string): string => key.replace(/[^A-Za-z0-9_]/g, "_");
+export const labelNameOf = (key: string): string => key.replace(/[^A-Za-z0-9_]/g, "_");
 
 const labelText = (value: unknown): string => (typeof value === "string" ? value : JSON.stringify(value));
 
