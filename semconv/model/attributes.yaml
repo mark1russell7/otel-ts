@@ -9,6 +9,8 @@ groups:
     brief: The resource attributes of a page that otel-ts sends.
     attributes:
       - ref: service.name
+      - ref: service.version
+      - ref: service.instance.id
       - ref: browser.brands
       - ref: browser.platform
       - ref: browser.mobile
@@ -147,3 +149,145 @@ groups:
         stability: development
         brief: False when a limit of the scan stopped the walk before the end of the window and before the limit of traces.
         examples: [true]
+
+  - id: otel_ts.node.resource
+    type: attribute_group
+    display_name: Node resource attributes
+    brief: The attributes of the resource that the Node entries of otel-ts detect.
+    attributes:
+      - ref: host.name
+      - ref: host.id
+      - ref: host.arch
+      - ref: os.type
+      - ref: os.version
+      - ref: process.pid
+      - ref: process.executable.name
+      - ref: process.executable.path
+      - ref: process.command
+      - ref: process.command_args
+      - ref: process.owner
+      - ref: process.runtime.name
+      - ref: process.runtime.version
+      - ref: process.runtime.description
+      - ref: telemetry.sdk.language
+      - ref: telemetry.sdk.name
+      - ref: telemetry.sdk.version
+
+  - id: otel_ts.spans
+    type: attribute_group
+    display_name: Span attributes
+    brief: The attributes of the conventions on the spans of otel-ts and of the instrumentations that init() starts.
+    attributes:
+      - ref: session.id
+      - ref: error.type
+      - ref: http.request.method
+      - ref: http.request.method_original
+      - ref: http.response.status_code
+      - ref: server.address
+      - ref: server.port
+      - ref: url.full
+      - ref: url.template
+
+  - id: otel_ts.node.runtime
+    type: attribute_group
+    display_name: Node runtime metric attributes
+    brief: The attributes of the runtime metrics of the entry /node/env.
+    attributes:
+      - ref: nodejs.eventloop.state
+      - ref: v8js.gc.type
+      - ref: v8js.heap.space.name
+      - ref: v8js.resource.type
+
+  - id: registry.otel_ts.context
+    type: attribute_group
+    display_name: Common context keys
+    brief: The common context keys that the registry defines (the entry /context of otel-ts).
+    attributes:
+      # The conventions have this name, and they exclude it from a reference of another registry
+      - id: enduser.id
+        type: string
+        stability: development
+        brief: The id of the person, as the conventions define it.
+        examples: ["user-1"]
+      - id: request.id
+        type: string
+        stability: development
+        brief: The id of one call of a procedure.
+        examples: ["req-1"]
+      - id: record.id
+        type: string
+        stability: development
+        brief: The id of the record or the node that the signal is about.
+        examples: ["node-1"]
+
+  - id: registry.otel_ts.user_interaction
+    type: attribute_group
+    display_name: User interaction attributes
+    brief: The attributes that the user interaction instrumentation of OpenTelemetry puts on its spans.
+    attributes:
+      - id: event_type
+        type: string
+        stability: development
+        brief: The type of the event of the user.
+        examples: ["click"]
+      - id: target_element
+        type: string
+        stability: development
+        brief: The tag of the element of the event.
+        examples: ["BUTTON"]
+      - id: target_xpath
+        type: string
+        stability: development
+        brief: The XPath of the element of the event.
+        examples: ["//*[@id=\"go\"]"]
+
+  - id: registry.otel_ts.long_task
+    type: attribute_group
+    display_name: Long task attributes
+    brief: The attributes that the long task instrumentation of OpenTelemetry puts on its spans.
+    attributes:
+      - id: longtask.name
+        type: string
+        stability: development
+        brief: The name of the long task entry.
+        examples: ["self"]
+      - id: longtask.entry_type
+        type: string
+        stability: development
+        brief: The type of the performance entry.
+        examples: ["longtask"]
+      - id: longtask.duration
+        type: double
+        stability: development
+        brief: The duration of the long task, in milliseconds.
+        examples: [90.5]
+      - id: longtask.attribution.name
+        type: string
+        stability: development
+        brief: The name of the attribution of the long task.
+        examples: ["unknown"]
+      - id: longtask.attribution.entry_type
+        type: string
+        stability: development
+        brief: The type of the attribution entry.
+        examples: ["taskattribution"]
+      - id: longtask.attribution.container_type
+        type: string
+        stability: development
+        brief: The type of the container of the task.
+        examples: ["window"]
+      - id: longtask.attribution.container_src
+        type: string
+        stability: development
+        brief: The source of the container of the task.
+        examples: ["https://example.com/frame"]
+      - id: longtask.attribution.container_id
+        type: string
+        stability: development
+        brief: The id of the container of the task.
+        examples: ["frame-1"]
+      - id: longtask.attribution.container_name
+        type: string
+        stability: development
+        brief: The name of the container of the task.
+        examples: ["ads"]
