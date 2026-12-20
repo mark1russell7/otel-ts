@@ -231,6 +231,7 @@ export const sampleShapeRecord = (nowMs: number): unknown => {
  * demo has no sink. The route `names` answers the names of the sample metrics, and with `of=labels` the attribute keys
  * and the values of the sample log records. The route `flame` answers one fixed flame graph.
  * The route `trace-shape/ratchet` answers a record of daily checks with one loss and one quiet measure.
+ * The routes `logs/page` and `traces/page` answer pages with a total and a cursor, as the sink does.
  * A route with no sample data answers an empty array.
  */
 export const sampleQuery = (nowMs: number): SinkQuery => {
@@ -241,7 +242,9 @@ export const sampleQuery = (nowMs: number): SinkQuery => {
     if (route === "names") return params["of"] === "labels" ? sampleLabels(nowMs, logs, params) : sampleMetricNames(nowMs, metrics, params);
     if (route === "promql") return samplePromql(nowMs, metrics, params);
     if (route === "services") return sampleServices();
-    if (route === "traces") return searchTraces(nowMs, traces, params);
+    if (route === "traces") return searchTraces(nowMs, traces, params).slice(0, numberParam(params, "limit") ?? 100);
+    if (route === "traces/page") return samplePage(searchTraces(nowMs, traces, params), "traces", params);
+    if (route === "logs/page") return samplePage(filterLogs(nowMs, logs, params), "logs", params);
     if (route === "trace") {
       const id = String(params["id"] ?? "").toLowerCase();
       const k = traces.findIndex((t) => t.traceId === id);
@@ -256,26 +259,41 @@ export const sampleQuery = (nowMs: number): SinkQuery => {
     if (route === "flame") return sampleFlame(params);
     if (route === "trace-shape/ratchet") return sampleShapeRecord(nowMs);
     if (route !== "logs") return [];
-    const since = numberParam(params, "since") ?? nowMs - 3_600_000;
-    const until = numberParam(params, "until") ?? nowMs;
-    const severity = numberParam(params, "severity");
-    const limit = numberParam(params, "limit") ?? 100;
-    const service = params["service"];
-    return logs
-      .filter((r) => r.timeMs >= since && r.timeMs <= until)
-      .filter((r) => service === undefined || r.service === service)
-      .filter((r) => severity === undefined || (r.severity ?? 0) >= severity)
-      .slice(0, limit);
+    return filterLogs(nowMs, logs, params).slice(0, numberParam(params, "limit") ?? 100);
   };
 };
 
-/** The trace search of the sample: the filters of the route `traces` of the sink over the spans of each trace. */
+/** The sample log records that match the filters `since`, `until`, `service` and `severity` of the route `logs`, newest first */
+const filterLogs = (nowMs: number, logs: readonly LogRow[], params: SinkParams): LogRow[] => {
+  const since = numberParam(params, "since") ?? nowMs - 3_600_000;
+  const until = numberParam(params, "until") ?? nowMs;
+  const severity = numberParam(params, "severity");
+  const service = params["service"];
+  return logs
+    .filter((r) => r.timeMs >= since && r.timeMs <= until)
+    .filter((r) => service === undefined || r.service === service)
+    .filter((r) => severity === undefined || (r.severity ?? 0) >= severity);
+};
+
+/**
+ * This function gives one page of the matches in the shape of a page route of the sink: the rows in the field `field`,
+ * `total` and `next`. The sample data does not change, so its cursor is the position of the next row. A sink uses a
+ * cursor of the time and the row of the last record.
+ */
+const samplePage = <T>(all: readonly T[], field: string, params: SinkParams): Record<string, unknown> => {
+  const limit = numberParam(params, "limit") ?? 100;
+  const from = Number(params["cursor"] ?? 0);
+  const start = Number.isSafeInteger(from) && from > 0 ? from : 0;
+  const rows = all.slice(start, start + limit);
+  return { [field]: rows, total: all.length, next: start + limit < all.length ? String(start + limit) : null };
+};
+
+/** The trace search of the sample: the filters of the route `traces` of the sink over the spans of each trace, with no limit. */
 const searchTraces = (nowMs: number, traces: readonly TraceRow[], params: SinkParams): TraceRow[] => {
   const since = numberParam(params, "since") ?? nowMs - 3_600_000;
   const until = numberParam(params, "until") ?? nowMs;
   const minMs = numberParam(params, "minMs");
   const status = numberParam(params, "status");
-  const limit = numberParam(params, "limit") ?? 100;
   const service = params["service"];
   const name = params["name"];
   const enduser = params["enduser"];
@@ -291,8 +309,7 @@ const searchTraces = (nowMs: number, traces: readonly TraceRow[], params: SinkPa
           (status === undefined || s.status === status) &&
           (enduser === undefined || spanPerson(s) === enduser),
       ),
-    )
-    .slice(0, limit);
+    );
 };
 
 /** The part of LogQL that the sample answers. A sink answers a larger part. */

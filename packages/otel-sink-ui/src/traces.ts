@@ -3,8 +3,8 @@
  * It also has the decoders of the answers of the routes `traces` and `trace` of otel-sink.
  */
 import { arrayOf, numberOf, readArray, readText, recordOf, textOf } from "@mark1russell7/optional/read";
-import type { LogRow, Resource, Scope, SinkParams, TimeRange } from "./model.ts";
-import { readLogs, readResource, readScope } from "./model.ts";
+import type { LogRow, Page, Resource, Scope, SinkParams, SinkQuery, TimeRange } from "./model.ts";
+import { queryPage, readLogs, readPage, readResource, readScope } from "./model.ts";
 
 /** The most traces of one search */
 export const TRACE_LIMIT = 100;
@@ -201,6 +201,13 @@ const readLinkedBy = (value: unknown): LinkedBy | undefined => {
 
 /** This function decodes the answer of the route `traces`: an array, or the field `traces`. It skips a row that is not a trace. */
 export const readTraces = (answer: unknown): readonly TraceRow[] => readArray(answer, readTraceRow) ?? arrayOf(answer, "traces", readTraceRow) ?? [];
+
+/** This function decodes the answer of the route `traces/page`: `{ traces, total, next }`. */
+export const readTracePage = (answer: unknown): Page<TraceRow> => readPage(answer, "traces", readTraceRow);
+
+/** This function reads a page of a trace search: the route `traces/page`, or the route `traces` for a query function with no pages. */
+export const queryTracePage = (query: SinkQuery, filter: TraceFilter, cursor: string | undefined): Promise<Page<TraceRow>> =>
+  queryPage(query, { route: "traces/page", field: "traces", fallback: "traces", readRows: readTraces, readRow: readTraceRow, params: traceParams(filter), cursor });
 
 /**
  * This function decodes the answer of the route `trace`: its spans, its logs and the links into it. It skips a row

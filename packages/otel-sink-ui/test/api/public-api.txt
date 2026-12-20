@@ -26,6 +26,8 @@ METRIC_NAME_LIMIT: dist/metrics.d.ts#METRIC_NAME_LIMIT
 MetricName: dist/metrics.d.ts#MetricName
 OpenTrace: dist/traces.d.ts#OpenTrace
 PROMQL_EXAMPLES: dist/metrics.d.ts#PROMQL_EXAMPLES
+Page: dist/model.d.ts#Page
+PageRead: dist/model.d.ts#PageRead
 PromqlFilter: dist/metrics.d.ts#PromqlFilter
 QueryExample: dist/model.d.ts#QueryExample
 QueryFilter: dist/model.d.ts#QueryFilter
@@ -86,6 +88,7 @@ Waterfall: dist/traces.d.ts#Waterfall
 WaterfallRow: dist/traces.d.ts#WaterfallRow
 attributeEntries: dist/model.d.ts#attributeEntries
 attributeText: dist/model.d.ts#attributeText
+countText: dist/model.d.ts#countText
 durationText: dist/traces.d.ts#durationText
 eventPlace: dist/traces.d.ts#eventPlace
 histogramQueries: dist/metrics.d.ts#histogramQueries
@@ -111,14 +114,19 @@ positionOf: dist/model.d.ts#positionOf
 problemOf: dist/model.d.ts#problemOf
 promqlParams: dist/metrics.d.ts#promqlParams
 promqlSeriesName: dist/metrics.d.ts#promqlSeriesName
+queryLogPage: dist/model.d.ts#queryLogPage
+queryPage: dist/model.d.ts#queryPage
+queryTracePage: dist/traces.d.ts#queryTracePage
 rangeOf: dist/model.d.ts#rangeOf
 readLabelRows: dist/labels.d.ts#readLabelRows
 readLink: dist/link.d.ts#readLink
+readLogPage: dist/model.d.ts#readLogPage
 readLogql: dist/model.d.ts#readLogql
 readLogqlLogs: dist/model.d.ts#readLogqlLogs
 readLogqlSeries: dist/model.d.ts#readLogqlSeries
 readLogs: dist/model.d.ts#readLogs
 readMetricNames: dist/metrics.d.ts#readMetricNames
+readPage: dist/model.d.ts#readPage
 readPromql: dist/metrics.d.ts#readPromql
 readResource: dist/model.d.ts#readResource
 readScope: dist/model.d.ts#readScope
@@ -126,6 +134,7 @@ readSeries: dist/model.d.ts#readSeries
 readServices: dist/model.d.ts#readServices
 readShapeRecord: dist/shape.d.ts#readShapeRecord
 readTrace: dist/traces.d.ts#readTrace
+readTracePage: dist/traces.d.ts#readTracePage
 readTraceql: dist/traceql.d.ts#readTraceql
 readTraces: dist/traces.d.ts#readTraces
 resourceEntries: dist/model.d.ts#resourceEntries
@@ -156,6 +165,7 @@ traceqlCountText: dist/traceql.d.ts#traceqlCountText
 traceqlParams: dist/traceql.d.ts#traceqlParams
 valueText: dist/model.d.ts#valueText
 waterfall: dist/traces.d.ts#waterfall
+withCursor: dist/model.d.ts#withCursor
 withLink: dist/link.d.ts#withLink
 withSelector: dist/labels.d.ts#withSelector
 
@@ -329,6 +339,24 @@ export type LogqlResult = LogqlLogsResult | LogqlSeriesResult;
 export interface LogqlSeriesResult extends SeriesResult {
 }
 
+### dist/model.d.ts#Page
+export interface Page<T> {
+    readonly rows: readonly T[];
+    readonly total: number | undefined;
+    readonly next: string | null;
+}
+
+### dist/model.d.ts#PageRead
+export interface PageRead<T> {
+    readonly route: SinkRoute;
+    readonly field: string;
+    readonly fallback: SinkRoute;
+    readonly readRows: (answer: unknown) => readonly T[];
+    readonly readRow: (value: unknown) => T | undefined;
+    readonly params: SinkParams;
+    readonly cursor: string | undefined;
+}
+
 ### dist/model.d.ts#QueryExample
 export interface QueryExample {
     readonly label: string;
@@ -421,7 +449,7 @@ export type SinkParams = Readonly<Record<string, string | number>>;
 export type SinkQuery = (route: SinkRoute, params: SinkParams) => Promise<unknown>;
 
 ### dist/model.d.ts#SinkRoute
-export type SinkRoute = "logs" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "traceql" | "flame" | "trace-shape/ratchet";
+export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "traceql" | "flame" | "trace-shape/ratchet";
 
 ### dist/model.d.ts#TabId
 export type TabId = "logs" | "traces" | "metrics" | "profiles";
@@ -447,6 +475,9 @@ export declare const attributeEntries: (attributes: Readonly<Record<string, unkn
 ### dist/model.d.ts#attributeText
 export declare const attributeText: (value: unknown) => string;
 
+### dist/model.d.ts#countText
+export declare const countText: (shown: number, total: number | undefined, noun: string, limit?: number) => string;
+
 ### dist/model.d.ts#levelOf
 export declare const levelOf: (severity: number | null) => SeverityLevel | undefined;
 
@@ -465,8 +496,17 @@ export declare const positionOf: (error: unknown) => number | undefined;
 ### dist/model.d.ts#problemOf
 export declare const problemOf: (error: unknown) => string;
 
+### dist/model.d.ts#queryLogPage
+export declare const queryLogPage: (query: SinkQuery, filter: LogFilter, cursor: string | undefined) => Promise<Page<LogRow>>;
+
+### dist/model.d.ts#queryPage
+export declare const queryPage: <T>(query: SinkQuery, read: PageRead<T>) => Promise<Page<T>>;
+
 ### dist/model.d.ts#rangeOf
 export declare const rangeOf: (presetId: string, nowMs: number) => TimeRange;
+
+### dist/model.d.ts#readLogPage
+export declare const readLogPage: (answer: unknown) => Page<LogRow>;
 
 ### dist/model.d.ts#readLogql
 export declare const readLogql: (answer: unknown) => LogqlResult | undefined;
@@ -479,6 +519,9 @@ export declare const readLogqlSeries: (answer: unknown) => LogqlSeriesResult;
 
 ### dist/model.d.ts#readLogs
 export declare const readLogs: (answer: unknown) => LogRow[];
+
+### dist/model.d.ts#readPage
+export declare const readPage: <T>(answer: unknown, field: string, item: (value: unknown) => T | undefined) => Page<T>;
 
 ### dist/model.d.ts#readResource
 export declare const readResource: (value: unknown) => Resource | null;
@@ -512,6 +555,9 @@ export declare const severityName: (severity: number | null) => string;
 
 ### dist/model.d.ts#valueText
 export declare const valueText: (value: number) => string;
+
+### dist/model.d.ts#withCursor
+export declare const withCursor: (params: SinkParams, cursor: string | undefined) => SinkParams;
 
 ### dist/mount.d.ts#MountOptions
 export interface MountOptions {
@@ -863,8 +909,14 @@ export declare const personChoices: (known: readonly string[], rows: readonly Pi
 ### dist/traces.d.ts#personText
 export declare const personText: (endusers: readonly string[]) => string;
 
+### dist/traces.d.ts#queryTracePage
+export declare const queryTracePage: (query: SinkQuery, filter: TraceFilter, cursor: string | undefined) => Promise<Page<TraceRow>>;
+
 ### dist/traces.d.ts#readTrace
 export declare const readTrace: (answer: unknown) => TraceDetail;
+
+### dist/traces.d.ts#readTracePage
+export declare const readTracePage: (answer: unknown) => Page<TraceRow>;
 
 ### dist/traces.d.ts#readTraces
 export declare const readTraces: (answer: unknown) => readonly TraceRow[];

@@ -385,23 +385,25 @@ export const logWindowProblems = (window: LogWindow): string[] => {
  * contains the text. The text search reads each body of the window: it has no index.
  */
 export const logs = (db: DatabaseSync, window: LogWindow): LogView[] => {
-  const severity = window.severity === undefined ? "" : " AND severity >= ?";
-  const text = window.text === undefined ? "" : " AND body LIKE ? ESCAPE '\\'";
+  const filter = logFilter(window);
   return readTransaction(db, () =>
-    logsOf(
-      db,
-      db
-        .prepare(`SELECT ${LOG_COLUMNS} FROM ${ALL_LOGS} WHERE time_ns >= ?${severity}${text}${serviceFilter(window, "time_ns")} ORDER BY time_ns DESC LIMIT ?`)
-        .all(
-          sinceNs(window),
-          ...(window.severity === undefined ? [] : [window.severity]),
-          ...(window.text === undefined ? [] : [containsOf(window.text)]),
-          ...serviceParam(window),
-          window.limit,
-        ),
-    ),
+    logsOf(db, db.prepare(`SELECT ${LOG_COLUMNS} FROM ${ALL_LOGS} WHERE ${filter.sql} ORDER BY time_ns DESC LIMIT ?`).all(...filter.params, window.limit)),
   );
 };
+
+/**
+ * This function gives the filter of a query of logs: the SQL after WHERE, and its parameters. It reads the columns
+ * `time_ns`, `severity`, `body` and `service`. The logs and the pages of logs use it.
+ */
+export const logFilter = (window: LogWindow): SqlPart => ({
+  sql: `time_ns >= ?${window.severity === undefined ? "" : " AND severity >= ?"}${window.text === undefined ? "" : " AND body LIKE ? ESCAPE '\\'"}${serviceFilter(window, "time_ns")}`,
+  params: [
+    sinceNs(window),
+    ...(window.severity === undefined ? [] : [window.severity]),
+    ...(window.text === undefined ? [] : [containsOf(window.text)]),
+    ...serviceParam(window),
+  ],
+});
 
 /** The count and the buckets of a histogram point */
 export interface HistogramView {
@@ -506,6 +508,15 @@ export const traceWindowProblems = (window: TraceWindow): string[] => {
  * that stops after a few traces reads a few rows, for each size of the window and of the table.
  */
 export const traceWalk = (window: TraceWindow): SqlPart => {
+  const filter = traceFilter(window);
+  return { sql: `SELECT trace_id FROM spans WHERE ${filter.sql} ORDER BY start_ns DESC`, params: filter.params };
+};
+
+/**
+ * This function gives the filter of a trace search: the SQL after WHERE, and its parameters. A span matches when it
+ * starts in the window and matches each filter. The walk and the pages of traces use it.
+ */
+export const traceFilter = (window: TraceWindow): SqlPart => {
   const person = enduserFilter(window.enduser);
   const filters = [
     window.name === undefined ? "" : " AND name GLOB ?",
@@ -519,10 +530,7 @@ export const traceWalk = (window: TraceWindow): SqlPart => {
     ...(window.status === undefined ? [] : [window.status]),
     ...person.params,
   ];
-  return {
-    sql: `SELECT trace_id FROM spans WHERE start_ns >= ?${filters}${serviceFilter(window)} ORDER BY start_ns DESC`,
-    params: [sinceNs(window), ...params, ...serviceParam(window)],
-  };
+  return { sql: `start_ns >= ?${filters}${serviceFilter(window)}`, params: [sinceNs(window), ...params, ...serviceParam(window)] };
 };
 
 /**

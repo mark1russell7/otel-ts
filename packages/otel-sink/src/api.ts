@@ -32,6 +32,7 @@ import {
   type TraceWindow,
   type Window,
 } from "./query.ts";
+import { logPage, logPageWindowProblems, tracePage, tracePageWindowProblems, type LogPageWindow, type TracePageWindow } from "./pages.ts";
 import { LINKS } from "./links.ts";
 import { budget, type Slo } from "./slo.ts";
 import { logql, LogqlError, logqlWindowProblems, type LogqlWindow } from "./logql.ts";
@@ -243,6 +244,15 @@ export const logWindowOf = (url: string | undefined, nowMs: number): LogWindow =
   return { ...windowOf(url, nowMs), ...(severity === null ? {} : { severity: Number(severity) }), ...(text === null ? {} : { text }) };
 };
 
+/** This function gives the cursor of a page: the parameter `cursor`. An empty text gives no cursor, so the first page. */
+const cursorOf = (url: string | undefined): { readonly cursor?: string } => {
+  const cursor = new URL(url ?? "/", "http://sink").searchParams.get("cursor");
+  return cursor === null || cursor === "" ? {} : { cursor };
+};
+
+/** This function gives the window of a page of logs: the window of logs and the `cursor` of the query string. */
+export const logPageWindowOf = (url: string | undefined, nowMs: number): LogPageWindow => ({ ...logWindowOf(url, nowMs), ...cursorOf(url) });
+
 /** This function gives the person of a query string: the parameter `enduser`. An empty text gives no person. */
 const enduserOf = (query: URLSearchParams): { readonly enduser?: string } => {
   const enduser = query.get("enduser");
@@ -269,6 +279,9 @@ export const traceWindowOf = (url: string | undefined, nowMs: number): TraceWind
     ...enduserOf(query),
   };
 };
+
+/** This function gives the window of a page of the trace search: the window of the search and the `cursor` of the query string. */
+export const tracePageWindowOf = (url: string | undefined, nowMs: number): TracePageWindow => ({ ...traceWindowOf(url, nowMs), ...cursorOf(url) });
 
 /** This function gives the window of a LogQL query: the window, `query` and `step` (in milliseconds) of the query string. */
 export const logqlWindowOf = (url: string | undefined, nowMs: number): LogqlWindow => {
@@ -342,6 +355,8 @@ const problemsOf = (route: (typeof QUERY_ROUTES)[number], url: string | undefine
   if (route === "GET /api/points") return pointWindowProblems(pointWindowOf(url, nowMs));
   if (route === "GET /api/logs") return logWindowProblems(logWindowOf(url, nowMs));
   if (route === "GET /api/traces") return traceWindowProblems(traceWindowOf(url, nowMs));
+  if (route === "GET /api/logs/page") return logPageWindowProblems(logPageWindowOf(url, nowMs));
+  if (route === "GET /api/traces/page") return tracePageWindowProblems(tracePageWindowOf(url, nowMs));
   if (route === "GET /api/names") return nameWindowProblems(nameWindowOf(url, nowMs));
   if (route === "GET /api/coverage") return coverageWindowProblems(coverageWindowOf(url, nowMs));
   if (route === "GET /api/logql") return logqlWindowProblems(logqlWindowOf(url, nowMs), nowMs);
@@ -421,6 +436,9 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   http.mount(query("GET /api/logs", (window, req) => logs(store().db, { ...logWindowOf(req.url, 0), ...window }), now));
   // The search of traces by their spans, and the names of each signal for the pickers of a page
   http.mount(query("GET /api/traces", (window, req) => traceSearch(store().db, { ...traceWindowOf(req.url, 0), ...window }), now));
+  // A page of the logs and of the trace search, with the count of all the matches and the cursor of the next page
+  http.mount(query("GET /api/logs/page", (window, req) => logPage(store().db, { ...logPageWindowOf(req.url, 0), ...window }), now));
+  http.mount(query("GET /api/traces/page", (window, req) => tracePage(store().db, { ...tracePageWindowOf(req.url, 0), ...window }), now));
   http.mount(query("GET /api/names", (window, req) => names(store().db, { ...nameWindowOf(req.url, 0), ...window }), now));
   // The coverage of the context keys: the share of the records of each service and each signal that carry each key
   http.mount(query("GET /api/coverage", (window, req) => coverage(store().db, { ...coverageWindowOf(req.url, 0), ...window }), now));

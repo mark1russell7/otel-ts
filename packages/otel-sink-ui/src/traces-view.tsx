@@ -17,12 +17,11 @@ import {
   personChoices,
   personText,
   readTrace,
-  readTraces,
+  queryTracePage,
+  TRACE_LIMIT,
   shortId,
   SPAN_KINDS,
   SPAN_STATUS,
-  TRACE_LIMIT,
-  traceParams,
   waterfall,
   type LinkedBy,
   type OpenTrace,
@@ -31,9 +30,10 @@ import {
   type TraceRow,
   type WaterfallRow,
 } from "./traces.ts";
-import { attributeEntries, scopeText, severityName, type LogRow, type SavedView, type SinkQuery, type TimeRange } from "./model.ts";
+import { attributeEntries, countText, scopeText, severityName, type LogRow, type SavedView, type SinkQuery, type TimeRange } from "./model.ts";
 import { DetailHeading, LinkTo, Pairs, ResourceBlock, type Pair } from "./details.tsx";
-import { colorsOf, timeText, useLoad, useWidth } from "./shared.ts";
+import { colorsOf, timeText, useLoad, usePages, useWidth } from "./shared.ts";
+import { OlderButton } from "./older-button.tsx";
 import { ShapeView } from "./shape-view.tsx";
 import { TraceqlView } from "./traceql-view.tsx";
 
@@ -123,11 +123,13 @@ const TraceList = ({ query, range, service, theme, reload, onTrace, narrow }: Tr
   const [status, setStatus] = useState(-1);
   const [person, setPerson] = useState("");
   const minMs = filter.minMs === "" ? undefined : Number(filter.minMs);
-  const load = useLoad(
-    async () => readTraces(await query("traces", traceParams({ range, service, name: filter.name, minMs, status: status < 0 ? undefined : status, enduser: person }))),
+  // A page of the newest traces first, then an older page at each "Load older traces"
+  const pages = usePages(
+    (cursor) => queryTracePage(query, { range, service, name: filter.name, minMs, status: status < 0 ? undefined : status, enduser: person }, cursor),
     [query, range.fromMs, range.toMs, service, filter.name, filter.minMs, status, person, reload],
   );
-  const rows = load.state === "done" ? load.data : [];
+  const load = pages.load;
+  const rows = pages.rows;
   // The menu keeps each person that a search found, so a pick does not empty the list of the other persons.
   const known = useRef<readonly string[]>([]);
   const persons = useMemo(() => (known.current = personChoices(known.current, rows)), [rows]);
@@ -159,7 +161,7 @@ const TraceList = ({ query, range, service, theme, reload, onTrace, narrow }: Tr
           Search
         </Button>
         <span style={muted} data-testid="trace-count">
-          {load.state === "loading" ? "Loading…" : load.state === "done" ? `${rows.length} traces${rows.length >= TRACE_LIMIT ? ` (the newest ${TRACE_LIMIT})` : ""}` : ""}
+          {load.state === "loading" ? "Loading…" : load.state === "done" ? countText(rows.length, pages.total, "traces", TRACE_LIMIT) : ""}
         </span>
       </form>
       {load.state === "failed" ? <Alert severity="error" title="The trace search failed">{load.problem}</Alert> : null}
@@ -169,6 +171,7 @@ const TraceList = ({ query, range, service, theme, reload, onTrace, narrow }: Tr
         </EmptyState>
       ) : null}
       <TraceRows rows={rows} theme={theme} narrow={narrow} onTrace={onTrace} />
+      <OlderButton pages={pages} noun="traces" />
     </div>
   );
 };
