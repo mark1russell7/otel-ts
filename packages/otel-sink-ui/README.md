@@ -9,10 +9,12 @@ The views have the page frame, the logs view, the traces view, the metrics view 
 
 - the frame: the time range, the service, the light or dark theme, and the tabs Logs, Traces, Metrics and Profiles.
 - the logs view: a filter by least severity, the log volume by severity as stacked bars, and the records with the newest
-  first. Each record with a trace has a link to its trace. The body of a record opens its details: its trace id and
-  span id (each opens the trace), its scope, its attributes and its resource.
+  first. A click on a bar sets the time range of the page to the bucket of that bar, and a preset leaves that range.
+  Each record with a trace has a link to its trace. The body of a record opens its details: its trace id and span id
+  (each opens the trace), its scope, its attributes and its resource.
 - the live tail of the logs view: the button Live polls the logs route each 2 s from the newest record. New records
   show at the top. Pause holds the list still, and Resume polls again at once. The list keeps the newest 1000 records.
+  In an absolute range, the button Live is off.
 - the LogQL mode of the logs view: one query box for the route `logql` of the sink, and example queries. A log query shows in the log list. A metric query shows as lines on one
   chart, with the labels of each series. The view shows the problem of a refused query, and marks its position in the
   query.
@@ -112,7 +114,7 @@ Traces tab.
 ## Shareable link
 
 The URL of the demo is a shareable link of the view. `?service=<name>` and `?range=15m|1h|6h|24h|7d` set the service and
-the time range. After each change of the view, the demo writes the tab, the service, the range, the saved view, the
+the time range. `?range=<from>-<to>` sets an absolute range, in milliseconds since the epoch. After each change of the view, the demo writes the tab, the service, the range, the saved view, the
 query texts and the open trace into the URL. A person who opens that URL gets the same view.
 
 A page sets the option `link: true` of `mount` to get the same link. The views then read their first view from the URL,
