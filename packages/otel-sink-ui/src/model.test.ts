@@ -10,8 +10,6 @@ import {
   logVolume,
   positionOf,
   problemOf,
-  rangeId,
-  rangeIdOf,
   rangeOf,
   readLogql,
   readLogqlLogs,
@@ -169,15 +167,6 @@ describe("log volume", () => {
     expect(barRange(rows, range, 4, 5001)).toBeUndefined();
   });
 
-  it("writes an absolute range as a range id, and reads it again", () => {
-    const id = rangeId({ fromMs: NOW - 60_000.5, toMs: NOW - 0.5 });
-    expect(id).toBe(`${NOW - 60_001}-${NOW}`);
-    expect(rangeIdOf(id)).toBe(id);
-    expect(rangeOf(id, NOW + 3_600_000)).toEqual({ fromMs: NOW - 60_001, toMs: NOW });
-    expect(rangeIdOf("6h")).toBe("6h");
-    for (const bad of [undefined, "", "2h", "5-5", "9-5", "-5-9", "1.5-9", "5-9x", `5-${"9".repeat(20)}`]) expect(rangeIdOf(bad)).toBeUndefined();
-    expect(rangeOf("9-5", NOW)).toEqual({ fromMs: NOW - 3_600_000, toMs: NOW });
-  });
 });
 
 describe("sample query", () => {

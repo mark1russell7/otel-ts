@@ -5,7 +5,7 @@
 import { applyFieldOverrides, createTheme, dateTime, FieldColorModeId, FieldType, toDataFrame, type DataFrame, type GrafanaTheme2 } from "@grafana/data";
 import { GraphDrawStyle, LegendDisplayMode, StackingMode } from "@grafana/schema";
 import { Alert, Badge, type BadgeColor, Button, Combobox, EmptyState, RadioButtonGroup, Tab, TabsBar, ThemeContext, TimeSeries } from "@grafana/ui";
-import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import {
   attributeEntries,
   barRange,
@@ -14,8 +14,6 @@ import {
   LOG_LIMIT,
   logVolume,
   RANGE_PRESETS,
-  rangeId,
-  rangeIdOf,
   rangeOf,
   queryLogPage,
   readServices,
@@ -29,7 +27,7 @@ import {
   type TabId,
   type ThemeMode,
 } from "./model.ts";
-import { colorsOf, rangeText, timeText, useLoad, usePages, useTail, useWidth } from "./shared.ts";
+import { colorsOf, timeText, useLoad, usePages, useTail, useWidth } from "./shared.ts";
 import { OlderButton } from "./older-button.tsx";
 import { TAIL_CAP } from "./tail.ts";
 import { LinkButton, Pairs, ResourceBlock, type Pair } from "./details.tsx";
@@ -41,6 +39,9 @@ import { MetricsView } from "./metrics-view.tsx";
 import { linkSearch, type ViewLink } from "./link.ts";
 import { firstSaved, firstTab } from "./start.ts";
 import { TracesView } from "./traces-view.tsx";
+import { RangeControls } from "./range-controls.tsx";
+import { dragRange, shiftRange, zoomOut } from "./range.ts";
+import { ChartRangeContext, ChartZoom } from "./zoom.tsx";
 
 /** The properties of the page */
 export interface AppProps {
@@ -67,8 +68,12 @@ export interface AppProps {
   readonly traceql?: string | undefined;
   /** The first service filter. The default is all services. */
   readonly service?: string | undefined;
-  /** The first range id, for example the preset `6h`. The default is `1h`. */
+  /** The id of the first time range preset, for example `6h`. The default is `1h`. */
   readonly range?: string | undefined;
+  /** The start of the first absolute range, in milliseconds since the epoch. With `to`, it takes the place of `range`. */
+  readonly from?: number | undefined;
+  /** The end of the first absolute range, in milliseconds since the epoch */
+  readonly to?: number | undefined;
   /** This function gets the view of the page as a link: first, and then after each change of the view. */
   readonly onLink?: ((link: ViewLink) => void) | undefined;
 }
@@ -153,8 +158,6 @@ interface LogsProps {
   readonly onOptions: (options: LogOptions) => void;
   /** True when the range is absolute. The live tail reads the newest records, so it is off. */
   readonly fixed: boolean;
-  /** This function sets the time range of the page: the bucket of a clicked bar of the log volume. */
-  readonly onRange: (range: TimeRange) => void;
 }
 
 /** The modes of the logs view: the filters, or one LogQL query */
@@ -178,7 +181,7 @@ const LogsView = (props: LogsProps): ReactNode => {
   const narrow = width > 0 && width < 640;
   const modeSwitch = <RadioButtonGroup aria-label="Query mode" options={[...LOG_MODES]} value={mode} onChange={setMode} size="sm" />;
   const logList = (rows: readonly LogRow[], range: TimeRange = props.range): ReactNode => (
-    <LogRecords rows={rows} range={range} theme={props.theme} width={width} narrow={narrow} onTrace={props.onTrace} options={props.options} onOptions={props.onOptions} onRange={props.onRange} />
+    <LogRecords rows={rows} range={range} theme={props.theme} width={width} narrow={narrow} onTrace={props.onTrace} options={props.options} onOptions={props.onOptions} />
   );
   return (
     <div ref={ref} data-view="logs">
@@ -279,26 +282,27 @@ interface RecordsProps {
   readonly onTrace: (traceId: string, spanId?: string) => void;
   readonly options: LogOptions;
   readonly onOptions: (options: LogOptions) => void;
-  readonly onRange: (range: TimeRange) => void;
 }
 
 /**
  * The log volume, the display options and the list of the records. The filter mode and the LogQL mode show their
  * records with it. The log volume counts each record, also with dedup.
  */
-const LogRecords = ({ rows, range, theme, width, narrow, onTrace, options, onOptions, onRange }: RecordsProps): ReactNode => {
+const LogRecords = ({ rows, range, theme, width, narrow, onTrace, options, onOptions }: RecordsProps): ReactNode => {
+  const onRange = useContext(ChartRangeContext);
   const buckets = narrow ? 24 : 60;
   const frames = useMemo(() => volumeFrame(rows, range, theme, buckets), [rows, range, theme, buckets]);
   const entries = useMemo(() => logEntries(rows, options), [rows, options.order, options.dedup]);
   // The plot of the chart (`.u-over`) spans the range from its left edge to its right edge. So the place of a click in
   // it gives a time. A click on the legend or on an axis is not in the plot. uPlot stops the click that ends a drag.
+  // The bucket goes the way of a drag, so a bucket that is shorter than a second gives no range.
   const clickBar = (event: MouseEvent): void => {
     const plot = (event.target as Element).closest(".u-over");
     if (plot === null) return;
     const box = plot.getBoundingClientRect();
     if (box.width <= 0) return;
     const bar = barRange(rows, range, buckets, range.fromMs + ((event.clientX - box.left) / box.width) * (range.toMs - range.fromMs));
-    if (bar !== undefined) onRange(bar);
+    if (bar !== undefined) onRange?.(bar.fromMs, bar.toMs);
   };
   return (
     <>
@@ -311,7 +315,9 @@ const LogRecords = ({ rows, range, theme, width, narrow, onTrace, options, onOpt
             timeRange={{ from: dateTime(range.fromMs), to: dateTime(range.toMs), raw: { from: dateTime(range.fromMs), to: dateTime(range.toMs) } }}
             timeZone="browser"
             legend={{ showLegend: !narrow, displayMode: LegendDisplayMode.List, placement: "right", calcs: [] }}
-          />
+          >
+            {(config) => <ChartZoom config={config} />}
+          </TimeSeries>
         </div>
       ) : null}
       {rows.length > 0 ? <LogOptionsBar options={options} onChange={onOptions} /> : null}
@@ -471,21 +477,37 @@ export const App = (props: AppProps): ReactNode => {
   const [logsQuery, setLogsQuery] = useState(logql);
   // The display options of the logs view stay when the tab changes.
   const [logOptions, setLogOptions] = useState(DEFAULT_LOG_OPTIONS);
-  // The range id of the page: a preset, or the absolute range of a clicked bar.
-  const [choice, setChoice] = useState(() => rangeIdOf(props.range) ?? "1h");
+  const [preset, setPreset] = useState(() => RANGE_PRESETS.find((p) => p.id === props.range)?.id ?? "1h");
+  // An absolute range takes the place of the preset. A zoom, a shift, a drag on a chart or the typed range sets it.
+  const [absolute, setAbsolute] = useState<TimeRange | undefined>(() =>
+    props.from !== undefined && props.to !== undefined && props.to > props.from ? { fromMs: props.from, toMs: props.to } : undefined,
+  );
   const [service, setService] = useState(props.service ?? "");
   const [reload, setReload] = useState(0);
   // The open trace and the span whose details it opens first. A link of a log record or of a span changes both.
   const [target, setTarget] = useState<{ readonly traceId: string | undefined; readonly span: string | undefined }>({ traceId: trace, span });
   // The range ends at the time of the last choice or reload, so the queries of one view read one range.
-  const range = useMemo(() => rangeOf(choice, now()), [choice, reload, now]);
-  const fixed = !RANGE_PRESETS.some((p) => p.id === choice);
+  const range = useMemo(() => absolute ?? rangeOf(preset, now()), [absolute, preset, reload, now]);
+  const fixed = absolute !== undefined;
+  const pickPreset = (id: string): void => {
+    setPreset(id);
+    setAbsolute(undefined);
+  };
+  const onChartRange = useCallback(
+    (fromMs: number, toMs: number): void => {
+      const dragged = dragRange(fromMs, toMs, now());
+      if (dragged !== null) setAbsolute(dragged);
+    },
+    [now],
+  );
   const services = useLoad(async () => readServices(await query("services", serviceParams(range))), [query, range.fromMs, range.toMs]);
   const serviceOptions = [{ label: "All services", value: "" }, ...(services.state === "done" ? services.data.map((s) => ({ label: s.service, value: s.service })) : [])];
   const link: ViewLink = {
     tab,
     service: service === "" ? undefined : service,
-    range: choice,
+    range: absolute === undefined ? preset : undefined,
+    from: absolute?.fromMs,
+    to: absolute?.toMs,
     saved: savedView,
     logql: logsQuery,
     promql: metricsQuery,
@@ -511,7 +533,7 @@ export const App = (props: AppProps): ReactNode => {
         data-otel-sink-ui=""
         data-mode={mode}
         data-tab={tab}
-        data-range={choice}
+        data-range={absolute === undefined ? preset : "absolute"}
         data-service={service}
         style={{
           background: colorsOf(theme).canvas,
@@ -535,12 +557,21 @@ export const App = (props: AppProps): ReactNode => {
               loading={services.state === "loading"}
             />
           </div>
-          {fixed ? (
-            <span data-testid="range-text" style={{ color: colorsOf(theme).muted, fontSize: theme.typography.bodySmall.fontSize }}>
-              {rangeText(range)}
-            </span>
-          ) : null}
-          <RadioButtonGroup aria-label="Time range" options={RANGE_PRESETS.map((p) => ({ label: p.label, value: p.id }))} value={choice} onChange={setChoice} size="sm" />
+          <RadioButtonGroup
+            aria-label="Time range"
+            options={RANGE_PRESETS.map((p) => ({ label: p.label, value: p.id }))}
+            value={absolute === undefined ? preset : ""}
+            onChange={pickPreset}
+            size="sm"
+          />
+          <RangeControls
+            range={range}
+            absolute={absolute !== undefined}
+            onBack={() => setAbsolute(shiftRange(range, -1, now()))}
+            onForward={() => setAbsolute(shiftRange(range, 1, now()))}
+            onZoomOut={() => setAbsolute(zoomOut(range, now()))}
+            onAbsolute={setAbsolute}
+          />
           <Button size="sm" variant="secondary" onClick={() => setReload((n) => n + 1)}>
             Reload
           </Button>
@@ -553,12 +584,13 @@ export const App = (props: AppProps): ReactNode => {
             {mode === "dark" ? "Light" : "Dark"}
           </Button>
         </header>
+        <ChartRangeContext.Provider value={onChartRange}>
         <TabsBar>
           {TABS.map((t) => (
             <Tab key={t.id} label={t.label} active={tab === t.id} onChangeTab={() => setTab(t.id)} />
           ))}
         </TabsBar>
-        {tab === "logs" ? <LogsView query={query} range={range} service={service} theme={theme} reload={reload} onTrace={openTrace} logql={logsQuery} onLogql={setLogsQuery} options={logOptions} onOptions={setLogOptions} fixed={fixed} onRange={(bucket) => setChoice(rangeId(bucket))} /> : null}
+        {tab === "logs" ? <LogsView query={query} range={range} service={service} theme={theme} reload={reload} onTrace={openTrace} logql={logsQuery} onLogql={setLogsQuery} options={logOptions} onOptions={setLogOptions} fixed={fixed} /> : null}
         {tab === "traces" ? (
           <TracesView
             query={query}
@@ -578,6 +610,7 @@ export const App = (props: AppProps): ReactNode => {
         ) : null}
         {tab === "metrics" ? <MetricsView query={query} range={range} service={service} theme={theme} reload={reload} first={metricsQuery} onRun={setMetricsQuery} /> : null}
         {tab === "profiles" ? <ProfilesView query={query} range={range} service={service} theme={theme} reload={reload} /> : null}
+        </ChartRangeContext.Provider>
       </div>
     </ThemeContext.Provider>
   );

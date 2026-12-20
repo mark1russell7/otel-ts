@@ -13,7 +13,7 @@ const anyLink: fc.Arbitrary<ViewLink> = fc
     {
       tab: fc.constantFrom("logs", "traces", "metrics", "profiles"),
       service: fc.string({ minLength: 1 }),
-      range: fc.constantFrom(...RANGE_PRESETS.map((p) => p.id), "1764946800000-1764946860000"),
+      range: fc.constantFrom(...RANGE_PRESETS.map((p) => p.id)),
       saved: fc.constantFrom("search", "traceql", "shape"),
       // A query text can hold each sign of a URL: & = ? # % + and spaces.
       logql: fc.string({ unit: fc.oneof(fc.constantFrom(..."&=?#%+ {}|\"'~"), fc.string({ unit: "grapheme", minLength: 1, maxLength: 1 })) }),
@@ -21,9 +21,12 @@ const anyLink: fc.Arbitrary<ViewLink> = fc
       traceql: fc.string({ unit: "grapheme" }),
       trace: hex(32),
       span: hex(16),
+      // An absolute range: a start and a width of at least one second. It takes the place of the preset.
+      absolute: fc.tuple(fc.integer({ min: 0, max: 4_000_000_000_000 }), fc.integer({ min: 1000, max: 400 * 86_400_000 })),
     },
     { requiredKeys: [] },
   )
+  .map(({ absolute, ...link }) => (absolute === undefined ? link : { ...link, range: undefined, from: absolute[0], to: absolute[0] + absolute[1] }))
   .map((link) => (link.trace === undefined ? { ...link, span: undefined } : link))
   .map((link) => Object.fromEntries(Object.entries(link).filter(([, v]) => v !== undefined)) as ViewLink);
 
@@ -62,6 +65,20 @@ describe("the shareable link", () => {
     expect(read).toStrictEqual({});
     expect(readLink("trace=5EED00005EED00005EED00005EED0000&span=short")).toStrictEqual({ trace: "5EED00005EED00005EED00005EED0000" });
     expect(linkSearch({ span: "00000000abc00001", service: "" })).toBe("");
+  });
+
+  it("writes an absolute range as from and to in place of the preset", () => {
+    const fromMs = Date.UTC(2026, 11, 5, 14, 0, 0);
+    expect(linkSearch({ tab: "logs", range: "6h", from: fromMs, to: fromMs + 3_600_000 })).toBe(`tab=logs&from=${fromMs}&to=${fromMs + 3_600_000}`);
+    expect(readLink(`range=6h&from=${fromMs}&to=${fromMs + 3_600_000}`)).toStrictEqual({ from: fromMs, to: fromMs + 3_600_000 });
+  });
+
+  it("drops an absolute range that is not a valid pair, and keeps the preset", () => {
+    for (const bad of ["from=1000", "to=5000", "from=5000&to=4000", "from=5000&to=5500", "from=-1&to=5000", "from=1e3&to=5000", "from=now-1h&to=now"]) {
+      expect(readLink(`range=6h&${bad}`)).toStrictEqual({ range: "6h" });
+    }
+    expect(linkSearch({ range: "6h", from: 5000 })).toBe("range=6h");
+    expect(linkSearch({ range: "6h", from: 5000, to: 5500 })).toBe("range=6h");
   });
 
   it("opens the tab and the saved view of the link with the rules of the first state", () => {

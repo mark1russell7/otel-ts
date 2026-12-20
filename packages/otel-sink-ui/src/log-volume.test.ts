@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
  * The UI test of the log volume: over the sample, a reader clicks a bar, and the time range of the page becomes the
- * bucket of that bar. happy-dom has no layout and no canvas, so the test gives the sizes and a canvas that draws
+ * bucket of that bar. A drag over the same plot zooms to the dragged times. happy-dom has no layout and no canvas, so the test gives the sizes and a canvas that draws
  * nothing.
  */
 import { act, createElement } from "react";
@@ -15,7 +15,6 @@ import { sampleQuery } from "./sample.ts";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const NOW = Date.UTC(2026, 11, 5, 15, 0, 0);
-const HOUR = 3_600_000;
 /** The page shows 60 bars over the hour, on a plot of 600 px: each bar has a minute and 10 px. */
 const PLOT = { left: 100, top: 0, width: 600, height: 150 };
 
@@ -109,27 +108,31 @@ describe("a click on a bar of the log volume", () => {
 
     const over = await plot();
     expect(pageRange()).toBe("1h");
-    expect(document.querySelector('[data-testid="range-text"]')).toBeNull();
 
-    // A drag is not a click, and a click out of the plot (on the legend) is not a click on a bar.
-    await press(over, PLOT.left + 300, PLOT.left + 595);
+    // A click out of the plot (on the legend) is not a click on a bar.
     await press(document.querySelector('[data-testid="log-volume"]')!, PLOT.left + 595);
     expect(pageRange()).toBe("1h");
 
+    // A drag zooms to the dragged times. The click at its end does not take the bar under the pointer.
+    await press(over, PLOT.left + 300, PLOT.left + 595);
+    expect(pageRange()).toBe("absolute");
+    await act(() => new Promise((ok) => setTimeout(ok, 50)));
+    expect(logs.at(-1)?.["since"]).not.toBe(NOW - 60_000);
+    await act(async () => radio("1h")?.click());
+    expect(pageRange()).toBe("1h");
+
     // The last bar holds the newest minute of the sample.
-    await press(over, PLOT.left + 595);
-    const bucket = `${NOW - HOUR / 60}-${NOW}`;
-    expect(pageRange()).toBe(bucket);
+    await press(await plot(), PLOT.left + 595);
+    expect(pageRange()).toBe("absolute");
     await until(() => (logs.at(-1)?.["since"] === NOW - 60_000 ? logs.at(-1) : undefined));
     expect(logs.at(-1)).toMatchObject({ since: NOW - 60_000, until: NOW });
-    expect(links.at(-1)?.range).toBe(bucket);
-    expect(document.querySelector('[data-testid="range-text"]')?.textContent).toContain("–");
+    expect(links.at(-1)).toMatchObject({ from: NOW - 60_000, to: NOW });
+    expect(links.at(-1)?.range).toBeUndefined();
     // The live tail reads the newest records, so it has no place in a fixed range.
     expect(button("Live")?.disabled).toBe(true);
 
     await act(async () => radio("6h")?.click());
     expect(pageRange()).toBe("6h");
-    expect(document.querySelector('[data-testid="range-text"]')).toBeNull();
     expect(button("Live")?.disabled).toBe(false);
   });
 });

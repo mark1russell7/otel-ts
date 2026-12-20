@@ -35,8 +35,12 @@ export interface MountOptions {
   readonly traceql?: string | undefined;
   /** The first service filter. The default is all services. */
   readonly service?: string | undefined;
-  /** The first range id: a preset `15m`, `1h`, `6h`, `24h` or `7d`, or an absolute range `from-to`. The default is `1h`. */
+  /** The id of the first time range preset: `15m`, `1h`, `6h`, `24h` or `7d`. The default is `1h`. */
   readonly range?: string | undefined;
+  /** The start of the first absolute range, in milliseconds since the epoch. With `to`, it takes the place of `range`. */
+  readonly from?: number | undefined;
+  /** The end of the first absolute range, in milliseconds since the epoch */
+  readonly to?: number | undefined;
   /**
    * When it is true, the URL of the page is the shareable link of the view. The views open the view of the link in the
    * URL, before the other options. After each change of the view, they write it into the URL with `history.replaceState`.
@@ -56,7 +60,9 @@ const writeLink = (link: ViewLink): void => {
 
 /** This function renders the views into `element` and gives the function that removes them. */
 export const mount = (element: Element, options: MountOptions): (() => void) => {
-  const first: MountOptions = options.link === true ? { ...options, ...readLink(globalThis.location.search) } : options;
+  const fromLink = options.link === true ? readLink(globalThis.location.search) : undefined;
+  // A preset of the link takes the place of an absolute range of the options.
+  const first: MountOptions = fromLink === undefined ? options : { ...options, ...(fromLink.range === undefined ? {} : { from: undefined, to: undefined }), ...fromLink };
   const onLink =
     options.link === true
       ? (link: ViewLink): void => {
@@ -80,6 +86,8 @@ export const mount = (element: Element, options: MountOptions): (() => void) => 
         traceql={first.traceql}
         service={first.service}
         range={first.range}
+        from={first.from}
+        to={first.to}
         onLink={onLink}
       />
     </StrictMode>,

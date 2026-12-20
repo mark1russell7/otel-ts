@@ -8,8 +8,12 @@ server.
 The views have the page frame, the logs view, the traces view, the metrics view and the profiles view:
 
 - the frame: the time range, the service, the light or dark theme, and the tabs Logs, Traces, Metrics and Profiles.
+- the time range: the presets from 15m to 7d, a move back or forward by half the range, a zoom out to two times the
+  range, and a form of an absolute range from one time to another. A drag over the log volume or a series chart sets
+  the range to the dragged times. A double click on a chart zooms out.
 - the logs view: a filter by least severity, the log volume by severity as stacked bars, and the records with the newest
   first. A click on a bar sets the time range of the page to the bucket of that bar, and a preset leaves that range.
+  A bar of less than 1 s gives no range.
   Each record with a trace has a link to its trace. The body of a record opens its details: its trace id and
   span id (each opens the trace), its scope, its attributes and its resource.
 - the pages of the logs view and of the trace search: the count of all the matches ("500 of 2,000 records"), and the
@@ -124,7 +128,7 @@ Traces tab.
 ## Shareable link
 
 The URL of the demo is a shareable link of the view. `?service=<name>` and `?range=15m|1h|6h|24h|7d` set the service and
-the time range. `?range=<from>-<to>` sets an absolute range, in milliseconds since the epoch. After each change of the view, the demo writes the tab, the service, the range, the saved view, the
+the time range. `?from=<ms>&to=<ms>` sets an absolute range in milliseconds since the epoch, in place of the preset. After each change of the view, the demo writes the tab, the service, the range, the saved view, the
 query texts and the open trace into the URL. A person who opens that URL gets the same view.
 
 A page sets the option `link: true` of `mount` to get the same link. The views then read their first view from the URL,
@@ -155,8 +159,8 @@ import { sampleQuery } from "@mark1russell7/otel-sink-ui";
 mount(element, { query: sampleQuery(Date.now()) });
 ```
 
-The root entry has no React. It has the query function type, the time ranges and the severity levels of OTLP. It also
-has the decoders of the answers, the query of a metric (`metricQuery`, `promqlParams`, `readPromql`), the TraceQL query
+The root entry has no React. It has the query function type, the time ranges and the severity levels of OTLP. It has the
+changes of a time range (`zoomOut`, `shiftRange`, `dragRange`, `absoluteRange`). It also has the decoders of the answers, the query of a metric (`metricQuery`, `promqlParams`, `readPromql`), the TraceQL query
 (`traceqlParams`, `readTraceql`) and the sample data.
 
 The entry `./mount` is the bundle, so the page and the bundle each have their own React. The package depends only on

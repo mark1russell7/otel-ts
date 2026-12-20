@@ -52,28 +52,9 @@ export const RANGE_PRESETS: readonly RangePreset[] = [
   { id: "7d", label: "7d", ms: 10_080 * MINUTE },
 ];
 
-/** This function gives the range id of an absolute range: its start and its end in whole milliseconds, as `from-to`. */
-export const rangeId = (range: TimeRange): string => `${Math.floor(range.fromMs)}-${Math.ceil(range.toMs)}`;
-
-/** This function gives the absolute range of a range id `from-to` with its end after its start. */
-const absoluteRange = (id: string): TimeRange | undefined => {
-  const match = /^(\d{1,15})-(\d{1,15})$/.exec(id);
-  const range = match === null ? undefined : { fromMs: Number(match[1]), toMs: Number(match[2]) };
-  return range !== undefined && range.toMs > range.fromMs ? range : undefined;
-};
-
-/** This function gives a text back when it is a range id: the id of a preset or of an absolute range. */
-export const rangeIdOf = (text: string | null | undefined): string | undefined =>
-  RANGE_PRESETS.find((p) => p.id === text)?.id ?? (absoluteRange(text ?? "") === undefined ? undefined : (text ?? undefined));
-
-/**
- * This function gives the range of a range id. A preset ends at `nowMs`, and an absolute range does not move. An unknown
- * id gives the range of the last hour.
- */
-export const rangeOf = (id: string, nowMs: number): TimeRange => {
-  const fixed = absoluteRange(id);
-  if (fixed !== undefined) return fixed;
-  const preset = RANGE_PRESETS.find((p) => p.id === id) ?? RANGE_PRESETS[1];
+/** This function gives the range of a preset that ends at `nowMs`. An unknown id gives the range of the last hour. */
+export const rangeOf = (presetId: string, nowMs: number): TimeRange => {
+  const preset = RANGE_PRESETS.find((p) => p.id === presetId) ?? RANGE_PRESETS[1];
   return { fromMs: nowMs - (preset?.ms ?? 60 * MINUTE), toMs: nowMs };
 };
 
