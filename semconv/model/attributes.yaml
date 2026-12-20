@@ -179,7 +179,6 @@ groups:
     brief: The attributes of the conventions on the spans of otel-ts and of the instrumentations that init() starts.
     attributes:
       - ref: session.id
-      - ref: enduser.id
       - ref: error.type
       - ref: http.request.method
       - ref: http.request.method_original
@@ -202,8 +201,14 @@ groups:
   - id: registry.otel_ts.context
     type: attribute_group
     display_name: Common context keys
-    brief: The common context keys that the conventions do not define (the entry /context of otel-ts).
+    brief: The common context keys that the registry defines (the entry /context of otel-ts).
     attributes:
+      # The conventions have this name, and they exclude it from a reference of another registry
+      - id: enduser.id
+        type: string
+        stability: development
+        brief: The id of the person, as the conventions define it.
+        examples: ["user-1"]
       - id: request.id
         type: string
         stability: development

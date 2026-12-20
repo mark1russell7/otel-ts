@@ -40,5 +40,11 @@
     "rule": "An attribute and a metric have a namespace of their owner, with a dot after it. The namespace of lag is lag.",
     "reason": "@mark1russell7/lag shipped these metric and attribute names, and init() sends them. The dashboards and the queries of lag key on them. Only lag can rename them.",
     "end": "S5"
+  },
+  {
+    "names": ["enduser.id"],
+    "rule": "The registry refers to a name of the conventions, and it does not define it again.",
+    "reason": "The conventions 1.45.0 exclude enduser.id from a reference of another registry, and weaver registry check refuses the reference.",
+    "end": "S6"
   }
 ]
