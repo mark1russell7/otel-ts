@@ -65,6 +65,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
+    "@mark1russell7/algebra": "^0.9.18",
     "@mark1russell7/optional": "^1.6.0",
     "@mark1russell7/text": "^0.0.30"
   },

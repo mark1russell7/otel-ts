@@ -1,6 +1,7 @@
 /**
  * The tests of the model of the query inspector: the count of rows, the JSON of an answer and the log of the queries.
  */
+import { fakeClock, fakeWallClock } from "@mark1russell7/algebra/clock";
 import { describe, expect, it } from "vitest";
 import { answerJson, answerRows, INSPECTOR_CAP, queryLog } from "./inspector.ts";
 import { positionOf } from "./model.ts";
@@ -24,8 +25,12 @@ describe("the count of the rows of an answer", () => {
 
 describe("the query log", () => {
   it("records each answer with its time, keeps the newest ones, and calls its listener", async () => {
-    let time = 0;
-    const log = queryLog(async (route) => [route], { now: () => 1000 + time, elapsed: () => (time += 5) });
+    const monotonic = fakeClock();
+    const wall = fakeWallClock(1000, monotonic);
+    const log = queryLog(async (route) => {
+      await monotonic.advance(5);
+      return [route];
+    }, { wall, monotonic });
     let calls = 0;
     const stop = log.subscribe(() => calls++);
     expect(await log.query("logs", { limit: 1 })).toEqual(["logs"]);
@@ -38,6 +43,29 @@ describe("the query log", () => {
     stop();
     await log.query("services", {});
     expect(calls).toBe(INSPECTOR_CAP + 1);
+  });
+
+  it("takes the time of the answer from the wall clock, and the time of the query from the monotonic clock", async () => {
+    const monotonic = fakeClock(50);
+    const wall = fakeWallClock(1_000_000, monotonic);
+    const log = queryLog(async () => {
+      await monotonic.advance(30);
+      // A step of the wall clock during the query, as NTP can make it: the time of the query does not change.
+      wall.set(400_000);
+      return [];
+    }, { wall, monotonic });
+    await log.query("services", {});
+    expect(log.records()[0]).toMatchObject({ answeredMs: 400_000, tookMs: 30 });
+  });
+
+  it("uses the clocks of the platform by default", async () => {
+    const before = Date.now();
+    const log = queryLog(async () => []);
+    await log.query("services", {});
+    const record = log.records()[0];
+    expect(record?.answeredMs).toBeGreaterThanOrEqual(before);
+    expect(record?.answeredMs).toBeLessThanOrEqual(Date.now());
+    expect(record?.tookMs).toBeGreaterThanOrEqual(0);
   });
 
   it("records a failed query and gives the same error to the view", async () => {
