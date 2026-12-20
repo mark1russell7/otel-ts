@@ -13,10 +13,7 @@ imports:
     - nodejs.eventloop.delay.p90
     - nodejs.eventloop.delay.p99
     - v8js.gc.duration
-    - v8js.memory.heap.used
     - v8js.memory.heap.space.size
-    - v8js.memory.heap.space.available_size
-    - v8js.memory.heap.space.physical_size
     - v8js.resource.active
 groups:
   - id: event.browser.page.error
@@ -275,3 +272,39 @@ groups:
     brief: The duration of each block of the event loop, from recordEventLoop() of lag.
     instrument: histogram
     unit: s
+
+  # A gauge, as the runtime instrumentation sends it. The conventions have an updowncounter, so this is not an import.
+  - id: metric.v8js.memory.heap.used
+    type: metric
+    metric_name: v8js.memory.heap.used
+    stability: development
+    brief: The heap memory that V8 uses, of each space of the heap.
+    instrument: gauge
+    unit: By
+    attributes:
+      - ref: v8js.heap.space.name
+        requirement_level: recommended
+
+  # A gauge, as the runtime instrumentation sends it. The conventions have an updowncounter, so this is not an import.
+  - id: metric.v8js.memory.heap.space.available_size
+    type: metric
+    metric_name: v8js.memory.heap.space.available_size
+    stability: development
+    brief: The size of each space of the heap that is available.
+    instrument: gauge
+    unit: By
+    attributes:
+      - ref: v8js.heap.space.name
+        requirement_level: recommended
+
+  # A gauge, as the runtime instrumentation sends it. The conventions have an updowncounter, so this is not an import.
+  - id: metric.v8js.memory.heap.space.physical_size
+    type: metric
+    metric_name: v8js.memory.heap.space.physical_size
+    stability: development
+    brief: The committed size of each space of the heap.
+    instrument: gauge
+    unit: By
+    attributes:
+      - ref: v8js.heap.space.name
+        requirement_level: recommended

@@ -46,5 +46,11 @@
     "rule": "The registry refers to a name of the conventions, and it does not define it again.",
     "reason": "The conventions 1.45.0 exclude enduser.id from a reference of another registry, and weaver registry check refuses the reference.",
     "end": "S6"
+  },
+  {
+    "names": ["v8js.memory.heap.used", "v8js.memory.heap.space.available_size", "v8js.memory.heap.space.physical_size"],
+    "rule": "A metric of the conventions has the instrument of the conventions, here an updowncounter.",
+    "reason": "@opentelemetry/instrumentation-runtime-node sends these metrics as gauges, and /node/env starts it. otel-ts does not set the instrument.",
+    "end": "S7"
   }
 ]
