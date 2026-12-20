@@ -435,6 +435,7 @@ health.liveMark?.action("zoom"); // a short token, never typed text
 - The time of a crash, a discard or a hang is the last beat of its mark. The observed time is the time of the report.
 - The watch looks for stale marks one time, at its start. A load that becomes stale later is found by a later load.
 - `toOtlpLogs(records, resource)` gives the body of `POST /v1/logs` in OTLP/HTTP JSON. `@mark1russell7/otel-sink` stores it, and `GET /api/events?name=browser.page.*` finds it.
+- `toOtlpSpans(spans, { attributes, resource, scope })` gives the body of `POST /v1/traces` for the spans that a page made with no SDK. It keeps only the attributes that `attributes` lists, and `url.path` keeps no query string and no hash.
 - `capturePageErrors()` captures the errors only. Where there is no `document`, the entry registers nothing.
 - The entry `@mark1russell7/otel-ts/otlp` has the types of the OTLP JSON body of logs. The sink uses the same types.
 
