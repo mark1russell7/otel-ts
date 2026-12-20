@@ -397,7 +397,7 @@ describe("the Grafana APIs over HTTP", () => {
     expect(await response.json()).toEqual({ status: "success", data: { resultType: "vector", result: [{ metric: {}, value: [NOW / 1000, "7"] }] } });
   });
 
-  it("gives a trace as protobuf, and keeps the trace search of the sink at /api/traces", async () => {
+  it("gives a trace as protobuf, and keeps the trace search of the sink and its pages at /api/traces", async () => {
     const proto = await fetch(url(`/api/traces/${traceId(0xb)}`), { headers: { accept: "application/protobuf" } });
     expect(proto.status).toBe(200);
     expect(proto.headers.get("content-type")).toBe("application/protobuf");
@@ -405,6 +405,10 @@ describe("the Grafana APIs over HTTP", () => {
     expect(all(fieldsOf(bytes), 1)).toHaveLength(1);
     const search = await fetch(url(`/api/traces?since=${String(NOW - 60_000)}`));
     expect(((await search.json()) as { traceId: string }[]).map((t) => t.traceId)).toEqual([traceId(0xb)]);
+    // The pages of the trace search stay with the sink: `page` is not a trace id of Tempo.
+    const page = await fetch(url(`/api/traces/page?since=${String(NOW - 60_000)}`));
+    expect(page.status).toBe(200);
+    expect(((await page.json()) as { traces: { traceId: string }[] }).traces.map((t) => t.traceId)).toEqual([traceId(0xb)]);
     const echo = await fetch(url("/api/echo"));
     expect(await echo.text()).toBe("echo");
   });

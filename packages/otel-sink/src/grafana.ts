@@ -15,7 +15,7 @@ import { labelNameOf, logql, LogqlError, logqlWindowProblems, MAX_POINTS, type S
 import { promql, PromqlError, promqlWindowProblems } from "./promql.ts";
 import { MAX_LIMIT, names, trace, TRACE_ID, type LogView } from "./query.ts";
 import type { Value } from "./otlp.ts";
-import { GRAFANA_ROUTES } from "./routes.ts";
+import { GRAFANA_ROUTES, QUERY_ROUTES } from "./routes.ts";
 import { traceByIdProto, traceProto, type ProtoBatch, type ProtoSpan } from "./tempo-proto.ts";
 import { TRACEQL_KINDS, TRACEQL_MAX_SET_SPANS, TRACEQL_SET_SPANS, TRACEQL_STATUSES, traceql, TraceqlError, traceqlWindowProblems } from "./traceql.ts";
 
@@ -591,8 +591,12 @@ const PATTERNS: readonly (readonly [string, RegExp, GrafanaRoute])[] = GRAFANA_R
   return [method, new RegExp(`^${source}$`), route] as const;
 });
 
+/** The query routes of the sink. A Grafana pattern does not take them: `/api/traces/page` is not the trace `page`. */
+const SINK_ROUTES: ReadonlySet<string> = new Set(QUERY_ROUTES);
+
 /** This function gives the route of a method and a path, and the parameter of the path, or null for another request. */
 export const grafanaRouteOf = (method: string, path: string): { readonly route: GrafanaRoute; readonly param: string } | null => {
+  if (SINK_ROUTES.has(`${method} ${path}`)) return null;
   for (const [m, pattern, route] of PATTERNS) {
     if (m !== method) continue;
     const match = pattern.exec(path);
