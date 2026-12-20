@@ -37,6 +37,7 @@ FlameWindow: dist/profiles.d.ts#FlameWindow
 Flip: dist/slo.d.ts#Flip
 FlipIndicator: dist/slo.d.ts#FlipIndicator
 Frame: dist/profile-otlp.d.ts#Frame
+GRAFANA_ROUTES: dist/routes.d.ts#GRAFANA_ROUTES
 HARD_LIMIT_BYTES: dist/retention.d.ts#HARD_LIMIT_BYTES
 HOLD_ENDS: dist/store.d.ts#HOLD_ENDS
 HOLD_MAX_MS: dist/store.d.ts#HOLD_MAX_MS
@@ -233,7 +234,9 @@ flame: dist/profiles.d.ts#flame
 flameWindowOf: dist/api.d.ts#flameWindowOf
 flameWindowProblems: dist/profiles.d.ts#flameWindowProblems
 framePath: dist/profile-otlp.d.ts#framePath
+grafana: dist/api.d.ts#grafana
 isOwnEndpoint: dist/index.d.ts#isOwnEndpoint
+labelNameOf: dist/logql.d.ts#labelNameOf
 labelPaths: dist/logql.d.ts#labelPaths
 labelsQuery: dist/query.d.ts#labelsQuery
 lastShapeRun: dist/shape-check.d.ts#lastShapeRun
@@ -342,6 +345,9 @@ export declare const eventWindowOf: (url: string | undefined, nowMs: number) => 
 
 ### dist/api.d.ts#flameWindowOf
 export declare const flameWindowOf: (url: string | undefined, nowMs: number) => FlameWindow;
+
+### dist/api.d.ts#grafana
+export declare const grafana: (store: () => Store, now: () => number) => RequestHandler;
 
 ### dist/api.d.ts#logqlWindowOf
 export declare const logqlWindowOf: (url: string | undefined, nowMs: number) => LogqlWindow;
@@ -579,6 +585,9 @@ export type SqlValue = string | number | bigint;
 
 ### dist/logql.d.ts#compileLogql
 export declare const compileLogql: (query: string) => LogqlPlan;
+
+### dist/logql.d.ts#labelNameOf
+export declare const labelNameOf: (key: string) => string;
 
 ### dist/logql.d.ts#labelPaths
 export declare const labelPaths: (name: string, position?: number) => readonly string[];
@@ -1166,6 +1175,9 @@ export declare const retentionOf: (json: string) => RetentionRules;
 
 ### dist/retention.d.ts#retentionProblems
 export declare const retentionProblems: (rules: RetentionRules) => string[];
+
+### dist/routes.d.ts#GRAFANA_ROUTES
+export declare const GRAFANA_ROUTES: readonly ["GET /loki/api/v1/query_range", "GET /loki/api/v1/query", "GET /loki/api/v1/labels", "GET /loki/api/v1/label/{name}/values", "GET /api/v1/query", "POST /api/v1/query", "GET /api/v1/query_range", "POST /api/v1/query_range", "GET /api/v1/labels", "POST /api/v1/labels", "GET /api/v1/label/{name}/values", "GET /api/v1/series", "POST /api/v1/series", "GET /api/v1/metadata", "GET /api/v1/query_exemplars", "POST /api/v1/query_exemplars", "GET /api/v1/status/buildinfo", "GET /api/echo", "GET /api/status/buildinfo", "GET /api/traces/{id}", "GET /api/v2/traces/{id}", "GET /api/search", "GET /api/search/tags", "GET /api/v2/search/tags", "GET /api/search/tag/{name}/values", "GET /api/v2/search/tag/{name}/values"];
 
 ### dist/routes.d.ts#QUERY_ROUTES
 export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/traceql", "GET /api/coverage", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/profiles", "GET /api/flame", "GET /api/health"];
