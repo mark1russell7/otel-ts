@@ -231,6 +231,20 @@ The access rule is an input of the query. The spans of the services of `hidden` 
 
 One query reads at most 100000 span rows and examines at most 2000 traces. When a limit stops the walk before the end of the window, `complete` is false.
 
+## Grafana
+
+The sink also answers the query APIs of Loki, Prometheus and Tempo. Thus a Grafana server with no change reads the sink as three data sources, and Explore shows its logs, its series and its traces. The URL of each data source is the URL of the sink, for example `http://127.0.0.1:4318`. The file `test/grafana/provisioning/datasources/sink.yaml` is an example of the three data sources. The sink does not start Grafana. Start Grafana only when you need it.
+
+The routes run the LogQL, PromQL and TraceQL subsets of the sections above. A query out of a subset gets 400 with the position of the problem.
+
+- **Loki**: `GET /loki/api/v1/query_range`, `/query`, `/labels` and `/label/{name}/values`. A log query gives `streams`, and a metric query gives a `matrix`. The labels of a stream are `service` and the attributes of the record. The sink refuses a log query at one time, as Loki does.
+- **Prometheus**: `GET` or `POST` (with a form body) `/api/v1/query`, `/query_range`, `/labels` and `/series`, and `GET /api/v1/label/{name}/values`. A range query gives a `matrix`, and an instant query gives a `vector`. The values of `__name__` are the metric names with `_` in place of each `.`.
+- **Tempo**: `GET /api/traces/{id}` and `/api/v2/traces/{id}` give a trace as protobuf with `Accept: application/protobuf`, and else as OTLP JSON. `GET /api/search?q=<TraceQL>` gives the traces of a query. `/api/search/tags`, `/api/v2/search/tags` and the routes of the tag values give the attribute keys and values of the spans and of their resources.
+
+A range query gives at most 1000 points for each series. When the `step` gives more points, the sink uses a larger step and adds a warning to the answer. The sink answers the health checks of Grafana: `vector(1)+vector(1)` for Loki, `1+1` for Prometheus and `GET /api/echo` for Tempo.
+
+The sink has no exemplars and no metric metadata. Thus `/api/v1/query_exemplars` and `/api/v1/metadata` give empty data. `/labels` and `/label/{name}/values` of Prometheus do not apply `match[]`.
+
 ## SLOs and error budgets
 
 A service level objective (SLO) is data (`Slo`): an `id`, a `service`, an `objective` (for example 0.999), a rolling window (`windowMs`) and an indicator. The indicator gives the bad part of a window and the measured part:

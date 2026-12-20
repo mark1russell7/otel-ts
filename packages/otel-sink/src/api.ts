@@ -40,7 +40,8 @@ import { promql, PromqlError, promqlWindowProblems, type PromqlWindow } from "./
 import { traceql, TraceqlError, traceqlWindowProblems, type TraceqlWindow } from "./traceql.ts";
 import { profileRows, type ProfilesExport } from "./profile-otlp.ts";
 import { flame, flameWindowProblems, profiles, type FlameWindow } from "./profiles.ts";
-import { QUERY_ROUTES } from "./routes.ts";
+import { GRAFANA_ROUTES, QUERY_ROUTES } from "./routes.ts";
+import { grafanaAnswer, grafanaRouteOf, type GrafanaReply } from "./grafana.ts";
 import { traceShape } from "./shape.ts";
 import { shapeRecord } from "./shape-check.ts";
 import type { Rows, Store } from "./store.ts";
@@ -91,7 +92,7 @@ export const DEFAULT_WINDOW_MS: number = 60 * 60 * 1000;
 /** The most rows of a query without `limit` */
 export const DEFAULT_LIMIT = 50;
 
-export { QUERY_ROUTES };
+export { GRAFANA_ROUTES, QUERY_ROUTES };
 
 const s = (value: number) => ({ value, unit: "s" });
 
@@ -396,6 +397,53 @@ const query = (
     asJson,
   );
 
+/** The most bytes of the form body of a `POST` of the Prometheus API: 64 KiB */
+const MAX_FORM_BYTES = 64 * 1024;
+
+/** This function reads the form body of a `POST` up to `MAX_FORM_BYTES`. A body of another type gives no parameters. */
+const formOf = async (req: IncomingMessage): Promise<URLSearchParams> => {
+  if (req.method !== "POST") return new URLSearchParams();
+  const type = String(req.headers["content-type"] ?? "").split(";")[0]?.trim().toLowerCase();
+  if (type !== "application/x-www-form-urlencoded") {
+    await discard(req);
+    return new URLSearchParams();
+  }
+  const parts: Buffer[] = [];
+  let size = 0;
+  for await (const part of req as AsyncIterable<Buffer>) {
+    size += part.length;
+    if (size > MAX_FORM_BYTES) throw new TooLargeError();
+    parts.push(part);
+  }
+  return new URLSearchParams(Buffer.concat(parts).toString("utf8"));
+};
+
+/** This function gives the name of the Grafana route of a request, or null for a request of another handler. */
+const grafanaRouteName = (req: IncomingMessage): string | null => grafanaRouteOf(req.method ?? "GET", pathOf(req.url))?.route ?? null;
+
+/**
+ * This function gives the handler of the query APIs of Loki, Prometheus and Tempo (`./grafana.ts`). A `POST` of the
+ * Prometheus API can give its parameters in a form body, as Grafana sends them. Each query goes through the service.
+ */
+export const grafana = (store: () => Store, now: () => number): RequestHandler =>
+  handle<GrafanaReply>(
+    "grafana",
+    grafanaRouteName,
+    async (req) => {
+      const match = grafanaRouteOf(req.method ?? "GET", pathOf(req.url));
+      if (match === null) throw new Error(`no Grafana route for ${req.method ?? "GET"} ${pathOf(req.url)}`);
+      const params = new URL(req.url ?? "/", "http://sink").searchParams;
+      try {
+        for (const [key, value] of await formOf(req)) params.append(key, value);
+      } catch (error) {
+        if (error instanceof TooLargeError) return { status: 413, contentType: "text/plain; charset=utf-8", body: `the form is larger than ${MAX_FORM_BYTES} bytes` };
+        throw error;
+      }
+      return grafanaAnswer(store().db, match.route, { params, path: match.param, accept: String(req.headers["accept"] ?? "") }, now());
+    },
+    { done: (reply) => ({ status: reply.status, headers: { "content-type": reply.contentType }, body: reply.body }) },
+  );
+
 /**
  * This function gives the API to the service of the entry: an HTTP server with the OTLP/HTTP receiver and the
  * queries. The API is a component. It does not start the server, and it does not use `run()`.
@@ -459,9 +507,13 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   // The identity of the process: its version, its ID and its start time
   const identity: SinkIdentity = options.identity ?? { version: null, pid: process.pid, startedAt: new Date(now()).toISOString() };
   http.mount(query("GET /api/health", () => identity, now));
+  // The query APIs of Loki, Prometheus and Tempo: a Grafana server reads the sink as three data sources.
+  http.mount(grafana(store, now));
   const received = svc.controller("receiver").requires("store");
   for (const route of RECEIVER_ROUTES) received.route(route, { idempotent: false });
   const api = svc.controller("api").requires("store");
   for (const route of QUERY_ROUTES) api.route(route, { idempotent: true });
+  const grafanaApis = svc.controller("grafana").requires("store");
+  for (const route of GRAFANA_ROUTES) grafanaApis.route(route, { idempotent: true });
   return svc.server("http", http.knobs, http);
 };

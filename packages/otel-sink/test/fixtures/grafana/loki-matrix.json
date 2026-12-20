@@ -1,0 +1,19 @@
+{
+  "source": "https://grafana.com/docs/loki/latest/reference/loki-http-api/#query-logs-within-a-range-of-time",
+  "body": {
+    "status": "success",
+    "data": {
+      "resultType": "matrix",
+      "result": [
+        {
+          "metric": { "level": "info" },
+          "values": [
+            [1588889221, "137.95"],
+            [1588889221.5, "467.115"]
+          ]
+        }
+      ],
+      "stats": {}
+    }
+  }
+}
