@@ -3,14 +3,14 @@
  * trace as the search part of a URL. The page writes its view into the link, and opens the same view from it. It has
  * no React and no browser API, so the tests run it in Node.js.
  */
-import { RANGE_PRESETS, type SavedView, type TabId } from "./model.ts";
+import { rangeIdOf, type SavedView, type TabId } from "./model.ts";
 
 /** The view of the page that a link holds. An absent field takes the default of the page. */
 export interface ViewLink {
   readonly tab?: TabId | undefined;
   /** The service filter. An absent service gives all services. */
   readonly service?: string | undefined;
-  /** The id of a preset of `RANGE_PRESETS`, for example `6h` */
+  /** A range id: a preset of `RANGE_PRESETS`, for example `6h`, or an absolute range as `rangeId` writes it */
   readonly range?: string | undefined;
   /** The saved view of the traces tab */
   readonly saved?: SavedView | undefined;
@@ -38,7 +38,7 @@ const oneOf = <T extends string>(values: readonly T[], text: string | null): T |
 
 /**
  * This function reads a link from the search part of a URL, with or without its `?`. It keeps only the valid fields:
- * a known tab, saved view and range preset, a non-empty service, trace ids of 32 and span ids of 16 hexadecimal
+ * a known tab and saved view, a range id, a non-empty service, trace ids of 32 and span ids of 16 hexadecimal
  * digits. It ignores the other keys of the search.
  */
 export const readLink = (search: string): ViewLink => {
@@ -51,7 +51,7 @@ export const readLink = (search: string): ViewLink => {
   const fields: ViewLink = {
     tab: oneOf(TABS, params.get("tab")),
     service: service === "" ? undefined : service,
-    range: RANGE_PRESETS.find((p) => p.id === params.get("range"))?.id,
+    range: rangeIdOf(params.get("range")),
     saved: oneOf(SAVED_VIEWS, params.get("saved")),
     logql: text("logql"),
     promql: text("promql"),

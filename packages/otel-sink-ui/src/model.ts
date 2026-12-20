@@ -52,9 +52,28 @@ export const RANGE_PRESETS: readonly RangePreset[] = [
   { id: "7d", label: "7d", ms: 10_080 * MINUTE },
 ];
 
-/** This function gives the range of a preset that ends at `nowMs`. An unknown id gives the range of the last hour. */
-export const rangeOf = (presetId: string, nowMs: number): TimeRange => {
-  const preset = RANGE_PRESETS.find((p) => p.id === presetId) ?? RANGE_PRESETS[1];
+/** This function gives the range id of an absolute range: its start and its end in whole milliseconds, as `from-to`. */
+export const rangeId = (range: TimeRange): string => `${Math.floor(range.fromMs)}-${Math.ceil(range.toMs)}`;
+
+/** This function gives the absolute range of a range id `from-to` with its end after its start. */
+const absoluteRange = (id: string): TimeRange | undefined => {
+  const match = /^(\d{1,15})-(\d{1,15})$/.exec(id);
+  const range = match === null ? undefined : { fromMs: Number(match[1]), toMs: Number(match[2]) };
+  return range !== undefined && range.toMs > range.fromMs ? range : undefined;
+};
+
+/** This function gives a text back when it is a range id: the id of a preset or of an absolute range. */
+export const rangeIdOf = (text: string | null | undefined): string | undefined =>
+  RANGE_PRESETS.find((p) => p.id === text)?.id ?? (absoluteRange(text ?? "") === undefined ? undefined : (text ?? undefined));
+
+/**
+ * This function gives the range of a range id. A preset ends at `nowMs`, and an absolute range does not move. An unknown
+ * id gives the range of the last hour.
+ */
+export const rangeOf = (id: string, nowMs: number): TimeRange => {
+  const fixed = absoluteRange(id);
+  if (fixed !== undefined) return fixed;
+  const preset = RANGE_PRESETS.find((p) => p.id === id) ?? RANGE_PRESETS[1];
   return { fromMs: nowMs - (preset?.ms ?? 60 * MINUTE), toMs: nowMs };
 };
 
@@ -316,20 +335,36 @@ export interface VolumeBucket {
 
 const emptyCounts = (): Record<SeverityLevel["name"] | "UNSET", number> => ({ TRACE: 0, DEBUG: 0, INFO: 0, WARN: 0, ERROR: 0, FATAL: 0, UNSET: 0 });
 
+/** The equal buckets of a range: their count, their width and the bucket of a time of the range */
+const bucketsOf = (range: TimeRange, buckets: number): { readonly n: number; readonly width: number; readonly at: (timeMs: number) => number | undefined } => {
+  const n = Math.max(1, Math.floor(buckets));
+  const width = Math.max(1, (range.toMs - range.fromMs) / n);
+  return { n, width, at: (timeMs) => (timeMs < range.fromMs || timeMs > range.toMs ? undefined : Math.min(n - 1, Math.floor((timeMs - range.fromMs) / width))) };
+};
+
 /**
  * This function gives the log volume: `buckets` equal buckets over the range, each with the count of the records of
  * each level. A record outside the range is not counted.
  */
 export const logVolume = (rows: readonly LogRow[], range: TimeRange, buckets: number): VolumeBucket[] => {
-  const n = Math.max(1, Math.floor(buckets));
-  const width = Math.max(1, (range.toMs - range.fromMs) / n);
+  const { n, width, at } = bucketsOf(range, buckets);
   const out = Array.from({ length: n }, (_, i) => ({ startMs: range.fromMs + i * width, counts: emptyCounts() }));
   for (const row of rows) {
-    if (row.timeMs < range.fromMs || row.timeMs > range.toMs) continue;
-    const bucket = out[Math.min(n - 1, Math.floor((row.timeMs - range.fromMs) / width))];
+    const bucket = out[at(row.timeMs) ?? -1];
     if (bucket !== undefined) bucket.counts[levelOf(row.severity)?.name ?? "UNSET"] += 1;
   }
   return out;
+};
+
+/**
+ * This function gives the range of the bar of the log volume at a time: the bucket of `logVolume` that holds the time. A
+ * bucket with no record has no bar, so it gives `undefined`, as a time out of the range does.
+ */
+export const barRange = (rows: readonly LogRow[], range: TimeRange, buckets: number, timeMs: number): TimeRange | undefined => {
+  const { n, width, at } = bucketsOf(range, buckets);
+  const index = at(timeMs);
+  if (index === undefined || !rows.some((row) => at(row.timeMs) === index)) return undefined;
+  return { fromMs: range.fromMs + index * width, toMs: index === n - 1 ? range.toMs : Math.min(range.toMs, range.fromMs + (index + 1) * width) };
 };
 
 /** This function gives the problem text of a failed query: the `problems` of a 400 answer, or the text of the error. */

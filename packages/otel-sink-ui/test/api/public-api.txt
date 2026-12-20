@@ -88,6 +88,7 @@ Waterfall: dist/traces.d.ts#Waterfall
 WaterfallRow: dist/traces.d.ts#WaterfallRow
 attributeEntries: dist/model.d.ts#attributeEntries
 attributeText: dist/model.d.ts#attributeText
+barRange: dist/model.d.ts#barRange
 countText: dist/model.d.ts#countText
 durationText: dist/traces.d.ts#durationText
 eventPlace: dist/traces.d.ts#eventPlace
@@ -117,6 +118,8 @@ promqlSeriesName: dist/metrics.d.ts#promqlSeriesName
 queryLogPage: dist/model.d.ts#queryLogPage
 queryPage: dist/model.d.ts#queryPage
 queryTracePage: dist/traces.d.ts#queryTracePage
+rangeId: dist/model.d.ts#rangeId
+rangeIdOf: dist/model.d.ts#rangeIdOf
 rangeOf: dist/model.d.ts#rangeOf
 readLabelRows: dist/labels.d.ts#readLabelRows
 readLink: dist/link.d.ts#readLink
@@ -475,6 +478,9 @@ export declare const attributeEntries: (attributes: Readonly<Record<string, unkn
 ### dist/model.d.ts#attributeText
 export declare const attributeText: (value: unknown) => string;
 
+### dist/model.d.ts#barRange
+export declare const barRange: (rows: readonly LogRow[], range: TimeRange, buckets: number, timeMs: number) => TimeRange | undefined;
+
 ### dist/model.d.ts#countText
 export declare const countText: (shown: number, total: number | undefined, noun: string, limit?: number) => string;
 
@@ -502,8 +508,14 @@ export declare const queryLogPage: (query: SinkQuery, filter: LogFilter, cursor:
 ### dist/model.d.ts#queryPage
 export declare const queryPage: <T>(query: SinkQuery, read: PageRead<T>) => Promise<Page<T>>;
 
+### dist/model.d.ts#rangeId
+export declare const rangeId: (range: TimeRange) => string;
+
+### dist/model.d.ts#rangeIdOf
+export declare const rangeIdOf: (text: string | null | undefined) => string | undefined;
+
 ### dist/model.d.ts#rangeOf
-export declare const rangeOf: (presetId: string, nowMs: number) => TimeRange;
+export declare const rangeOf: (id: string, nowMs: number) => TimeRange;
 
 ### dist/model.d.ts#readLogPage
 export declare const readLogPage: (answer: unknown) => Page<LogRow>;

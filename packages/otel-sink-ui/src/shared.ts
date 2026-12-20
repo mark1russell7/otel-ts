@@ -1,10 +1,10 @@
 /**
  * The hooks and helpers that each view uses. They give the colors of a theme, the width of an element, the load of a
- * query and the text of a time.
+ * query and the texts of a time and of a range.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { positionOf, problemOf, type Page } from "./model.ts";
+import { positionOf, problemOf, type Page, type TimeRange } from "./model.ts";
 import { startTail, type Tail, type TailOptions, type TailState } from "./tail.ts";
 
 /**
@@ -162,4 +162,13 @@ export const timeText = (ms: number): string => {
   const d = new Date(ms);
   const pad = (n: number, w = 2): string => String(n).padStart(w, "0");
   return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
+};
+
+/** The text of an absolute range: the date and the time of its start and of its end */
+export const rangeText = ({ fromMs, toMs }: TimeRange): string => {
+  const text = (ms: number): string => {
+    const d = new Date(ms);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${timeText(ms)}`;
+  };
+  return `${text(fromMs)} – ${text(toMs)}`;
 };
