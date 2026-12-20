@@ -31,6 +31,8 @@ import { OlderButton } from "./older-button.tsx";
 import { TAIL_CAP } from "./tail.ts";
 import { LinkButton, Pairs, ResourceBlock, type Pair } from "./details.tsx";
 import { LogqlView } from "./logql-view.tsx";
+import { DEFAULT_LOG_OPTIONS, logEntries, type LogOptions } from "./log-options.ts";
+import { LogOptionsBar } from "./log-options-bar.tsx";
 import { ProfilesView } from "./profiles-view.tsx";
 import { MetricsView } from "./metrics-view.tsx";
 import { linkSearch, type ViewLink } from "./link.ts";
@@ -143,6 +145,9 @@ interface LogsProps {
   readonly logql?: string | undefined;
   /** This function gets the LogQL query of the view: the last query in the LogQL mode, and no query in the filter mode. */
   readonly onLogql?: ((text: string | undefined) => void) | undefined;
+  /** The display options of the list */
+  readonly options: LogOptions;
+  readonly onOptions: (options: LogOptions) => void;
 }
 
 /** The modes of the logs view: the filters, or one LogQL query */
@@ -153,7 +158,7 @@ const LOG_MODES: readonly { readonly label: string; readonly value: LogsMode }[]
   { label: "LogQL", value: "logql" },
 ];
 
-/** The logs view: the filters or a LogQL query, the log volume and the records, newest first */
+/** The logs view: the filters or a LogQL query, the log volume, the display options and the records */
 const LogsView = (props: LogsProps): ReactNode => {
   const [mode, setMode] = useState<LogsMode>(props.logql === undefined ? "filters" : "logql");
   // The last LogQL query stays when the mode changes, and runs again in the LogQL mode.
@@ -165,7 +170,9 @@ const LogsView = (props: LogsProps): ReactNode => {
   const [ref, width] = useWidth();
   const narrow = width > 0 && width < 640;
   const modeSwitch = <RadioButtonGroup aria-label="Query mode" options={[...LOG_MODES]} value={mode} onChange={setMode} size="sm" />;
-  const logList = (rows: readonly LogRow[], range: TimeRange = props.range): ReactNode => <LogRecords rows={rows} range={range} theme={props.theme} width={width} narrow={narrow} onTrace={props.onTrace} />;
+  const logList = (rows: readonly LogRow[], range: TimeRange = props.range): ReactNode => (
+    <LogRecords rows={rows} range={range} theme={props.theme} width={width} narrow={narrow} onTrace={props.onTrace} options={props.options} onOptions={props.onOptions} />
+  );
   return (
     <div ref={ref} data-view="logs">
       {mode === "filters" ? (
@@ -255,11 +262,17 @@ interface RecordsProps {
   readonly width: number;
   readonly narrow: boolean;
   readonly onTrace: (traceId: string, spanId?: string) => void;
+  readonly options: LogOptions;
+  readonly onOptions: (options: LogOptions) => void;
 }
 
-/** The log volume and the list of the records. The filter mode and the LogQL mode show their records with it. */
-const LogRecords = ({ rows, range, theme, width, narrow, onTrace }: RecordsProps): ReactNode => {
+/**
+ * The log volume, the display options and the list of the records. The filter mode and the LogQL mode show their
+ * records with it. The log volume counts each record, also with dedup.
+ */
+const LogRecords = ({ rows, range, theme, width, narrow, onTrace, options, onOptions }: RecordsProps): ReactNode => {
   const frames = useMemo(() => volumeFrame(rows, range, theme, narrow ? 24 : 60), [rows, range, theme, narrow]);
+  const entries = useMemo(() => logEntries(rows, options), [rows, options.order, options.dedup]);
   return (
     <>
       {width > 0 && rows.length > 0 ? (
@@ -272,40 +285,53 @@ const LogRecords = ({ rows, range, theme, width, narrow, onTrace }: RecordsProps
           legend={{ showLegend: !narrow, displayMode: LegendDisplayMode.List, placement: "right", calcs: [] }}
         />
       ) : null}
+      {rows.length > 0 ? <LogOptionsBar options={options} onChange={onOptions} /> : null}
       <ol style={{ listStyle: "none", margin: "12px 0 0", padding: 0, fontSize: theme.typography.bodySmall.fontSize }} aria-label="Log records">
-        {rows.map((row, i) => (
-          <LogLine key={`${row.timeMs}-${i}`} row={row} theme={theme} narrow={narrow} onTrace={onTrace} />
+        {entries.map(({ row, count }, i) => (
+          <LogLine key={`${row.timeMs}-${i}`} row={row} count={count} options={options} theme={theme} narrow={narrow} onTrace={onTrace} />
         ))}
       </ol>
     </>
   );
 };
 
-interface LineProps {
+interface DetailsProps {
   readonly row: LogRow;
   readonly theme: GrafanaTheme2;
   readonly narrow: boolean;
   readonly onTrace: (traceId: string, spanId?: string) => void;
 }
 
+interface LineProps extends DetailsProps {
+  /** The count of the records that the line stands for. It is more than 1 only with dedup. */
+  readonly count: number;
+  readonly options: LogOptions;
+}
+
+/** The columns of a line: the time when it shows, the level, the service, the body and the link to the trace */
+const lineColumns = (narrow: boolean, time: boolean): string =>
+  narrow ? `${time ? "auto " : ""}auto 1fr auto` : `${time ? "110px " : ""}72px 120px 1fr auto`;
+
 /**
- * One log record: the time, the level, the service, the body and the link to its trace. The body is a button that
- * opens the details of the record.
+ * One line of the list: the time, the level, the service, the body and the link to its trace. The body is a button
+ * that opens the details of the record. A line of more than one record shows their count before the body.
  */
-const LogLine = ({ row, theme, narrow, onTrace }: LineProps): ReactNode => {
+const LogLine = ({ row, count, options, theme, narrow, onTrace }: LineProps): ReactNode => {
   const [open, setOpen] = useState(false);
   const level = levelOf(row.severity)?.name ?? "UNSET";
   const bar = theme.visualization.getColorByName(LEVEL_COLORS[level] ?? "text");
-  const grid: CSSProperties = narrow
-    ? { display: "grid", gridTemplateColumns: "auto auto 1fr auto", gap: "2px 8px", alignItems: "center" }
-    : { display: "grid", gridTemplateColumns: "110px 72px 120px 1fr auto", gap: 12, alignItems: "center" };
+  const grid: CSSProperties = { display: "grid", gridTemplateColumns: lineColumns(narrow, options.time), gap: narrow ? "2px 8px" : 12, alignItems: "center" };
   const traceId = row.traceId;
   return (
     <li
       data-severity={level}
       style={{ ...grid, padding: "4px 8px", borderLeft: `3px solid ${bar}`, borderBottom: `1px solid ${colorsOf(theme).border}` }}
     >
-      <span style={{ fontFamily: theme.typography.fontFamilyMonospace, color: colorsOf(theme).muted }}>{timeText(row.timeMs)}</span>
+      {options.time ? (
+        <span data-time="" style={{ fontFamily: theme.typography.fontFamilyMonospace, color: colorsOf(theme).muted }}>
+          {timeText(row.timeMs)}
+        </span>
+      ) : null}
       <span>
         <Badge color={(BADGE_COLORS[level] ?? "darkgrey") as BadgeColor} text={severityName(row.severity)} />
       </span>
@@ -317,7 +343,7 @@ const LogLine = ({ row, theme, narrow, onTrace }: LineProps): ReactNode => {
         onClick={() => setOpen(!open)}
         style={{
           fontFamily: theme.typography.fontFamilyMonospace,
-          wordBreak: "break-word",
+          ...(options.wrap ? { wordBreak: "break-word" } : { whiteSpace: "nowrap", overflowX: "auto" }),
           padding: 0,
           border: 0,
           background: "none",
@@ -327,7 +353,12 @@ const LogLine = ({ row, theme, narrow, onTrace }: LineProps): ReactNode => {
           ...(narrow ? { gridRow: 2, gridColumn: "1 / -1" } : {}),
         }}
       >
-        {row.body === "" ? <span style={{ color: colorsOf(theme).muted }}>(no body)</span> : row.body}
+        {count > 1 ? (
+          <span data-count="" title={`${count} records with this body`} style={{ marginRight: 8, color: colorsOf(theme).muted }}>
+            {count}×
+          </span>
+        ) : null}
+        <span data-body="">{row.body === "" ? <span style={{ color: colorsOf(theme).muted }}>(no body)</span> : row.body}</span>
       </button>
       {traceId === null ? (
         <span />
@@ -345,7 +376,7 @@ const LogLine = ({ row, theme, narrow, onTrace }: LineProps): ReactNode => {
  * The details of one log record: its time, its service and level, its trace id and span id (each opens the trace), its
  * scope, its attributes and its resource. A record from a sink before 0.4.10 has no resource and no scope.
  */
-const LogDetails = ({ row, theme, narrow, onTrace }: LineProps): ReactNode => {
+const LogDetails = ({ row, theme, narrow, onTrace }: DetailsProps): ReactNode => {
   const { traceId, spanId } = row;
   const pairs: Pair[] = [
     ["Time", timeText(row.timeMs)],
@@ -408,6 +439,8 @@ export const App = (props: AppProps): ReactNode => {
   const [tracesQuery, setTracesQuery] = useState(traceql);
   // The last LogQL query of the logs view stays when the tab changes, and its link opens the LogQL mode again.
   const [logsQuery, setLogsQuery] = useState(logql);
+  // The display options of the logs view stay when the tab changes.
+  const [logOptions, setLogOptions] = useState(DEFAULT_LOG_OPTIONS);
   const [preset, setPreset] = useState(() => RANGE_PRESETS.find((p) => p.id === props.range)?.id ?? "1h");
   const [service, setService] = useState(props.service ?? "");
   const [reload, setReload] = useState(0);
@@ -488,7 +521,7 @@ export const App = (props: AppProps): ReactNode => {
             <Tab key={t.id} label={t.label} active={tab === t.id} onChangeTab={() => setTab(t.id)} />
           ))}
         </TabsBar>
-        {tab === "logs" ? <LogsView query={query} range={range} service={service} theme={theme} reload={reload} onTrace={openTrace} logql={logsQuery} onLogql={setLogsQuery} /> : null}
+        {tab === "logs" ? <LogsView query={query} range={range} service={service} theme={theme} reload={reload} onTrace={openTrace} logql={logsQuery} onLogql={setLogsQuery} options={logOptions} onOptions={setLogOptions} /> : null}
         {tab === "traces" ? (
           <TracesView
             query={query}

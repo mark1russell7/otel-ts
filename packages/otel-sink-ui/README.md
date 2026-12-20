@@ -15,6 +15,12 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   button "Load older records" (or "Load older traces") under the list. It reads the next page from the routes
   `logs/page` and `traces/page` of the sink, by the cursor of the page before. A query function with no page routes
   gets the old routes `logs` and `traces`: the newest 500 records or 100 traces, with no count.
+- the display options of the logs view, above the list: "Newest first" or "Oldest first", "Wrap lines", "Show time"
+  and "Dedup". With no line wrap, each body stays on one row, and a long body scrolls. Dedup shows the records with an
+  equal body as one line with their count, also when they are not neighbors. The line shows the first of them in the
+  order of the list. The log volume still counts each record. "Oldest first" changes the order of the loaded records:
+  it does not load older records.
+  With "Oldest first", the new records of the live tail show at the bottom.
 - the live tail of the logs view: the button Live polls the logs route each 2 s from the newest record. New records
   show at the top. Pause holds the list still, and Resume polls again at once. The list keeps the newest 1000 records.
 - the LogQL mode of the logs view: one query box for the route `logql` of the sink, and example queries. A log query shows in the log list. A metric query shows as lines on one
