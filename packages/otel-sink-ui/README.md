@@ -11,6 +11,12 @@ The views have the page frame, the logs view, the traces view, the metrics view 
 - the logs view: a filter by least severity, the log volume by severity as stacked bars, and the records with the newest
   first. Each record with a trace has a link to its trace. The body of a record opens its details: its trace id and
   span id (each opens the trace), its scope, its attributes and its resource.
+- the display options of the logs view, above the list: "Newest first" or "Oldest first", "Wrap lines", "Show time"
+  and "Dedup". With no line wrap, each body stays on one row, and a long body scrolls. Dedup shows the records with an
+  equal body as one line with their count, also when they are not neighbors. The line shows the first of them in the
+  order of the list. The log volume still counts each record. "Oldest first" changes the order of the loaded records:
+  it does not load older records.
+  With "Oldest first", the new records of the live tail show at the bottom.
 - the live tail of the logs view: the button Live polls the logs route each 2 s from the newest record. New records
   show at the top. Pause holds the list still, and Resume polls again at once. The list keeps the newest 1000 records.
 - the LogQL mode of the logs view: one query box for the route `logql` of the sink, and example queries. A log query shows in the log list. A metric query shows as lines on one
