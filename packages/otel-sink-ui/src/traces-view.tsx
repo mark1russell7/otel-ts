@@ -34,6 +34,8 @@ import { attributeEntries, countText, scopeText, severityName, type LogRow, type
 import { DetailHeading, LinkTo, Pairs, ResourceBlock, type Pair } from "./details.tsx";
 import { colorsOf, timeText, useLoad, usePages, useWidth } from "./shared.ts";
 import { OlderButton } from "./older-button.tsx";
+import { DownloadButtons } from "./download-buttons.tsx";
+import { spanTable, traceTable } from "./download.ts";
 import { ShapeView } from "./shape-view.tsx";
 import { TraceqlView } from "./traceql-view.tsx";
 
@@ -170,6 +172,7 @@ const TraceList = ({ query, range, service, theme, reload, onTrace, narrow }: Tr
           Pick a longer range, another service or fewer filters.
         </EmptyState>
       ) : null}
+      {rows.length > 0 ? <DownloadButtons name="traces" table={() => traceTable(rows)} json={() => rows} /> : null}
       <TraceRows rows={rows} theme={theme} narrow={narrow} onTrace={onTrace} />
       <OlderButton pages={pages} noun="traces" />
     </div>
@@ -314,6 +317,7 @@ const TraceDetailView = ({ query, theme, reload, traceId, onTrace, span: firstSp
           Its spans can be older than the retention of the store, or not yet exported.
         </EmptyState>
       ) : null}
+      {load.state === "done" && spans.length > 0 ? <DownloadButtons name="trace" table={() => spanTable(spans)} json={() => load.data} /> : null}
       {spans.length > 0 ? (
         <div role="tree" aria-label="Span waterfall" style={{ fontSize: theme.typography.bodySmall.fontSize }}>
           <Ruler durationMs={fall.durationMs} theme={theme} narrow={narrow} />

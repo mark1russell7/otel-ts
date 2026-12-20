@@ -28,6 +28,8 @@ import {
 } from "./model.ts";
 import { colorsOf, timeText, useLoad, usePages, useTail, useWidth } from "./shared.ts";
 import { OlderButton } from "./older-button.tsx";
+import { DownloadButtons } from "./download-buttons.tsx";
+import { logTable } from "./download.ts";
 import { TAIL_CAP } from "./tail.ts";
 import { LinkButton, Pairs, ResourceBlock, type Pair } from "./details.tsx";
 import { LogqlView } from "./logql-view.tsx";
@@ -272,6 +274,7 @@ const LogRecords = ({ rows, range, theme, width, narrow, onTrace }: RecordsProps
           legend={{ showLegend: !narrow, displayMode: LegendDisplayMode.List, placement: "right", calcs: [] }}
         />
       ) : null}
+      {rows.length > 0 ? <DownloadButtons name="logs" table={() => logTable(rows)} json={() => rows} /> : null}
       <ol style={{ listStyle: "none", margin: "12px 0 0", padding: 0, fontSize: theme.typography.bodySmall.fontSize }} aria-label="Log records">
         {rows.map((row, i) => (
           <LogLine key={`${row.timeMs}-${i}`} row={row} theme={theme} narrow={narrow} onTrace={onTrace} />

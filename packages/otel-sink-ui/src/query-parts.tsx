@@ -9,6 +9,8 @@ import { Button, EmptyState, Input, TimeSeries } from "@grafana/ui";
 import { useId, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { seriesTable, valueText, type QueryExample, type SeriesResult, type SeriesRow, type TimeRange } from "./model.ts";
 import { colorsOf } from "./shared.ts";
+import { DownloadButtons } from "./download-buttons.tsx";
+import { seriesDownloadTable } from "./download.ts";
 import { durationText } from "./traces.ts";
 
 /** This function gives the name of a series from its labels, in the form of the query language of a view. */
@@ -270,6 +272,7 @@ export const SeriesChart = ({ series, range, theme, width, narrow, name, testId,
           legend={{ showLegend: false, displayMode: LegendDisplayMode.List, placement: "bottom", calcs: [] }}
         />
       ) : null}
+      <DownloadButtons name="series" table={() => seriesDownloadTable(series, name)} json={() => series} />
       <ul aria-label="Series" style={{ listStyle: "none", margin: "8px 0 0", padding: 0, fontSize: theme.typography.bodySmall.fontSize }}>
         {series.map((s, i) => {
           const values = s.points.map((p) => p.value);

@@ -8,6 +8,11 @@ server.
 The views have the page frame, the logs view, the traces view, the metrics view and the profiles view:
 
 - the frame: the time range, the service, the light or dark theme, and the tabs Logs, Traces, Metrics and Profiles.
+- the downloads: the buttons CSV and JSON save the rows of a view as a file, with no query. They are on the log
+  records, the chart series, the trace search, one trace, the TraceQL results, the flame graph and the shape checks. The
+  files of a list of pages have the rows that the view loaded. The CSV file is RFC 4180 with a byte order mark, and
+  its times are in UTC. A text that starts with `=`, `+`, `-`, `@`, a tab or a line break gets a `'` first, so a
+  spreadsheet does not run it as a formula. The JSON file has each value as the view has it.
 - the logs view: a filter by least severity, the log volume by severity as stacked bars, and the records with the newest
   first. Each record with a trace has a link to its trace. The body of a record opens its details: its trace id and
   span id (each opens the trace), its scope, its attributes and its resource.
