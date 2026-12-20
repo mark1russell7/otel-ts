@@ -1,5 +1,6 @@
 # The names of @mark1russell7/lag, which init() sends. test/node/semconv-lag.test.ts makes this file from the catalog
 # of lag. Do not edit it. UPDATE_SEMCONV_SAMPLES=1 writes it again.
+# Not here: page. A name of lag that is also a namespace of the registry (test/support/semconv.ts).
 imports:
   events:
     - browser.web_vital
@@ -204,11 +205,6 @@ groups:
         type: string
         stability: development
         brief: "The attribute outcome of the monitors of lag."
-        examples: ["x"]
-      - id: page
-        type: string
-        stability: development
-        brief: "The attribute page of the monitors of lag."
         examples: ["x"]
       - id: phase
         type: string
@@ -467,8 +463,6 @@ groups:
     attributes:
       - ref: mode
         requirement_level: recommended
-      - ref: page
-        requirement_level: recommended
 
   - id: metric.lag_drift_throttle_starts
     type: metric
@@ -477,9 +471,6 @@ groups:
     brief: "The number of times that DriftLag found throttled timers on a visible page. The attribute page is unchanged when no change was seen for 30 s or more (the document, animations, scroll and media). In Safari on macOS, such a page can get the grid of 1 s. It is changed after a more recent change, and not-read with no change clock."
     instrument: counter
     unit: "{start}"
-    attributes:
-      - ref: page
-        requirement_level: recommended
 
   - id: metric.lag_drift_baseline_histogram
     type: metric

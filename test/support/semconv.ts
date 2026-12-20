@@ -129,6 +129,13 @@ export function pinnedSamples(name: string, samples: readonly WeaverSample[]): W
 
 // The names of the registry
 
+/**
+ * The attribute names that the registry cannot have. lag sends a metric attribute `page`, and `page` is also the
+ * namespace of `page.state` and the other attributes of page health. Weaver refuses a registry with an attribute and a
+ * namespace of one name. The rename of either one ends this (roadmap S2 or S5).
+ */
+export const NOT_REGISTRABLE: ReadonlySet<string> = new Set(["page"]);
+
 /** The names that the registry knows: its own definitions, its references and its imports */
 export interface Registry {
   readonly attributes: ReadonlySet<string>;
@@ -185,6 +192,7 @@ export function unknownNames(samples: readonly WeaverSample[], known: Registry =
   const unknown = new Set<string>();
   const examine = (attributes: readonly WeaverAttribute[]): void => {
     for (const { name } of attributes) {
+      if (NOT_REGISTRABLE.has(name)) continue;
       if (!known.attributes.has(name) && !known.templates.some((prefix) => name.startsWith(prefix))) unknown.add(`attribute ${name}`);
     }
   };
