@@ -21,7 +21,6 @@
  */
 import { context, createContextKey, propagation, ROOT_CONTEXT, trace, type Context, type TextMapGetter } from "@opentelemetry/api";
 
-// The mark of the span context of a caller that is not trusted. node-sampler.ts reads it with the same key.
 const UNTRUSTED_PARENT = createContextKey("@mark1russell7/otel-ts/context untrusted parent");
 
 /*
