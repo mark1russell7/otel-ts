@@ -1,0 +1,131 @@
+# The heap probe of the memory gate (bench/heap-probe.ts). Each child of the memory gate reads its heap after one full
+# GC. The probe reads it after one, two and three GCs, with three installs of the harness that the child loads:
+# - old: rigor-bench 0.3.12 as the lock file had it before the update of #196. The child loads two copies of text.
+# - new: rigor-bench 0.3.23 as the lock file had it after #196. The child loads one copy of text.
+# - now: the lock file of this checkout.
+# It is a reading, not a gate. Memory on a shared computer tells nothing, thus the measure runs in CI only.
+# The job changes gives the match, and the job Measure heap probe OK gives the result.
+name: Measure heap probe
+
+on:
+  # Each pull request starts the workflow. The job changes starts a run only when the probe or this workflow changes.
+  pull_request:
+  # A person starts a run after a change of the harness: gh workflow run measure-heap-probe.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: measure-heap-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pull-requests: read
+    outputs:
+      match: ${{ steps.changes.outputs.match }}
+    steps:
+      - id: changes
+        uses: mark1russell7/template/.github/actions/changes@07b6c23e2b9df1b144b41e230bf37f70a1f86c2c # main
+        with:
+          paths: |
+            bench/heap-probe*.ts
+            .github/workflows/measure-heap-probe.yml
+
+  measure:
+    needs: changes
+    if: needs.changes.outputs.match == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      # At most 3 jobs at a time: the runners are shared with other repositories.
+      max-parallel: 3
+      matrix:
+        run: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@07b6c23e2b9df1b144b41e230bf37f70a1f86c2c # main
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # The version of the memory gate, so that the reads of the probe compare with its reads.
+          node-version: 26.13.1
+          cache: pnpm
+      - uses: mark1russell7/template/.github/actions/pnpm-install@07b6c23e2b9df1b144b41e230bf37f70a1f86c2c # main
+      - run: pnpm build
+      # The two old installs have exact versions, and no script of a package runs. The two folder names have the same
+      # length. The version of text at the top is the version that the root package.json had at that time.
+      - name: Install the harness of the lock files before and after the update
+        run: |
+          install() {
+            mkdir -p "$RUNNER_TEMP/harness/$1"
+            cd "$RUNNER_TEMP/harness/$1"
+            echo '{ "private": true }' > package.json
+            npm install --ignore-scripts --no-audit --no-fund --no-package-lock "@mark1russell7/text@0.0.28" "@mark1russell7/rigor-bench@$2" "@mark1russell7/rigor-statistics@$3" "@mark1russell7/rigor-generators@$4"
+          }
+          (install old 0.3.12 0.2.32 0.2.9)
+          (install new 0.3.23 0.2.42 0.2.10)
+      - name: Read the heap of each case with each harness
+        env:
+          RUN: ${{ matrix.run }}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/heap-probe"
+          node bench/heap-probe.ts measure "$RUN" 12 old="$RUNNER_TEMP/harness/old" new="$RUNNER_TEMP/harness/new" now="$GITHUB_WORKSPACE" | tee "$GITHUB_WORKSPACE/heap-probe/records.jsonl"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: measure-heap-probe-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.run }}
+          path: heap-probe/
+          if-no-files-found: error
+          retention-days: 90
+
+  report:
+    needs: [changes, measure]
+    if: needs.changes.outputs.match == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@07b6c23e2b9df1b144b41e230bf37f70a1f86c2c # main
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.1
+          cache: pnpm
+      - uses: mark1russell7/template/.github/actions/pnpm-install@07b6c23e2b9df1b144b41e230bf37f70a1f86c2c # main
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: measure-heap-probe-${{ github.run_id }}-${{ github.run_attempt }}-*
+          path: heap-probe/
+      - name: Report the bytes by harness and count of GCs
+        run: |
+          {
+            echo "### The heap read by harness and count of GCs"
+            echo
+            echo '```'
+            node bench/heap-probe.ts report "$GITHUB_WORKSPACE/heap-probe"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  summary:
+    name: Measure heap probe OK
+    if: ${{ !cancelled() }}
+    needs: [changes, measure, report]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: mark1russell7/template/.github/actions/gate-summary@07b6c23e2b9df1b144b41e230bf37f70a1f86c2c # main
+        with:
+          needs: ${{ toJSON(needs) }}
