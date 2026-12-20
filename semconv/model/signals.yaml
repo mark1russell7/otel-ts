@@ -1,4 +1,23 @@
-# The events and metrics that otel-ts and otel-sink emit.
+# The events and metrics that otel-ts and otel-sink emit. The names of @mark1russell7/lag are in lag.yaml, and the
+# metrics of the blocks of the event loop are here: lag has them on the entry /node, with no catalog.
+imports:
+  # The runtime metrics of the entry /node/env are metrics of the conventions
+  metrics:
+    - nodejs.eventloop.utilization
+    - nodejs.eventloop.time
+    - nodejs.eventloop.delay.min
+    - nodejs.eventloop.delay.max
+    - nodejs.eventloop.delay.mean
+    - nodejs.eventloop.delay.stddev
+    - nodejs.eventloop.delay.p50
+    - nodejs.eventloop.delay.p90
+    - nodejs.eventloop.delay.p99
+    - v8js.gc.duration
+    - v8js.memory.heap.used
+    - v8js.memory.heap.space.size
+    - v8js.memory.heap.space.available_size
+    - v8js.memory.heap.space.physical_size
+    - v8js.resource.active
 groups:
   - id: event.browser.page.error
     type: event
@@ -239,4 +258,20 @@ groups:
     stability: development
     brief: The time from the end of the window of the newest daily check of the shape of the traces.
     instrument: gauge
+    unit: s
+
+  - id: metric.lag.event_loop.blocks
+    type: metric
+    metric_name: lag.event_loop.blocks
+    stability: development
+    brief: The blocks of the event loop of a Node service, from recordEventLoop() of lag.
+    instrument: counter
+    unit: "{block}"
+
+  - id: metric.lag.event_loop.block.duration
+    type: metric
+    metric_name: lag.event_loop.block.duration
+    stability: development
+    brief: The duration of each block of the event loop, from recordEventLoop() of lag.
+    instrument: histogram
     unit: s
