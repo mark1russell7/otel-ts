@@ -412,6 +412,17 @@ export interface HistogramView {
   readonly bucketCounts: readonly number[];
 }
 
+/** A sample measurement of a metric point, with the span that was active at the measurement */
+export interface ExemplarView {
+  readonly timeMs: number;
+  /** The measured value, or null when the sender gave none */
+  readonly value: number | null;
+  readonly traceId: string;
+  readonly spanId: string | null;
+  /** The attributes of the measurement that are not on the point */
+  readonly attributes: { readonly [key: string]: Value };
+}
+
 /** A metric point in a result */
 export interface PointView {
   readonly timeMs: number;
@@ -422,6 +433,8 @@ export interface PointView {
   readonly value: number | null;
   /** The count and the buckets of a histogram, or null for a sum or a gauge */
   readonly histogram: HistogramView | null;
+  /** The exemplars of the point, in the order of the export. A point with none has no such field. */
+  readonly exemplars?: readonly ExemplarView[];
   /** The attributes of the resource of the point, or null for a point from a sink before 0.4.10 */
   readonly resource: ResourceView | null;
   /** The instrumentation scope of the point, or null when it has none */
@@ -437,7 +450,14 @@ export interface PointWindow extends Window {
 /** This function gives the problems of a window of metric points. The receiver answers a window with problems with 400. */
 export const pointWindowProblems = (window: PointWindow): string[] => [...windowProblems(window), ...patternProblems(window.name, "a metric name")];
 
-const POINT_COLUMNS = "time_ns / 1000000 AS timeMs, service, metric, attributes, value, histogram, resource_id AS resourceId, scope_id AS scopeId";
+const POINT_COLUMNS = "time_ns / 1000000 AS timeMs, service, metric, attributes, value, histogram, exemplars, resource_id AS resourceId, scope_id AS scopeId";
+
+/** The exemplars of the column of a point, with each time in milliseconds */
+const exemplarViews = (json: string): ExemplarView[] =>
+  (JSON.parse(json) as (Omit<ExemplarView, "timeMs"> & { readonly timeNs: string })[]).map(({ timeNs, ...exemplar }) => ({
+    timeMs: Number(BigInt(timeNs) / 1_000_000n),
+    ...exemplar,
+  }));
 
 const pointOf = (row: Row, contexts: Contexts): PointView => ({
   timeMs: Number(row["timeMs"]),
@@ -446,6 +466,7 @@ const pointOf = (row: Row, contexts: Contexts): PointView => ({
   attributes: JSON.parse(String(row["attributes"])) as PointView["attributes"],
   value: row["value"] === null ? null : Number(row["value"]),
   histogram: row["histogram"] === null ? null : (JSON.parse(String(row["histogram"])) as HistogramView),
+  ...(row["exemplars"] === null ? {} : { exemplars: exemplarViews(String(row["exemplars"])) }),
   resource: contexts.resource(row),
   scope: contexts.scope(row),
 });

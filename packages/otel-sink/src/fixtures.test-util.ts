@@ -1,6 +1,6 @@
 /** The bodies of OTLP JSON for the tests, and a free port */
 import { createServer, type AddressInfo } from "node:net";
-import type { LogsExport, MetricsExport, TracesExport } from "./otlp.ts";
+import type { LogsExport, MetricsExport, OtlpExemplar, TracesExport } from "./otlp.ts";
 
 /** This function gives a free TCP port of the loopback interface. */
 export const freePort = (): Promise<number> =>
@@ -129,7 +129,7 @@ export const logs = (records: readonly LogSpec[], service = "api"): LogsExport =
 });
 
 /** This function gives an export of metrics with one sum and one histogram of the service `api`. */
-export const metrics = (timeMs: number): MetricsExport => ({
+export const metrics = (timeMs: number, exemplars?: readonly OtlpExemplar[]): MetricsExport => ({
   resourceMetrics: [
     {
       resource: { attributes: [{ key: "service.name", value: { stringValue: "api" } }] },
@@ -139,7 +139,7 @@ export const metrics = (timeMs: number): MetricsExport => ({
             { name: "requests", sum: { dataPoints: [{ timeUnixNano: nanos(timeMs), asInt: "7", attributes: [{ key: "route", value: { stringValue: "/" } }] }] } },
             {
               name: "duration",
-              histogram: { dataPoints: [{ timeUnixNano: nanos(timeMs), count: "3", sum: 0.6, explicitBounds: [0.1, 1], bucketCounts: ["1", "2", "0"] }] },
+              histogram: { dataPoints: [{ timeUnixNano: nanos(timeMs), count: "3", sum: 0.6, explicitBounds: [0.1, 1], bucketCounts: ["1", "2", "0"], ...(exemplars === undefined ? {} : { exemplars }) }] },
             },
           ],
         },

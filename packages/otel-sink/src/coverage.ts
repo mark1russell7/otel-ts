@@ -15,7 +15,8 @@ export type CoverageSignal = (typeof COVERAGE_SIGNALS)[number];
 
 /**
  * The key of the trace id of a record. It is a field of the record, not an attribute. Each span has a trace id. A log
- * record has one when its sender made it in a span. The store keeps no exemplars, thus a metric point has no trace id.
+ * record has one when its sender made it in a span. A metric point has no trace id of its own: the measure does not
+ * count the trace ids of its exemplars.
  */
 export const TRACE_ID_KEY = "trace_id";
 
@@ -110,8 +111,8 @@ const coverageOf = (db: DatabaseSync, signal: CoverageSignal, keys: readonly str
  * resource (docs/CONTEXT-DESIGN.md, section 4). A context key of high cardinality must not be an attribute of a
  * metric point. Thus its correct share on the metrics is 0.
  *
- * The key `trace_id` is the trace id of the record, not an attribute. The metrics have no entry for it, because the
- * store keeps no exemplars.
+ * The key `trace_id` is the trace id of the record, not an attribute. The metrics have no entry for it, because a
+ * metric point has no trace id of its own.
  *
  * SQLite counts the records, with one query for each signal on one snapshot. Each query reads the rows of the window
  * through an index on the time. The events have no such index, thus the query of the logs reads each event.

@@ -25,6 +25,7 @@ export {
   type LogsExport,
   type MetricsExport,
   type Nanos,
+  type OtlpExemplar,
   type OtlpHistogramPoint,
   type OtlpLogRecord,
   type OtlpMetric,
