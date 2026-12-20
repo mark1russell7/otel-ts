@@ -94,11 +94,15 @@ for (const [path, body] of EXPORTS) {
   check(sent.ok, `the sink takes ${path}`, `status ${String(sent.status)}`);
 }
 
-for (const uid of ["sink-loki", "sink-prometheus", "sink-tempo"]) {
+for (const uid of ["sink-loki", "sink-prometheus"]) {
   const health = await fetch(`${grafana}/api/datasources/uid/${uid}/health`);
   const text = await health.text();
   check(health.ok, `Grafana gives the health of ${uid} as OK`, `status ${String(health.status)}: ${text.slice(0, 500)}`);
 }
+// The health check of the Tempo data source runs in the browser: it reads `/api/echo` through the proxy of Grafana.
+const echo = await fetch(`${grafana}/api/datasources/proxy/uid/sink-tempo/api/echo`);
+const echoText = await echo.text();
+check(echo.ok && echoText === "echo", "Grafana reads the echo of sink-tempo through its proxy", `status ${String(echo.status)}: ${echoText.slice(0, 500)}`);
 
 const log = await dsQuery({ datasource: { uid: "sink-loki", type: "loki" }, expr: '{service="grafana-check"}', queryType: "range", maxLines: 10 });
 check(log.status === 200 && log.text.includes(LINE), "Grafana reads one log line from the Loki API", `status ${String(log.status)}: ${log.text.slice(0, 800)}`);
@@ -106,8 +110,14 @@ check(log.status === 200 && log.text.includes(LINE), "Grafana reads one log line
 const series = await dsQuery({ datasource: { uid: "sink-prometheus", type: "prometheus" }, expr: "grafana_check_requests", range: true, instant: false, intervalMs: 15_000, maxDataPoints: 500 });
 check(series.status === 200 && /grafana\.check\.requests/.test(series.text) && /\b5\b/.test(series.text), "Grafana reads one series from the Prometheus API", `status ${String(series.status)}: ${series.text.slice(0, 800)}`);
 
-const span = await dsQuery({ datasource: { uid: "sink-tempo", type: "tempo" }, queryType: "traceql", query: TRACE });
+const span = await dsQuery({ datasource: { uid: "sink-tempo", type: "tempo" }, queryType: "traceId", query: TRACE });
 check(span.status === 200 && span.text.includes(SPAN_NAME), "Grafana reads one trace from the Tempo API", `status ${String(span.status)}: ${span.text.slice(0, 800)}`);
+
+// The backend of the Tempo data source does not run a TraceQL search. The browser sends it through the proxy of Grafana.
+const searchQuery = new URLSearchParams({ q: '{ resource.service.name = "grafana-check" }', start: String(Math.floor(nowMs / 1000) - 900), end: String(Math.ceil(nowMs / 1000) + 60) });
+const search = await fetch(`${grafana}/api/datasources/proxy/uid/sink-tempo/api/search?${searchQuery.toString()}`);
+const searchText = await search.text();
+check(search.ok && searchText.includes(TRACE), "Grafana reads one TraceQL search from the Tempo API through its proxy", `status ${String(search.status)}: ${searchText.slice(0, 800)}`);
 
 if (failures > 0) {
   printer.status("fail", `${String(failures)} checks failed`);
