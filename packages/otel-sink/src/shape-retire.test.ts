@@ -107,7 +107,13 @@ describe("a retired service", () => {
     expect([servicesOf(back.verdicts), back.retired, back.losses]).toEqual([["api", "web"], [], []]);
     // The retire keeps its record, also when the service is back
     expect(shapeRetirements(opened.db)).toHaveLength(1);
+    // A second retire of the service: the list keeps both records, the newest first, and the record names the newest
+    retireShapeService(opened.db, { service: "api", reason: "shut down again" }, checkAt(12) + HOUR);
+    expect(shapeRetirements(opened.db).map((one) => one.reason)).toEqual(["shut down again", "shut down"]);
+    expect(shapeRecord(opened.db).retired).toEqual([{ service: "api", atMs: checkAt(12) + HOUR, reason: "shut down again" }]);
 
+    // Take the second retire away, so that the silence of api is a fault again
+    opened.db.prepare("DELETE FROM shape_retired WHERE at_ms > ?").run(checkAt(8));
     // The 4 runs without api during the retire are not a gap of the record: one quiet run is a loss
     const quiet = oneDay(opened, 13, "web");
     expect(quiet.losses.map((verdict) => [verdict.service, verdict.quiet, verdict.silentRuns, verdict.longestGap])).toEqual(

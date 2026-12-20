@@ -102,22 +102,22 @@ export const shapeRuns = (db: DatabaseSync, limit: number = SHAPE_RECORD_RUNS): 
 /** This function gives the ratchet of each measure of each service over the newest runs of the record. It writes nothing. */
 export const shapeRecord = (db: DatabaseSync, options: ShapeCheckOptions = {}): ShapeRecord => {
   const runs = shapeRuns(db, options.runs ?? SHAPE_RECORD_RUNS);
-  const records = shapeRetirements(db);
-  const verdicts = traceShapeRatchet(runs, options.measures ?? TRACE_SHAPE_MEASURES, { ...options.ratchet, retired: records });
+  const verdicts = traceShapeRatchet(runs, options.measures ?? TRACE_SHAPE_MEASURES, { ...options.ratchet, retired: shapeRetirements(db) });
   const back = (record: ShapeRetirement): boolean =>
     runs.some((run) => Date.parse(run.at) > record.atMs && run.readings.some((reading) => reading.service === record.service));
-  const retired = [...newestRetirements(records).values()].filter((record) => !back(record)).sort((a, b) => a.service.localeCompare(b.service));
+  const retired = newestRetirements(db).filter((record) => !back(record));
   return { runs: runs.length, lastMs: lastShapeRun(db), verdicts, losses: traceShapeLosses(verdicts), retired };
 };
 
 /** This function drops the readings of each retired service with no span from its retire time to the end of the window. */
 const withoutRetired = (db: DatabaseSync, readings: readonly TraceShapeReading[], untilMs: number): TraceShapeReading[] => {
-  const retired = newestRetirements(shapeRetirements(db));
   const sent = db.prepare("SELECT 1 FROM spans WHERE service = ? AND start_ns >= ? AND start_ns < ? LIMIT 1");
-  return readings.filter(({ service }) => {
-    const record = retired.get(service);
-    return record === undefined || sent.get(service, nanosOf(record.atMs), nanosOf(untilMs)) !== undefined;
-  });
+  const silent = new Set(
+    newestRetirements(db)
+      .filter((record) => sent.get(record.service, nanosOf(record.atMs), nanosOf(untilMs)) === undefined)
+      .map((record) => record.service),
+  );
+  return readings.filter(({ service }) => !silent.has(service));
 };
 
 /**

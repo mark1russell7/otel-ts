@@ -22,6 +22,7 @@ describe("the API of the sink", () => {
     expect(source).toMatch(/export const grafana = [^]*?handle<GrafanaReply>\(\s*"grafana"/);
     expect(source).toMatch(/export const receiver = [^]*?handle<JsonReply>\("receiver"/);
     expect(source).toMatch(/const query = [^]*?handle<JsonReply>\(\s*"api"/);
+    expect(source).toMatch(/const retirement = [^]*?handle<JsonReply>\("api"/);
   });
 
   it("declares the write routes, none of them idempotent", () => {

@@ -56,7 +56,16 @@ export * from "./slo.ts";
 export * from "./shape.ts";
 export * from "./shape-ratchet.ts";
 export * from "./shape-check.ts";
-export * from "./shape-retire.ts";
+// Not `newestRetirements`: it is a helper of the check.
+export {
+  MAX_RETIRE_REASON_LENGTH,
+  MAX_RETIRE_SERVICE_LENGTH,
+  retireShapeService,
+  shapeRetirementProblems,
+  shapeRetirements,
+  type ShapeRetirement,
+  type ShapeRetirementInput,
+} from "./shape-retire.ts";
 export * from "./shape-floor.ts";
 export * from "./store.ts";
 

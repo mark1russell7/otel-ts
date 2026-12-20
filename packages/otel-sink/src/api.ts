@@ -234,6 +234,10 @@ const retire = async (req: IncomingMessage, store: () => Store, now: () => numbe
   return { status: 200, body: retireShapeService(store().db, input as ShapeRetirementInput, now()) };
 };
 
+/** This function gives the handler of the write of one retire. It goes through the service, as each query does. */
+const retirement = (store: () => Store, now: () => number): RequestHandler =>
+  handle<JsonReply>("api", WRITE_ROUTES[0], (req) => retire(req, store, now), asJson);
+
 /** This function gives the window of a query from the query string of its target. */
 export const windowOf = (url: string | undefined, nowMs: number): Window => {
   const query = new URL(url ?? "/", "http://sink").searchParams;
@@ -521,7 +525,7 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   http.mount(query("GET /api/trace-shape/ratchet", () => shapeRecord(store().db), now));
   // The retired services: each record, and the write of a new one. The ratchet skips the series of a retired service.
   http.mount(query("GET /api/trace-shape/retired", () => shapeRetirements(store().db), now));
-  http.mount(handle<JsonReply>("api", WRITE_ROUTES[0], (req) => retire(req, store, now), asJson));
+  http.mount(retirement(store, now));
   // A LogQL query: log records, or series on a step. Each query compiles to one SQLite query.
   http.mount(query("GET /api/logql", (window, req, nowMs) => logql(store().db, { ...logqlWindowOf(req.url, 0), ...window }, nowMs), now));
   // A PromQL query: series on a step, or one point of each series at a time. Each query compiles to one SQLite query.

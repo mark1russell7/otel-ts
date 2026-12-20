@@ -72,16 +72,16 @@ export const retireShapeService = (db: DatabaseSync, input: ShapeRetirementInput
     }
   });
 
-/** This function gives each retire record of the store, the newest first, and then in the order of the service names. */
-export const shapeRetirements = (db: DatabaseSync): ShapeRetirement[] =>
+const read = (db: DatabaseSync, sql: string): ShapeRetirement[] =>
   db
-    .prepare("SELECT service, at_ms, reason FROM shape_retired ORDER BY at_ms DESC, service")
+    .prepare(sql)
     .all()
     .map((row) => ({ service: String(row["service"]), atMs: Number(row["at_ms"]), reason: String(row["reason"]) }));
 
-/** This function gives the newest retire record of each service, from records with the newest first. */
-export const newestRetirements = (records: readonly ShapeRetirement[]): Map<string, ShapeRetirement> => {
-  const newest = new Map<string, ShapeRetirement>();
-  for (const record of records) if (!newest.has(record.service)) newest.set(record.service, record);
-  return newest;
-};
+/** This function gives each retire record of the store, the newest first, and then in the order of the service names. */
+export const shapeRetirements = (db: DatabaseSync): ShapeRetirement[] => read(db, "SELECT service, at_ms, reason FROM shape_retired ORDER BY at_ms DESC, service");
+
+/** This function gives the newest retire record of each service, in the order of the service names. */
+export const newestRetirements = (db: DatabaseSync): ShapeRetirement[] =>
+  // With one MAX() in the list, SQLite takes each other column from the row of that maximum.
+  read(db, "SELECT service, MAX(at_ms) AS at_ms, reason FROM shape_retired GROUP BY service ORDER BY service");

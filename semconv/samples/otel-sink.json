@@ -526,5 +526,18 @@
         }
       ]
     }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.shape.retired",
+      "instrument": "gauge",
+      "unit": "{service}",
+      "data_points": [
+        {
+          "attributes": [],
+          "value": 0
+        }
+      ]
+    }
   }
 ]
