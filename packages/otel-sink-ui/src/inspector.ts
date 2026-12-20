@@ -2,6 +2,7 @@
  * The model of the query inspector, with no React. It wraps the query function of a page, and records each query with
  * its route, its params, its time and its answer.
  */
+import { realClock, wallClock, type Clock, type WallClock } from "@mark1russell7/algebra/clock";
 import { arrayOf, readArray } from "@mark1russell7/optional/read";
 import { problemOf, type SinkParams, type SinkQuery, type SinkRoute } from "./model.ts";
 
@@ -65,28 +66,33 @@ export interface QueryLog {
   readonly subscribe: (listener: () => void) => () => void;
 }
 
-/** The clocks of a query log: the time of day, and a clock that only goes up, both in milliseconds */
-export interface InspectorClock {
-  readonly now: () => number;
-  readonly elapsed: () => number;
+/**
+ * The clocks of a query log, from `@mark1russell7/algebra/clock`. The wall clock gives the time of each answer. The
+ * monotonic clock gives the time from the query to its answer, and a step of the wall clock does not change it.
+ */
+export interface InspectorClocks {
+  readonly wall: WallClock;
+  readonly monotonic: Clock;
 }
 
-const CLOCK: InspectorClock = { now: () => Date.now(), elapsed: () => performance.now() };
-
-/** This function makes a query log over the query function of a page. */
-export const queryLog = (query: SinkQuery, clock: InspectorClock = CLOCK): QueryLog => {
+/**
+ * This function makes a query log over the query function of a page. The default clocks are the clocks of the
+ * platform. A test gives the fake clocks of `@mark1russell7/algebra/clock`.
+ */
+export const queryLog = (query: SinkQuery, clocks: InspectorClocks = { wall: wallClock(), monotonic: realClock }): QueryLog => {
+  const { wall, monotonic } = clocks;
   let records: readonly QueryRecord[] = [];
   let count = 0;
   const listeners = new Set<() => void>();
   const add = (route: SinkRoute, params: SinkParams, start: number, answer: unknown, problem: string | undefined): void => {
     count += 1;
-    const record: QueryRecord = { id: count, route, params, answeredMs: clock.now(), tookMs: clock.elapsed() - start, problem, answer };
+    const record: QueryRecord = { id: count, route, params, answeredMs: wall.now(), tookMs: monotonic.now() - start, problem, answer };
     records = [record, ...records].slice(0, INSPECTOR_CAP);
     for (const listener of listeners) listener();
   };
   return {
     query: async (route, params) => {
-      const start = clock.elapsed();
+      const start = monotonic.now();
       let answer: unknown;
       try {
         answer = await query(route, params);
