@@ -125,8 +125,6 @@ promqlSeriesName: dist/metrics.d.ts#promqlSeriesName
 queryLogPage: dist/model.d.ts#queryLogPage
 queryPage: dist/model.d.ts#queryPage
 queryTracePage: dist/traces.d.ts#queryTracePage
-rangeId: dist/model.d.ts#rangeId
-rangeIdOf: dist/model.d.ts#rangeIdOf
 rangeOf: dist/model.d.ts#rangeOf
 rangeText: dist/range.d.ts#rangeText
 readLabelRows: dist/labels.d.ts#readLabelRows
@@ -520,14 +518,8 @@ export declare const queryLogPage: (query: SinkQuery, filter: LogFilter, cursor:
 ### dist/model.d.ts#queryPage
 export declare const queryPage: <T>(query: SinkQuery, read: PageRead<T>) => Promise<Page<T>>;
 
-### dist/model.d.ts#rangeId
-export declare const rangeId: (range: TimeRange) => string;
-
-### dist/model.d.ts#rangeIdOf
-export declare const rangeIdOf: (text: string | null | undefined) => string | undefined;
-
 ### dist/model.d.ts#rangeOf
-export declare const rangeOf: (id: string, nowMs: number) => TimeRange;
+export declare const rangeOf: (presetId: string, nowMs: number) => TimeRange;
 
 ### dist/model.d.ts#readLogPage
 export declare const readLogPage: (answer: unknown) => Page<LogRow>;
