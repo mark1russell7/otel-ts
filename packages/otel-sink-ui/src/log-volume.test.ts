@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 /**
  * The UI test of the log volume: over the sample, a reader clicks a bar, and the time range of the page becomes the
- * bucket of that bar. A drag over the same plot zooms to the dragged times. happy-dom has no layout and no canvas, so the test gives the sizes and a canvas that draws
- * nothing.
+ * bucket of that bar. A drag over the same plot and a double click do not become a second bucket. happy-dom has no
+ * layout and no canvas, so the test gives the sizes and a canvas that draws nothing.
  */
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -73,11 +73,12 @@ const plot = async (): Promise<HTMLElement> => {
 
 /**
  * This function moves the pointer to `downX`, presses it, moves it to `upX` and releases it, as a browser does. It
- * ends with the click that a browser then gives. uPlot reads the moves and stops the click that ends a drag.
+ * ends with the click that a browser then gives. uPlot reads the moves and stops the click that ends a drag. A browser
+ * gives the second click of a double click the `detail` 2.
  */
-const press = async (element: Element, downX: number, upX = downX): Promise<void> => {
+const press = async (element: Element, downX: number, upX = downX, detail = 1): Promise<void> => {
   // uPlot skips a move with no movement while the button is down, so each move says how far it went.
-  const send = (type: string, clientX: number): boolean => element.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX, clientY: 50, movementX: clientX - downX }));
+  const send = (type: string, clientX: number): boolean => element.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX, clientY: 50, movementX: clientX - downX, detail }));
   await act(async () => {
     send("mousemove", downX);
     send("mousedown", downX);
@@ -109,8 +110,9 @@ describe("a click on a bar of the log volume", () => {
     const over = await plot();
     expect(pageRange()).toBe("1h");
 
-    // A click out of the plot (on the legend) is not a click on a bar.
+    // A click out of the plot (on the legend) is not a click on a bar, and neither is the second click of a double click.
     await press(document.querySelector('[data-testid="log-volume"]')!, PLOT.left + 595);
+    await press(over, PLOT.left + 595, PLOT.left + 595, 2);
     expect(pageRange()).toBe("1h");
 
     // A drag zooms to the dragged times. The click at its end does not take the bar under the pointer.

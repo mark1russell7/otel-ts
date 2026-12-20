@@ -295,8 +295,10 @@ const LogRecords = ({ rows, range, theme, width, narrow, onTrace, options, onOpt
   const entries = useMemo(() => logEntries(rows, options), [rows, options.order, options.dedup]);
   // The plot of the chart (`.u-over`) spans the range from its left edge to its right edge. So the place of a click in
   // it gives a time. A click on the legend or on an axis is not in the plot. uPlot stops the click that ends a drag.
-  // The bucket goes the way of a drag, so a bucket that is shorter than a second gives no range.
+  // The bucket goes the way of a drag, so a bucket that is shorter than a second gives no range. The second click of a
+  // double click does nothing: it must not take a bucket of the bucket.
   const clickBar = (event: MouseEvent): void => {
+    if (event.detail > 1) return;
     const plot = (event.target as Element).closest(".u-over");
     if (plot === null) return;
     const box = plot.getBoundingClientRect();
