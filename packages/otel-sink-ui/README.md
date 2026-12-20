@@ -15,7 +15,8 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   first. A click on a bar sets the time range of the page to the bucket of that bar, and a preset leaves that range.
   A bar of less than 1 s gives no range.
   Each record with a trace has a link to its trace. The body of a record opens its details: its trace id and
-  span id (each opens the trace), its scope, its attributes and its resource.
+  span id (each opens the trace), its scope, its attributes and its resource. Each value that a LogQL label reads has
+  the buttons "filter for" and "filter out". A button adds a label filter to the LogQL query, and runs it.
 - the pages of the logs view and of the trace search: the count of all the matches ("500 of 2,000 records"), and the
   button "Load older records" (or "Load older traces") under the list. It reads the next page from the routes
   `logs/page` and `traces/page` of the sink, by the cursor of the page before. A query function with no page routes
