@@ -1,15 +1,19 @@
 /**
  * The gate on the shape of real traces. Two services run in their own processes with `startNodeTelemetry` and export
  * over OTLP/HTTP to a sink in this process. `front` takes each request in a SERVER span (`runInIncomingSpan`), does
- * its own work in an INTERNAL span, and calls `back` with `tracedFetch`. `back` continues the trace of the
- * `traceparent` header in its SERVER span, and reads SQLite through the trace of `@mark1russell7/sqlite`. The sink
- * then gives the shape of its store (`GET /api/trace-shape`), and the floors of `FLOORS` must hold.
+ * its own work in an INTERNAL span, and calls `back` with `tracedFetch`. Then it queues a job with `captureLink`, and
+ * does the job after the reply in a CONSUMER span of a new trace with a link to the request (`runInLinkedSpan`). The
+ * job calls `back` too. `back` continues the trace of the `traceparent` header in its SERVER span, and reads SQLite
+ * through the trace of `@mark1russell7/sqlite`. The sink then gives the shape of its store (`GET /api/trace-shape`).
+ * No value can be worse than its floor in `FLOORS`, and no value can be better: a gain fails until `FLOORS` gets it.
  *
- * Thus the gate fails when a part of the chain makes each trace one span, or drops the trace between two processes:
- * the context manager of the SDK, the CLIENT span and the `traceparent` header of `tracedFetch`, the remote parent of
- * the SERVER span, the parent of a SQLite statement, the OTLP exporter, the receiver of the sink or the query of the
- * shape. Two controls show that the floors can fail: a `front` that calls with no `traceparent`, and a `front` that
- * names a parent span that it does not export (the fault of a caller that does not export its spans).
+ * Thus the gate fails when a part of the chain makes each trace one span, drops the trace between two processes, or
+ * drops the link of a job: the context manager of the SDK, the CLIENT span and the `traceparent` header of
+ * `tracedFetch`, the remote parent of the SERVER span, the parent of a SQLite statement, the link of
+ * `runInLinkedSpan`, the OTLP exporter, the receiver of the sink, its table of links or the query of the shape. Four
+ * controls show that the floors can fail: a `front` that calls with no `traceparent`, a `front` that names a parent
+ * span that it does not export (the fault of a caller that does not export its spans), a job with no link, and a job
+ * with a link to a span that no exporter sends.
  *
  * The sink in this process registers no SDK, so it adds no span of its own to the store.
  */
@@ -21,28 +25,39 @@ import { afterEach, describe, expect, it } from "vitest";
 import { freePort } from "./fixtures.test-util.ts";
 import { declare } from "./index.ts";
 import type { TraceShape } from "./shape.ts";
-import { traceShapeBreaks, type TraceShapeFloors } from "./shape-floor.ts";
+import { traceShapeBreaks, traceShapeGains, type TraceShapeFloors } from "./shape-floor.ts";
 
 /** The count of the requests to `front` in each case */
 const REQUESTS = 4;
 
 /**
- * The floors of the fixture. Each trace has 5 spans: the SERVER, INTERNAL and CLIENT spans of `front`, and the SERVER
- * span and the SQLite span of `back`. So each trace is deep and crosses two services, and no span names a parent that
- * is not in the store.
+ * The floors of the fixture. Each request makes two traces of 5 spans each. The trace of the request has the SERVER,
+ * INTERNAL and CLIENT spans of `front`, and the SERVER span and the SQLite span of `back`. The trace of its job has the
+ * CONSUMER, INTERNAL and CLIENT spans of `front`, and the same two spans of `back`. So each trace is deep and crosses
+ * two services, no span names a parent that is not in the store, and each job links to a span in the store.
+ *
+ * Raise a floor when a change makes a gain: the test gives each value that is better than its floor.
  */
 const FLOORS: TraceShapeFloors = {
-  crossService: REQUESTS,
-  services: (["front", "back"] as const).flatMap((service) => [
-    { service, measure: "deep.share", limit: 1 },
-    { service, measure: "spans_per_trace.p50", limit: 5 },
-    { service, measure: "cross_service.count", limit: REQUESTS },
-    { service, measure: "orphans.count", limit: 0 },
-  ]),
+  crossService: 2 * REQUESTS,
+  services: [
+    ...(["front", "back"] as const).flatMap((service) => [
+      { service, measure: "deep.share", limit: 1 },
+      { service, measure: "spans_per_trace.p50", limit: 5 },
+      { service, measure: "cross_service.count", limit: 2 * REQUESTS },
+      { service, measure: "orphans.count", limit: 0 },
+    ]),
+    { service: "front", measure: "linked.count", limit: REQUESTS },
+    { service: "front", measure: "dangling_links.count", limit: 0 },
+  ],
 };
 
-/** How `front` calls `back`: with `tracedFetch`, with a bare fetch, or with a `traceparent` of a span that it does not export */
-type CallMode = "traced" | "bare" | "orphan";
+/**
+ * How `front` works: `traced` calls `back` with `tracedFetch` and links each job to its request. `bare` calls with a
+ * fetch with no `traceparent`. `orphan` calls with a `traceparent` of a span that it does not export. `unlinked` does
+ * each job with no link. `dangling` links each job to a span that it does not export.
+ */
+type CallMode = "traced" | "bare" | "orphan" | "unlinked" | "dangling";
 
 /**
  * The program of one service. It reads its settings from the environment: `SERVICE` (the service name), `PORT`,
@@ -51,10 +66,10 @@ type CallMode = "traced" | "bare" | "orphan";
  */
 const SERVICE_PROGRAM = `
 import { createServer } from "node:http";
-import { trace } from "@opentelemetry/api";
+import { SpanKind, trace } from "@opentelemetry/api";
 import { startNodeTelemetry } from "@mark1russell7/otel-ts/node";
 import { runInIncomingSpan } from "@mark1russell7/otel-ts/incoming-span";
-import { tracedFetch } from "@mark1russell7/otel-ts/spans";
+import { captureLink, runInLinkedSpan, tracedFetch } from "@mark1russell7/otel-ts/spans";
 import { openDatabase } from "@mark1russell7/sqlite";
 import { sqliteTrace } from "@mark1russell7/sqlite/otel";
 
@@ -69,7 +84,7 @@ const read = db.prepare("SELECT count FROM stock WHERE sku = ?");
 
 async function callBack() {
   const price = tracer.startActiveSpan("price", (span) => { span.end(); return 12; });
-  if (MODE === "traced") return [price, await (await tracedFetch(DOWNSTREAM)).text()];
+  if (MODE !== "bare" && MODE !== "orphan") return [price, await (await tracedFetch(DOWNSTREAM)).text()];
   const headers = {};
   if (MODE === "orphan") {
     // The trace of this request, with a parent span that no exporter sends
@@ -78,17 +93,40 @@ async function callBack() {
   return [price, await (await fetch(DOWNSTREAM, { headers })).text()];
 }
 
+// The jobs that run after their reply. SIGTERM waits for them before the flush.
+const jobs = new Set();
+const jobAttributes = { "messaging.system": "shape-gate", "messaging.operation.type": "process" };
+
+/** The cause of a job: the active request, no cause, or a span that no exporter sends */
+function causeOf() {
+  if (MODE === "unlinked") return undefined;
+  if (MODE === "dangling") return "00-" + trace.getActiveSpan().spanContext().traceId + "-" + "cd".repeat(8) + "-01";
+  return captureLink();
+}
+
+function queue(cause) {
+  const job = new Promise((resolve) => setImmediate(resolve)).then(() =>
+    runInLinkedSpan("process checkout", [cause], callBack, { tracer, kind: SpanKind.CONSUMER, attributes: jobAttributes }),
+  );
+  jobs.add(job);
+  job.then(() => jobs.delete(job), (error) => { process.stderr.write(String(error)); process.exitCode = 1; });
+}
+
 const server = createServer((req, res) => {
   const attributes = { "http.request.method": req.method, "url.path": req.url };
   runInIncomingSpan("GET " + req.url, req.headers, async () => {
-    const body = DOWNSTREAM ? JSON.stringify(await callBack()) : String(read.get("a").count);
+    if (!DOWNSTREAM) return res.end(String(read.get("a").count));
+    const body = JSON.stringify(await callBack());
+    queue(causeOf());
     res.end(body);
   }, { tracer, attributes }).catch((error) => { res.statusCode = 500; res.end(String(error)); });
 });
 server.listen(Number(PORT), "127.0.0.1", () => process.stdout.write("ready\\n"));
 process.on("SIGTERM", () => {
   server.close();
-  telemetry.shutdown().then(() => process.exit(0), () => process.exit(1));
+  Promise.allSettled([...jobs])
+    .then(() => telemetry.shutdown())
+    .then(() => process.exit(process.exitCode ?? 0), () => process.exit(1));
 });
 `;
 
@@ -172,25 +210,36 @@ async function shapeOf(mode: CallMode): Promise<TraceShape> {
   return (await response.json()) as TraceShape;
 }
 
+/** The names of the floors that a shape breaks, as `<service> <measure>` */
+const brokenOf = (shape: TraceShape): string[] => traceShapeBreaks(shape, FLOORS).map((entry) => `${entry.service ?? "all"} ${entry.measure}`);
+
 describe("the shape of real traces across two processes", () => {
-  it("holds each floor: deep traces, traces across the services and no missing parent", async () => {
+  it("holds each floor: deep traces, traces across the services, no missing parent and a link from each job", async () => {
     const shape = await shapeOf("traced");
     expect(traceShapeBreaks(shape, FLOORS)).toEqual([]);
-    expect(shape.traces).toBe(REQUESTS);
+    expect(traceShapeGains(shape, FLOORS), "a value is better than its floor: raise the floor in FLOORS").toEqual([]);
+    expect(shape.traces).toBe(2 * REQUESTS);
   }, 60_000);
 
   it("breaks the floors of the traces across services when the caller sends no traceparent", async () => {
     const shape = await shapeOf("bare");
-    const broken = traceShapeBreaks(shape, FLOORS).map((entry) => `${entry.service ?? "all"} ${entry.measure}`);
-    // Each request is two traces: front with 2 spans (no CLIENT span), back with 2 spans
-    expect(shape.traces).toBe(2 * REQUESTS);
+    const broken = brokenOf(shape);
+    // Each request and each job is two traces: front with 2 spans (no CLIENT span), back with 2 spans
+    expect(shape.traces).toBe(4 * REQUESTS);
     expect(broken).toEqual(["all cross_service.traces", "front spans_per_trace.p50", "front cross_service.count", "back spans_per_trace.p50", "back cross_service.count"]);
   }, 60_000);
 
   it("breaks the floor of the orphans when the caller names a parent span that it does not export", async () => {
     const shape = await shapeOf("orphan");
-    const broken = traceShapeBreaks(shape, FLOORS).map((entry) => `${entry.service ?? "all"} ${entry.measure}`);
     // front has no CLIENT span here, so each trace has 4 spans
-    expect(broken).toEqual(["front spans_per_trace.p50", "back spans_per_trace.p50", "back orphans.count"]);
+    expect(brokenOf(shape)).toEqual(["front spans_per_trace.p50", "back spans_per_trace.p50", "back orphans.count"]);
+  }, 60_000);
+
+  it("breaks the floor of the linked spans when a job has no link to its request", async () => {
+    expect(brokenOf(await shapeOf("unlinked"))).toEqual(["front linked.count"]);
+  }, 60_000);
+
+  it("breaks the floor of the dangling links when a job links to a span that no exporter sends", async () => {
+    expect(brokenOf(await shapeOf("dangling"))).toEqual(["front dangling_links.count"]);
   }, 60_000);
 });

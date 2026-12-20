@@ -1,8 +1,9 @@
 /**
  * The shape of the traces of each service: how deep the traces are, how many spans name a parent that is not in the
  * store, how many traces cross two or more services, how many spans follow the semantic conventions, and how many
- * strings of the attributes hold the shape of a token. A gate on a live store reads these measures. Each measure has
- * the direction of a gain, so a ratchet can hold it.
+ * strings of the attributes hold the shape of a token, and how many spans have a link to a cause and how many of those
+ * links name a span that is not in the store. A gate on a live store reads these measures. Each measure has the
+ * direction of a gain, so a ratchet or a floor can hold it.
  */
 import type { DatabaseSync } from "node:sqlite";
 import { ATTR_DB_SYSTEM_NAME, ATTR_HTTP_REQUEST_METHOD, ATTR_MESSAGING_SYSTEM, ATTR_RPC_METHOD } from "@mark1russell7/otel-ts/semconv";
@@ -37,6 +38,10 @@ export interface TraceShapeView {
   readonly conventions: ShapeCount;
   /** The count of the strings (keys and values) of the attributes of the spans of the service that hold the shape of a token */
   readonly secrets: number;
+  /** The spans of the service with 1 or more links to a cause: a job, a batch or a tick. The share is of the spans of the service. */
+  readonly linked: ShapeCount;
+  /** The links of the spans of the service that name a span that is not in the store. The share is of the links of the service. */
+  readonly danglingLinks: ShapeCount;
 }
 
 /** The shape of the traces of a window */
@@ -186,6 +191,38 @@ const secretCounts = (db: DatabaseSync, window: Window, shapes: readonly SecretS
   return counts;
 };
 
+/** The links of the spans of one service */
+interface LinkRow {
+  /** The count of the spans with 1 or more links */
+  readonly linked: number;
+  /** The count of the links of these spans */
+  readonly links: number;
+  /** The count of the links that name a span with no row in the store */
+  readonly dangling: number;
+}
+
+/**
+ * The spans of each service with a link, their links, and the links that name a span that is not in the store. The
+ * query starts at the table of the links, so its cost follows the count of the links, not the count of the spans of the
+ * window. The linked span counts when it is in the store, also before the window.
+ */
+const linkRows = (db: DatabaseSync, window: Window): Map<string, LinkRow> => {
+  const rows = db
+    .prepare(
+      `WITH linked AS MATERIALIZED (
+         SELECT DISTINCT s.service AS service, l.trace_id AS trace_id, l.span_id AS span_id
+         FROM span_links l JOIN spans s ON s.trace_id = l.trace_id AND s.span_id = l.span_id
+         WHERE s.start_ns >= ?${serviceFilter(window, "s.start_ns")})
+       SELECT linked.service AS service, COUNT(DISTINCT linked.trace_id || ' ' || linked.span_id) AS linked, COUNT(*) AS links,
+         SUM(NOT EXISTS (SELECT 1 FROM spans t WHERE t.trace_id = l.linked_trace_id AND t.span_id = l.linked_span_id)) AS dangling
+       FROM linked JOIN span_links l ON l.trace_id = linked.trace_id AND l.span_id = linked.span_id GROUP BY linked.service`,
+    )
+    .all(sinceNs(window), ...serviceParam(window));
+  return new Map(
+    rows.map((row) => [String(row["service"]), { linked: Number(row["linked"]), links: Number(row["links"]), dangling: Number(row["dangling"]) }]),
+  );
+};
+
 /** The options of `traceShape` */
 export interface TraceShapeOptions {
   /** The namespaces of the conventions. The default is `CONVENTION_NAMESPACES`. */
@@ -209,17 +246,20 @@ const shareOf = (count: number, of: number): ShapeCount => ({ count, share: of =
  * - **The conventions.** A span follows them when it has an attribute in a namespace of `CONVENTION_NAMESPACES`.
  * - **The secrets** are the strings of the attributes (keys and values) that match a token shape. The answer gives
  *   the count only, never the token.
+ * - **The links.** A linked span has 1 or more links to a cause. A dangling link names a span with no row in the store,
+ *   also before the window. A cause that does not export its spans makes dangling links, as a caller makes orphans.
  *
  * SQLite reads the spans of the window through the index on the time, and the spans of each trace through the index
- * on the trace. The three queries read one snapshot.
+ * on the trace. The four queries read one snapshot.
  */
 export const traceShape = (db: DatabaseSync, window: Window, options: TraceShapeOptions = {}): TraceShape => {
   const namespaces = options.namespaces ?? CONVENTION_NAMESPACES;
   const shapes = options.shapes ?? SECRET_SHAPES;
-  const { traces, spans, secrets } = readTransaction(db, () => ({
+  const { traces, spans, secrets, links } = readTransaction(db, () => ({
     traces: traceRows(db, window),
     spans: spanRows(db, window, namespaces),
     secrets: secretCounts(db, window, shapes),
+    links: linkRows(db, window),
   }));
   const totals = traces.find((row) => row.service === null);
   const sizes = new Map<string, TraceRow[]>();
@@ -243,6 +283,8 @@ export const traceShape = (db: DatabaseSync, window: Window, options: TraceShape
         orphans: shareOf(counts.orphans, counts.spans),
         conventions: shareOf(counts.conventional, counts.spans),
         secrets: secrets.get(service) ?? 0,
+        linked: shareOf(links.get(service)?.linked ?? 0, counts.spans),
+        danglingLinks: shareOf(links.get(service)?.dangling ?? 0, links.get(service)?.links ?? 0),
       };
     });
   return { traces: totals?.traces ?? 0, crossService: totals?.crosses ?? 0, services: views };
