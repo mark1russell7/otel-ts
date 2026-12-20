@@ -136,6 +136,7 @@ const setInput = async (input: HTMLInputElement, value: string): Promise<void> =
 };
 
 describe("the time range of the page", () => {
+  // This scenario has many steps, each a real render and a wait. A shared CI runner takes more than the default 5 s.
   it("takes the range of a drag on the log volume, and zooms out, shifts, takes a typed range and a preset", async () => {
     const logCalls: SinkParams[] = [];
     const links: ViewLink[] = [];
@@ -203,7 +204,7 @@ describe("the time range of the page", () => {
     expect(document.querySelector("[data-otel-sink-ui]")?.getAttribute("data-range")).toBe("6h");
     expect(links.at(-1)).toMatchObject({ range: "6h" });
     expect(links.at(-1)?.from).toBeUndefined();
-  });
+  }, 20_000);
 
   it("takes the range of a drag on the series chart of the metrics view", async () => {
     const promqlCalls: SinkParams[] = [];
@@ -224,5 +225,5 @@ describe("the time range of the page", () => {
     await drag(over, 0.5, 1);
     await until(() => promqlCalls.at(-1)?.["since"] === NOW - 3 * HOUR, "the PromQL query of the dragged range");
     expect(promqlCalls.at(-1)).toMatchObject({ since: NOW - 3 * HOUR, until: NOW });
-  });
+  }, 20_000);
 });
