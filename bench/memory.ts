@@ -6,6 +6,8 @@
  *   line for each child, then one line with the computer.
  * - `node bench/memory.ts verdict <folder>` reads each `records.jsonl` in the folder. The limits come from the variables
  *   `MEMORY_RSS_LIMIT`, `MEMORY_RSS_AA`, `MEMORY_HEAP_LIMIT` and `MEMORY_HEAP_AA`, in bytes. Without them, the read only reports.
+ *   To get new limits, put the artifacts of 5 runs or more in one folder: one run gives no limit.
+ *   `MEMORY_LIMIT_RUNS` names the runs of the limits, 5 or more. A margin below one heap mode gives a warning.
  *   `MEMORY_ENGINES` is the stamp of the engines that the limits came from, with `node@<version>`. A run on other engines
  *   names each change. A run whose jobs had two versions of Node.js has no read.
  */
@@ -16,7 +18,7 @@ import { gateLine, writeGateLine, writeGateVerdict } from "@mark1russell7/rigor-
 import { lockClosure } from "@mark1russell7/rigor-bench/code-stamp";
 import { freshArms } from "@mark1russell7/rigor-bench/fresh";
 import { createPrinter } from "@mark1russell7/text/print";
-import { ARMS, ENGINES, engineStamp, memoryRead, nodeVersions, nodeVersionsText, stampChanges, type JobNode, type MemoryChild, type MemoryLimits } from "./memory-gate.ts";
+import { ARMS, ENGINES, MIN_RUNS, engineStamp, limitRuns, marginWarnings, memoryRead, nodeVersions, nodeVersionsText, runName, stampChanges, type JobNode, type MemoryChild, type MemoryJob, type MemoryLimits } from "./memory-gate.ts";
 
 const CHILD = fileURLToPath(new URL("./memory-child.ts", import.meta.url));
 const LOCK = fileURLToPath(new URL("../pnpm-lock.yaml", import.meta.url));
@@ -26,6 +28,7 @@ const out = createPrinter({ out: process.stdout, err: process.stderr });
 /** The record of one child in `records.jsonl`. */
 interface ChildRecord extends MemoryChild {
   readonly record: "child";
+  readonly run?: string;
   readonly job: string;
 }
 
@@ -42,12 +45,14 @@ async function measure(job: string, rounds: number | undefined): Promise<void> {
     ...(rounds === undefined ? {} : { rounds }),
   });
   for (const warning of run.warnings) out.warn(warning);
+  const name = runName(process.env);
+  const of = name === undefined ? {} : { run: name };
   for (const child of run.processes) {
     // The runner keeps each field of the child line that it does not know in `extra`.
     const extra = child.fields?.extra;
-    out.line(JSON.stringify({ record: "child", job, arm: child.arm, case: child.case, round: child.round, position: child.position, ms: child.ms, rss: extra?.["rss"], heap: extra?.["heap"] }));
+    out.line(JSON.stringify({ record: "child", ...of, job, arm: child.arm, case: child.case, round: child.round, position: child.position, ms: child.ms, rss: extra?.["rss"], heap: extra?.["heap"] }));
   }
-  out.line(JSON.stringify({ record: "env", job, env: run.env, rounds: run.rounds, balanced: run.balanced }));
+  out.line(JSON.stringify({ record: "env", ...of, job, env: run.env, rounds: run.rounds, balanced: run.balanced }));
 }
 
 /** This function gives the child records of each file `records.jsonl` in a folder and its folders. */
@@ -65,7 +70,7 @@ function childrenIn(folder: string): ChildRecord[] {
 }
 
 /** This function gives the version of Node.js of each job, from the records `env` of the files `records.jsonl` in a folder. */
-function nodesIn(folder: string): JobNode[] {
+function nodesIn(folder: string, label: (run: unknown, job: string) => string): JobNode[] {
   const nodes: JobNode[] = [];
   for (const entry of readdirSync(folder, { withFileTypes: true, recursive: true })) {
     if (!entry.isFile() || entry.name !== "records.jsonl") continue;
@@ -76,7 +81,7 @@ function nodesIn(folder: string): JobNode[] {
       const record = line as Readonly<Record<string, unknown>>;
       const env = record["env"];
       const node = typeof env === "object" && env !== null ? (env as Readonly<Record<string, unknown>>)["node"] : undefined;
-      if (record["record"] === "env" && typeof record["job"] === "string" && typeof node === "string") nodes.push({ job: record["job"], node });
+      if (record["record"] === "env" && typeof record["job"] === "string" && typeof node === "string") nodes.push({ job: label(record["run"], record["job"]), node });
     }
   }
   return nodes;
@@ -108,15 +113,25 @@ function limitsOf(): MemoryLimits | undefined {
 
 /** This function reads the jobs of a folder against the limits, prints the read and sets the gate. */
 function verdict(folder: string): void {
-  const jobs = new Map<string, ChildRecord[]>();
-  for (const line of childrenIn(folder)) jobs.set(line.job, [...(jobs.get(line.job) ?? []), line]);
+  const children = childrenIn(folder);
+  // The jobs of each run have the same numbers. Thus a read over more than one run also names the run of each job.
+  const many = new Set(children.map((line) => line.run)).size > 1;
+  const label = (run: unknown, job: string): string => (many && typeof run === "string" ? `${run}/${job}` : job);
+  const jobs = new Map<string, MemoryJob & { readonly children: ChildRecord[] }>();
+  for (const line of children) {
+    const job = label(line.run, line.job);
+    const found = jobs.get(job) ?? { job, ...(line.run === undefined ? {} : { run: line.run }), children: [] };
+    found.children.push(line);
+    jobs.set(job, found);
+  }
   const limits = limitsOf();
   // The version of Node.js is an engine too: the heap of a child moves with it. Two versions in one run give `node@a+b`.
-  const nodes = nodeVersions(nodesIn(folder));
+  const nodes = nodeVersions(nodesIn(folder, label));
   const stamp = [engineStamp(lockClosure(readFileSync(LOCK, "utf8"), ".", ENGINES)), ...(nodes.size === 0 ? [] : [`node@${[...nodes.keys()].join("+")}`])].join(" ");
   const recorded = process.env["MEMORY_ENGINES"] ?? "";
   if (limits !== undefined && recorded === "") throw new RangeError("Give MEMORY_ENGINES with the four limits: the stamp of the engines that the limits came from. A read with no limits prints it.");
-  const read = memoryRead([...jobs].map(([job, children]) => ({ job, children })), limits);
+  if (limits !== undefined) limitRuns(process.env["MEMORY_LIMIT_RUNS"] ?? "");
+  const read = memoryRead([...jobs.values()], limits);
   for (const { job, cases } of read.reads) {
     for (const item of cases) {
       out.line(JSON.stringify({ record: "case", job, case: item.case, median: item.median, low: item.low, high: item.high, aaMedian: item.aaMedian, difference: item.difference, rounds: item.rounds, outcome: item.outcome }));
@@ -124,13 +139,17 @@ function verdict(folder: string): void {
     }
   }
   for (const [measure, derived] of Object.entries(read.derived)) {
-    out.line(JSON.stringify({ record: "run limit", measure, jobs: jobs.size, limit: derived?.limit, maxDifference: derived?.maxDifference }));
+    out.line(JSON.stringify({ record: "run limit", measure, runs: read.runs.length, jobs: jobs.size, limit: derived?.limit, maxDifference: derived?.maxDifference }));
   }
   out.line(JSON.stringify({ record: "engines", stamp }));
   if (read.gate === undefined || limits === undefined) {
     out.line(`gate: no limits, so the read only reports. The stamp of these engines: MEMORY_ENGINES: "${stamp}"`);
+    if (read.runs.length < MIN_RUNS) out.line(`These records give no limit: they have ${read.runs.length} of ${MIN_RUNS} runs or more.`);
+    else out.line(`The runs of these limits: MEMORY_LIMIT_RUNS: "${read.runs.join(" ")}"`);
     return;
   }
+  for (const margin of read.margins) out.line(JSON.stringify({ record: "margin", ...margin }));
+  for (const words of marginWarnings(read.margins)) out.line(`::warning title=Memory gate%3A thin margin::${words}`);
   const changes = stampChanges(recorded, stamp);
   // A read over two versions of Node.js compares two engines, so a pass of it tells nothing. A block stays a block.
   const mixed = nodes.size > 1 ? nodeVersionsText(nodes) : undefined;
@@ -145,7 +164,7 @@ function verdict(folder: string): void {
     // A pass on other engines holds, but its limits are old. A fail on other engines can come from the engines, not from the change.
     const words = `The limits came from other engines: ${changes.join("; ")}.`;
     if (read.gate.outcome === "pass") out.line(`::warning title=Memory gate%3A old limits::${words} Set the limits again from 5 runs or more.`);
-    else out.line(`::error title=Memory gate%3A old limits::${words} This change of the engines can be the cause. To set the limits again, empty the five values: the read prints them.`);
+    else out.line(`::error title=Memory gate%3A old limits::${words} This change of the engines can be the cause. To set the limits again, read the records of ${MIN_RUNS} runs or more with no limits.`);
   }
   if (outcome !== "pass") process.exitCode = 1;
 }

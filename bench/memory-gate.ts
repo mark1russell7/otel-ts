@@ -10,6 +10,9 @@
  *   of `context rss`. Else the gate cannot tell the two entries apart, and it has no read.
  *
  * A value below 0 becomes 0. For a claim "at most the limit", this change can only make a pass harder.
+ *
+ * A limit comes from the jobs of 5 runs or more, never from one run. The read with limits also gives the margin of each
+ * limit over the worst job. A margin below one heap mode gives a warning, before a job crosses the limit.
  */
 import { createHash } from "node:crypto";
 import { budgetVerdict, gateOf, runLimit, type BudgetRound, type CaseBudget, type Gate, type GateCaseOutcome, type RunLimit } from "@mark1russell7/rigor-bench";
@@ -49,8 +52,9 @@ export interface MemoryChild {
   readonly heap: number;
 }
 
-/** The children of one job of CI. */
+/** The children of one job of CI. `run` names the workflow run and its attempt. A job with no `run` gives no run. */
 export interface MemoryJob {
+  readonly run?: string;
   readonly job: string;
   readonly children: readonly MemoryChild[];
 }
@@ -85,8 +89,24 @@ export interface DerivedLimit {
   readonly maxDifference: RunLimit;
 }
 
-/** The read of the gate over the jobs. `gate` is `undefined` when the read has no limits. */
+/** The name of a limit: its variable in the environment of the read. */
+export type LimitName = "MEMORY_RSS_LIMIT" | "MEMORY_RSS_AA" | "MEMORY_HEAP_LIMIT" | "MEMORY_HEAP_AA";
+
+/** The distance of one limit from the worst job, in bytes. `margin` is `limit` minus `worst`. */
+export interface LimitMargin {
+  readonly name: LimitName;
+  readonly limit: number;
+  readonly worst: number;
+  readonly margin: number;
+}
+
+/**
+ * The read of the gate over the jobs. `gate` is `undefined` and `margins` is empty when the read has no limits. `runs`
+ * has each run of the jobs one time.
+ */
 export interface MemoryRead {
+  readonly runs: readonly string[];
+  readonly margins: readonly LimitMargin[];
   readonly reads: readonly JobRead[];
   readonly derived: Readonly<Record<Measure, DerivedLimit | undefined>>;
   readonly gate: Gate | undefined;
@@ -101,8 +121,14 @@ export const ARMS: readonly MemoryArm[] = [
   { id: "node", case: "node" },
 ];
 
-/** The fewest jobs of a gate read: the limit of a gate comes from 5 or more runs. */
+/** The fewest jobs of a gate read: fewer jobs give no spread. */
 export const MIN_JOBS = 5;
+
+/** The fewest runs that give a limit. The jobs of one run have a smaller spread than the jobs of many runs. */
+export const MIN_RUNS = 5;
+
+/** The distance between two modes of the heap, in bytes. A margin below it gives a warning. */
+export const HEAP_MODE = 72;
 
 /** The measures of a child. */
 const MEASURES: readonly Measure[] = ["rss", "heap"];
@@ -157,10 +183,11 @@ function caseRoundsOf(rounds: ReadonlyMap<GateCase, CaseRounds>, name: GateCase)
 /**
  * This function gives the read of the gate over the jobs.
  *
- * - Without `limits`, the read only reports. With 5 jobs or more, it gives the limits that the jobs give: for each
- *   measure, the worst high end of the interval of the median plus the spread, and the same for the A/A difference.
+ * - Without `limits`, the read only reports. With the jobs of 5 runs or more, it gives the limits that the jobs give:
+ *   for each measure, the worst high end of the interval of the median plus the spread, and the same for the A/A
+ *   difference.
  * - With `limits`, each case of each job gets a budget verdict. The case `node rss` uses the limit of `context rss`, and
- *   it must be beyond it. Fewer than 5 jobs give no read.
+ *   it must be beyond it. Fewer than 5 jobs give no read. The read also gives the margin of each limit.
  */
 export function memoryRead(jobs: readonly MemoryJob[], limits: MemoryLimits | undefined): MemoryRead {
   const reads: JobRead[] = jobs.map(({ job, children }) => {
@@ -175,21 +202,17 @@ export function memoryRead(jobs: readonly MemoryJob[], limits: MemoryLimits | un
     return { job, cases };
   });
   const enough = jobs.length >= MIN_JOBS;
+  const runs = [...new Set(jobs.flatMap(({ run }) => (run === undefined ? [] : [run])))];
   const derivedOf = (measure: Measure): DerivedLimit | undefined => {
-    if (!enough) return undefined;
-    const name = `context ${measure}`;
-    const of = reads.map((read) => {
-      const found = read.cases.find((item) => item.case === name);
-      if (found === undefined) throw new Error(`memory gate: the job ${read.job} has no case ${JSON.stringify(name)}.`);
-      return found;
-    });
+    if (runs.length < MIN_RUNS) return undefined;
+    const of = contextReads(reads, measure);
     return {
       limit: runLimit(of.map((item) => item.high), { digits: 0 }),
       maxDifference: runLimit(of.map((item) => item.difference ?? Number.NaN), { digits: 0 }),
     };
   };
   const derived = { rss: derivedOf("rss"), heap: derivedOf("heap") };
-  if (limits === undefined) return { reads, derived, gate: undefined };
+  if (limits === undefined) return { runs, margins: [], reads, derived, gate: undefined };
   const outcomes: GateCaseOutcome[] = [];
   for (const read of reads) {
     for (const item of read.cases) {
@@ -199,7 +222,64 @@ export function memoryRead(jobs: readonly MemoryJob[], limits: MemoryLimits | un
     }
   }
   if (!enough) outcomes.push({ case: `${MIN_JOBS} jobs or more`, outcome: "cannot decide" });
-  return { reads, derived, gate: gateOf(outcomes) };
+  return { runs, margins: limitMargins(reads, limits), reads, derived, gate: gateOf(outcomes) };
+}
+
+/** This function gives the read of the context case of one measure in each job. */
+function contextReads(reads: readonly JobRead[], measure: Measure): CaseRead[] {
+  const name = `context ${measure}`;
+  return reads.map((read) => {
+    const found = read.cases.find((item) => item.case === name);
+    if (found === undefined) throw new Error(`memory gate: the job ${read.job} has no case ${JSON.stringify(name)}.`);
+    return found;
+  });
+}
+
+/**
+ * This function gives the margin of each of the four limits over the worst job: over the worst high end of the context
+ * case for a limit, and over the worst A/A difference for an A/A limit. Without jobs, it gives no margin.
+ */
+function limitMargins(reads: readonly JobRead[], limits: MemoryLimits): LimitMargin[] {
+  if (reads.length === 0) return [];
+  const margin = (name: LimitName, limit: number, values: readonly number[]): LimitMargin => {
+    const worst = Math.max(...values);
+    return { name, limit, worst, margin: limit - worst };
+  };
+  return MEASURES.flatMap((measure) => {
+    const of = contextReads(reads, measure);
+    const upper = measure === "rss" ? "RSS" : "HEAP";
+    return [
+      margin(`MEMORY_${upper}_LIMIT`, limits[measure].limit, of.map((item) => item.high)),
+      margin(`MEMORY_${upper}_AA`, limits[measure].maxDifference, of.map((item) => item.difference ?? Number.NaN)),
+    ];
+  });
+}
+
+/** This function gives the words of a warning for each limit whose margin is less than one heap mode. */
+export function marginWarnings(margins: readonly LimitMargin[]): string[] {
+  return margins
+    .filter(({ margin }) => margin < HEAP_MODE)
+    .map(({ name, limit, worst, margin }) => `The margin of ${name} is ${margin} bytes, less than one heap mode (${HEAP_MODE} bytes): the limit is ${limit}, and the worst job read ${worst}. Set the limit again from ${MIN_RUNS} runs or more.`);
+}
+
+/**
+ * This function reads the runs that the limits came from: run ids with spaces between them.
+ *
+ * @throws {RangeError} when the text has fewer than 5 different runs.
+ */
+export function limitRuns(text: string): string[] {
+  const runs = [...new Set(text.split(/\s+/).filter(Boolean))];
+  if (runs.length < MIN_RUNS) throw new RangeError(`MEMORY_LIMIT_RUNS has ${runs.length} of ${MIN_RUNS} runs or more: a limit of the memory gate never comes from one run.`);
+  return runs;
+}
+
+/**
+ * This function gives the name of the run of a measure from the variables of GitHub Actions, for example `123.1`. A new
+ * attempt of a run measures again, so it has its own name. Outside GitHub Actions, it gives `undefined`.
+ */
+export function runName(env: Readonly<Record<string, string | undefined>>): string | undefined {
+  const id = env["GITHUB_RUN_ID"];
+  return id === undefined || id === "" ? undefined : `${id}.${env["GITHUB_RUN_ATTEMPT"] ?? "1"}`;
 }
 
 /**
