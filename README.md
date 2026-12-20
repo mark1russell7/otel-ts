@@ -327,9 +327,9 @@ try {
 }
 ```
 
-- Each record goes to the global logger provider of the program, in the active context. Thus it has the trace id and the span id of the active span.
+- Each record goes to the global logger provider of that moment, in the active context. Thus it has the trace id and the span id of the active span.
 - With no provider, a record goes to the no-op logger of the API.
-- A library can make its logger when its module loads. The records go to the provider that the program registers later.
+- A library can make its logger when its module loads. The records also arrive after the program registers a provider, or replaces one.
 - `error()` puts the error record of the cause in the attributes: `exception.type`, `exception.message` and `error.record.id`. It gives the record. It does not mark the active span as failed, because the caller decides that.
 - Each text goes through the redaction of the error record.
 - `enabled(level)` tells if the provider takes the records of a level. Use it before the attributes of a record cost much to make.
