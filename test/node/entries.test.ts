@@ -224,6 +224,12 @@ describe("the module graph of each entry", () => {
     ]);
   });
 
+  it("@mark1russell7/otel-ts/inspector and /inspector-view import the API only, and no framework", () => {
+    // Each page mounts the inspector, also a page with no SDK, so it must not bring an SDK or a framework
+    expect(runtimePackages("src/inspector.ts")).toEqual(["@opentelemetry/api"]);
+    expect(runtimePackages("src/inspector-view.ts")).toEqual(["@opentelemetry/api"]);
+  });
+
   it("the engines of the memory gate are the packages that its children load", () => {
     // The child loads the API with import(), and the two entries from dist with import(): their source graphs count.
     const child = staticImports(resolve(root, "bench/memory-child.ts"), false).filter((specifier) => !specifier.startsWith("."));
@@ -262,6 +268,8 @@ describe("the module graph of each entry", () => {
       "./semconv": { types: "./dist/semconv.d.ts", import: "./dist/semconv.js", default: "./dist/semconv.js" },
       "./spans": { types: "./dist/spans.d.ts", import: "./dist/spans.js", default: "./dist/spans.js" },
       "./node/profile": { types: "./dist/node-profile.d.ts", import: "./dist/node-profile.js", default: "./dist/node-profile.js" },
+      "./inspector": { types: "./dist/inspector.d.ts", import: "./dist/inspector.js", default: "./dist/inspector.js" },
+      "./inspector-view": { types: "./dist/inspector-view.d.ts", import: "./dist/inspector-view.js", default: "./dist/inspector-view.js" },
     });
   });
 });

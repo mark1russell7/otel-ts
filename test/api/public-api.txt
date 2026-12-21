@@ -367,6 +367,39 @@ profilesEndpoint: dist/node-profile.d.ts#profilesEndpoint
 profilesHeaders: dist/node-profile.d.ts#profilesHeaders
 startNodeProfiles: dist/node-profile.d.ts#startNodeProfiles
 
+## ./inspector (dist/inspector.d.ts): names
+
+CONTEXT_SOURCE: dist/inspector.d.ts#CONTEXT_SOURCE
+ContextInspection: dist/inspector.d.ts#ContextInspection
+ContextSource: dist/inspector.d.ts#ContextSource
+DEFAULT_RECENT_LIMIT: dist/inspector.d.ts#DEFAULT_RECENT_LIMIT
+EmittedLogLike: dist/inspector.d.ts#EmittedLogLike
+EndedSpanLike: dist/inspector.d.ts#EndedSpanLike
+InspectedBaggage: dist/inspector.d.ts#InspectedBaggage
+InspectedKey: dist/inspector.d.ts#InspectedKey
+InspectedKeyState: dist/inspector.d.ts#InspectedKeyState
+InspectorInput: dist/inspector.d.ts#InspectorInput
+InspectorLog: dist/inspector.d.ts#InspectorLog
+InspectorSpan: dist/inspector.d.ts#InspectorSpan
+ReadContextOptions: dist/inspector.d.ts#ReadContextOptions
+RecentSignals: dist/inspector.d.ts#RecentSignals
+inspectContext: dist/inspector.d.ts#inspectContext
+readContext: dist/inspector.d.ts#readContext
+recentSignals: dist/inspector.d.ts#recentSignals
+
+## ./inspector-view (dist/inspector-view.d.ts): names
+
+CONTEXT_INSPECTOR_TAG: dist/inspector-view.d.ts#CONTEXT_INSPECTOR_TAG
+ContextInspectorElement: dist/inspector-view.d.ts#ContextInspectorElement
+ContextInspectorHandle: dist/inspector-view.d.ts#ContextInspectorHandle
+DEFAULT_INSPECTOR_KEY: dist/inspector-view.d.ts#DEFAULT_INSPECTOR_KEY
+DEFAULT_INSPECTOR_REFRESH_MS: dist/inspector-view.d.ts#DEFAULT_INSPECTOR_REFRESH_MS
+InspectorKey: dist/inspector-view.d.ts#InspectorKey
+MountContextInspectorOptions: dist/inspector-view.d.ts#MountContextInspectorOptions
+defineContextInspector: dist/inspector-view.d.ts#defineContextInspector
+isInspectorKey: dist/inspector-view.d.ts#isInspectorKey
+mountContextInspector: dist/inspector-view.d.ts#mountContextInspector
+
 ## Declarations
 
 ### dist/call-trace.d.ts#CallTrace
@@ -723,6 +756,217 @@ export type OtelTsConfig = Types.OtelTsConfig<"async" | "stack">;
 
 ### dist/index.d.ts#init
 export declare function init(config?: OtelTsConfig): Types.OtelTsInstance;
+
+### dist/inspector-view.d.ts#CONTEXT_INSPECTOR_TAG
+export declare const CONTEXT_INSPECTOR_TAG = "otel-context-inspector";
+
+### dist/inspector-view.d.ts#ContextInspectorElement
+export declare class ContextInspectorElement extends ElementBase {
+    constructor();
+    get read(): (() => ContextInspection) | undefined;
+    set read(read: (() => ContextInspection) | undefined);
+    get inspection(): ContextInspection | undefined;
+    set inspection(inspection: ContextInspection | undefined);
+    refresh(): void;
+    connectedCallback(): void;
+    disconnectedCallback(): void;
+    static get observedAttributes(): string[];
+    attributeChangedCallback(): void;
+}
+
+### dist/inspector-view.d.ts#ContextInspectorHandle
+export interface ContextInspectorHandle {
+    readonly element: ContextInspectorElement;
+    open(): void;
+    close(): void;
+    toggle(): void;
+    dispose(): void;
+}
+
+### dist/inspector-view.d.ts#DEFAULT_INSPECTOR_KEY
+export declare const DEFAULT_INSPECTOR_KEY: InspectorKey;
+
+### dist/inspector-view.d.ts#DEFAULT_INSPECTOR_REFRESH_MS
+export declare const DEFAULT_INSPECTOR_REFRESH_MS = 1000;
+
+### dist/inspector-view.d.ts#InspectorKey
+export interface InspectorKey {
+    readonly key: string;
+    readonly altKey?: boolean;
+    readonly shiftKey?: boolean;
+    readonly ctrlKey?: boolean;
+    readonly metaKey?: boolean;
+}
+
+### dist/inspector-view.d.ts#MountContextInspectorOptions
+export interface MountContextInspectorOptions extends ReadContextOptions {
+    readonly read?: () => ContextInspection;
+    readonly key?: InspectorKey | null;
+    readonly parent?: Element;
+    readonly refreshMs?: number;
+    readonly open?: boolean;
+}
+
+### dist/inspector-view.d.ts#defineContextInspector
+export declare function defineContextInspector(tag?: string): void;
+
+### dist/inspector-view.d.ts#isInspectorKey
+export declare function isInspectorKey(event: InspectorKey, key: InspectorKey): boolean;
+
+### dist/inspector-view.d.ts#mountContextInspector
+export declare function mountContextInspector(options?: MountContextInspectorOptions): ContextInspectorHandle;
+
+### dist/inspector.d.ts#CONTEXT_SOURCE
+export declare const CONTEXT_SOURCE = "context";
+
+### dist/inspector.d.ts#ContextInspection
+export interface ContextInspection {
+    readonly trace?: {
+        readonly traceId: string;
+        readonly spanId: string;
+        readonly sampled: boolean;
+    };
+    readonly keys: readonly InspectedKey[];
+    readonly missing: readonly string[];
+    readonly baggage: readonly InspectedBaggage[];
+    readonly spans: readonly InspectorSpan[];
+    readonly logs: readonly InspectorLog[];
+}
+
+### dist/inspector.d.ts#ContextSource
+export interface ContextSource {
+    readonly name: string;
+    readonly values: Readonly<Record<string, string | null | undefined>>;
+}
+
+### dist/inspector.d.ts#DEFAULT_RECENT_LIMIT
+export declare const DEFAULT_RECENT_LIMIT = 20;
+
+### dist/inspector.d.ts#EmittedLogLike
+export interface EmittedLogLike {
+    readonly body?: unknown;
+    readonly severityText?: string | undefined;
+    readonly hrTime: readonly [number, number];
+    readonly spanContext?: {
+        readonly traceId: string;
+        readonly spanId: string;
+    } | undefined;
+}
+
+### dist/inspector.d.ts#EndedSpanLike
+export interface EndedSpanLike {
+    readonly name: string;
+    spanContext(): {
+        readonly traceId: string;
+        readonly spanId: string;
+    };
+    readonly parentSpanContext?: {
+        readonly spanId: string;
+    } | undefined;
+    readonly startTime: readonly [number, number];
+    readonly duration: readonly [number, number];
+    readonly status: {
+        readonly code: number;
+    };
+}
+
+### dist/inspector.d.ts#InspectedBaggage
+export interface InspectedBaggage {
+    readonly key: string;
+    readonly value: string;
+    readonly defined: boolean;
+}
+
+### dist/inspector.d.ts#InspectedKey
+export interface InspectedKey {
+    readonly key: string;
+    readonly state: InspectedKeyState;
+    readonly value?: string;
+    readonly source?: string;
+    readonly conflicts: readonly {
+        readonly source: string;
+        readonly value: string;
+    }[];
+    readonly cardinality?: ContextKeyRule["cardinality"];
+    readonly propagate?: ContextKeyRule["propagate"];
+}
+
+### dist/inspector.d.ts#InspectedKeyState
+export type InspectedKeyState = "set" | "missing" | "absent";
+
+### dist/inspector.d.ts#InspectorInput
+export interface InspectorInput {
+    readonly keys: readonly (string | ContextKeyRule)[];
+    readonly optional?: readonly string[];
+    readonly sources: readonly ContextSource[];
+    readonly active?: {
+        readonly traceId: string;
+        readonly spanId: string;
+        readonly sampled?: boolean;
+    } | undefined;
+    readonly baggage?: Readonly<Record<string, string>>;
+    readonly spans?: readonly InspectorSpan[];
+    readonly logs?: readonly InspectorLog[];
+    readonly limit?: number;
+}
+
+### dist/inspector.d.ts#InspectorLog
+export interface InspectorLog {
+    readonly body: string;
+    readonly timeMs: number;
+    readonly severity?: string;
+    readonly traceId?: string;
+    readonly spanId?: string;
+}
+
+### dist/inspector.d.ts#InspectorSpan
+export interface InspectorSpan {
+    readonly name: string;
+    readonly traceId: string;
+    readonly spanId: string;
+    readonly parentSpanId?: string;
+    readonly startMs: number;
+    readonly durationMs?: number;
+    readonly error?: boolean;
+}
+
+### dist/inspector.d.ts#ReadContextOptions
+export interface ReadContextOptions {
+    readonly from?: Context;
+    readonly keys?: readonly string[];
+    readonly optional?: readonly string[];
+    readonly sources?: readonly ContextSource[] | (() => readonly ContextSource[]);
+    readonly recent?: Pick<RecentSignals, "spans" | "logs">;
+    readonly limit?: number;
+}
+
+### dist/inspector.d.ts#RecentSignals
+export interface RecentSignals {
+    readonly spanProcessor: {
+        onStart(): void;
+        onEnd(span: EndedSpanLike): void;
+        forceFlush(): Promise<void>;
+        shutdown(): Promise<void>;
+    };
+    readonly logProcessor: {
+        onEmit(record: EmittedLogLike): void;
+        forceFlush(): Promise<void>;
+        shutdown(): Promise<void>;
+    };
+    addSpan(span: InspectorSpan): void;
+    addLog(log: InspectorLog): void;
+    spans(): readonly InspectorSpan[];
+    logs(): readonly InspectorLog[];
+}
+
+### dist/inspector.d.ts#inspectContext
+export declare function inspectContext(input: InspectorInput): ContextInspection;
+
+### dist/inspector.d.ts#readContext
+export declare function readContext(options?: ReadContextOptions): ContextInspection;
+
+### dist/inspector.d.ts#recentSignals
+export declare function recentSignals(limit?: number): RecentSignals;
 
 ### dist/lag.d.ts#LagDeps
 export interface LagDeps {

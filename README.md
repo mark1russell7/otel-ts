@@ -43,6 +43,8 @@ The package depends only on `@opentelemetry/api` and `@mark1russell7/text`. Each
 | `./semconv` | none |
 | `./spans` | none |
 | `./node/profile` | none |
+| `./inspector` | none |
+| `./inspector-view` | none |
 <!-- entry-peers:end -->
 
 An entry loads a package marked (on demand) only when the variables name its signal and its protocol. The main entries load `@mark1russell7/lag` only in a page, after `init()`, when the option `lagMonitors` is not `false`. The bundler of an app resolves each `import()`, so an app of the main entries installs lag also with `lagMonitors: false`.
@@ -399,6 +401,37 @@ slot.replaceChildren(view);
 - The element keeps the redacted copy of the record (`redactErrorRecord`), so the view, the copy and a report hold no secret.
 - The colors follow the `color-scheme` of the page. Set `--otel-error-bg`, `--otel-error-ink`, `--otel-error-muted`, `--otel-error-rule`, `--otel-error-accent` and `--otel-error-accent-ink` to use the colors of your page.
 - With `init()`, the log record of `reportError()` goes to the export of the page, with the trace id and the session.
+
+### The context inspector of a page
+
+The entry `@mark1russell7/otel-ts/inspector-view` adds a panel that shows the context of the page, live. The panel shows these items:
+
+- the active trace id and span id;
+- each context key of `defineContextKeys`, with its value and its source;
+- the baggage;
+- the last spans and log records, with their ids.
+
+A key with no value shows as missing, and the head of the panel gives the count of the missing keys.
+
+```ts
+import { recentSignals } from "@mark1russell7/otel-ts/inspector";
+import { mountContextInspector } from "@mark1russell7/otel-ts/inspector-view";
+
+const recent = recentSignals();
+mountContextInspector({
+  keys: ["workspace", "url.template"],
+  optional: ["request.id", "record.id"],
+  sources: () => [{ name: "router", values: { "url.template": router.template, workspace: router.workspace } }],
+  recent,
+});
+```
+
+- Alt+Shift+C opens and closes the panel. The option `key` sets another key press, and `key: null` adds no listener.
+- An open panel reads the context each second (option `refreshMs`). A closed panel does no read.
+- The source `context` is the active context of `@opentelemetry/api`. Each source of the option `sources` comes after it. When two sources give different values, the panel shows both.
+- Add `recent.spanProcessor` and `recent.logProcessor` to the providers of the page. A page with no SDK calls `recent.addSpan()` and `recent.addLog()`.
+- The entry `@mark1russell7/otel-ts/inspector` has the model with no DOM: `inspectContext()` is a pure function of the facts, and `readContext()` reads the facts. A test or a check of a page uses it.
+- The colors follow the `color-scheme` of the page. Set the custom properties `--otel-inspector-*` to use the colors of your page.
 
 ### The health of a page with no SDK
 
