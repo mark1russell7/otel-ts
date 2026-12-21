@@ -41,12 +41,19 @@ export interface StoredDashboard {
 
 /** The save of a dashboard */
 export interface DashboardSave {
-  /** The uid of the dashboard, or undefined for a new dashboard. A new dashboard from a Grafana file has the uid of the file. */
+  /**
+   * The uid of the dashboard, or undefined for a new dashboard with a new uid from the store. A new dashboard from a
+   * Grafana file has the uid of the file.
+   */
   readonly uid?: string | undefined;
   readonly dashboard: Dashboard;
   readonly tags: readonly string[];
   readonly folder?: string | undefined;
-  /** The version that the writer read, or undefined for a new dashboard. The store refuses a save of an old version. */
+  /**
+   * The version that the writer read, or undefined for a new dashboard. The store refuses a save of an old version. The
+   * store also refuses a save with no version and the uid of a dashboard that it has, so a new dashboard does not
+   * write over another one.
+   */
   readonly version?: number | undefined;
   /** The note of the save */
   readonly message?: string | undefined;

@@ -327,6 +327,8 @@ const ImportScreen = (props: ScreenProps): ReactNode => {
   const [folders, setFolders] = useState<DashboardFolder[]>([]);
   const [folder, setFolder] = useState(GENERAL_FOLDER);
   const [tags, setTags] = useState("");
+  /** The uid of the file when the store has a dashboard with it: the import then offers a copy with a new uid */
+  const [clash, setClash] = useState<string | undefined>(undefined);
   useEffect(() => {
     if (store.folders === undefined) return;
     const list = store.folders;
@@ -342,17 +344,39 @@ const ImportScreen = (props: ScreenProps): ReactNode => {
     }
     const next = fromGrafana(data);
     setRead(next);
+    setClash(undefined);
     if (!("problem" in next)) setTags(next.tags.join(", "));
   };
   const tagRead = normalTags(tags.split(","));
-  const save = async (found: GrafanaImport): Promise<void> => {
-    if ("problem" in tagRead) return;
-    if (store.saveLibraryPanel !== undefined) {
-      const write = store.saveLibraryPanel;
-      for (const panel of found.library) if ((await run("saveLibraryPanel", (call) => write(panel, call).then(() => true))) !== true) return;
+  /** This function saves the library panels that the store does not have. A library panel of the store stays as it is. */
+  const saveLibrary = async (library: readonly LibraryPanel[]): Promise<boolean> => {
+    if (store.saveLibraryPanel === undefined || library.length === 0) return true;
+    const write = store.saveLibraryPanel;
+    const readLibrary = store.libraryPanels;
+    const kept = readLibrary === undefined ? [] : await run("libraryPanels", (call) => readLibrary(call));
+    if (kept === undefined) return false;
+    const known = new Set(kept.map((panel) => panel.uid));
+    for (const panel of library) {
+      if (known.has(panel.uid)) continue;
+      if ((await run("saveLibraryPanel", (call) => write(panel, call).then(() => true))) !== true) return false;
     }
+    return true;
+  };
+  /** This function saves the import. A copy has no uid, so the store gives a new one. An import does not write over a dashboard of the store. */
+  const save = async (found: GrafanaImport, copy: boolean): Promise<void> => {
+    if ("problem" in tagRead) return;
+    const uid = copy ? undefined : found.uid;
+    if (uid !== undefined) {
+      const cards = await run("list", (call) => store.list(call));
+      if (cards === undefined) return;
+      if (cards.some((value) => readCard(value)?.uid === uid)) {
+        setClash(uid);
+        return;
+      }
+    }
+    if (!(await saveLibrary(found.library))) return;
     const saved = await run("save", (call) =>
-      store.save({ ...(found.uid === undefined ? {} : { uid: found.uid }), dashboard: found.dashboard, tags: tagRead.tags, ...(folder === GENERAL_FOLDER ? {} : { folder }), message: "Import of a Grafana file" }, call),
+      store.save({ ...(uid === undefined ? {} : { uid }), dashboard: found.dashboard, tags: tagRead.tags, ...(folder === GENERAL_FOLDER ? {} : { folder }), message: "Import of a Grafana file" }, call),
     );
     if (saved !== undefined) go({ kind: "open", uid: saved.uid });
   };
@@ -407,11 +431,21 @@ const ImportScreen = (props: ScreenProps): ReactNode => {
             <div style={{ flex: "1 1 200px" }}>
               <Input aria-label="Tags" placeholder="Tags, with commas between them" value={tags} onChange={(event) => setTags(event.currentTarget.value)} invalid={"problem" in tagRead} />
             </div>
-            <Button icon="save" onClick={() => void save(read)} disabled={"problem" in tagRead}>
+            <Button icon="save" onClick={() => void save(read, false)} disabled={"problem" in tagRead}>
               Save dashboard
             </Button>
           </div>
           {"problem" in tagRead ? <span role="alert">{tagRead.problem}</span> : null}
+          {clash === undefined ? null : (
+            <Alert severity="warning" title="The store has a dashboard with the uid of this file">
+              <div data-testid="import-clash" style={{ display: "grid", gap: 8, justifyItems: "start" }}>
+                <span>{`The dashboard "${clash}" is in the store. An import does not write over it. Import the file as a copy with a new uid, or open the dashboard and change it there.`}</span>
+                <Button size="sm" icon="copy" onClick={() => void save(read, true)} disabled={"problem" in tagRead}>
+                  Import as a copy
+                </Button>
+              </div>
+            </Alert>
+          )}
         </div>
       )}
     </div>

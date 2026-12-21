@@ -93,6 +93,7 @@ const memoryStore = (): DashboardStore & { readonly kept: Map<string, Kept>; rea
       const uid = save.uid ?? `d${kept.size + 1}`;
       const one = kept.get(uid);
       const head = one?.versions.at(-1)?.version ?? 0;
+      if (save.version === undefined && one !== undefined) throw new Error(`CONFLICT: the store has the dashboard "${uid}"`);
       if (save.version !== undefined && save.version !== head) throw new Error(`CONFLICT: the head is version ${head}`);
       const next = { version: head + 1, atMs: NOW, by: "me", dashboard: JSON.parse(JSON.stringify(save.dashboard)), ...(save.restored === undefined ? {} : { restored: save.restored }) };
       if (one === undefined) kept.set(uid, { title: save.dashboard.title, tags: save.tags, folder: save.folder, starred: false, versions: [next] });
@@ -262,6 +263,64 @@ describe("the import and the export", () => {
     expect(again.library).toEqual(first.library);
     await click(button("Download Node.js-runtime.json"));
     expect(files).toEqual([{ name: "Node.js-runtime.json", text: exported }]);
+  });
+});
+
+describe("an import of a file that the store has", () => {
+  /** This function reads the Grafana file on the import screen. */
+  const readFile = async (): Promise<void> => {
+    await until(() => $("[data-card]"), "the cards");
+    await click(button("Import"));
+    await type($<HTMLTextAreaElement>('textarea[aria-label="The JSON model of a Grafana dashboard"]'), JSON.stringify(GRAFANA_FILE));
+    await click(button("Read"));
+    await until(() => $('[data-testid="import-read"]'), "the read");
+  };
+
+  it("keeps a library panel of the store, and does not write over it", async () => {
+    const store = memoryStore();
+    const first = fromGrafana(GRAFANA_FILE);
+    if ("problem" in first) throw new Error(first.problem);
+    const kept = first.library.map((panel) => ({ ...panel, name: "The panel of the store", version: 7 }));
+    store.library.push(...kept);
+    render({ store });
+    await readFile();
+    await click(button("Save dashboard"));
+    await until(() => $('[data-screen="open"] [data-panel="1"]'), "the imported dashboard");
+    expect(store.library).toEqual(kept);
+    expect(store.calls.some((call) => call.operation === "saveLibraryPanel")).toBe(false);
+    expect(store.calls.some((call) => call.operation === "libraryPanels")).toBe(true);
+  });
+
+  it("does not write over a dashboard with the uid of the file, and imports a copy with a new uid", async () => {
+    const store = memoryStore();
+    render({ store });
+    await readFile();
+    await click(button("Save dashboard"));
+    await until(() => $('[data-screen="open"] [data-panel="1"]'), "the first import");
+    expect(store.kept.get("node-runtime")?.versions).toHaveLength(1);
+    expect(store.library.map((one) => one.uid)).toEqual(["lib-errors"]);
+    await click(button("Dashboards"));
+    await readFile();
+    await click(button("Save dashboard"));
+    const clash = await until(() => $('[data-testid="import-clash"]'), "the offer of a copy");
+    expect(clash.textContent).toContain('The dashboard "node-runtime" is in the store.');
+    expect(store.saves).toHaveLength(1);
+    expect(store.kept.get("node-runtime")?.versions).toHaveLength(1);
+    await click(button("Import as a copy"));
+    await until(() => $('[data-screen="open"] [data-panel="1"]'), "the copy");
+    expect(store.saves).toHaveLength(2);
+    expect(store.saves.at(-1)?.uid).toBeUndefined();
+    expect(store.kept.get("node-runtime")?.versions).toHaveLength(1);
+    expect(store.kept.size).toBe(5);
+    expect(store.library.map((one) => one.uid)).toEqual(["lib-errors"]);
+  });
+
+  it("gets a refusal from the store in memory for a new save with the uid of a dashboard that it has", async () => {
+    const store = memoryStore();
+    const dashboard = readDashboard(sampleDashboard()).dashboard;
+    const call: StoreCall = { traceparent: "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01", operation: "save" };
+    await expect(store.save({ uid: "runtime", dashboard, tags: [] }, call)).rejects.toThrow('the store has the dashboard "runtime"');
+    expect(store.kept.get("runtime")?.versions).toHaveLength(2);
   });
 });
 
