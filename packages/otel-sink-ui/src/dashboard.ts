@@ -50,6 +50,14 @@ export interface DashboardPanel {
   readonly query?: PanelQuery | undefined;
   /** The options of the panel. The JSON Schema of each panel type tells its options. */
   readonly options: Readonly<Record<string, unknown>>;
+  /** The library panel of the panel, as in the JSON model of Grafana. `resolveLibrary` puts its type, title, query and options into the panel. */
+  readonly libraryPanel?: LibraryPanelRef | undefined;
+}
+
+/** The link of a panel to a library panel: its uid and its name */
+export interface LibraryPanelRef {
+  readonly uid: string;
+  readonly name: string;
 }
 
 /** A row of a dashboard: a title over the panels under it, up to the next row. A folded row keeps its panels in `panels`. */
@@ -116,6 +124,8 @@ const readPanel = (value: unknown, index: number): DashboardPanel | string => {
   const id = textOf(value, "id") ?? (numberOf(value, "id") === undefined ? undefined : String(numberOf(value, "id")));
   const query = readQuery(fieldOf(value, "query"));
   const description = textOf(value, "description");
+  const libraryUid = textOf(fieldOf(value, "libraryPanel"), "uid");
+  const libraryPanel = libraryUid === undefined ? undefined : { uid: libraryUid, name: textOf(fieldOf(value, "libraryPanel"), "name") ?? "" };
   return {
     id: id ?? `panel-${index + 1}`,
     type,
@@ -124,6 +134,7 @@ const readPanel = (value: unknown, index: number): DashboardPanel | string => {
     gridPos: gridPosOf(fieldOf(value, "gridPos")),
     ...(query === undefined ? {} : { query }),
     options: recordOf(value, "options") ?? {},
+    ...(libraryPanel === undefined ? {} : { libraryPanel }),
   };
 };
 
