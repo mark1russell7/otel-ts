@@ -60,7 +60,9 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   of the newest check, and marks it stale after 25 hours and 5 minutes.
 - the metrics view: a picker of the metric names of the sink, and one query box for its route `promql`, with example
   queries. The names come from the route `names`. A picked metric fills the box with the query of its largest value
-  by service, and runs it. The series show as lines on one chart, with the labels of each series. The time range and the
+  by service, and runs it. The series show as lines on one chart. The legend shows the labels of each series, and its
+  smallest, largest and last values. The query of a picked metric shows the unit of the metric on the axis and on each
+  value, for example `1.50 MiB` for the unit `By`. The unit needs an otel-sink later than 0.4.17. The time range and the
   service of the frame apply to the query. The view shows the problem of a refused query, and marks its position in
   the query.
 - the profiles view: the flame graph of the CPU profiles of the time range and the service, from the route `flame`. The
