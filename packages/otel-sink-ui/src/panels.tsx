@@ -58,7 +58,7 @@ import {
 import type { Level } from "./panel-types.ts";
 import { flameLayout, flameValueText, frameHue, shareText } from "./profiles.ts";
 import { colorOf, seriesFrames } from "./query-parts.tsx";
-import { colorsOf, timeText } from "./shared.ts";
+import { colorsOf, useTimeText } from "./shared.ts";
 import { durationText, type TraceRow } from "./traces.ts";
 import type { PanelFrame } from "./transformations.ts";
 
@@ -242,6 +242,7 @@ const SeriesTooltip = ({
   readonly sort: "none" | "asc" | "desc";
   readonly theme: GrafanaTheme2;
 }): ReactNode => {
+  const timeText = useTimeText();
   const at = dataIdxs.find((i) => i !== null) ?? null;
   const time = at === null ? undefined : frame.fields[0]?.values[at];
   const rows = frame.fields.flatMap((field, i) => {
@@ -527,6 +528,7 @@ const RowFrame = ({ width, label, rows, children }: { readonly width: number; re
 
 /** A state timeline: the spans of the states of each series as bands, each with its value or name and its level */
 const StateTimelinePanel = ({ panel, series, range, theme, width }: Omit<PanelDrawProps, "answer" | "height"> & { readonly series: readonly SeriesRow[] }): ReactNode => {
+  const timeText = useTimeText();
   const shown = series.slice(0, 12);
   const config = fieldConfigOf(panel);
   const options = shown.map((one) => seriesOptions(config, one.labels));
@@ -572,6 +574,7 @@ const StateTimelinePanel = ({ panel, series, range, theme, width }: Omit<PanelDr
 
 /** A status history: the cells of the states of each series, each with its value or name and its level */
 const StatusHistoryPanel = ({ panel, series, range, theme, width }: Omit<PanelDrawProps, "answer" | "height"> & { readonly series: readonly SeriesRow[] }): ReactNode => {
+  const timeText = useTimeText();
   const shown = series.slice(0, 12);
   if (shown.length === 0) return <Empty theme={theme}>The query gives no series in this range.</Empty>;
   const config = fieldConfigOf(panel);
@@ -617,6 +620,7 @@ const leOrder = (labels: Readonly<Record<string, string>>): number => {
 
 /** A heatmap: a row of cells for each series, more opaque for a larger value. The buckets of a histogram go from the smallest. */
 const HeatmapPanel = ({ panel, series, range, theme, width, height }: Omit<PanelDrawProps, "answer"> & { readonly series: readonly SeriesRow[] }): ReactNode => {
+  const timeText = useTimeText();
   const shown = [...series].sort((a, b) => leOrder(b.labels) - leOrder(a.labels) || 0).slice(0, 40);
   if (shown.length === 0) return <Empty theme={theme}>The query gives no series in this range.</Empty>;
   const columns = numberOption(panel, "columns", 40);
@@ -789,6 +793,7 @@ const SEVERITY_COLOR: Readonly<Record<string, string>> = { TRACE: "purple", DEBU
 
 /** A logs panel: the records of a LogQL log query, the newest first, with the time, the severity word and the body */
 const LogsPanel = ({ panel, rows, theme }: { readonly panel: DashboardPanel; readonly rows: readonly LogRow[]; readonly theme: GrafanaTheme2 }): ReactNode => {
+  const timeText = useTimeText();
   if (rows.length === 0) return <Empty theme={theme}>No log record in this range.</Empty>;
   const c = colorsOf(theme);
   const wrap = panel.options["wrap"] === true;

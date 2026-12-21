@@ -572,7 +572,7 @@ export const variableFailure = (variable: string, route: SinkRoute, call: QueryC
 };
 
 /** The inputs of the auto refresh */
-export interface RefreshOptions {
+export interface DashboardRefreshOptions {
   /** The time between two refreshes, in milliseconds. It is 1000 or more. */
   readonly everyMs: number;
   readonly clock: Clock;
@@ -598,7 +598,7 @@ export interface Refresh {
  * This function starts the auto refresh of a dashboard. Each `everyMs` it refreshes the panels, except while a load
  * runs (it skips the tick) or while the page is hidden (it pauses until `shown`).
  */
-export const startRefresh = (options: RefreshOptions): Refresh => {
+export const startDashboardRefresh = (options: DashboardRefreshOptions): Refresh => {
   const everyMs = Math.max(1000, options.everyMs);
   let cancel: Cancel | undefined;
   let stopped = false;

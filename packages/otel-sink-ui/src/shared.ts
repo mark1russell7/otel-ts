@@ -3,8 +3,9 @@
  * query and the texts of a time and of a range.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { positionOf, problemOf, type Page, type TimeRange } from "./model.ts";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type Context, type RefObject } from "react";
+import { positionOf, problemOf, type Page } from "./model.ts";
+import { BROWSER_ZONE, zonedClock, type ZoneChoice } from "./time-zone.ts";
 import { startTail, type Tail, type TailOptions, type TailState } from "./tail.ts";
 
 /**
@@ -52,19 +53,52 @@ export type Load<T> =
   /** `position` is the position of the problem in a LogQL, PromQL or TraceQL query, when the answer gives it. */
   | { readonly state: "failed"; readonly problem: string; readonly position: number | undefined };
 
-/** This hook starts a query again when one of its keys changes. A late answer of an older run is dropped. */
+/**
+ * The count of the loads that run. The page reads it to skip an auto refresh while a load runs: a query function has
+ * no way to cancel a fetch, so a refresh that starts at each tick would pile up slow loads.
+ */
+export interface LoadGate {
+  /** The count of the loads that started and did not end or leave */
+  pending: number;
+}
+
+/** The gate that `useLoad` counts in. A view that no page holds counts in a gate that nobody reads. */
+export const LoadGateContext: Context<LoadGate> = createContext<LoadGate>({ pending: 0 });
+
+/**
+ * This hook starts a query again when one of its keys changes. A late answer of an older run is dropped, and it does
+ * not count as a load that runs.
+ */
 export const useLoad = <T>(run: () => Promise<T>, keys: readonly unknown[]): Load<T> => {
   const [load, setLoad] = useState<Load<T>>({ state: "loading" });
+  const gate = useContext(LoadGateContext);
   useEffect(() => {
     let live = true;
-    setLoad({ state: "loading" });
-    run().then(
-      (data) => live && setLoad({ state: "done", data }),
-      (error: unknown) => live && setLoad({ state: "failed", problem: problemOf(error), position: positionOf(error) }),
-    );
-    return () => {
+    // The load counts until it ends or the view leaves, whichever comes first.
+    gate.pending++;
+    const end = (): void => {
+      if (live) gate.pending--;
       live = false;
     };
+    setLoad({ state: "loading" });
+    let started: Promise<T>;
+    try {
+      started = run();
+    } catch (error) {
+      end();
+      throw error;
+    }
+    started.then(
+      (data) => {
+        if (live) setLoad({ state: "done", data });
+        end();
+      },
+      (error: unknown) => {
+        if (live) setLoad({ state: "failed", problem: problemOf(error), position: positionOf(error) });
+        end();
+      },
+    );
+    return end;
     // The keys are the inputs of `run`.
   }, keys);
   return load;
@@ -158,19 +192,13 @@ export const useTail = (options: Omit<TailOptions, "onChange"> | undefined, keys
   return { state, pause: () => tail.current?.pause(), resume: () => tail.current?.resume() };
 };
 
-export const timeText = (ms: number): string => {
-  const d = new Date(ms);
-  const pad = (n: number, w = 2): string => String(n).padStart(w, "0");
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
-};
+/** The time zone of the views. The page gives it. The default is the zone of the browser. */
+export const ZoneContext: Context<ZoneChoice> = createContext<ZoneChoice>(BROWSER_ZONE);
 
-/** The text of an absolute range: the date and the time of its start and of its end */
-export const rangeText = ({ fromMs, toMs }: TimeRange): string => {
-  const text = (ms: number): string => {
-    const d = new Date(ms);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${timeText(ms)}`;
-  };
-  return `${text(fromMs)} – ${text(toMs)}`;
+/** This hook gives the function that writes the time of day of an instant in the zone of the page: `HH:mm:ss.SSS`. */
+export const useTimeText = (): ((ms: number) => string) => {
+  const zone = useContext(ZoneContext);
+  return useCallback((ms: number) => zonedClock(ms, zone), [zone]);
 };
 
 /**

@@ -19,7 +19,7 @@ import {
   panelAnswer,
   panelFailure,
   panelRequest,
-  startRefresh,
+  startDashboardRefresh,
   toggleRow,
   updatePanel,
   type Dashboard,
@@ -112,7 +112,7 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
   const clock = props.clock ?? realClock;
   useEffect(() => {
     if (dashboard.refreshMs <= 0) return undefined;
-    const refresh = startRefresh({
+    const refresh = startDashboardRefresh({
       everyMs: dashboard.refreshMs,
       clock,
       busy: () => loading.current.size > 0,

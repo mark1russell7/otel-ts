@@ -15,7 +15,7 @@ import {
   placePanels,
   readDashboard,
   sectionsOf,
-  startRefresh,
+  startDashboardRefresh,
   toggleRow,
   traceIdsOf,
   withVariables,
@@ -278,7 +278,7 @@ describe("the auto refresh", () => {
     let busy = false;
     let hidden = false;
     let refreshes = 0;
-    const refresh = startRefresh({ everyMs: 5000, clock, busy: () => busy, hidden: () => hidden, refresh: () => (refreshes += 1) });
+    const refresh = startDashboardRefresh({ everyMs: 5000, clock, busy: () => busy, hidden: () => hidden, refresh: () => (refreshes += 1) });
     clock.tick(5000);
     expect(refreshes).toBe(1);
     busy = true;
