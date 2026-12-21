@@ -95,6 +95,7 @@ The person of a record is the attribute `enduser.id` of the record, or else of i
 | `GET /api/links` | The 12 links between the signals, with the state of each one. Refer to [Links between the signals](#links-between-the-signals). |
 | `GET /api/logql?query=<LogQL>` | The log records or the series of a LogQL query. Refer to [LogQL](#logql). |
 | `GET /api/promql?query=<PromQL>` | The series of a PromQL query over the metric points. Refer to [PromQL](#promql). |
+| `GET /api/exemplars?query=<PromQL>` | The exemplars of the series that a PromQL query reads. Refer to [Exemplars](#exemplars). |
 | `GET /api/traceql?query=<TraceQL>` | The traces with a span set of a TraceQL query, the newest first. Refer to [TraceQL](#traceql). |
 | `GET /api/profiles` | The profiles of the window, the newest first. Each profile has its type and unit of values, its count of stacks and samples, and the sum of its values. |
 | `GET /api/flame` | The flame graph of the samples of the profiles of the window: a tree of functions from the root, with the `self` and the `total` of each node. `type` and `unit` select the values: the defaults are `cpu` and `nanoseconds`. |
@@ -197,6 +198,17 @@ The store does not keep the temporality of a sum. Thus `rate`, `irate` and `incr
 
 The route has no cut for guests. Each series of each service is in the answer. A consumer that shows the answer to a guest must remove the series of hidden services.
 
+
+### Exemplars
+
+`GET /api/exemplars?query=<PromQL>` gives the exemplars of the series that a PromQL query reads. An exemplar is a sample measurement of a metric point, with the trace and the span that were active at the measurement. A chart shows each one as a mark at its time and value, and a click on the mark opens its trace.
+
+- **The answer.** It is `{ kind: "exemplars", truncated, series }`. Each series has its `labels` and its `exemplars`: `timeMs`, `value`, `traceId`, `spanId` and `attributes`.
+- **The selectors.** The sink reads each selector of the query, also inside a function or an aggregation. It ignores the step, the ranges and the offsets, as the `query_exemplars` API of Prometheus does.
+- **A histogram.** An exemplar of a histogram point is on the bucket series that holds its value: the smallest bound that is not less than the value, else `le="+Inf"`. The `_count` and `_sum` series have the same exemplars.
+- **The window.** An exemplar has its time from `since` to `until`. The sink reads the points up to 5 minutes after `until`, because a point comes after its exemplars.
+- **The limits.** The answer has at most `limit` series and 10000 exemplars (`MAX_EXEMPLARS`). With more, `truncated` is true. A query that `/api/promql` refuses gets the same 400 with the same position.
+
 ## TraceQL
 
 `GET /api/traceql?query=<TraceQL>` runs a query in a subset of [TraceQL](https://grafana.com/docs/tempo/latest/traceql/), the language of Tempo. The grammar of Grafana (`@grafana/lezer-traceql`) parses the query. The sink compiles it to a plan, and a pure function runs the plan on the spans of each trace.
@@ -239,12 +251,12 @@ The sink also answers the query APIs of Loki, Prometheus and Tempo. Thus a Grafa
 The routes run the LogQL, PromQL and TraceQL subsets of the sections above. A query out of a subset gets 400 with the position of the problem.
 
 - **Loki**: `GET /loki/api/v1/query_range`, `/query`, `/labels` and `/label/{name}/values`. A log query gives `streams`, and a metric query gives a `matrix`. The labels of a stream are `service` and the attributes of the record. The sink refuses a log query at one time, as Loki does.
-- **Prometheus**: `GET` or `POST` (with a form body) `/api/v1/query`, `/query_range`, `/labels` and `/series`, and `GET /api/v1/label/{name}/values`. A range query gives a `matrix`, and an instant query gives a `vector`. The values of `__name__` are the metric names with `_` in place of each `.`.
+- **Prometheus**: `GET` or `POST` (with a form body) `/api/v1/query`, `/query_range`, `/labels`, `/series` and `/query_exemplars`, and `GET /api/v1/label/{name}/values`. A range query gives a `matrix`, and an instant query gives a `vector`. The values of `__name__` are the metric names with `_` in place of each `.`.
 - **Tempo**: `GET /api/traces/{id}` and `/api/v2/traces/{id}` give a trace as protobuf with `Accept: application/protobuf`, and else as OTLP JSON. `GET /api/search?q=<TraceQL>` gives the traces of a query. `/api/search/tags`, `/api/v2/search/tags` and the routes of the tag values give the attribute keys and values of the spans and of their resources.
 
 A range query gives at most 1000 points for each series. When the `step` gives more points, the sink uses a larger step and adds a warning to the answer. The sink answers the health checks of Grafana: `vector(1)+vector(1)` for Loki, `1+1` for Prometheus and `GET /api/echo` for Tempo.
 
-The sink has no exemplars and no metric metadata. Thus `/api/v1/query_exemplars` and `/api/v1/metadata` give empty data. `/labels` and `/label/{name}/values` of Prometheus do not apply `match[]`.
+`GET` or `POST /api/v1/query_exemplars` gives the exemplars of a query, as [Exemplars](#exemplars) tells. Each exemplar has the labels `trace_id` and `span_id`. The example data source of Prometheus links `trace_id` to the traces data source, thus a mark on a chart of Grafana opens its trace. The sink has no metric metadata. Thus `/api/v1/metadata` gives empty data. `/labels` and `/label/{name}/values` of Prometheus do not apply `match[]`.
 
 ## SLOs and error budgets
 

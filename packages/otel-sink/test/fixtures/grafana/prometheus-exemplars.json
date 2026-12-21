@@ -1,0 +1,12 @@
+{
+  "source": "https://prometheus.io/docs/prometheus/latest/querying/api/#querying-exemplars",
+  "body": {
+    "status": "success",
+    "data": [
+      {
+        "seriesLabels": { "__name__": "test_exemplar_metric_total", "instance": "localhost:8090", "job": "prometheus", "service": "bar" },
+        "exemplars": [{ "labels": { "trace_id": "EpTxMJ40fUus7aGY" }, "value": "6", "timestamp": 1600096945.479 }]
+      }
+    ]
+  }
+}
