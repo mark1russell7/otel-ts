@@ -26,7 +26,7 @@ import { transformAnswer, type DashboardPanel, type PanelAnswer } from "./dashbo
 import {
   displayValue,
   fieldConfigOf,
-  formatUnit,
+  formatPanelUnit,
   LEVEL_COLORS,
   legendOf,
   optionsFor,
@@ -81,7 +81,7 @@ const grafanaText = (value: number, unit: string, decimals: number | undefined):
  * text with `@mark1russell7/quantity`, and another unit of Grafana writes the text of Grafana.
  */
 export const formatValue = (value: number | undefined, unit: string | undefined, decimals?: number): string =>
-  value === undefined || !Number.isFinite(value) ? "No data" : (formatUnit(value, unit, decimals) ?? grafanaText(value, unit ?? "", decimals));
+  value === undefined || !Number.isFinite(value) ? "No data" : (formatPanelUnit(value, unit, decimals) ?? grafanaText(value, unit ?? "", decimals));
 
 /** This function gives the options of the value field of a series: the defaults of the panel, then each override that applies. */
 const seriesOptions = (config: FieldConfig, labels: Readonly<Record<string, string>>): FieldOptions => optionsFor(config, { name: "Value", type: "number", labels });

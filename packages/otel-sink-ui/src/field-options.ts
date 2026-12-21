@@ -99,7 +99,7 @@ export const DECIMALS_MAX = 10;
  * unit that is not in the list: the draw then writes the number with the unit of Grafana. With no unit, the unit is
  * `short`.
  */
-export const formatUnit = (value: number, unitId: string | undefined, decimals?: number): string | undefined => {
+export const formatPanelUnit = (value: number, unitId: string | undefined, decimals?: number): string | undefined => {
   const unit = panelUnit(unitId === undefined || unitId === "" ? "short" : unitId);
   if (unit === undefined) return undefined;
   if (!Number.isFinite(value)) return String(value);
@@ -458,7 +458,7 @@ export const displayValue = (
   const numeric = typeof value === "number" && Number.isFinite(value) ? value : undefined;
   const thresholds = options.thresholds;
   const mode = options.color?.mode ?? (thresholds === undefined ? "palette-classic" : "thresholds");
-  const write = (n: number): string => formatUnit(n, options.unit, options.decimals) ?? unitText(n, options.unit ?? "", options.decimals);
+  const write = (n: number): string => formatPanelUnit(n, options.unit, options.decimals) ?? unitText(n, options.unit ?? "", options.decimals);
   const colorOf = (): string | undefined => {
     if (mode === "fixed") return options.color?.fixedColor;
     if (mode === "thresholds" && thresholds !== undefined && numeric !== undefined) return thresholdStep(numeric, thresholds, options.min ?? range?.min ?? 0, options.max ?? range?.max ?? 100)?.color;

@@ -95,5 +95,4 @@ export const mount = (element: Element, options: DashboardMountOptions): (() => 
 
 export type { Dashboard, DashboardItem, DashboardPanel, DashboardQuery, DashboardRow, PanelFailure, QueryCall } from "./dashboard.ts";
 export type { PanelTypeId } from "./panel-types.ts";
-export { PanelEditor, EDITOR_TABS, type EditorTab, type PanelEditorProps } from "./panel-editor.tsx";
 export type { ThemeMode, TimeRange } from "./model.ts";

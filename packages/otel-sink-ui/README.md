@@ -175,11 +175,53 @@ The parts of a dashboard:
 - A query names a variable as `$name` or `${name}`. The variable `service` is also the service of the traces and of the
   flame graph.
 - The button on the title of a row folds the row. A folded row keeps its panels in its field `panels`.
-- The edit mode (the button Edit, or the option `editing`) adds a picker of the type to each panel. A new type keeps
-  the query, the place and each option that the new type has.
-- `onChange` gets the dashboard after a fold or a change of type, so the page can save it.
+- The edit mode (the button Edit, or the option `editing`) adds a picker of the type and a button "Edit" to each panel.
+  A new type keeps the query, the place, the field config, the transformations and each option that the new type has.
+- `onChange` gets the dashboard after a fold, a change of type or an applied edit, so the page can save it.
 - The time range is an input: the id of a preset or `{ fromMs, toMs }`. The time picker of the frame is not part of
   this entry.
+
+### The panel editor
+
+In the edit mode, the button "Edit" of a panel opens the panel editor. The editor changes a draft of the panel, and a
+live preview draws the draft. "Apply" puts the draft into the dashboard. "Discard" closes the editor with no change.
+The parts of the editor:
+
+- Query: the language (PromQL, LogQL or TraceQL), the text and the example queries. The editor checks the text at
+  each key: brackets and quotes that do not close, label matchers, ranges, unknown functions and a LogQL query with no
+  stream selector. The sink still does the full parse. A `traces` panel with a TraceQL query reads the route `traceql`.
+- Transformations: `reduce`, `filterByValue`, `organize`, `groupBy`, `join`, `calculateField`, `sortBy` and `limit`,
+  with the ids and the options of Grafana. Each one has a form. A switch turns a step off, and the arrows change the
+  order. The series of a panel are the series after the transformations. A `table` shows the frame of the
+  transformations.
+- Panel: the title, the description, the type and the options of the type, from the JSON Schema of the catalog.
+- Field: the unit, the decimals, the min and the max, the display name, the text of no value and the color scheme.
+- Thresholds, Value mappings and Overrides: in the form of Grafana. A step of the thresholds has a color, and each
+  color of a level shows with its word: green is OK, yellow and orange are Warning, red is Bad.
+- Legend and tooltip: the legend as a list or a table, at the bottom or on the right, with its calculations, and the
+  tooltip of one series or of all series, in an order.
+- Panel JSON: the draft as JSON. A changed text goes through the reader of a dashboard.
+
+A panel keeps these choices in the fields of the JSON model of a Grafana panel: `fieldConfig.defaults`,
+`fieldConfig.overrides`, `transformations`, `options.legend` and `options.tooltip`:
+
+```js
+{ id: "heap", type: "table", title: "Heap", gridPos: { x: 0, y: 0, w: 12, h: 8 },
+  query: { lang: "promql", text: "max by (service) (v8js_memory_heap_used)" },
+  transformations: [{ id: "reduce", options: { calcs: ["lastNotNull", "max"], labels: true } },
+                    { id: "sortBy", options: { field: "Last", desc: true } }],
+  fieldConfig: { defaults: { unit: "bytes", decimals: 1 },
+                 overrides: [{ matcher: { id: "byName", options: "Max" }, properties: [{ id: "displayName", value: "Largest" }] }] },
+  options: {} }
+```
+
+The units of the unit list have the unit ids of Grafana. Their text comes from `@mark1russell7/quantity`: times
+(`ns`, `µs`, `ms`, `s`, `m`, `h`), data sizes (`bytes`, `decbytes`, `kbytes`, `decbits`), percents (`percent`,
+`percentunit`), rates (`reqps`, `ops`, `reqpm`), `short` and `none`. Another unit id of Grafana writes the text of
+Grafana. The options `unit`, `min`, `max`, `thresholds` and `mappings` of the first dashboards still work: they are the
+defaults of the field config. The editor moves them into `fieldConfig.defaults`. The root entry has the model of the
+editor with no React: `transformFrames`, `readTransformations`, `fieldConfigOf`, `displayValue`, `formatPanelUnit`,
+`checkQuery` and the changes of a draft.
 
 The query function of a dashboard gets a third argument: `{ traceparent, panel }`. Each call of a panel has its own
 W3C `traceparent`. Send it as the header `traceparent`, so the sink and the page join one trace. The option

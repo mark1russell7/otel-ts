@@ -11,7 +11,7 @@ import {
   DEFAULT_TOOLTIP,
   displayValue,
   fieldConfigOf,
-  formatUnit,
+  formatPanelUnit,
   legendOf,
   levelOfColor,
   mappingFor,
@@ -33,36 +33,36 @@ const SEEDS = seedsFrom(process.env["SEED"], [seedOf("otel-sink-ui field options
 
 describe("the units of a panel", () => {
   it("writes times, data sizes, percents and rates with @mark1russell7/quantity and the unit ids of Grafana", () => {
-    expect(formatUnit(0.25, "s")).toBe("250 ms");
-    expect(formatUnit(90, "s")).toBe("1 min 30 s");
-    expect(formatUnit(3.5, "ms")).toBe("3.5 ms");
-    expect(formatUnit(1500, "µs")).toBe("1.5 ms");
-    expect(formatUnit(750, "ns")).toBe("750 ns");
-    expect(formatUnit(2, "m")).toBe("2 min");
-    expect(formatUnit(2048, "bytes")).toBe("2 KiB");
-    expect(formatUnit(2000, "decbytes")).toBe("2 kB");
-    expect(formatUnit(3, "kbytes")).toBe("3 KiB");
-    expect(formatUnit(1_500_000, "decbits")).toBe("1.5 Mbit");
-    expect(formatUnit(0.125, "percentunit")).toBe("12.5%");
-    expect(formatUnit(12.5, "percent")).toBe("12.5%");
-    expect(formatUnit(3.5, "reqps")).toBe("3.5 req/s");
-    expect(formatUnit(1_234_567, "short")).toBe("1.2M");
-    expect(formatUnit(1_234_567, undefined)).toBe("1.2M");
-    expect(formatUnit(-0.5, "s")).toBe("-500 ms");
-    expect(formatUnit(-0, "none")).toBe("0");
-    expect(formatUnit(-0.0001, "none", 2)).toBe("0.00");
-    expect(formatUnit(-0.25, "percentunit")).toBe("-25%");
+    expect(formatPanelUnit(0.25, "s")).toBe("250 ms");
+    expect(formatPanelUnit(90, "s")).toBe("1 min 30 s");
+    expect(formatPanelUnit(3.5, "ms")).toBe("3.5 ms");
+    expect(formatPanelUnit(1500, "µs")).toBe("1.5 ms");
+    expect(formatPanelUnit(750, "ns")).toBe("750 ns");
+    expect(formatPanelUnit(2, "m")).toBe("2 min");
+    expect(formatPanelUnit(2048, "bytes")).toBe("2 KiB");
+    expect(formatPanelUnit(2000, "decbytes")).toBe("2 kB");
+    expect(formatPanelUnit(3, "kbytes")).toBe("3 KiB");
+    expect(formatPanelUnit(1_500_000, "decbits")).toBe("1.5 Mbit");
+    expect(formatPanelUnit(0.125, "percentunit")).toBe("12.5%");
+    expect(formatPanelUnit(12.5, "percent")).toBe("12.5%");
+    expect(formatPanelUnit(3.5, "reqps")).toBe("3.5 req/s");
+    expect(formatPanelUnit(1_234_567, "short")).toBe("1.2M");
+    expect(formatPanelUnit(1_234_567, undefined)).toBe("1.2M");
+    expect(formatPanelUnit(-0.5, "s")).toBe("-500 ms");
+    expect(formatPanelUnit(-0, "none")).toBe("0");
+    expect(formatPanelUnit(-0.0001, "none", 2)).toBe("0.00");
+    expect(formatPanelUnit(-0.25, "percentunit")).toBe("-25%");
   });
 
   it("gives no text for a unit of Grafana that is not in the list, so the draw writes the text of Grafana", () => {
-    expect(formatUnit(7, "currencyUSD")).toBeUndefined();
+    expect(formatPanelUnit(7, "currencyUSD")).toBeUndefined();
   });
 
   it("writes the decimals of the field on each unit", () => {
-    expect(formatUnit(0.25, "s", 2)).toBe("250.00 ms");
-    expect(formatUnit(1.23456, "none", 1)).toBe("1.2");
-    expect(formatUnit(0.5, "percentunit", 0)).toBe("50%");
-    expect(formatUnit(2_500_000, "short", 2)).toBe("2.50M");
+    expect(formatPanelUnit(0.25, "s", 2)).toBe("250.00 ms");
+    expect(formatPanelUnit(1.23456, "none", 1)).toBe("1.2");
+    expect(formatPanelUnit(0.5, "percentunit", 0)).toBe("50%");
+    expect(formatPanelUnit(2_500_000, "short", 2)).toBe("2.50M");
   });
 
   it("has unique ids", () => {
@@ -200,7 +200,7 @@ describe.each(SEEDS)("the properties of the field options, seed %i", (seed) => {
   it("a unit of the list writes each finite number, with the decimals when they are given", () => {
     fc.assert(
       fc.property(fc.constantFrom(...PANEL_UNITS.map((u) => u.id)), fc.double({ min: -1e12, max: 1e12, noNaN: true }), fc.option(fc.integer({ min: 0, max: 4 }), { nil: undefined }), (unit, value, decimals) => {
-        const text = formatUnit(value, unit, decimals);
+        const text = formatPanelUnit(value, unit, decimals);
         // A negative number has a minus sign, except when its text rounds to zero. Another number has no minus sign.
         if (typeof text !== "string" || text.length === 0) return false;
         return value < 0 ? text.startsWith("-") || /^0(\.0*)?(\D|$)/.test(text) : !text.startsWith("-");
