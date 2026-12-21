@@ -1,6 +1,10 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { embeddedProcess, localDev } from "@mark1russell7/service";
+import { migrate, openDatabase } from "@mark1russell7/sqlite";
 import type { DatabaseSync } from "node:sqlite";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { freePort, traces, type SpanSpec } from "./fixtures.test-util.ts";
 import { declare } from "./index.ts";
 import type { SqlPart } from "./logql.ts";
@@ -10,11 +14,10 @@ import {
   MAX_SERVICE_GRAPH_MS,
   SERVICE_GRAPH_SAMPLE,
   serviceGraph,
-  serviceGraphEdgesQuery,
-  serviceGraphSampleQuery,
+  serviceGraphQuery,
   serviceGraphWindowProblems,
 } from "./service-graph.ts";
-import { openStore, type Store } from "./store.ts";
+import { MIGRATIONS, openStore, type Store } from "./store.ts";
 
 const T0 = 1_700_000_000_000;
 const NOW = T0 + 60_000;
@@ -139,32 +142,55 @@ const planOf = (db: DatabaseSync, part: SqlPart): string[] =>
     .all(...part.params)
     .map((row) => String(row["detail"]));
 
-describe("the statements of the service graph", () => {
-  it("count the calls in SQLite from the window index, and read each parent with the index on the trace", () => {
+describe("the statement of the service graph", () => {
+  it("reads the spans of the window one time from the window index, and each parent with one step of the index on the trace", () => {
     const db = seeded().db;
     for (const window of [WINDOW, { ...WINDOW, untilMs: NOW }, { ...WINDOW, service: "api" }]) {
-      const plan = planOf(db, serviceGraphEdgesQuery(window));
-      expect(plan.filter((step) => step.startsWith("SCAN "))).toEqual([]);
-      expect(plan.some((step) => step.includes("USING INDEX spans_start"))).toBe(true);
-      expect(plan.some((step) => step.includes("USING INDEX spans_trace"))).toBe(true);
-      expect(plan.some((step) => step.includes("GROUP BY"))).toBe(true);
+      const plan = planOf(db, serviceGraphQuery(window));
+      // Each other step reads a table that the statement makes: the spans of the window, the calls and the edges.
+      expect(plan.filter((step) => /^SCAN (spans|p)\b/.test(step))).toEqual([]);
+      expect(plan.filter((step) => /^SEARCH spans USING INDEX spans_start\b/.test(step))).toHaveLength(1);
+      expect(plan.filter((step) => step.startsWith("SEARCH "))).toHaveLength(2);
+      expect(plan).toContain("SEARCH p USING INDEX spans_trace (trace_id=? AND span_id=?)");
+      expect(plan).toContain("MATERIALIZE win");
+      expect(plan).toContain("MATERIALIZE calls");
     }
   });
 
-  it("read the samples of the kept edges from an index of the start, with no scan of a table", () => {
+  it("gives at most the sample of each of the first `limit` edges, and `limit + 1` edges", () => {
     const db = seeded().db;
-    const edges = [{ client: "web", server: "api" }];
-    for (const window of [WINDOW, { ...WINDOW, untilMs: NOW }]) {
-      const plan = planOf(db, serviceGraphSampleQuery(window, edges));
-      expect(plan.filter((step) => /^SCAN (spans|c|p)\b/.test(step))).toEqual([]);
-      // SQLite reads the servers of the given edges from the index on the service and the start.
-      expect(plan.some((step) => /^SEARCH c USING INDEX spans_(service_)?start\b/.test(step))).toBe(true);
-      expect(plan.some((step) => step.includes("USING INDEX spans_trace"))).toBe(true);
-    }
-    // Only the given edges: api calls payments, and that edge has no sample.
-    const rows = db.prepare(serviceGraphSampleQuery(WINDOW, edges).sql).all(...serviceGraphSampleQuery(WINDOW, edges).params);
-    expect(new Set(rows.map((row) => `${String(row["client"])}>${String(row["server"])}`))).toEqual(new Set(["web>api"]));
-    expect(rows).toHaveLength(3);
+    const part = serviceGraphQuery({ ...WINDOW, limit: 1 });
+    const rows = db.prepare(part.sql).all(...part.params);
+    const of = (kind: string): string[] => rows.filter((row) => row["kind"] === kind).map((row) => `${String(row["client"])}>${String(row["server"])}`);
+    expect(new Set(of("edge"))).toEqual(new Set(["web>api", "api>payments"]));
+    // Only the first edge has a sample: web calls api 3 times in the window.
+    expect(of("sample")).toEqual(["web>api", "web>api", "web>api"]);
+    expect(new Set(of("node"))).toEqual(new Set(["web>null", "api>null", "payments>null"]));
+  });
+});
+
+describe("the migration of the index on the trace", () => {
+  const folder = mkdtempSync(join(tmpdir(), "otel-sink-graph-"));
+  afterAll(() => rmSync(folder, { recursive: true, force: true }));
+
+  it("gives an old store the index on the trace and the span id, and keeps its rows", () => {
+    const path = join(folder, "old.db");
+    const old = openDatabase(path, { makeFolder: true });
+    migrate(old, MIGRATIONS.slice(0, -1), { name: "otel-sink" });
+    const insert = old.prepare(
+      "INSERT INTO spans (trace_id, span_id, parent_id, service, name, kind, start_ns, end_ns, status, attributes, bytes) VALUES ('t1', ?, ?, ?, 'call', 2, ?, ?, 0, '{}', 100)",
+    );
+    insert.run("s1", null, "web", BigInt(T0 + 1000) * 1_000_000n, BigInt(T0 + 1500) * 1_000_000n);
+    insert.run("s2", "s1", "api", BigInt(T0 + 1010) * 1_000_000n, BigInt(T0 + 1110) * 1_000_000n);
+    old.close();
+
+    const store = openStore(path);
+    stores.push(store);
+    const columns = store.db.prepare("SELECT name FROM pragma_index_info('spans_trace') ORDER BY seqno").all();
+    expect(columns.map((row) => row["name"])).toEqual(["trace_id", "span_id"]);
+    expect(serviceGraph(store.db, WINDOW, NOW).edges.map(({ client, server, calls, p50Ms }) => ({ client, server, calls, p50Ms }))).toEqual([
+      { client: "web", server: "api", calls: 1, p50Ms: 100 },
+    ]);
   });
 });
 

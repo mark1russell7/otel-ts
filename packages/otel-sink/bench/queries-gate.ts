@@ -24,7 +24,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { SqlPart } from "../src/logql.ts";
 import type { PointRow, SpanRow } from "../src/otlp.ts";
 import { names, namesQuery, traceSearch, traceWalk } from "../src/query.ts";
-import { serviceGraph, serviceGraphEdgesQuery } from "../src/service-graph.ts";
+import { serviceGraph, serviceGraphQuery } from "../src/service-graph.ts";
 import type { Rows } from "../src/store.ts";
 import { seededPoints, seededSpans } from "./fixture.ts";
 
@@ -132,7 +132,7 @@ export function caseQuery(id: QueryCase): CaseQuery {
         const answer = serviceGraph(db, graph, QUERY_NOW_MS);
         return [...answer.nodes, ...answer.edges];
       },
-      part: serviceGraphEdgesQuery(graph),
+      part: serviceGraphQuery(graph),
     };
   }
   if (kind === "traces") {

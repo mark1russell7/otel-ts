@@ -287,8 +287,7 @@ retentionOf: dist/retention.d.ts#retentionOf
 retentionProblems: dist/retention.d.ts#retentionProblems
 seriesSql: dist/logql.d.ts#seriesSql
 serviceGraph: dist/service-graph.d.ts#serviceGraph
-serviceGraphEdgesQuery: dist/service-graph.d.ts#serviceGraphEdgesQuery
-serviceGraphSampleQuery: dist/service-graph.d.ts#serviceGraphSampleQuery
+serviceGraphQuery: dist/service-graph.d.ts#serviceGraphQuery
 serviceGraphWindowProblems: dist/service-graph.d.ts#serviceGraphWindowProblems
 services: dist/query.d.ts#services
 shapeCheck: dist/shape-check.d.ts#shapeCheck
@@ -1304,14 +1303,8 @@ export interface ServiceGraphNode {
 ### dist/service-graph.d.ts#serviceGraph
 export declare const serviceGraph: (db: DatabaseSync, window: Window, nowMs: number) => ServiceGraph;
 
-### dist/service-graph.d.ts#serviceGraphEdgesQuery
-export declare const serviceGraphEdgesQuery: (window: Window) => SqlPart;
-
-### dist/service-graph.d.ts#serviceGraphSampleQuery
-export declare const serviceGraphSampleQuery: (window: Window, edges: readonly {
-    readonly client: string;
-    readonly server: string;
-}[]) => SqlPart;
+### dist/service-graph.d.ts#serviceGraphQuery
+export declare const serviceGraphQuery: (window: Window) => SqlPart;
 
 ### dist/service-graph.d.ts#serviceGraphWindowProblems
 export declare const serviceGraphWindowProblems: (window: Window, nowMs: number) => string[];

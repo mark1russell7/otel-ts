@@ -6,7 +6,6 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { quantileSorted } from "@mark1russell7/rigor-statistics";
-import { readTransaction } from "@mark1russell7/sqlite";
 import type { SqlPart } from "./logql.ts";
 import { windowProblems, type Window } from "./query.ts";
 import { nanosOf, sinceNs } from "./tables.ts";
@@ -77,41 +76,46 @@ export const serviceGraphWindowProblems = (window: Window, nowMs: number): strin
 const untilFilter = (window: Window, column: string): string => (window.untilMs === undefined ? "" : ` AND ${column} < ?`);
 const untilParam = (window: Window): bigint[] => (window.untilMs === undefined ? [] : [nanosOf(window.untilMs)]);
 
-/**
- * The join of a call: the child span `c` that starts in the window, and its parent span `p` of another service. The
- * CROSS JOIN keeps the child spans as the outer loop, so the window index finds them, and each parent is one lookup
- * of the index on the trace.
- */
-const CALLS = "FROM spans c CROSS JOIN spans p ON p.trace_id = c.trace_id AND p.span_id = c.parent_id";
+/** The filter of a service: the calls to and from that service */
+const serviceFilter = (window: Window): string => (window.service === undefined ? "" : " AND (p.service = ? OR win.service = ?)");
+const serviceParams = (window: Window): string[] => (window.service === undefined ? [] : [window.service, window.service]);
 
 /**
- * This function gives the statement of the edges: the count of the calls and of the failed calls of each pair of a
- * client and a server, the most calls first. SQLite counts the calls, so the memory of the query does not grow with
- * the spans of the window. The statement gives `limit + 1` edges, so the caller knows that the window has more edges.
+ * This function gives the one statement of the service graph. It reads the spans of the window one time, and each row
+ * of its answer is one of three kinds (the column `kind`):
+ *
+ * - `node`: a service of the window, with its spans (`calls`) and its `errors`.
+ * - `edge`: a pair of a client and a server, with its `calls` and its `errors`. The edges with the most calls come
+ *   first, and the statement gives `limit + 1` edges, so the caller knows that the window has more edges.
+ * - `sample`: the duration `ms` of one of the newest `SERVICE_GRAPH_SAMPLE` calls of one of the first `limit` edges.
+ *
+ * The table `win` holds the spans that start in the window, from the index on the start. A call is a span of `win`
+ * whose parent span has another service. The index on the trace and the span id finds each parent in one step. SQLite
+ * counts the calls and ranks the calls of each edge, so the answer holds at most `SERVICE_GRAPH_SAMPLE` rows of each edge.
  */
-export const serviceGraphEdgesQuery = (window: Window): SqlPart => ({
-  sql: `SELECT p.service AS client, c.service AS server, COUNT(*) AS calls, SUM(c.status = 2 OR p.status = 2) AS errors
-       ${CALLS}
-       WHERE c.start_ns >= ?${untilFilter(window, "c.start_ns")} AND c.parent_id IS NOT NULL AND p.service <> c.service
-       ${window.service === undefined ? "" : "AND (p.service = ? OR c.service = ?)"}
-       GROUP BY p.service, c.service ORDER BY calls DESC, client, server LIMIT ?`,
-  params: [sinceNs(window), ...untilParam(window), ...(window.service === undefined ? [] : [window.service, window.service]), window.limit + 1],
-});
-
-/**
- * This function gives the statement of the samples of the edges: the durations of the newest `SERVICE_GRAPH_SAMPLE`
- * calls of each edge of `edges`, in milliseconds. It reads the calls of the window one more time, and only the calls of
- * the given edges. SQLite ranks the calls of each edge, so the answer holds at most `SERVICE_GRAPH_SAMPLE` rows of each edge.
- */
-export const serviceGraphSampleQuery = (window: Window, edges: readonly { readonly client: string; readonly server: string }[]): SqlPart => ({
-  sql: `SELECT client, server, ms FROM (
-         SELECT p.service AS client, c.service AS server, (c.end_ns - c.start_ns) / 1e6 AS ms,
-           ROW_NUMBER() OVER (PARTITION BY p.service, c.service ORDER BY c.start_ns DESC) AS position
-         ${CALLS}
-         WHERE c.start_ns >= ?${untilFilter(window, "c.start_ns")} AND c.parent_id IS NOT NULL AND p.service <> c.service
-         AND (p.service, c.service) IN (SELECT value ->> 0, value ->> 1 FROM json_each(?))
-       ) WHERE position <= ?`,
-  params: [sinceNs(window), ...untilParam(window), JSON.stringify(edges.map((edge) => [edge.client, edge.server])), SERVICE_GRAPH_SAMPLE],
+export const serviceGraphQuery = (window: Window): SqlPart => ({
+  sql: `WITH win AS MATERIALIZED (
+         SELECT trace_id, parent_id, service, status, start_ns, end_ns FROM spans WHERE start_ns >= ?${untilFilter(window, "start_ns")}
+       ),
+       calls AS MATERIALIZED (
+         SELECT p.service AS client, win.service AS server, win.start_ns AS start_ns, (win.end_ns - win.start_ns) / 1e6 AS ms,
+           (win.status = 2 OR p.status = 2) AS failed
+         FROM win CROSS JOIN spans p ON p.trace_id = win.trace_id AND p.span_id = win.parent_id
+         WHERE win.parent_id IS NOT NULL AND p.service <> win.service${serviceFilter(window)}
+       ),
+       edges AS MATERIALIZED (
+         SELECT client, server, COUNT(*) AS calls, SUM(failed) AS errors FROM calls
+         GROUP BY client, server ORDER BY calls DESC, client, server LIMIT ?
+       )
+     SELECT 'node' AS kind, service AS client, NULL AS server, COUNT(*) AS calls, SUM(status = 2) AS errors, NULL AS ms FROM win GROUP BY service
+     UNION ALL
+     SELECT 'edge', client, server, calls, errors, NULL FROM edges
+     UNION ALL
+     SELECT 'sample', client, server, NULL, NULL, ms FROM (
+       SELECT client, server, ms, ROW_NUMBER() OVER (PARTITION BY client, server ORDER BY start_ns DESC) AS position FROM calls
+       WHERE (client, server) IN (SELECT client, server FROM edges ORDER BY calls DESC, client, server LIMIT ?)
+     ) WHERE position <= ?`,
+  params: [sinceNs(window), ...untilParam(window), ...serviceParams(window), window.limit + 1, window.limit, SERVICE_GRAPH_SAMPLE],
 });
 
 /** The count of the calls and of the failed calls of one edge */
@@ -122,19 +126,35 @@ interface EdgeCount {
   readonly errors: number;
 }
 
-const run = (db: DatabaseSync, part: SqlPart): Record<string, unknown>[] => db.prepare(part.sql).all(...part.params);
-
-/** The spans and the errors of each service that starts a span in the window */
-const nodeRows = (db: DatabaseSync, window: Window): ServiceGraphNode[] =>
-  db
-    .prepare(
-      `SELECT +service AS service, COUNT(*) AS spans, SUM(status = 2) AS errors FROM spans
-       WHERE start_ns >= ?${untilFilter(window, "start_ns")} GROUP BY +service`,
-    )
-    .all(sinceNs(window), ...untilParam(window))
-    .map((row) => ({ service: String(row["service"]), spans: Number(row["spans"]), errors: Number(row["errors"] ?? 0) }));
+/** The rows of the statement of the service graph, by their kind */
+interface GraphRows {
+  readonly nodes: ServiceGraphNode[];
+  readonly counts: EdgeCount[];
+  readonly samples: Map<string, number[]>;
+}
 
 const edgeKey = (client: string, server: string): string => JSON.stringify([client, server]);
+
+/** This function sorts the rows of the statement of the service graph by their kind. */
+const graphRows = (rows: readonly Record<string, unknown>[]): GraphRows => {
+  const nodes: ServiceGraphNode[] = [];
+  const counts: EdgeCount[] = [];
+  const samples = new Map<string, number[]>();
+  for (const row of rows) {
+    const client = String(row["client"]);
+    if (row["kind"] === "node") nodes.push({ service: client, spans: Number(row["calls"]), errors: Number(row["errors"] ?? 0) });
+    else if (row["kind"] === "edge") counts.push({ client, server: String(row["server"]), calls: Number(row["calls"]), errors: Number(row["errors"] ?? 0) });
+    else {
+      const key = edgeKey(client, String(row["server"]));
+      const sample = samples.get(key);
+      if (sample === undefined) samples.set(key, [Number(row["ms"])]);
+      else sample.push(Number(row["ms"]));
+    }
+  }
+  // A compound statement gives no order of its rows: the order of the edges is the order of their calls.
+  counts.sort((a, b) => b.calls - a.calls || byText(a.client, b.client) || byText(a.server, b.server));
+  return { nodes, counts, samples };
+};
 
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -154,24 +174,12 @@ const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
  * - **The limit.** `limit` is the most edges, the most calls first. `truncated` tells that the window has more edges.
  *   The nodes are the services of the window and of the edges that the answer keeps.
  *
- * SQLite counts the calls and the errors. The memory of the answer grows with the edges and the sample, not with the
- * spans of the window. The queries read one snapshot.
+ * One statement (`serviceGraphQuery`) reads the spans of the window one time, so it reads one snapshot. SQLite counts
+ * the calls and the errors. The memory of the answer grows with the edges and the sample, not with the spans of the
+ * window. SQLite holds the spans and the calls of the window in temporary tables while the statement runs.
  */
 export const serviceGraph = (db: DatabaseSync, window: Window, nowMs: number): ServiceGraph => {
-  const { counts, samples, nodes } = readTransaction(db, () => {
-    const counts = run(db, serviceGraphEdgesQuery(window)).map(
-      (row): EdgeCount => ({ client: String(row["client"]), server: String(row["server"]), calls: Number(row["calls"]), errors: Number(row["errors"] ?? 0) }),
-    );
-    const kept = counts.slice(0, window.limit);
-    const samples = new Map<string, number[]>();
-    for (const row of kept.length === 0 ? [] : run(db, serviceGraphSampleQuery(window, kept))) {
-      const key = edgeKey(String(row["client"]), String(row["server"]));
-      const sample = samples.get(key);
-      if (sample === undefined) samples.set(key, [Number(row["ms"])]);
-      else sample.push(Number(row["ms"]));
-    }
-    return { counts, samples, nodes: nodeRows(db, window) };
-  });
+  const { counts, samples, nodes } = graphRows(db.prepare(serviceGraphQuery(window).sql).all(...serviceGraphQuery(window).params));
   const untilMs = window.untilMs ?? nowMs;
   const seconds = Math.max(0, untilMs - window.sinceMs) / 1000;
   const edges = counts
