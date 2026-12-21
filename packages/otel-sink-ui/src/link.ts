@@ -4,7 +4,7 @@
  * no React and no browser API, so the tests run it in Node.js.
  */
 import { RANGE_PRESETS, type SavedView, type TabId } from "./model.ts";
-import { MIN_RANGE_MS } from "./range.ts";
+import { CALENDAR_RANGES, MIN_RANGE_MS } from "./range.ts";
 import { REFRESH_INTERVALS } from "./refresh.ts";
 import { BROWSER_ZONE, isZoneChoice } from "./time-zone.ts";
 
@@ -62,7 +62,7 @@ const oneOf = <T extends string>(values: readonly T[], text: string | null): T |
 
 /**
  * This function reads a link from the search part of a URL, with or without its `?`. It keeps only the valid fields:
- * a known tab, saved view and range preset, a non-empty service, trace ids of 32 and span ids of 16 hexadecimal
+ * a known tab, saved view and range preset or calendar range, a non-empty service, trace ids of 32 and span ids of 16 hexadecimal
  * digits. It keeps `from` and `to` only as a pair of times in milliseconds with `from` before `to`, and then it drops
  * `range`. It ignores the other keys of the search.
  */
@@ -77,7 +77,7 @@ export const readLink = (search: string): ViewLink => {
   const fields: ViewLink = {
     tab: oneOf(TABS, params.get("tab")),
     service: service === "" ? undefined : service,
-    range: absolute.from === undefined ? RANGE_PRESETS.find((p) => p.id === params.get("range"))?.id : undefined,
+    range: absolute.from === undefined ? [...RANGE_PRESETS, ...CALENDAR_RANGES].find((p) => p.id === params.get("range"))?.id : undefined,
     ...absolute,
     refresh: REFRESH_INTERVALS.find((i) => i.ms > 0 && i.id === params.get("refresh"))?.id,
     zone: zoneOf(params.get("zone")),

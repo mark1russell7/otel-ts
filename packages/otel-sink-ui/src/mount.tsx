@@ -35,7 +35,7 @@ export interface MountOptions {
   readonly traceql?: string | undefined;
   /** The first service filter. The default is all services. */
   readonly service?: string | undefined;
-  /** The id of the first time range preset: `5m`, `15m`, `30m`, `1h`, `3h`, `6h`, `12h`, `24h`, `2d`, `7d` or `30d`. The default is `1h`. */
+  /** The id of the first time range preset: `5m`, `15m`, `30m`, `1h`, `3h`, `6h`, `12h`, `24h`, `2d`, `7d` or `30d`. Or the id of a calendar range: `today`, `yesterday`, `day-before`, `week` or `last-week`. The default is `1h`. */
   readonly range?: string | undefined;
   /** The id of the first auto refresh interval: `off`, or from `5s` to `1d` (see `REFRESH_INTERVALS`). The default is `off`. */
   readonly refresh?: string | undefined;

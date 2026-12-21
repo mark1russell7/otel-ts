@@ -10,7 +10,7 @@ The views have the page frame, the logs view, the traces view, the metrics view 
 - the frame: the time range, the service, the light or dark theme, and the tabs Logs, Traces, Metrics and Profiles.
 - the time range: the presets 15m, 1h, 6h, 24h and 7d as buttons, and a list of quick ranges with the presets 5m, 30m,
   3h, 12h, 2d and 30d and the calendar ranges (today so far, yesterday, the day before yesterday, this week so far and
-  the previous week). A calendar range follows the days of the time zone of the page. A move back or forward by half the
+  the previous week). A calendar range follows the days of the time zone of the page, and it stays relative to now: the refresh moves it. A move back or forward by half the
   range, a zoom out to two times the range, and a form of an absolute range from one time to another. A drag over the
   log volume or a series chart sets the range to the dragged times. A double click on a chart zooms out.
 - the time zone: the zone of the browser, UTC or any zone of the IANA database. The times of the absolute range form,
@@ -18,7 +18,7 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   types with `Z` or an offset keeps its own offset.
 - the auto refresh: a picker with off and the intervals 5s, 10s, 30s, 1m, 5m, 15m, 30m, 1h, 2h and 1d. At each interval,
   each view reads its data again, as the button Reload does. A preset range then moves to the new time, so a panel
-  shows the new records. An absolute range keeps its times. A hidden tab skips the refresh. The logs view also has the
+  shows the new records. An absolute range keeps its times. A hidden tab skips the refresh, and reads again at once when it shows again. A tick that comes while a load runs is skipped, so slow loads do not pile up. The logs view also has the
   live tail. The timer runs on a clock of `@mark1russell7/algebra/clock`, and a test gives it a fake clock.
 - the logs view: a filter by least severity, the log volume by severity as stacked bars, and the records with the newest
   first. A click on a bar sets the time range of the page to the bucket of that bar, and a preset leaves that range.

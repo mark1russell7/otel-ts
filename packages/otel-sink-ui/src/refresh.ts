@@ -49,9 +49,21 @@ export interface RefreshOptions {
   readonly onRefresh: () => void;
   /**
    * This function tells if a refresh is useful now. When it gives false, the refresh is skipped and the timer goes on.
-   * The page gives a check of the visibility of the tab. The default is always true.
+   * The page gives a check of the visibility of the tab. The default is always true. A refresh that this function
+   * skips comes at once when `onShow` calls its listener.
    */
   readonly active?: (() => boolean) | undefined;
+  /**
+   * This function tells if the last refresh still works. While it gives true, the timer skips the refresh, so a slow
+   * load does not pile up. The skipped refresh does not come later: the next one comes after one interval.
+   */
+  readonly busy?: (() => boolean) | undefined;
+  /**
+   * This function gets a listener and gives the function that removes it. The page gives the `visibilitychange` event
+   * of the document. When the listener runs after `active` skipped a refresh, the refresh comes at once and the timer
+   * starts again from this time.
+   */
+  readonly onShow?: ((listener: () => void) => () => void) | undefined;
 }
 
 /**
@@ -59,23 +71,43 @@ export interface RefreshOptions {
  * Each next refresh is timed from the end of the one before, so a slow `onRefresh` does not pile up refreshes. A
  * refresh that throws does not stop the timer: the next one still comes.
  */
-export const startRefresh = ({ clock, everyMs, onRefresh, active }: RefreshOptions): (() => void) => {
+export const startRefresh = ({ clock, everyMs, onRefresh, active, busy, onShow }: RefreshOptions): (() => void) => {
   if (!Number.isFinite(everyMs) || everyMs <= 0) return () => {};
   let stopped = false;
+  let missed = false;
   let cancel: Cancel | undefined;
+  const run = (): void => {
+    if (busy?.() === true) return;
+    if (active?.() === false) {
+      missed = true;
+      return;
+    }
+    missed = false;
+    onRefresh();
+  };
   const arm = (): void => {
     cancel = clock.after(everyMs, () => {
       if (stopped) return;
       try {
-        if (active?.() !== false) onRefresh();
+        run();
       } finally {
         if (!stopped) arm();
       }
     });
   };
   arm();
+  const unsubscribe = onShow?.(() => {
+    if (stopped || !missed) return;
+    cancel?.();
+    try {
+      run();
+    } finally {
+      if (!stopped) arm();
+    }
+  });
   return () => {
     stopped = true;
     cancel?.();
+    unsubscribe?.();
   };
 };

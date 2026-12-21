@@ -28,6 +28,7 @@ LogqlSeriesResult: dist/model.d.ts#LogqlSeriesResult
 METRIC_NAME_LIMIT: dist/metrics.d.ts#METRIC_NAME_LIMIT
 MIN_RANGE_MS: dist/range.d.ts#MIN_RANGE_MS
 MetricName: dist/metrics.d.ts#MetricName
+OPEN_CALENDAR: dist/range.d.ts#OPEN_CALENDAR
 OpenTrace: dist/traces.d.ts#OpenTrace
 PROMQL_EXAMPLES: dist/metrics.d.ts#PROMQL_EXAMPLES
 Page: dist/model.d.ts#Page
@@ -641,6 +642,9 @@ export interface CalendarRange {
 ### dist/range.d.ts#MIN_RANGE_MS
 export declare const MIN_RANGE_MS = 1000;
 
+### dist/range.d.ts#OPEN_CALENDAR
+export declare const OPEN_CALENDAR: readonly string[];
+
 ### dist/range.d.ts#RangeProblem
 export interface RangeProblem {
     readonly field: "from" | "to";
@@ -690,6 +694,8 @@ export interface RefreshOptions {
     readonly everyMs: number;
     readonly onRefresh: () => void;
     readonly active?: (() => boolean) | undefined;
+    readonly busy?: (() => boolean) | undefined;
+    readonly onShow?: ((listener: () => void) => () => void) | undefined;
 }
 
 ### dist/refresh.d.ts#refreshInterval
@@ -699,7 +705,7 @@ export declare const refreshInterval: (id: string | undefined) => RefreshInterva
 export declare const refreshMs: (id: string | undefined) => number;
 
 ### dist/refresh.d.ts#startRefresh
-export declare const startRefresh: ({ clock, everyMs, onRefresh, active }: RefreshOptions) => (() => void);
+export declare const startRefresh: ({ clock, everyMs, onRefresh, active, busy, onShow }: RefreshOptions) => (() => void);
 
 ### dist/sample.d.ts#sampleLogs
 export declare const sampleLogs: (nowMs: number) => LogRow[];

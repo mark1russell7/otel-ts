@@ -3,7 +3,7 @@
  * the text of a time in that zone and the time of a text in that zone. The zone arithmetic comes from
  * `@mark1russell7/algebra/clock`. This module has no React and no DOM, so the tests run it in Node.js.
  */
-import { firstInstantOf, localTime } from "@mark1russell7/algebra/clock";
+import { addDays, dateOf, dayNumber, firstInstantOf, localTime, weekdayOfDate } from "@mark1russell7/algebra/clock";
 
 /** The choice of a time zone: `browser`, `utc` or an IANA name such as `Europe/Berlin` */
 export type ZoneChoice = string;
@@ -87,22 +87,24 @@ export const zonedClock = (ms: number, choice: ZoneChoice = BROWSER_ZONE): strin
   return t === undefined ? "" : `${pad(t.hour)}:${pad(t.minute)}:${pad(t.second)}.${pad(((Math.floor(ms) % 1000) + 1000) % 1000, 3)}`;
 };
 
-const WALL = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/;
+const WALL = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/;
+
+const DAY_MS = 86_400_000;
 
 /**
  * This function reads the text `YYYY-MM-DD HH:mm` or `YYYY-MM-DD HH:mm:ss` as a time on the wall clock of a zone. It
  * gives null for another text and for a date that does not exist. A time that the wall shows two times (a clock that
- * goes back) gives the first instant. A time in the gap of a clock that goes forward gives the end of the gap.
+ * goes back) gives the first instant. A time in the gap of a clock that goes forward gives the end of the gap. The
+ * check of the date and the zone arithmetic come from `@mark1russell7/algebra/clock`. The clock has no reader of this
+ * text yet, so the reader stays here.
  */
 export const parseZoned = (text: string, choice: ZoneChoice = BROWSER_ZONE): number | null => {
   const match = WALL.exec(text.trim());
   if (match === null) return null;
-  const [y, mo, d, h, mi, s] = match.slice(1).map((part) => Number(part ?? "0")) as [number, number, number, number, number, number];
-  const wall = new Date(0);
-  wall.setUTCFullYear(y, mo - 1, d);
-  wall.setUTCHours(h, mi, s, 0);
-  const same = wall.getUTCFullYear() === y && wall.getUTCMonth() === mo - 1 && wall.getUTCDate() === d && wall.getUTCHours() === h && wall.getUTCMinutes() === mi && wall.getUTCSeconds() === s;
-  return same ? (firstInstantOf(wall.getTime(), resolveZone(choice)) ?? null) : null;
+  const [date, h, mi, s] = [match[1] as string, Number(match[2]), Number(match[3]), Number(match[4] ?? "0")];
+  const day = dayNumber(date);
+  if (day === undefined || h > 23 || mi > 59 || s > 59) return null;
+  return firstInstantOf(day * DAY_MS + ((h * 60 + mi) * 60 + s) * 1000, resolveZone(choice)) ?? null;
 };
 
 /**
@@ -112,11 +114,14 @@ export const parseZoned = (text: string, choice: ZoneChoice = BROWSER_ZONE): num
  */
 export const dayStart = (ms: number, choice: ZoneChoice, daysBack = 0): number => {
   const zone = resolveZone(choice);
-  const t = localTime(ms, zone);
-  if (t === undefined) return ms;
-  const wall = Date.UTC(t.year, t.month - 1, t.day - daysBack);
-  return firstInstantOf(wall, zone) ?? ms;
+  const date = dateOf(ms, zone);
+  const day = date === undefined ? undefined : addDays(date, -daysBack);
+  const wall = day === undefined ? undefined : dayNumber(day);
+  return (wall === undefined ? undefined : firstInstantOf(wall * DAY_MS, zone)) ?? ms;
 };
 
 /** This function gives the day of the week of an instant in a zone, from 0 (Sunday) to 6 (Saturday). */
-export const weekdayOf = (ms: number, choice: ZoneChoice = BROWSER_ZONE): number => localTime(ms, resolveZone(choice))?.weekday ?? 0;
+export const weekdayOf = (ms: number, choice: ZoneChoice = BROWSER_ZONE): number => {
+  const date = dateOf(ms, resolveZone(choice));
+  return (date === undefined ? undefined : weekdayOfDate(date)) ?? 0;
+};

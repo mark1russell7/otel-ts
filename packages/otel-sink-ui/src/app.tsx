@@ -28,7 +28,7 @@ import {
   type TabId,
   type ThemeMode,
 } from "./model.ts";
-import { colorsOf, useLoad, usePages, useTail, useTimeText, useWidth, ZoneContext } from "./shared.ts";
+import { colorsOf, LoadGateContext, useLoad, usePages, useTail, useTimeText, useWidth, ZoneContext, type LoadGate } from "./shared.ts";
 import { OlderButton } from "./older-button.tsx";
 import { TAIL_CAP } from "./tail.ts";
 import { FilterValue, LinkButton, Pairs, ResourceBlock, type Pair } from "./details.tsx";
@@ -44,7 +44,7 @@ import { linkSearch, type ViewLink } from "./link.ts";
 import { firstSaved, firstTab } from "./start.ts";
 import { TracesView } from "./traces-view.tsx";
 import { RangeControls } from "./range-controls.tsx";
-import { calendarRange, dragRange, shiftRange, zoomOut } from "./range.ts";
+import { CALENDAR_RANGES, calendarRange, dragRange, OPEN_CALENDAR, shiftRange, zoomOut } from "./range.ts";
 import { refreshInterval, refreshMs, startRefresh } from "./refresh.ts";
 import { QuickRanges, RefreshPicker, ZonePicker } from "./time-pickers.tsx";
 import { BROWSER_ZONE, isZoneChoice, zonedClock, type ZoneChoice } from "./time-zone.ts";
@@ -76,7 +76,7 @@ export interface AppProps {
   readonly traceql?: string | undefined;
   /** The first service filter. The default is all services. */
   readonly service?: string | undefined;
-  /** The id of the first time range preset, for example `6h`. The default is `1h`. */
+  /** The id of the first time range preset, for example `6h`. Or the id of a calendar range: `today`, `yesterday`, `day-before`, `week` or `last-week`. The default is `1h`. */
   readonly range?: string | undefined;
   /** The id of the first auto refresh interval, for example `30s` (see `REFRESH_INTERVALS`). The default is `off`. */
   readonly refresh?: string | undefined;
@@ -530,8 +530,12 @@ export const App = (props: AppProps): ReactNode => {
   const [reload, setReload] = useState(0);
   const [zone, setZone] = useState<ZoneChoice>(() => (props.zone !== undefined && isZoneChoice(props.zone) ? props.zone : BROWSER_ZONE));
   const [refresh, setRefresh] = useState(() => (refreshMs(props.refresh) > 0 ? (props.refresh ?? "off") : "off"));
-  // The auto refresh loads each view again at its interval, as the Reload button does. A preset range then moves to
-  // the new time. A hidden tab skips the refresh, and the next one comes at the next interval.
+  // A calendar range follows the days of the zone and the time of the last load, so it moves at each reload as a preset does.
+  const [calendar, setCalendar] = useState<string | undefined>(() => (absolute === undefined ? CALENDAR_RANGES.find((c) => c.id === props.range)?.id : undefined));
+  // The loads that run. The auto refresh skips a tick while one runs, so slow loads do not pile up.
+  const gate = useMemo<LoadGate>(() => ({ pending: 0 }), []);
+  // The auto refresh loads each view again at its interval, as the Reload button does. A preset or a calendar range then
+  // moves to the new time. A hidden tab skips the refresh and reads again at once when it shows again.
   const refreshClock = props.clock ?? realClock;
   useEffect(
     () =>
@@ -540,14 +544,25 @@ export const App = (props: AppProps): ReactNode => {
         everyMs: refreshMs(refresh),
         onRefresh: () => setReload((n) => n + 1),
         active: () => globalThis.document?.visibilityState !== "hidden",
+        busy: () => gate.pending > 0,
+        onShow: (show) => {
+          const doc = globalThis.document;
+          if (doc === undefined) return () => {};
+          const listener = (): void => {
+            if (doc.visibilityState !== "hidden") show();
+          };
+          doc.addEventListener("visibilitychange", listener);
+          return () => doc.removeEventListener("visibilitychange", listener);
+        },
       }),
-    [refresh, refreshClock],
+    [refresh, refreshClock, gate],
   );
   // The open trace and the span whose details it opens first. A link of a log record or of a span changes both.
   const [target, setTarget] = useState<{ readonly traceId: string | undefined; readonly span: string | undefined }>({ traceId: trace, span });
   // The range ends at the time of the last choice or reload, so the queries of one view read one range.
-  const range = useMemo(() => absolute ?? rangeOf(preset, now()), [absolute, preset, reload, now]);
-  const fixed = absolute !== undefined;
+  const range = useMemo(() => absolute ?? (calendar === undefined ? undefined : calendarRange(calendar, now(), zone)) ?? rangeOf(preset, now()), [absolute, calendar, preset, zone, reload, now]);
+  // An absolute range and a calendar range of whole days do not end at the newest record, so the live tail is off.
+  const fixed = absolute !== undefined || (calendar !== undefined && !OPEN_CALENDAR.includes(calendar));
   // The time of the last load of the views. It changes at each reload and each range change.
   const loadedAt = useMemo(() => now(), [reload, range, now]);
   const quickPick = (id: string): void => {
@@ -555,26 +570,34 @@ export const App = (props: AppProps): ReactNode => {
       pickPreset(id);
       return;
     }
-    const calendar = calendarRange(id, now(), zone);
-    if (calendar !== null) setAbsolute(calendar);
+    if (calendarRange(id, now(), zone) !== null) {
+      setCalendar(id);
+      setAbsolute(undefined);
+    }
   };
   const pickPreset = (id: string): void => {
     setPreset(id);
+    setCalendar(undefined);
     setAbsolute(undefined);
   };
+  // A zoom, a shift, a drag or a typed range makes a range with fixed times.
+  const pickAbsolute = useCallback((next: TimeRange): void => {
+    setCalendar(undefined);
+    setAbsolute(next);
+  }, []);
   const onChartRange = useCallback(
     (fromMs: number, toMs: number): void => {
       const dragged = dragRange(fromMs, toMs, now());
-      if (dragged !== null) setAbsolute(dragged);
+      if (dragged !== null) pickAbsolute(dragged);
     },
-    [now],
+    [now, pickAbsolute],
   );
   const services = useLoad(async () => readServices(await query("services", serviceParams(range))), [query, range.fromMs, range.toMs]);
   const serviceOptions = [{ label: "All services", value: "" }, ...(services.state === "done" ? services.data.map((s) => ({ label: s.service, value: s.service })) : [])];
   const link: ViewLink = {
     tab,
     service: service === "" ? undefined : service,
-    range: absolute === undefined ? preset : undefined,
+    range: absolute === undefined ? (calendar ?? preset) : undefined,
     from: absolute?.fromMs,
     to: absolute?.toMs,
     refresh: refresh === "off" ? undefined : refresh,
@@ -598,6 +621,7 @@ export const App = (props: AppProps): ReactNode => {
   return (
     <ThemeContext.Provider value={theme}>
       <ZoneContext.Provider value={zone}>
+      <LoadGateContext.Provider value={gate}>
       {/* The styles of @grafana/ui assume the border-box sizing that the global styles of Grafana give. The views set
           it only inside their root, so they do not change the page that mounts them. */}
       <style>{BOX_SIZING}</style>
@@ -605,7 +629,7 @@ export const App = (props: AppProps): ReactNode => {
         data-otel-sink-ui=""
         data-mode={mode}
         data-tab={tab}
-        data-range={absolute === undefined ? preset : "absolute"}
+        data-range={absolute === undefined ? (calendar ?? preset) : "absolute"}
         data-refresh={refresh}
         data-zone={zone}
         data-service={service}
@@ -634,18 +658,18 @@ export const App = (props: AppProps): ReactNode => {
           <RadioButtonGroup
             aria-label="Time range"
             options={RANGE_PRESETS.filter((p) => RANGE_BUTTONS.includes(p.id)).map((p) => ({ label: p.label, value: p.id }))}
-            value={absolute === undefined && RANGE_BUTTONS.includes(preset) ? preset : ""}
+            value={absolute === undefined && calendar === undefined && RANGE_BUTTONS.includes(preset) ? preset : ""}
             onChange={pickPreset}
             size="sm"
           />
-          <QuickRanges value={absolute === undefined && !RANGE_BUTTONS.includes(preset) ? preset : null} onPick={quickPick} />
+          <QuickRanges value={absolute !== undefined ? null : (calendar ?? (RANGE_BUTTONS.includes(preset) ? null : preset))} onPick={quickPick} />
           <RangeControls
             range={range}
             absolute={absolute !== undefined}
-            onBack={() => setAbsolute(shiftRange(range, -1, now()))}
-            onForward={() => setAbsolute(shiftRange(range, 1, now()))}
-            onZoomOut={() => setAbsolute(zoomOut(range, now()))}
-            onAbsolute={setAbsolute}
+            onBack={() => pickAbsolute(shiftRange(range, -1, now()))}
+            onForward={() => pickAbsolute(shiftRange(range, 1, now()))}
+            onZoomOut={() => pickAbsolute(zoomOut(range, now()))}
+            onAbsolute={pickAbsolute}
             zone={zone}
           />
           <ZonePicker zone={zone} nowMs={loadedAt} onZone={setZone} />
@@ -699,6 +723,7 @@ export const App = (props: AppProps): ReactNode => {
         {tab === "profiles" ? <ProfilesView query={query} range={range} service={service} theme={theme} reload={reload} /> : null}
         </ChartRangeContext.Provider>
       </div>
+      </LoadGateContext.Provider>
       </ZoneContext.Provider>
     </ThemeContext.Provider>
   );

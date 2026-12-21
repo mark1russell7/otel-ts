@@ -96,4 +96,63 @@ describe("the refresh timer on a fake clock", () => {
     await clock.advance(1);
     expect(calls).toBe(2);
   });
+
+  it("skips a refresh while the last load runs, and does not catch up", async () => {
+    const clock = fakeClock(0);
+    let busy = true;
+    let calls = 0;
+    startRefresh({ clock, everyMs: 1000, onRefresh: () => void calls++, busy: () => busy });
+    await clock.advance(3000);
+    expect(calls).toBe(0);
+    busy = false;
+    await clock.advance(999);
+    expect(calls).toBe(0);
+    await clock.advance(1);
+    expect(calls).toBe(1);
+  });
+
+  it("refreshes at once when the tab shows again after a skipped refresh, and times the next one from then", async () => {
+    const clock = fakeClock(0);
+    let visible = false;
+    let calls = 0;
+    let show: () => void = () => undefined;
+    let removed = false;
+    const stop = startRefresh({
+      clock,
+      everyMs: 1000,
+      onRefresh: () => void calls++,
+      active: () => visible,
+      onShow: (listener) => {
+        show = listener;
+        return () => void (removed = true);
+      },
+    });
+    await clock.advance(1500);
+    expect(calls).toBe(0);
+    visible = true;
+    show();
+    expect(calls).toBe(1);
+    // The timer starts again at the time of the show: the next refresh is 1000 ms later, not at 2000.
+    await clock.advance(999);
+    expect(calls).toBe(1);
+    await clock.advance(1);
+    expect(calls).toBe(2);
+    expect(clock.pending).toBe(1);
+    stop();
+    expect(removed).toBe(true);
+    expect(clock.pending).toBe(0);
+  });
+
+  it("does not refresh at a show when no refresh was skipped, or after the stop", async () => {
+    const clock = fakeClock(0);
+    let calls = 0;
+    let show: () => void = () => undefined;
+    const stop = startRefresh({ clock, everyMs: 1000, onRefresh: () => void calls++, onShow: (listener) => ((show = listener), () => undefined) });
+    await clock.advance(1000);
+    show();
+    expect(calls).toBe(1);
+    stop();
+    show();
+    expect(calls).toBe(1);
+  });
 });

@@ -203,6 +203,89 @@ describe("the quick ranges", () => {
     await pick("Quick ranges", "Yesterday");
     await until(() => page.last()?.["since"] === Date.UTC(2026, 11, 4), "the query of yesterday");
     expect(page.last()).toMatchObject({ since: Date.UTC(2026, 11, 4), until: Date.UTC(2026, 11, 5) - 1 });
-    expect(frame()?.getAttribute("data-range")).toBe("absolute");
+    expect(frame()?.getAttribute("data-range")).toBe("yesterday");
+    expect(page.links.at(-1)).toMatchObject({ range: "yesterday" });
+  }, 30_000);
+
+  it("keeps a range of the calendar relative to now, so the auto refresh moves it", async () => {
+    const page = render({ zone: "utc", refresh: "5s" });
+    await until(() => page.last(), "the first query");
+    await pick("Quick ranges", "Today so far");
+    await until(() => page.last()?.["since"] === Date.UTC(2026, 11, 5), "the query of today");
+    expect(page.last()).toMatchObject({ since: Date.UTC(2026, 11, 5), until: START });
+    expect(frame()?.getAttribute("data-range")).toBe("today");
+    expect(page.links.at(-1)).toMatchObject({ range: "today", refresh: "5s" });
+    expect(page.links.at(-1)?.from).toBeUndefined();
+
+    page.state.nowMs = START + 5000;
+    await act(() => page.clock.advance(5000));
+    await until(() => page.last()?.["until"] === START + 5000, "the query after the refresh");
+    expect(page.last()).toMatchObject({ since: Date.UTC(2026, 11, 5), until: START + 5000 });
+
+    // The day changes: the range starts at the new day.
+    page.state.nowMs = Date.UTC(2026, 11, 6, 0, 0, 10);
+    await act(() => page.clock.advance(5000));
+    await until(() => page.last()?.["since"] === Date.UTC(2026, 11, 6), "the query on the next day");
+    expect(page.last()).toMatchObject({ since: Date.UTC(2026, 11, 6), until: Date.UTC(2026, 11, 6, 0, 0, 10) });
+  }, 30_000);
+
+  it("opens a calendar range from the first range option", async () => {
+    const page = render({ zone: "utc", range: "week" });
+    // START is a Saturday: the week starts on Monday 2026-11-30.
+    await until(() => page.last(), "the first query");
+    expect(page.last()).toMatchObject({ since: Date.UTC(2026, 10, 30), until: START });
+    expect(frame()?.getAttribute("data-range")).toBe("week");
+  }, 20_000);
+});
+
+describe("the auto refresh with slow loads and a hidden tab", () => {
+  const setVisibility = (state: "visible" | "hidden"): void => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  afterEach(() => {
+    delete (document as { visibilityState?: unknown }).visibilityState;
+  });
+
+  it("skips a tick while a load runs, so slow loads do not pile up", async () => {
+    // The logs query answers only when the test lets it. Each other route answers at once.
+    const sample = sampleQuery(START);
+    const waiting: (() => void)[] = [];
+    let started = 0;
+    const query = (route: SinkRoute, params: SinkParams): Promise<unknown> => {
+      if (route !== "logs/page") return sample(route, params);
+      started++;
+      return new Promise((ok) => waiting.push(() => ok(sample(route, params))));
+    };
+    const clock = fakeClock(0);
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    act(() => root?.render(createElement(App, { query, now: () => START, clock, tab: "logs", refresh: "5s" })));
+    await until(() => started === 1, "the first logs query");
+
+    // Three ticks pass while the first load runs: no new query starts.
+    await act(() => clock.advance(15_000));
+    expect(started).toBe(1);
+
+    // The load ends. The next tick reads again.
+    await act(async () => waiting.splice(0).forEach((end) => end()));
+    await act(() => clock.advance(5000));
+    await until(() => started === 2, "the query after the load ended");
+    await act(() => clock.advance(5000));
+    expect(started).toBe(2);
+  }, 30_000);
+
+  it("reads at once when the tab shows again after a skipped refresh", async () => {
+    const page = render({ refresh: "5s" });
+    await until(() => page.last(), "the first query");
+    const first = page.logCalls.length;
+    act(() => setVisibility("hidden"));
+    await act(() => page.clock.advance(10_000));
+    expect(page.logCalls.length).toBe(first);
+    page.state.nowMs = START + 12_000;
+    act(() => setVisibility("visible"));
+    await until(() => page.last()?.["until"] === START + 12_000, "the query when the tab shows");
+    expect(page.logCalls.length).toBeGreaterThan(first);
   }, 30_000);
 });

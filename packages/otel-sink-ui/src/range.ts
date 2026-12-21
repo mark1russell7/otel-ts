@@ -104,6 +104,9 @@ export const CALENDAR_RANGES: readonly CalendarRange[] = [
   { id: "last-week", label: "Previous week" },
 ];
 
+/** The calendar ranges that end at the time of the last load. The other ranges end at a day start, in the past. */
+export const OPEN_CALENDAR: readonly string[] = ["today", "week"];
+
 /**
  * This function gives a calendar range at `nowMs` in a zone. The start is the first instant of a day on the wall clock
  * of the zone, and a day with a change of the clock keeps its real length. A range of a whole day or week ends one

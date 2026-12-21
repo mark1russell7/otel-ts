@@ -53,19 +53,52 @@ export type Load<T> =
   /** `position` is the position of the problem in a LogQL, PromQL or TraceQL query, when the answer gives it. */
   | { readonly state: "failed"; readonly problem: string; readonly position: number | undefined };
 
-/** This hook starts a query again when one of its keys changes. A late answer of an older run is dropped. */
+/**
+ * The count of the loads that run. The page reads it to skip an auto refresh while a load runs: a query function has
+ * no way to cancel a fetch, so a refresh that starts at each tick would pile up slow loads.
+ */
+export interface LoadGate {
+  /** The count of the loads that started and did not end or leave */
+  pending: number;
+}
+
+/** The gate that `useLoad` counts in. A view that no page holds counts in a gate that nobody reads. */
+export const LoadGateContext: Context<LoadGate> = createContext<LoadGate>({ pending: 0 });
+
+/**
+ * This hook starts a query again when one of its keys changes. A late answer of an older run is dropped, and it does
+ * not count as a load that runs.
+ */
 export const useLoad = <T>(run: () => Promise<T>, keys: readonly unknown[]): Load<T> => {
   const [load, setLoad] = useState<Load<T>>({ state: "loading" });
+  const gate = useContext(LoadGateContext);
   useEffect(() => {
     let live = true;
-    setLoad({ state: "loading" });
-    run().then(
-      (data) => live && setLoad({ state: "done", data }),
-      (error: unknown) => live && setLoad({ state: "failed", problem: problemOf(error), position: positionOf(error) }),
-    );
-    return () => {
+    // The load counts until it ends or the view leaves, whichever comes first.
+    gate.pending++;
+    const end = (): void => {
+      if (live) gate.pending--;
       live = false;
     };
+    setLoad({ state: "loading" });
+    let started: Promise<T>;
+    try {
+      started = run();
+    } catch (error) {
+      end();
+      throw error;
+    }
+    started.then(
+      (data) => {
+        if (live) setLoad({ state: "done", data });
+        end();
+      },
+      (error: unknown) => {
+        if (live) setLoad({ state: "failed", problem: problemOf(error), position: positionOf(error) });
+        end();
+      },
+    );
+    return end;
     // The keys are the inputs of `run`.
   }, keys);
   return load;

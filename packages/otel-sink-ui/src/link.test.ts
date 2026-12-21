@@ -70,6 +70,12 @@ describe("the shareable link", () => {
     expect(linkSearch({ span: "00000000abc00001", service: "" })).toBe("");
   });
 
+  it("reads and writes the id of a calendar range as the range", () => {
+    expect(linkSearch({ tab: "logs", range: "week" })).toBe("tab=logs&range=week");
+    expect(readLink("range=today").range).toBe("today");
+    expect(readLink("range=fortnight").range).toBeUndefined();
+  });
+
   it("writes an absolute range as from and to in place of the preset", () => {
     const fromMs = Date.UTC(2026, 11, 5, 14, 0, 0);
     expect(linkSearch({ tab: "logs", range: "6h", from: fromMs, to: fromMs + 3_600_000 })).toBe(`tab=logs&from=${fromMs}&to=${fromMs + 3_600_000}`);
