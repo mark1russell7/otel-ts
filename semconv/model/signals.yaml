@@ -89,6 +89,93 @@ groups:
     brief: A load that a report called crashed came back, so the report was wrong.
     attributes: *stale
 
+  - id: event.otel_sink.alert.state
+    type: event
+    name: otel_sink.alert.state
+    stability: development
+    brief: A change of the state of an alert instance of otel-sink. The state history of the alert rules.
+    attributes:
+      - ref: otel_sink.alert.rule
+        requirement_level: required
+      - ref: otel_sink.alert.instance
+        requirement_level: required
+      - ref: otel_sink.alert.labels
+        requirement_level: required
+      - ref: otel_sink.alert.state
+        requirement_level: required
+      - ref: otel_sink.alert.previous
+        requirement_level: required
+      - ref: otel_sink.alert.severity
+        requirement_level: required
+      - ref: otel_sink.alert.value
+        requirement_level: recommended
+      - ref: otel_sink.alert.active_ms
+        requirement_level: recommended
+      - ref: otel_sink.alert.error
+        requirement_level: recommended
+      - ref: otel_sink.alert.silenced
+        requirement_level: recommended
+
+  - id: event.otel_sink.alert.notification
+    type: event
+    name: otel_sink.alert.notification
+    stability: development
+    brief: A notice of an alert instance of otel-sink to a contact point, with the CAP message type.
+    attributes:
+      - ref: otel_sink.alert.rule
+        requirement_level: required
+      - ref: otel_sink.alert.instance
+        requirement_level: required
+      - ref: otel_sink.alert.labels
+        requirement_level: required
+      - ref: otel_sink.alert.state
+        requirement_level: required
+      - ref: otel_sink.alert.operation
+        requirement_level: required
+      - ref: otel_sink.alert.contact_point
+        requirement_level: required
+      - ref: otel_sink.alert.severity
+        requirement_level: required
+      - ref: otel_sink.alert.delivery
+        requirement_level: required
+      - ref: otel_sink.alert.value
+        requirement_level: recommended
+      - ref: otel_sink.alert.error
+        requirement_level: recommended
+
+  - id: metric.otel_sink.alert.instances
+    type: metric
+    metric_name: otel_sink.alert.instances
+    stability: development
+    brief: The instances of the alert rules in each state, at the time of the reading.
+    instrument: gauge
+    unit: "{instance}"
+    attributes:
+      - ref: otel_sink.alert.state
+        requirement_level: required
+
+  - id: metric.otel_sink.alert.evaluations
+    type: metric
+    metric_name: otel_sink.alert.evaluations
+    stability: development
+    brief: The evaluations of the alert rules after the start, by outcome.
+    instrument: counter
+    unit: "{evaluation}"
+    attributes:
+      - ref: otel_sink.alert.outcome
+        requirement_level: required
+
+  - id: metric.otel_sink.alert.notifications
+    type: metric
+    metric_name: otel_sink.alert.notifications
+    stability: development
+    brief: The notices of the alert rules after the start, by operation.
+    instrument: counter
+    unit: "{notification}"
+    attributes:
+      - ref: otel_sink.alert.operation
+        requirement_level: required
+
   - id: metric.otel_sink.store.rows
     type: metric
     metric_name: otel_sink.store.rows

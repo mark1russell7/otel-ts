@@ -150,6 +150,87 @@ groups:
         brief: False when a limit of the scan stopped the walk before the end of the window and before the limit of traces.
         examples: [true]
 
+  - id: registry.otel_sink.alert
+    type: attribute_group
+    display_name: Alert rule attributes
+    brief: The attributes of the alert rules of otel-sink, of their events, their metrics and the span of each evaluation.
+    attributes:
+      - id: otel_sink.alert.rule
+        type: string
+        stability: development
+        brief: The id of the alert rule.
+        examples: ["queue-deep"]
+      - id: otel_sink.alert.instance
+        type: string
+        stability: development
+        brief: The id of the alert instance, the first 16 hex digits of the SHA-256 of the canonical JSON of its labels.
+        examples: ["3f2a9c0d1e4b5a67"]
+      - id: otel_sink.alert.labels
+        type: string
+        stability: development
+        brief: The labels of the alert instance, as canonical JSON.
+        examples: ['{"alertname":"queue-deep","service":"api"}']
+      - id: otel_sink.alert.state
+        type: string
+        stability: development
+        brief: The state of the alert instance.
+        examples: ["normal", "pending", "alerting", "recovering", "nodata", "error"]
+      - id: otel_sink.alert.previous
+        type: string
+        stability: development
+        brief: The state of the alert instance before the change.
+        examples: ["pending"]
+      - id: otel_sink.alert.value
+        type: double
+        stability: development
+        brief: The reduced value of the query for the alert instance.
+        examples: [7.5]
+      - id: otel_sink.alert.active_ms
+        type: int
+        stability: development
+        brief: The start of the active period of the alert instance, in milliseconds since the epoch.
+        examples: [1766318400000]
+      - id: otel_sink.alert.silenced
+        type: string
+        stability: development
+        brief: The ids of the silences that stop the notices of the alert instance, with a comma between two ids.
+        examples: ["maintenance"]
+      - id: otel_sink.alert.error
+        type: string
+        stability: development
+        brief: The error of a query that cannot run, or of a failed delivery of a notice.
+        examples: ["the push service answered 503"]
+      - id: otel_sink.alert.operation
+        type: string
+        stability: development
+        brief: The CAP message type of a notice, or a notice that a silence stopped or that the delivery did not take.
+        examples: ["alert", "update", "cancel", "silenced", "failed"]
+      - id: otel_sink.alert.contact_point
+        type: string
+        stability: development
+        brief: The name of the contact point of a notice.
+        examples: ["phone"]
+      - id: otel_sink.alert.severity
+        type: string
+        stability: development
+        brief: The CAP severity of the alert rule.
+        examples: ["severe"]
+      - id: otel_sink.alert.delivery
+        type: string
+        stability: development
+        brief: The result of the delivery of a notice.
+        examples: ["sent", "failed"]
+      - id: otel_sink.alert.outcome
+        type: string
+        stability: development
+        brief: The outcome of an evaluation of an alert rule. The query ran, or it cannot run.
+        examples: ["ok", "error"]
+      - id: otel_sink.alert.series
+        type: int
+        stability: development
+        brief: The count of the series of the query of an evaluation of an alert rule.
+        examples: [3]
+
   - id: otel_ts.node.resource
     type: attribute_group
     display_name: Node resource attributes

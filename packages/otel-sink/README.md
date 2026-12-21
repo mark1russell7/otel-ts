@@ -76,6 +76,7 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/stats` | The rows and the bytes of each signal, the size of the file, and the retention rules |
 | `GET /api/metrics` | The metrics of the sink as readings. Refer to [The metrics of the sink](#the-metrics-of-the-sink). |
 | `GET /api/slo` | The error budget of each SLO at the time of the request. Refer to [SLOs and error budgets](#slos-and-error-budgets). |
+| `GET /api/alerts` | The alert rules with the state of each instance, the silences, the contact points and the policy tree. Refer to [Alert rules](#alert-rules). |
 | `GET /api/logs` | The log records of the window, the newest first. With `severity=<number>`, only the records from that severity number. With `text=<text>`, only the records whose body contains the text (case is ignored for A to Z). |
 | `GET /api/logs/page` | One page of the log records of `GET /api/logs`, with the same filters: `{ logs, total, next }`. `total` is the count of all the matching records. To get the next page, send `cursor=<next>`. `next` is null on the last page. |
 | `GET /api/traces` | The traces with a span in the window that matches each filter, the newest first: `name` (a span name, or a prefix with a last `*`), `minMs` (the least duration of the span), `status` (0, 1 or 2), `enduser` (a person) and `service`. Each trace has its root span, its time, its counts, its services and its persons (`endusers`). |
@@ -279,6 +280,48 @@ The window of an SLO must fit in the age of its records in the store. For flips,
   }
 ]
 ```
+
+## Alert rules
+
+An alert rule is data (`AlertRule`): a saved query of the sink with a threshold. The file of `SINK_ALERTS` gives the rules, the contact points, the policy tree and the silences as JSON (`AlertingConfig`). The worker `alerting` evaluates each rule each minute (`alertEverySeconds`).
+
+- **The query.** A PromQL query, or a LogQL metric query. Each evaluation reads the window `rangeMs` (5 min by default) up to the time of the evaluation, with the step `stepMs` (1 min by default).
+- **The reducer.** `reduce` gives one value for each series: `last` (the default), `min`, `max`, `mean`, `sum` or `count`.
+- **The condition.** `condition` compares the value with a threshold: `>`, `>=`, `<`, `<=`, `==` or `!=`.
+- **The pending time.** `pendingMs` is the time that the condition must hold before the instance fires. `keepFiringMs` keeps an instance firing after the condition stops.
+
+Each series of the answer is one instance of the rule. Its labels are the labels of the series, the labels of the rule and `alertname`. The states of an instance are `normal`, `pending`, `alerting`, `recovering`, `nodata` and `error`. A query with no series gives the state of `noData`. A query that cannot run gives the state of `onError`.
+
+Each change of a state is a log record with the event name `otel_sink.alert.state`. Thus `GET /api/events?name=otel_sink.alert.*` gives the state history, and a chart can show it as events. After a restart, the worker reads the newest state of each instance from these records. Thus a firing instance does not send its alert again.
+
+The policy tree (`NotificationPolicy`) sends the notices of an instance to contact points. A notice goes to the first child whose matchers select the labels of the instance. With `continue`, it also goes to the next children. With no such child, it goes to the contact point of the node. A firing instance sends an `alert`, then an `update` after each `repeatIntervalMs` (4 h by default), and a `cancel` at its end.
+
+A notice has the values of CAP 1.2, in lower case: the message type, the severity of the rule, the urgency, the event and the headline. Each notice is a log record with the event name `otel_sink.alert.notification`, and the option `onNotification` gets it. The sink sends nothing on the network. A delivery service reads the records or gets the notices. A contact point has a kind (for example `ntfy`) and settings with no secret.
+
+A silence stops the notices of the instances that all its matchers select, from `startsMs` to `endsMs`. It does not stop the state history. When a silence ends and the instance still fires, the instance sends its alert.
+
+The service does not start with a config that has problems, and `alertingProblems` gives those problems.
+
+```json
+{
+  "rules": [
+    {
+      "id": "queue-deep",
+      "title": "The queue is deep",
+      "query": { "language": "promql", "text": "max(queue_depth{service=\"api\"})" },
+      "condition": { "op": ">", "threshold": 100 },
+      "pendingMs": 300000,
+      "labels": { "team": "core" },
+      "severity": "severe"
+    }
+  ],
+  "contactPoints": [{ "name": "phone", "kind": "ntfy", "settings": { "topic": "sink-alerts" } }],
+  "policy": { "contactPoint": "phone", "repeatIntervalMs": 14400000 },
+  "silences": []
+}
+```
+
+The metrics of the sink give `otel_sink.alert.instances` by state, `otel_sink.alert.evaluations` by outcome and `otel_sink.alert.notifications` by operation. Each evaluation of a rule is one span `otel_sink.alert.evaluate`.
 
 ## The full record
 

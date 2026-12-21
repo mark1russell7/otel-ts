@@ -1,6 +1,7 @@
 import { kubernetes, localDev, service, workerLoop } from "@mark1russell7/service";
 import type { DependencyHandle, Profile, ServiceBuilder } from "@mark1russell7/service";
 import { probeServer } from "@mark1russell7/service/http";
+import { alertEngine, type AlertEngine, type AlertingConfig, type AlertNotification } from "./alerting.ts";
 import { attachApi, type SinkIdentity } from "./api.ts";
 import { DEFAULT_RETENTION, type RetentionRules } from "./retention.ts";
 import { type ShapeCheck, type ShapeCheckOptions, shapeCheck } from "./shape-check.ts";
@@ -8,6 +9,7 @@ import { sloProblems, type Slo } from "./slo.ts";
 import { openStore, type Store } from "./store.ts";
 
 export { attachApi, coverageWindowOf, errorWindowOf, eventWindowOf, flameWindowOf, grafana, logqlWindowOf, nameWindowOf, pointWindowOf, promqlWindowOf, receiver, traceqlWindowOf, traceWindowOf, windowOf, GRAFANA_ROUTES, MAX_BODY_BYTES, QUERY_ROUTES, RECEIVER_ROUTES, type ApiOptions, type SinkIdentity } from "./api.ts";
+export * from "./alerting.ts";
 export * from "./coverage.ts";
 export * from "./metrics.ts";
 // The names one by one: `resourceOf` and `scopeOf` of the module are for the converter of profiles only.
@@ -112,6 +114,17 @@ export interface Options {
   readonly rules?: RetentionRules | undefined;
   /** These SLOs give the answer of `GET /api/slo`. Each window must fit in the age of its records in the store. The default is no SLO. */
   readonly slos?: readonly Slo[] | undefined;
+  /**
+   * These alert rules, contact points, policies and silences give the alerting worker and the answer of `GET /api/alerts`.
+   * The default is no rule and no worker.
+   */
+  readonly alerting?: AlertingConfig | undefined;
+  /** This time is the sleep of the alerting worker between two evaluations of all the rules, in seconds. The default is 60. */
+  readonly alertEverySeconds?: number | undefined;
+  /** This function gets each notice of an alert instance. A throw counts as a failed delivery. The default does nothing. */
+  readonly onNotification?: ((notice: AlertNotification) => void | Promise<void>) | undefined;
+  /** This function gets each failure of an evaluation of all the rules. The default does nothing: the next one tries again after its backoff. */
+  readonly onAlertError?: ((error: unknown, failures: number) => void) | undefined;
   /** This time is the sleep of the retention worker between two prunes, in seconds. The default is 60. */
   readonly pruneEverySeconds?: number | undefined;
   /** This time is the budget of one iteration of the retention worker, in milliseconds. The default is `PRUNE_BUDGET_MS`. */
@@ -203,6 +216,30 @@ export const declare = (options: Options): ServiceBuilder => {
       onError: options.onShapeCheckError,
     },
   );
+  // The alert rules, on a loop. Each iteration evaluates each rule once, writes each change of a state and each notice to
+  // the store as events, and gives each notice to `onNotification`. A throw is a failure, and the loop waits its backoff.
+  const alerts: AlertEngine | undefined =
+    options.alerting === undefined ? undefined : alertEngine(options.alerting, store, { onNotification: options.onNotification });
+  const alerting =
+    alerts === undefined
+      ? undefined
+      : workerLoop(
+          {
+            worker_sleep: s(options.alertEverySeconds ?? 60),
+            unit_processing_time: s(3),
+            retry_base: s(5),
+            retry_cap: s(300),
+            close_bound: s(0.5),
+            concurrency: count(1),
+          },
+          {
+            iteration: async () => {
+              await alerts.tick(now());
+              return undefined;
+            },
+            onError: options.onAlertError,
+          },
+        );
   const named = service("otel-sink");
   const first = options.discovery === undefined ? named : named.dependency("discovery", { system: null, knobs: {}, operations: {} }, options.discovery);
   const svc = first.dependency(
@@ -224,8 +261,10 @@ export const declare = (options: Options): ServiceBuilder => {
       },
     },
   );
+  const withApi = attachApi(svc, { port: options.port, store, now, slos: options.slos, alerts, identity: options.identity });
+  const withAlerts = alerting === undefined ? withApi : withApi.worker("alerting", alerting.knobs, alerting);
   return (
-    attachApi(svc, { port: options.port, store, now, slos: options.slos, identity: options.identity })
+    withAlerts
       .worker("retention", retention.knobs, retention)
       .worker("shape-check", shape.knobs, shape)
       // The probes have a port of their own. Thus they answer through the whole shutdown.
