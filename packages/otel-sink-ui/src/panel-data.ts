@@ -5,6 +5,7 @@
  * blocks of a text in Markdown. Each draw of a panel only draws this data.
  */
 import { arrayOf, numberOf, textOf } from "@mark1russell7/optional/read";
+import { mean } from "@mark1russell7/rigor-statistics";
 import { promqlSeriesName } from "./metrics.ts";
 import type { SeriesPoint, SeriesRow } from "./model.ts";
 import { LEVELS, type Level, type Reducer, REDUCERS } from "./panel-types.ts";
@@ -28,7 +29,7 @@ export const reducerOf = (value: unknown): Reducer => ((REDUCERS as readonly unk
 export const reduceSeries = (points: readonly SeriesPoint[], reducer: Reducer): number | undefined => {
   if (points.length === 0) return undefined;
   const values = points.map((p) => p.value);
-  if (reducer === "mean") return values.reduce((a, b) => a + b, 0) / values.length;
+  if (reducer === "mean") return mean(values);
   if (reducer === "sum") return values.reduce((a, b) => a + b, 0);
   if (reducer === "max") return Math.max(...values);
   if (reducer === "min") return Math.min(...values);

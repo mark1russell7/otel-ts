@@ -13,43 +13,13 @@ import type { SinkParams, SinkRoute } from "./model.ts";
 import { PANEL_TYPE_IDS, type PanelTypeId } from "./panel-types.ts";
 import { sampleDashboard } from "./sample-dashboard.ts";
 import { sampleQuery } from "./sample.ts";
+import { stubLayout } from "../test/dom-stubs.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const NOW = Date.UTC(2026, 11, 5, 15, 0, 0);
 
-beforeAll(() => {
-  // Each member of this object is a function that gives the object again.
-  const context: unknown = new Proxy(() => context, { get: (_, key) => (key === "measureText" ? (text: string) => ({ width: text.length * 7 }) : key === Symbol.toPrimitive ? () => 0 : context), set: () => true });
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as never);
-  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1280);
-  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(1280);
-  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(400);
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      readonly changed: (entries: unknown[]) => void;
-      constructor(changed: (entries: unknown[]) => void) {
-        this.changed = changed;
-      }
-      readonly observe = (target: Element): void => queueMicrotask(() => this.changed([{ target, contentRect: { width: 1280, height: 400 } }]));
-      readonly unobserve = (): void => {};
-      readonly disconnect = (): void => {};
-    },
-  );
-  // The icons of @grafana/ui load by fetch, and the test has no server.
-  vi.stubGlobal("fetch", async () => new Response("", { status: 404 }));
-  vi.stubGlobal(
-    "Path2D",
-    class {
-      readonly moveTo = (): void => {};
-      readonly lineTo = (): void => {};
-      readonly arc = (): void => {};
-      readonly rect = (): void => {};
-      readonly closePath = (): void => {};
-    },
-  );
-});
+beforeAll(() => stubLayout(1280));
 afterAll(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();

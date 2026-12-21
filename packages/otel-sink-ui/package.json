@@ -26,6 +26,7 @@
     "!dist/**/.tsbuildinfo",
     "src",
     "!src/**/*.test.ts",
+    "!src/**/*.bench.ts",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"
@@ -67,11 +68,13 @@
     "build": "tsc -p tsconfig.json && node scripts/bundle.ts",
     "test": "vitest run",
     "shots": "node scripts/shots.ts",
+    "bench": "vitest bench --run",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
     "@mark1russell7/algebra": "^0.9.18",
     "@mark1russell7/optional": "^1.6.0",
+    "@mark1russell7/rigor-statistics": "^0.2.44",
     "@mark1russell7/text": "^0.0.30"
   },
   "devDependencies": {

@@ -425,6 +425,9 @@ importers:
       '@mark1russell7/optional':
         specifier: ^1.6.0
         version: 1.7.0
+      '@mark1russell7/rigor-statistics':
+        specifier: ^0.2.44
+        version: 0.2.44
       '@mark1russell7/text':
         specifier: ^0.0.30
         version: 0.0.30
