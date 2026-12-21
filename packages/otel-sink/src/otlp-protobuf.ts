@@ -73,7 +73,7 @@ message LogRecord {
 message ExportMetricsServiceRequest { repeated ResourceMetrics resource_metrics = 1; }
 message ResourceMetrics { Resource resource = 1; repeated ScopeMetrics scope_metrics = 2; }
 message ScopeMetrics { InstrumentationScope scope = 1; repeated Metric metrics = 2; }
-message Metric { string name = 1; Gauge gauge = 5; Sum sum = 7; Histogram histogram = 9; }
+message Metric { string name = 1; string unit = 3; Gauge gauge = 5; Sum sum = 7; Histogram histogram = 9; }
 message Gauge { repeated NumberDataPoint data_points = 1; }
 message Sum { repeated NumberDataPoint data_points = 1; }
 message Histogram { repeated HistogramDataPoint data_points = 1; }
@@ -83,6 +83,7 @@ message NumberDataPoint {
     double as_double = 4;
     sfixed64 as_int = 6;
   }
+  repeated Exemplar exemplars = 5;
   repeated KeyValue attributes = 7;
 }
 message HistogramDataPoint {
@@ -91,7 +92,18 @@ message HistogramDataPoint {
   optional double sum = 5;
   repeated fixed64 bucket_counts = 6;
   repeated double explicit_bounds = 7;
+  repeated Exemplar exemplars = 8;
   repeated KeyValue attributes = 9;
+}
+message Exemplar {
+  fixed64 time_unix_nano = 2;
+  oneof value {
+    double as_double = 3;
+    sfixed64 as_int = 6;
+  }
+  bytes span_id = 4;
+  bytes trace_id = 5;
+  repeated KeyValue filtered_attributes = 7;
 }
 `;
 

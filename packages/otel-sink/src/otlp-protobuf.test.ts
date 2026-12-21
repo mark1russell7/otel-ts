@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
 import { embeddedProcess, localDev } from "@mark1russell7/service";
+import protobuf from "protobufjs";
 import { ROOT_CONTEXT, SpanStatusCode, trace } from "@opentelemetry/api";
 import { ExportResultCode, type ExportResult } from "@opentelemetry/core";
 import { OTLPLogExporter as JsonLogExporter } from "@opentelemetry/exporter-logs-otlp-http";
@@ -189,6 +190,92 @@ describe("the bodies of the real exporters", () => {
       ["load", 1.5, null],
       ["duration", 2.5, '{"count":3,"explicitBounds":[0.1,1],"bucketCounts":[1,1,1]}'],
     ]);
+  });
+});
+
+/** The wire types of protobuf: 64 bits and a length */
+const BITS64 = 1;
+const LENGTH = 2;
+
+/**
+ * This function writes a metrics export of one gauge point with a unit and one exemplar, field by field, with the field
+ * numbers of opentelemetry-proto 1.x. The SDK of JavaScript records no exemplars, so no exporter can make this body.
+ */
+const exemplarProtobuf = (): Uint8Array => {
+  const w = protobuf.Writer.create();
+  const tag = (field: number, wire: number): protobuf.Writer => w.uint32((field << 3) | wire);
+  tag(1, LENGTH).fork(); // ExportMetricsServiceRequest.resource_metrics
+  tag(1, LENGTH).fork(); // ResourceMetrics.resource
+  tag(1, LENGTH).fork(); // Resource.attributes
+  tag(1, LENGTH).string("service.name");
+  tag(2, LENGTH).fork(); // KeyValue.value
+  tag(1, LENGTH).string("api");
+  w.ldelim().ldelim().ldelim();
+  tag(2, LENGTH).fork(); // ResourceMetrics.scope_metrics
+  tag(2, LENGTH).fork(); // ScopeMetrics.metrics
+  tag(1, LENGTH).string("latency");
+  tag(3, LENGTH).string("s"); // Metric.unit
+  tag(5, LENGTH).fork(); // Metric.gauge
+  tag(1, LENGTH).fork(); // Gauge.data_points
+  tag(3, BITS64).fixed64("1700000000000000000");
+  tag(4, BITS64).double(0.25);
+  tag(5, LENGTH).fork(); // NumberDataPoint.exemplars
+  tag(2, BITS64).fixed64("1700000000000000001");
+  tag(3, BITS64).double(0.3);
+  tag(4, LENGTH).bytes(Buffer.from("00f067aa0ba902b7", "hex"));
+  tag(5, LENGTH).bytes(Buffer.from("4bf92f3577b34da6a3ce929d0e0e4736", "hex"));
+  tag(7, LENGTH).fork(); // Exemplar.filtered_attributes
+  tag(1, LENGTH).string("user");
+  tag(2, LENGTH).fork();
+  tag(1, LENGTH).string("u-1");
+  w.ldelim().ldelim();
+  w.ldelim().ldelim().ldelim().ldelim().ldelim().ldelim();
+  return w.finish();
+};
+
+/** The same export as `exemplarProtobuf`, in OTLP JSON */
+const EXEMPLAR_JSON: MetricsExport = {
+  resourceMetrics: [
+    {
+      resource: { attributes: [{ key: "service.name", value: { stringValue: "api" } }] },
+      scopeMetrics: [
+        {
+          metrics: [
+            {
+              name: "latency",
+              unit: "s",
+              gauge: {
+                dataPoints: [
+                  {
+                    timeUnixNano: "1700000000000000000",
+                    asDouble: 0.25,
+                    exemplars: [
+                      {
+                        timeUnixNano: "1700000000000000001",
+                        asDouble: 0.3,
+                        spanId: "00f067aa0ba902b7",
+                        traceId: "4bf92f3577b34da6a3ce929d0e0e4736",
+                        filteredAttributes: [{ key: "user", value: { stringValue: "u-1" } }],
+                      },
+                    ],
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+describe("the metric fields of OTLP protobuf", () => {
+  it("keeps the unit and the exemplars of a point, as from JSON", () => {
+    const fromProtobuf = pointRows(protobufBody("/v1/metrics", exemplarProtobuf()) as MetricsExport);
+    const fromJson = pointRows(EXEMPLAR_JSON);
+    expect(fromProtobuf).toEqual(fromJson);
+    expect(fromProtobuf[0]?.unit).toBe("s");
+    expect(fromProtobuf[0]?.exemplars).toContain("4bf92f3577b34da6a3ce929d0e0e4736");
   });
 });
 
