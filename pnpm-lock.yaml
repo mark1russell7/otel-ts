@@ -388,6 +388,9 @@ importers:
       '@prometheus-io/lezer-promql':
         specifier: ^0.313.6
         version: 0.313.6(@lezer/highlight@1.2.5)(@lezer/lr@1.4.10)
+      protobufjs:
+        specifier: ^7.6.6
+        version: 7.6.6
       re2js:
         specifier: ^2.10.0
         version: 2.10.0

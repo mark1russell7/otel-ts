@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 import type { Principal, ServiceBuilder } from "@mark1russell7/service";
 import { handle, httpTransport, pathOf, type RequestHandler } from "@mark1russell7/service/http";
 import { logRows, OtlpShapeError, pointRows, spanRows, type LogsExport, type MetricsExport, type TracesExport } from "./otlp.ts";
+import { PROTOBUF_TYPE, protobufBody, takesProtobuf } from "./otlp-protobuf.ts";
 import { sinkMetrics } from "./metrics.ts";
 import { coverage, coverageWindowProblems, type CoverageWindow } from "./coverage.ts";
 import {
@@ -130,11 +131,16 @@ const s = (value: number) => ({ value, unit: "s" });
 interface JsonReply {
   readonly status: number;
   readonly body: unknown;
+  /** The reply is the empty response message of OTLP protobuf, and `body` is not in it. */
+  readonly protobuf?: true;
 }
 
 /** These options of `handle` write a JSON reply with its status. A 4xx is a reply, not a failure of the work. */
 const asJson = {
-  done: (reply: JsonReply) => ({ status: reply.status, headers: { "content-type": "application/json" }, body: JSON.stringify(reply.body) }),
+  done: (reply: JsonReply) =>
+    reply.protobuf
+      ? { status: reply.status, headers: { "content-type": PROTOBUF_TYPE }, body: "" }
+      : { status: reply.status, headers: { "content-type": "application/json" }, body: JSON.stringify(reply.body) },
 };
 
 class TooLargeError extends Error {}
@@ -202,12 +208,19 @@ const receiverRouteOf = (req: IncomingMessage): string | null => {
  * work. A 4xx is an error of the client, thus the request tracking records it as done.
  */
 const receive = async (req: IncomingMessage, store: () => Store): Promise<JsonReply> => {
-  const toRows = RECEIVERS[pathOf(req.url)];
-  if (toRows === undefined) throw new Error(`no receiver for ${pathOf(req.url)}`);
+  const path = pathOf(req.url);
+  const toRows = RECEIVERS[path];
+  if (toRows === undefined) throw new Error(`no receiver for ${path}`);
   const type = String(req.headers["content-type"] ?? "").split(";")[0]?.trim().toLowerCase();
-  if (type !== "application/json") {
+  const protobuf = type === PROTOBUF_TYPE && takesProtobuf(path);
+  if (type !== "application/json" && !protobuf) {
     await discard(req);
-    return refusal(415, "the sink takes only OTLP JSON. Set OTEL_EXPORTER_OTLP_PROTOCOL=http/json in the sender.");
+    return refusal(
+      415,
+      takesProtobuf(path)
+        ? "the sink takes only OTLP JSON or OTLP protobuf. Set OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf or http/json in the sender."
+        : "the sink takes only OTLP JSON on this path",
+    );
   }
   const encoding = String(req.headers["content-encoding"] ?? "identity").toLowerCase();
   if (encoding !== "identity" && encoding !== "gzip") {
@@ -217,8 +230,8 @@ const receive = async (req: IncomingMessage, store: () => Store): Promise<JsonRe
   let rows: Rows;
   try {
     const raw = await readBody(req);
-    const text = encoding === "gzip" ? await unzip(raw, { maxOutputLength: MAX_BODY_BYTES }) : raw;
-    rows = toRows(JSON.parse(text.toString("utf8")) as unknown);
+    const data = encoding === "gzip" ? await unzip(raw, { maxOutputLength: MAX_BODY_BYTES }) : raw;
+    rows = toRows(protobuf ? protobufBody(path, data) : (JSON.parse(data.toString("utf8")) as unknown));
   } catch (error) {
     if (error instanceof TooLargeError || (error as { code?: unknown }).code === "ERR_BUFFER_TOO_LARGE")
       return refusal(413, `the body is larger than ${MAX_BODY_BYTES} bytes`);
@@ -227,14 +240,15 @@ const receive = async (req: IncomingMessage, store: () => Store): Promise<JsonRe
     throw error;
   }
   store().insert(rows);
-  // The success of OTLP/HTTP JSON: an empty response message, thus no partial success
-  return { status: 200, body: {} };
+  // The success of OTLP/HTTP: an empty response message in the format of the request, thus no partial success
+  return { status: 200, body: {}, ...(protobuf ? { protobuf } : {}) };
 };
 
 /**
  * This function gives the handler of the OTLP/HTTP receiver: `POST /v1/traces`, `/v1/logs` and `/v1/metrics` with a
- * body of OTLP JSON, with gzip or without it. It answers 415 to another type, 413 to a large body and 400 to a body
- * that is not OTLP JSON. Each export goes through the service, as each query does. Thus the drain waits for it.
+ * body of OTLP JSON or OTLP protobuf, with gzip or without it. `POST /v1development/profiles` takes only OTLP JSON.
+ * The handler answers 415 to another type, 413 to a large body and 400 to a body that it cannot decode. Each export
+ * goes through the service, as each query does. Thus the drain waits for it.
  */
 export const receiver = (store: () => Store): RequestHandler =>
   handle<JsonReply>("receiver", receiverRouteOf, (req) => receive(req, store), asJson);

@@ -5,6 +5,9 @@
  * OTLP JSON gives the ids of a trace and a span in hex, and each time in nanoseconds as a string. A time of today
  * is past 2^53, so each time stays a `bigint`.
  *
+ * OTLP protobuf and the JSON mapping of protobuf leave out an empty string. Thus a key or a name that is not there is
+ * the empty string.
+ *
  * Each row has its resource and its scope. The rows of one resource share one `ResourceRow` object, with the content
  * hash of its attributes. Thus the store keeps each resource once.
  */
@@ -125,7 +128,7 @@ export interface PointRow extends RowContext {
 /** The service name of a resource without `service.name`, as in the SDK of OpenTelemetry */
 export const UNKNOWN_SERVICE = "unknown_service";
 
-/** This error tells that a body is not an export of OTLP JSON. The receiver answers it with 400. */
+/** This error tells that a body is not an export of OTLP. The receiver answers it with 400. */
 export class OtlpShapeError extends Error {
   override readonly name = "OtlpShapeError";
 }
@@ -145,7 +148,7 @@ export const valueOf = (value: AnyValue | undefined): Value => {
 
 /** This function gives the attributes of OTLP JSON as one object. */
 export const attributesOf = (list: readonly KeyValue[] = []): { readonly [key: string]: Value } =>
-  Object.fromEntries(list.map(({ key, value }) => [key, valueOf(value)]));
+  Object.fromEntries(list.map(({ key, value }) => [key ?? "", valueOf(value)]));
 
 /**
  * The service and the row of a resource. A resource with no attributes gives no row. The converter of profiles also
@@ -355,7 +358,7 @@ export const pointRows = (body: MetricsExport): PointRow[] => {
           rows.push({
             timeNs: ns(point.timeUnixNano, "timeUnixNano"),
             service,
-            metric: metric.name,
+            metric: metric.name ?? "",
             attributes: JSON.stringify(attributesOf(point.attributes)),
             value: otlpNumber(point),
             histogram: null,
@@ -368,7 +371,7 @@ export const pointRows = (body: MetricsExport): PointRow[] => {
           rows.push({
             timeNs: ns(point.timeUnixNano, "timeUnixNano"),
             service,
-            metric: metric.name,
+            metric: metric.name ?? "",
             attributes: JSON.stringify(attributesOf(point.attributes)),
             value: point.sum ?? null,
             histogram: JSON.stringify({ count: Number(point.count ?? 0), explicitBounds: point.explicitBounds ?? [], bucketCounts: (point.bucketCounts ?? []).map(Number) }),
