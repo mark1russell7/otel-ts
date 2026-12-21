@@ -22,9 +22,9 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   `logs/page` and `traces/page` of the sink, by the cursor of the page before. A page of the logs view has 1,000
   records (`LOG_PAGE_SIZE`). A query function with no page routes gets the old routes `logs` and `traces`: the newest
   1,000 records or 100 traces, with no count.
-- the virtual list of the logs view: the page has only the lines near the scroll place, so a range of 50,000 records
-  stays fast. The list is a scroll box. Near its end, it loads the next page with no click. After a failed load, only
-  the button tries again. With "Oldest first", only the button loads older records.
+- the virtual list of the logs view and of the trace search: the page has only the lines near the scroll place, so a
+  range of 50,000 records stays fast. The list is a scroll box. Near its end, it loads the next page with no click.
+  After a failed load, only the button tries again. With "Oldest first", only the button loads older records.
 - the display options of the logs view, above the list: "Newest first" or "Oldest first", "Wrap lines", "Show time"
   and "Dedup". With no line wrap, each body stays on one row, and a long body scrolls. Dedup shows the records with an
   equal body as one line with their count, also when they are not neighbors. The line shows the first of them in the
