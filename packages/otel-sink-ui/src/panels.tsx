@@ -120,7 +120,10 @@ const withFieldOptions = (frames: DataFrame[], config: FieldConfig, theme: Grafa
       if (field.type === FieldType.time) continue;
       const labels = field.labels ?? {};
       const options = optionsFor(config, { name: field.name, type: field.type === FieldType.number ? "number" : field.type === FieldType.boolean ? "boolean" : "string", labels });
-      if (options.displayName !== undefined) field.state = { ...field.state, displayName: options.displayName };
+      if (options.displayName !== undefined) {
+        field.config.displayName = options.displayName;
+        field.state = { ...field.state, displayName: options.displayName };
+      }
       if (options.color?.mode === "fixed" && options.color.fixedColor !== undefined) field.config.color = { mode: FieldColorModeId.Fixed, fixedColor: options.color.fixedColor };
       if (options.thresholds !== undefined) {
         field.config.thresholds = grafanaThresholds(options.thresholds, "green");

@@ -2,7 +2,7 @@
  * The mount of a dashboard into an element of any page. The page gives one query function and the dashboard as data.
  * The panels read all their data through the query function, so they make no request of their own. The time range is
  * an input: a preset id or an absolute range. The time picker, the zone and the refresh choices of the views of the
- * page frame are not part of this entry.
+ * page frame are not part of this entry. In the edit mode, the button "Edit" of a panel opens the panel editor.
  */
 import { createTheme } from "@grafana/data";
 import { Alert, ThemeContext } from "@grafana/ui";
@@ -95,4 +95,5 @@ export const mount = (element: Element, options: DashboardMountOptions): (() => 
 
 export type { Dashboard, DashboardItem, DashboardPanel, DashboardQuery, DashboardRow, PanelFailure, QueryCall } from "./dashboard.ts";
 export type { PanelTypeId } from "./panel-types.ts";
+export { PanelEditor, EDITOR_TABS, type EditorTab, type PanelEditorProps } from "./panel-editor.tsx";
 export type { ThemeMode, TimeRange } from "./model.ts";

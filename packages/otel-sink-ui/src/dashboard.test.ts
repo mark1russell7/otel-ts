@@ -196,6 +196,28 @@ describe("the request of a panel", () => {
     expect(panelRequest(panel("timeseries", { lang: "promql", text: "  " }), RANGE, {})).toBeUndefined();
   });
 
+  it("runs the TraceQL query of a traces panel on the route traceql, and decodes its traces", () => {
+    const traces = panel("traces", { lang: "traceql", text: '{ resource.service.name = "$service" }' }, { limit: 5 });
+    const request = panelRequest(traces, RANGE, { service: "api" });
+    expect(request).toEqual({ route: "traceql", params: { query: '{ resource.service.name = "api" }', since: 1_000_000, until: 4_600_000, limit: 5, spans: 3, service: "api" } });
+    const answer = panelAnswer("traces", request, { traces: [{ traceId: "t1", service: "api", name: "GET /", startMs: 1, durationMs: 9, spans: 2, failed: 0, spanSet: [], matched: 1 }] });
+    expect(answer.kind === "traces" ? answer.rows.length : -1).toBe(1);
+    expect(() => panelAnswer("traces", request, { nope: 1 })).toThrow(/not a TraceQL answer/);
+    // A series panel does not run a TraceQL query, and a change to a traces panel keeps it.
+    expect(panelRequest(panel("stat", { lang: "traceql", text: "{ }" }), RANGE, {})).toBeUndefined();
+    expect(changeType(panel("table", { lang: "traceql", text: "{ }" }), "traces").query).toEqual({ lang: "traceql", text: "{ }" });
+  });
+
+  it("reads the field config and the transformations of a panel, and gives the problem of a skipped transformation", () => {
+    const { dashboard, problems } = readDashboard({
+      panels: [{ id: "t", type: "table", title: "", fieldConfig: { defaults: { unit: "ms" }, overrides: [] }, transformations: [{ id: "limit", options: { count: 3 } }, { id: "nope", options: {} }] }],
+    });
+    expect(problems).toEqual(['panel 1: transformation 2 has the id "nope", which is not in the list']);
+    expect(dashboard.panels[0]).toMatchObject({ fieldConfig: { defaults: { unit: "ms" }, overrides: [] }, transformations: [{ id: "limit", options: { count: 3 } }] });
+    const again = readDashboard(JSON.parse(JSON.stringify(dashboard)) as unknown);
+    expect(again).toEqual({ dashboard, problems: [] });
+  });
+
   it("refuses an answer of the wrong kind with the fix in its words", () => {
     const request = { route: "logql" as const, params: {} };
     expect(() => panelAnswer("timeseries", request, { kind: "logs", records: [] })).toThrow(/needs a metric query/);

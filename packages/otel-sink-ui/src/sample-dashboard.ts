@@ -1,6 +1,7 @@
 /**
  * The sample dashboard of the demo, the screenshots and the tests. It has one panel of each panel type, and each query
- * runs on the sample data of `sampleQuery`. It has three open rows and one folded row.
+ * runs on the sample data of `sampleQuery`. It has three open rows and one folded row. The time series has a legend
+ * table and a tooltip of all series, and the table has transformations and an override.
  */
 
 /** This function gives one panel of the sample dashboard. */
@@ -35,7 +36,11 @@ export const sampleDashboard = (): Record<string, unknown> => ({
     panel("mean", "gauge", "Mean utilization", { x: 13, y: 0, w: 5, h: 5 }, "avg(nodejs_eventloop_utilization)", { unit: "percentunit", min: 0, max: 1, thresholds: LOAD_LEVELS }),
     panel("each", "bargauge", "Utilization of each service", { x: 18, y: 0, w: 6, h: 5 }, UTILIZATION, { unit: "percentunit", min: 0, max: 1, thresholds: LOAD_LEVELS, mode: "gradient" }),
     { type: "row", id: "loop", title: "Event loop", y: 5, collapsed: false },
-    panel("delay", "timeseries", "Largest event loop delay", { x: 0, y: 6, w: 12, h: 8 }, DELAY, { unit: "s" }),
+    panel("delay", "timeseries", "Largest event loop delay", { x: 0, y: 6, w: 12, h: 8 }, DELAY, {
+      unit: "s",
+      legend: { showLegend: true, displayMode: "table", placement: "bottom", calcs: ["mean", "max"] },
+      tooltip: { mode: "multi", sort: "desc" },
+    }),
     panel("active", "barchart", "Active event loop time each second", { x: 12, y: 6, w: 12, h: 8 }, 'sum by (service) (rate(nodejs_eventloop_time{nodejs_eventloop_state="active"}[5m]))', {
       unit: "s",
       stacked: true,
@@ -51,7 +56,16 @@ export const sampleDashboard = (): Record<string, unknown> => ({
       ],
     }),
     { type: "row", id: "memory", title: "Memory", y: 20, collapsed: false },
-    panel("heap", "table", "Heap in use", { x: 0, y: 21, w: 8, h: 8 }, "max by (service, v8js_heap_space_name) (v8js_memory_heap_used)", { unit: "bytes", reduce: "last", sort: "value" }),
+    {
+      ...panel("heap", "table", "Heap in use", { x: 0, y: 21, w: 8, h: 8 }, "max by (service, v8js_heap_space_name) (v8js_memory_heap_used)", { reduce: "last", sort: "value" }),
+      // The transformations of Grafana: one row for each series with its labels, the largest first, with no name field.
+      transformations: [
+        { id: "reduce", options: { calcs: ["lastNotNull", "max"], labels: true } },
+        { id: "organize", options: { exclude: ["Field"], rename: { v8js_heap_space_name: "space" }, order: [] } },
+        { id: "sortBy", options: { field: "Last", desc: true } },
+      ],
+      fieldConfig: { defaults: { unit: "bytes" }, overrides: [{ matcher: { id: "byName", options: "Max" }, properties: [{ id: "displayName", value: "Largest" }] }] },
+    },
     panel("share", "piechart", "Heap of each service", { x: 8, y: 21, w: 8, h: 8 }, "sum by (service) (v8js_memory_heap_used)", { unit: "bytes", donut: true }),
     panel("spaces", "nodeGraph", "Heap spaces of each service", { x: 16, y: 21, w: 8, h: 8 }, "max by (service, v8js_heap_space_name) (v8js_memory_heap_used)", {
       unit: "bytes",
