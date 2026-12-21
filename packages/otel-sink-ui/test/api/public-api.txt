@@ -29,6 +29,7 @@ OpenTrace: dist/traces.d.ts#OpenTrace
 PROMQL_EXAMPLES: dist/metrics.d.ts#PROMQL_EXAMPLES
 Page: dist/model.d.ts#Page
 PageRead: dist/model.d.ts#PageRead
+PaneLink: dist/link.d.ts#PaneLink
 PromqlFilter: dist/metrics.d.ts#PromqlFilter
 QueryExample: dist/model.d.ts#QueryExample
 QueryFilter: dist/model.d.ts#QueryFilter
@@ -183,6 +184,7 @@ zoomOut: dist/range.d.ts#zoomOut
 ## ./mount (dist/mount.d.ts): names
 
 MountOptions: dist/mount.d.ts#MountOptions
+type PaneLink: dist/link.d.ts#PaneLink
 type SinkParams: dist/model.d.ts#SinkParams
 type SinkQuery: dist/model.d.ts#SinkQuery
 type SinkRoute: dist/model.d.ts#SinkRoute
@@ -230,6 +232,9 @@ export declare const withSelector: (query: string, selector: string) => string;
 ### dist/link.d.ts#LINK_KEYS
 export declare const LINK_KEYS: readonly (keyof ViewLink)[];
 
+### dist/link.d.ts#PaneLink
+export type PaneLink = Omit<ViewLink, "range" | "from" | "to" | "split">;
+
 ### dist/link.d.ts#ViewLink
 export interface ViewLink {
     readonly tab?: TabId | undefined;
@@ -243,6 +248,7 @@ export interface ViewLink {
     readonly traceql?: string | undefined;
     readonly trace?: string | undefined;
     readonly span?: string | undefined;
+    readonly split?: PaneLink | undefined;
 }
 
 ### dist/link.d.ts#linkSearch
@@ -591,6 +597,7 @@ export interface MountOptions {
     readonly range?: string | undefined;
     readonly from?: number | undefined;
     readonly to?: number | undefined;
+    readonly split?: PaneLink | undefined;
     readonly link?: boolean | undefined;
     readonly onLink?: ((link: ViewLink) => void) | undefined;
 }

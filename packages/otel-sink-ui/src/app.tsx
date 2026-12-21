@@ -1,6 +1,6 @@
 /**
  * The page of the views: the frame (time range, service, theme, tabs), the logs view, the traces view, the metrics
- * view and the profiles view.
+ * view and the profiles view. A wide page can split into two panes that share the time range.
  */
 import { applyFieldOverrides, createTheme, dateTime, FieldColorModeId, FieldType, toDataFrame, type DataFrame, type GrafanaTheme2 } from "@grafana/data";
 import { GraphDrawStyle, LegendDisplayMode, StackingMode } from "@grafana/schema";
@@ -39,8 +39,8 @@ import { Inspector } from "./inspector-view.tsx";
 import { queryLog } from "./inspector.ts";
 import { ProfilesView } from "./profiles-view.tsx";
 import { MetricsView } from "./metrics-view.tsx";
-import { linkSearch, type ViewLink } from "./link.ts";
-import { firstSaved, firstTab } from "./start.ts";
+import { linkSearch, type PaneLink, type ViewLink } from "./link.ts";
+import { changePane, closePane, firstPanes, paneLink, SPLIT_MIN_WIDTH, splitPanes, type Panes, type PaneState } from "./panes.ts";
 import { TracesView } from "./traces-view.tsx";
 import { RangeControls } from "./range-controls.tsx";
 import { dragRange, shiftRange, zoomOut } from "./range.ts";
@@ -77,6 +77,8 @@ export interface AppProps {
   readonly from?: number | undefined;
   /** The end of the first absolute range, in milliseconds since the epoch */
   readonly to?: number | undefined;
+  /** The right pane of a split view. When it is given, a wide page opens two panes. */
+  readonly split?: PaneLink | undefined;
   /** This function gets the view of the page as a link: first, and then after each change of the view. */
   readonly onLink?: ((link: ViewLink) => void) | undefined;
 }
@@ -487,9 +489,81 @@ const BOX_SIZING = [
   ':where([data-otel-sink-ui]) [data-testid="log-volume"] .u-over { cursor: pointer; }',
 ].join("\n");
 
-/** The page: the frame and the selected view */
+/** The names of the panes of a split view, from the left */
+const PANE_NAMES = ["left", "right"] as const;
+
+/** The service menu of the page, or of one pane of a split view */
+const ServiceMenu = (props: { readonly label: string; readonly options: { label: string; value: string }[]; readonly value: string; readonly loading: boolean; readonly onChange: (value: string) => void }): ReactNode => (
+  // The Combobox fills its box: a box of fixed width keeps it inside its row.
+  <div style={{ width: 200, flex: "0 0 auto" }}>
+    <Combobox aria-label={props.label} options={props.options} value={props.value} onChange={(option) => props.onChange(option.value)} loading={props.loading} />
+  </div>
+);
+
+interface PaneProps {
+  readonly pane: PaneState;
+  readonly query: SinkQuery;
+  readonly range: TimeRange;
+  readonly theme: GrafanaTheme2;
+  readonly reload: number;
+  readonly now: () => number;
+  /** It is true when the range is absolute: the logs view then has no live tail. */
+  readonly fixed: boolean;
+  /** This function changes the panes of the page */
+  readonly setPanes: (change: (panes: Panes) => Panes) => void;
+}
+
+/** One pane: its tabs and the selected view, with its own service and queries */
+const Pane = ({ pane, query, range, theme, reload, now, fixed, setPanes }: PaneProps): ReactNode => {
+  const { id, tab, service } = pane;
+  // The display options of the logs view of this pane stay when the tab changes.
+  const [logOptions, setLogOptions] = useState(DEFAULT_LOG_OPTIONS);
+  // The functions stay the same for one pane: a view reports its query in an effect that reads them.
+  const change = useCallback((patch: Partial<Omit<PaneState, "id">>) => setPanes((panes) => changePane(panes, id, patch)), [setPanes, id]);
+  // The last query of each view stays when the tab changes and while a trace is open, and its link opens it again.
+  const onLogql = useCallback((logql: string | undefined) => change({ logql }), [change]);
+  const onPromql = useCallback((promql: string) => change({ promql }), [change]);
+  const onTraceql = useCallback((traceql: string) => change({ traceql }), [change]);
+  const onSaved = useCallback((saved: SavedView) => change({ saved }), [change]);
+  // A link of a log record or of a span changes the open trace and the span whose details open first.
+  const openTrace = (trace: string, span?: string): void => change({ trace, span, tab: "traces" });
+  return (
+    <>
+      <TabsBar>
+        {TABS.map((t) => (
+          <Tab key={t.id} label={t.label} active={tab === t.id} onChangeTab={() => change({ tab: t.id })} />
+        ))}
+      </TabsBar>
+      {tab === "logs" ? <LogsView query={query} range={range} service={service} theme={theme} reload={reload} onTrace={openTrace} logql={pane.logql} onLogql={onLogql} options={logOptions} onOptions={setLogOptions} fixed={fixed} /> : null}
+      {tab === "traces" ? (
+        <TracesView
+          query={query}
+          range={range}
+          service={service}
+          theme={theme}
+          reload={reload}
+          now={now}
+          saved={pane.saved}
+          onSaved={onSaved}
+          traceql={pane.traceql}
+          onTraceql={onTraceql}
+          traceId={pane.trace}
+          span={pane.span}
+          onTrace={(trace, span) => change({ trace, span })}
+        />
+      ) : null}
+      {tab === "metrics" ? <MetricsView query={query} range={range} service={service} theme={theme} reload={reload} first={pane.promql} onRun={onPromql} /> : null}
+      {tab === "profiles" ? <ProfilesView query={query} range={range} service={service} theme={theme} reload={reload} /> : null}
+    </>
+  );
+};
+
+/**
+ * The page: the frame and the panes. A page of at least `SPLIT_MIN_WIDTH` px can split into two panes with one time
+ * range. A narrower page, for example on a phone, shows only the left pane, and keeps the right pane in its link.
+ */
 export const App = (props: AppProps): ReactNode => {
-  const { query: pageQuery, mode: initialMode = "dark", now = Date.now, tab: initialTab, trace, saved, span, logql, promql, traceql, onLink } = props;
+  const { query: pageQuery, mode: initialMode = "dark", now = Date.now, onLink } = props;
   // Each view reads through this log, so the inspector has the queries from before it opens. The panel alone reads the
   // records: a new record does not draw the page again.
   const log = useMemo(() => queryLog(pageQuery), [pageQuery]);
@@ -497,25 +571,14 @@ export const App = (props: AppProps): ReactNode => {
   const [inspect, setInspect] = useState(false);
   const [mode, setMode] = useState<ThemeMode>(initialMode);
   const theme = useMemo(() => createTheme({ colors: { mode } }), [mode]);
-  const [tab, setTab] = useState<TabId>(() => firstTab({ tab: initialTab, saved, promql, traceql }));
-  // The last PromQL query stays when the tab changes, and runs again in the metrics view.
-  const [metricsQuery, setMetricsQuery] = useState(promql);
-  // The saved view and the last TraceQL query stay while a trace is open, so the way back gives the same results.
-  const [savedView, setSavedView] = useState<SavedView>(() => firstSaved({ saved, traceql }));
-  const [tracesQuery, setTracesQuery] = useState(traceql);
-  // The last LogQL query of the logs view stays when the tab changes, and its link opens the LogQL mode again.
-  const [logsQuery, setLogsQuery] = useState(logql);
-  // The display options of the logs view stay when the tab changes.
-  const [logOptions, setLogOptions] = useState(DEFAULT_LOG_OPTIONS);
+  const [panes, setPanes] = useState<Panes>(() => firstPanes(props, props.split));
   const [preset, setPreset] = useState(() => RANGE_PRESETS.find((p) => p.id === props.range)?.id ?? "1h");
   // An absolute range takes the place of the preset. A zoom, a shift, a drag on a chart or the typed range sets it.
   const [absolute, setAbsolute] = useState<TimeRange | undefined>(() =>
     props.from !== undefined && props.to !== undefined && props.to > props.from ? { fromMs: props.from, toMs: props.to } : undefined,
   );
-  const [service, setService] = useState(props.service ?? "");
   const [reload, setReload] = useState(0);
-  // The open trace and the span whose details it opens first. A link of a log record or of a span changes both.
-  const [target, setTarget] = useState<{ readonly traceId: string | undefined; readonly span: string | undefined }>({ traceId: trace, span });
+  const [ref, width] = useWidth();
   // The range ends at the time of the last choice or reload, so the queries of one view read one range.
   const range = useMemo(() => absolute ?? rangeOf(preset, now()), [absolute, preset, reload, now]);
   const fixed = absolute !== undefined;
@@ -532,28 +595,24 @@ export const App = (props: AppProps): ReactNode => {
   );
   const services = useLoad(async () => readServices(await query("services", serviceParams(range))), [query, range.fromMs, range.toMs]);
   const serviceOptions = [{ label: "All services", value: "" }, ...(services.state === "done" ? services.data.map((s) => ({ label: s.service, value: s.service })) : [])];
+  const [left, right] = panes;
+  const wide = width >= SPLIT_MIN_WIDTH;
+  const split = wide && right !== undefined;
   const link: ViewLink = {
-    tab,
-    service: service === "" ? undefined : service,
+    ...paneLink(left),
     range: absolute === undefined ? preset : undefined,
     from: absolute?.fromMs,
     to: absolute?.toMs,
-    saved: savedView,
-    logql: logsQuery,
-    promql: metricsQuery,
-    traceql: tracesQuery,
-    trace: target.traceId,
-    span: target.traceId === undefined ? undefined : target.span,
+    split: right === undefined ? undefined : paneLink(right),
   };
   // The page gets the link once for each view, not for each render: the search text of the link is the key.
   const search = linkSearch(link);
   useEffect(() => {
     onLink?.(link);
   }, [onLink, search]);
-  const openTrace = (id: string, spanId?: string): void => {
-    setTarget({ traceId: id, span: spanId });
-    setTab("traces");
-  };
+  const serviceMenu = (pane: PaneState, label: string): ReactNode => (
+    <ServiceMenu label={label} options={serviceOptions} value={pane.service} loading={services.state === "loading"} onChange={(service) => setPanes((all) => changePane(all, pane.id, { service }))} />
+  );
   return (
     <ThemeContext.Provider value={theme}>
       {/* The styles of @grafana/ui assume the border-box sizing that the global styles of Grafana give. The views set
@@ -562,9 +621,9 @@ export const App = (props: AppProps): ReactNode => {
       <div
         data-otel-sink-ui=""
         data-mode={mode}
-        data-tab={tab}
+        data-tab={left.tab}
         data-range={absolute === undefined ? preset : "absolute"}
-        data-service={service}
+        data-service={left.service}
         style={{
           background: colorsOf(theme).canvas,
           color: colorsOf(theme).text,
@@ -577,16 +636,7 @@ export const App = (props: AppProps): ReactNode => {
       >
         <header style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 8 }}>
           <h1 style={{ fontSize: theme.typography.h3.fontSize, margin: "0 auto 0 0" }}>Observability</h1>
-          {/* The Combobox fills its box: a box of fixed width keeps it inside the header. */}
-          <div style={{ width: 200, flex: "0 0 auto" }}>
-            <Combobox
-              aria-label="Service"
-              options={serviceOptions}
-              value={service}
-              onChange={(option) => setService(option.value)}
-              loading={services.state === "loading"}
-            />
-          </div>
+          {split ? null : serviceMenu(left, "Service")}
           <RadioButtonGroup
             aria-label="Time range"
             options={RANGE_PRESETS.map((p) => ({ label: p.label, value: p.id }))}
@@ -608,6 +658,11 @@ export const App = (props: AppProps): ReactNode => {
           <Button size="sm" variant={inspect ? "primary" : "secondary"} aria-pressed={inspect} onClick={() => setInspect(!inspect)}>
             Inspector
           </Button>
+          {wide && !split ? (
+            <Button size="sm" variant="secondary" icon="columns" onClick={() => setPanes(splitPanes)}>
+              Split
+            </Button>
+          ) : null}
           <Button
             size="sm"
             variant="secondary"
@@ -617,33 +672,24 @@ export const App = (props: AppProps): ReactNode => {
             {mode === "dark" ? "Light" : "Dark"}
           </Button>
         </header>
-        <ChartRangeContext.Provider value={onChartRange}>
-        <TabsBar>
-          {TABS.map((t) => (
-            <Tab key={t.id} label={t.label} active={tab === t.id} onChangeTab={() => setTab(t.id)} />
-          ))}
-        </TabsBar>
         {inspect ? <Inspector log={log} theme={theme} /> : null}
-        {tab === "logs" ? <LogsView query={query} range={range} service={service} theme={theme} reload={reload} onTrace={openTrace} logql={logsQuery} onLogql={setLogsQuery} options={logOptions} onOptions={setLogOptions} fixed={fixed} /> : null}
-        {tab === "traces" ? (
-          <TracesView
-            query={query}
-            range={range}
-            service={service}
-            theme={theme}
-            reload={reload}
-            now={now}
-            saved={savedView}
-            onSaved={setSavedView}
-            traceql={tracesQuery}
-            onTraceql={setTracesQuery}
-            traceId={target.traceId}
-            span={target.span}
-            onTrace={(id, spanId) => setTarget({ traceId: id, span: spanId })}
-          />
-        ) : null}
-        {tab === "metrics" ? <MetricsView query={query} range={range} service={service} theme={theme} reload={reload} first={metricsQuery} onRun={setMetricsQuery} /> : null}
-        {tab === "profiles" ? <ProfilesView query={query} range={range} service={service} theme={theme} reload={reload} /> : null}
+        <ChartRangeContext.Provider value={onChartRange}>
+        {/* The elements around a pane are the same with one pane and with two, so a split does not load a pane again. */}
+        <div ref={ref} style={{ display: "grid", gridTemplateColumns: split ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1fr)", gap: 16, alignItems: "start" }}>
+          {(split ? panes : [left]).map((pane, i) => (
+            <section key={pane.id} data-pane={PANE_NAMES[i]} aria-label={split ? `The ${PANE_NAMES[i]} pane` : undefined} style={{ minWidth: 0 }}>
+              {split ? (
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
+                  {serviceMenu(pane, `Service of the ${PANE_NAMES[i]} pane`)}
+                  <Button size="sm" variant="secondary" icon="times" aria-label={`Close the ${PANE_NAMES[i]} pane`} onClick={() => setPanes((all) => closePane(all, pane.id))}>
+                    Close
+                  </Button>
+                </div>
+              ) : null}
+              <Pane pane={pane} query={query} range={range} theme={theme} reload={reload} now={now} fixed={fixed} setPanes={setPanes} />
+            </section>
+          ))}
+        </div>
         </ChartRangeContext.Provider>
       </div>
     </ThemeContext.Provider>

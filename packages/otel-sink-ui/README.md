@@ -131,11 +131,24 @@ sends one TraceQL query. The options `trace`, `span`, `logql`, `promql`, `traceq
 With `promql` and no `tab`, the page opens the Metrics tab. With `saved` or `traceql` and no `tab`, the page opens the
 Traces tab.
 
+## Split view
+
+On a page of 800 px or more, the button Split opens a second pane at the right, with a copy of the view. Each pane has
+its own tab, service, queries and open trace. The two panes share the time range, Reload and the theme. The button Close
+of a pane keeps the other pane.
+
+A page of less than 800 px, for example on a phone, shows only the left pane and no button Split. It keeps the right pane
+in the link, so a wider screen shows both panes.
+
+The option `split` of `mount` opens the right pane: `{ tab: "metrics", promql: "up" }`. The other options are the left
+pane.
+
 ## Shareable link
 
 The URL of the demo is a shareable link of the view. `?service=<name>` and `?range=15m|1h|6h|24h|7d` set the service and
 the time range. `?from=<ms>&to=<ms>` sets an absolute range in milliseconds since the epoch, in place of the preset. After each change of the view, the demo writes the tab, the service, the range, the saved view, the
-query texts and the open trace into the URL. A person who opens that URL gets the same view.
+query texts and the open trace into the URL. A person who opens that URL gets the same view. In a split view, the key
+`split` holds the right pane as a search of its own.
 
 A page sets the option `link: true` of `mount` to get the same link. The views then read their first view from the URL,
 before the other options. They write each change into the URL with `history.replaceState`, and they keep the other keys
@@ -191,6 +204,7 @@ page has the policy of a site page. The CI fails in these conditions:
   and the fields of `select`, and the problem of a refused query with its mark. The profiles view must show the flame graph and its
   functions.
 - the page is wider than its screen, or a form control is wider than its box.
+- a split view does not show two panes at 1280 px, or shows two panes at 390 px.
 - the page asks for a file that the bundle does not have.
 - the page makes a request to another origin.
 - the policy refuses a script.

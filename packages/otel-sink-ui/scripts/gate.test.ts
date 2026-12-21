@@ -156,6 +156,16 @@ describe("readGate", () => {
     ]);
   });
 
+  it("passes a split view with two panes at 1280 and one pane at 390, and fails each other count of panes", () => {
+    const left = 'role="tab" role="tab" role="tab" role="tab" class="u-over" <li data-severity=1> data-pane="left"';
+    const both = `${left} data-pane="right" <li data-series="a" style="x">`;
+    const wide = { ...FIT, viewport: 1280, client: 1280, page: 1280 };
+    expect(readGate(frame(wide, [], both), "x", 1280, "split").problems).toEqual([]);
+    expect(readGate(frame(FIT, [], left), "x", 390, "split").problems).toEqual([]);
+    expect(readGate(frame(wide, [], left), "x", 1280, "split").problems).toEqual(["x: the right pane shows no metric series"]);
+    expect(readGate(frame(FIT, [], both), "x", 390, "split").problems).toEqual(["x: a screen of 390 px shows two panes"]);
+  });
+
   it("fails a demo that did not render, and a page with no report", () => {
     expect(readGate(frame(FIT, [], ""), "x", 390).problems).toEqual(["x: the logs view shows no record", "x: the log volume chart did not render", "x: the tabs did not render"]);
     expect(readGate("<html></html>", "x", 390).problems[0]).toBe("x: the demo has no report of the catcher");
