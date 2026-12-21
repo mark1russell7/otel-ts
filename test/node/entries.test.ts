@@ -141,6 +141,24 @@ describe("the module graph of each entry", () => {
     expect(runtimePackages("src/context.ts")).toEqual(["@opentelemetry/api"]);
   });
 
+  it("@mark1russell7/otel-ts/metric-keys imports @opentelemetry/api only", () => {
+    // A gate of a program reads the rule of the metric attributes with this entry, so it must not bring an SDK
+    expect(runtimePackages("src/metric-keys.ts")).toEqual(["@opentelemetry/api"]);
+  });
+
+  it("/node/context loads only the modules that its start uses", () => {
+    // Each module adds its source and its code to the heap of each small service (the memory gate). A new module here
+    // needs a reason: a rule that only the metric views or the handler of a call reads stays out.
+    expect(runtimeFiles("src/node-context.ts")).toEqual([
+      "context-attributes.ts",
+      "context-keys.ts",
+      "context-propagator.ts",
+      "logs-api.ts",
+      "node-context.ts",
+      "node-registration.ts",
+    ]);
+  });
+
   it("@mark1russell7/otel-ts/incoming-span imports @opentelemetry/api only, and /node/context does not load it", () => {
     expect(runtimePackages("src/incoming-span.ts")).toEqual(["@opentelemetry/api"]);
     // Each service loads /node/context, so the span of the server stays out of it and out of /context.
@@ -252,6 +270,7 @@ describe("the module graph of each entry", () => {
       "./zone": { types: "./dist/zone.d.ts", import: "./dist/zone.js", default: "./dist/zone.js" },
       "./core": { types: "./dist/core.d.ts", import: "./dist/core.js", default: "./dist/core.js" },
       "./context": { types: "./dist/context.d.ts", import: "./dist/context.js", default: "./dist/context.js" },
+      "./metric-keys": { types: "./dist/metric-keys.d.ts", import: "./dist/metric-keys.js", default: "./dist/metric-keys.js" },
       "./incoming-span": { types: "./dist/incoming-span.d.ts", import: "./dist/incoming-span.js", default: "./dist/incoming-span.js" },
       "./node": { types: "./dist/node.d.ts", import: "./dist/node.js", default: "./dist/node.js" },
       "./node/context": { types: "./dist/node-context.d.ts", import: "./dist/node-context.js", default: "./dist/node-context.js" },

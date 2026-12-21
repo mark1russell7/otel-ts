@@ -8,7 +8,7 @@
  */
 import { context, type Context, type Logger, type LoggerProvider, type LogRecord } from "@opentelemetry/api";
 import type { SpanProcessor } from "@opentelemetry/sdk-trace";
-import { contextValues } from "./context.js";
+import { contextValues } from "./context-keys.js";
 
 /** The attributes to add to a record that starts in the context `from` */
 export type ContextAttributesReader = (from: Context) => Readonly<Record<string, string>>;

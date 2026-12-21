@@ -25,7 +25,7 @@ import {
   type TextMapSetter,
 } from "@opentelemetry/api";
 import { W3CBaggagePropagator, W3CTraceContextPropagator } from "@opentelemetry/core";
-import { contextKeyRule, contextOwner, isInternalCall, OTHER_SDK } from "./context.js";
+import { contextKeyRule, contextOwner, isInternalCall, OTHER_SDK } from "./context-keys.js";
 
 /** The baggage with only the defined internal keys, each value in its maxLength; undefined when no entry stays */
 export function allowedBaggage(baggage: Baggage): Baggage | undefined {

@@ -21,8 +21,9 @@ import {
   type IAttributesProcessor,
   type ViewOptions,
 } from "@opentelemetry/sdk-metrics";
-import { contextValues, isHighCardinalityKey } from "./context.js";
+import { contextValues } from "./context-keys.js";
 import type { ContextAttributesReader } from "./context-attributes.js";
+import { isHighCardinalityKey } from "./metric-keys.js";
 
 export {
   createAttributesSpanProcessor,

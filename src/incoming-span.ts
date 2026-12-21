@@ -8,7 +8,7 @@
  * @packageDocumentation
  */
 import { SpanKind, trace, type Attributes, type Tracer } from "@opentelemetry/api";
-import { incomingContext, type IncomingContextOptions, type IncomingHeaders } from "./context.js";
+import { incomingContext, type IncomingContextOptions, type IncomingHeaders } from "./incoming-context.js";
 import { runInSpan } from "./span-run.js";
 
 /** The options of `runInIncomingSpan` */
@@ -44,4 +44,4 @@ export function runInIncomingSpan<T>(name: string, headers: IncomingHeaders, fn:
   return runInSpan(span, parent, fn);
 }
 
-export type { IncomingContextOptions, IncomingHeaders, IncomingTrust } from "./context.js";
+export type { IncomingContextOptions, IncomingHeaders, IncomingTrust } from "./incoming-context.js";

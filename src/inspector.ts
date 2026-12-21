@@ -16,7 +16,7 @@
  * @packageDocumentation
  */
 import { context, propagation, trace, type Context } from "@opentelemetry/api";
-import { contextKeyRules, contextValues, type ContextKeyRule } from "./context.js";
+import { contextKeyRules, contextValues, type ContextKeyRule } from "./context-keys.js";
 
 /** The default count of the spans and of the log records that an inspection keeps */
 export const DEFAULT_RECENT_LIMIT = 20;

@@ -2,7 +2,7 @@ import type { LogRecordProcessor } from "@opentelemetry/sdk-logs";
 import type { SpanProcessor } from "@opentelemetry/sdk-trace";
 import type { Context } from "@opentelemetry/api";
 import { ATTR_SESSION_ID } from "./constants.js";
-import { contextValues } from "./context.js";
+import { contextValues } from "./context-keys.js";
 import { createAttributesLogRecordProcessor, createAttributesSpanProcessor, type ContextAttributesReader } from "./context-processors.js";
 
 /** Returns the current session ID; called once per log record or span */

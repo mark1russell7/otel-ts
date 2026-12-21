@@ -66,43 +66,46 @@ runInRemoteTrace: dist/trace-echo.d.ts#runInRemoteTrace
 
 ## ./context (dist/context.d.ts): names
 
-COMMON_CONTEXT_KEYS: dist/context.d.ts#COMMON_CONTEXT_KEYS
-COMMON_CONTEXT_KEY_SPECS: dist/context.d.ts#COMMON_CONTEXT_KEY_SPECS
-CommonContextKey: dist/context.d.ts#CommonContextKey
-ContextKeyCardinality: dist/context.d.ts#ContextKeyCardinality
-ContextKeyPropagation: dist/context.d.ts#ContextKeyPropagation
-ContextKeyRule: dist/context.d.ts#ContextKeyRule
-ContextKeySpec: dist/context.d.ts#ContextKeySpec
-ContextKeys: dist/context.d.ts#ContextKeys
-ContextValues: dist/context.d.ts#ContextValues
-DEFAULT_MAX_LENGTH: dist/context.d.ts#DEFAULT_MAX_LENGTH
-HIGH_CARDINALITY_ATTRIBUTES: dist/context.d.ts#HIGH_CARDINALITY_ATTRIBUTES
-IncomingContextOptions: dist/context.d.ts#IncomingContextOptions
-IncomingHeaderRecord: dist/context.d.ts#IncomingHeaderRecord
-IncomingHeaders: dist/context.d.ts#IncomingHeaders
-IncomingTrust: dist/context.d.ts#IncomingTrust
-OTHER_SDK: dist/context.d.ts#OTHER_SDK
-contextKeyRule: dist/context.d.ts#contextKeyRule
-contextKeyRules: dist/context.d.ts#contextKeyRules
-contextOwner: dist/context.d.ts#contextOwner
-contextValue: dist/context.d.ts#contextValue
-contextValues: dist/context.d.ts#contextValues
-contextWith: dist/context.d.ts#contextWith
-defineContextKeys: dist/context.d.ts#defineContextKeys
-extendContextKeys: dist/context.d.ts#extendContextKeys
-highCardinalityKeysOf: dist/context.d.ts#highCardinalityKeysOf
-incomingContext: dist/context.d.ts#incomingContext
-isHighCardinalityKey: dist/context.d.ts#isHighCardinalityKey
-isInternalCall: dist/context.d.ts#isInternalCall
-withContext: dist/context.d.ts#withContext
-withInternalCall: dist/context.d.ts#withInternalCall
+COMMON_CONTEXT_KEYS: dist/context-keys.d.ts#COMMON_CONTEXT_KEYS
+COMMON_CONTEXT_KEY_SPECS: dist/context-keys.d.ts#COMMON_CONTEXT_KEY_SPECS
+CommonContextKey: dist/context-keys.d.ts#CommonContextKey
+ContextKeyCardinality: dist/context-keys.d.ts#ContextKeyCardinality
+ContextKeyPropagation: dist/context-keys.d.ts#ContextKeyPropagation
+ContextKeyRule: dist/context-keys.d.ts#ContextKeyRule
+ContextKeySpec: dist/context-keys.d.ts#ContextKeySpec
+ContextKeys: dist/context-keys.d.ts#ContextKeys
+ContextValues: dist/context-keys.d.ts#ContextValues
+DEFAULT_MAX_LENGTH: dist/context-keys.d.ts#DEFAULT_MAX_LENGTH
+IncomingContextOptions: dist/incoming-context.d.ts#IncomingContextOptions
+IncomingHeaderRecord: dist/incoming-context.d.ts#IncomingHeaderRecord
+IncomingHeaders: dist/incoming-context.d.ts#IncomingHeaders
+IncomingTrust: dist/incoming-context.d.ts#IncomingTrust
+OTHER_SDK: dist/context-keys.d.ts#OTHER_SDK
+contextKeyRule: dist/context-keys.d.ts#contextKeyRule
+contextKeyRules: dist/context-keys.d.ts#contextKeyRules
+contextOwner: dist/context-keys.d.ts#contextOwner
+contextValue: dist/context-keys.d.ts#contextValue
+contextValues: dist/context-keys.d.ts#contextValues
+contextWith: dist/context-keys.d.ts#contextWith
+defineContextKeys: dist/context-keys.d.ts#defineContextKeys
+extendContextKeys: dist/context-keys.d.ts#extendContextKeys
+incomingContext: dist/incoming-context.d.ts#incomingContext
+isInternalCall: dist/context-keys.d.ts#isInternalCall
+withContext: dist/context-keys.d.ts#withContext
+withInternalCall: dist/context-keys.d.ts#withInternalCall
+
+## ./metric-keys (dist/metric-keys.d.ts): names
+
+HIGH_CARDINALITY_ATTRIBUTES: dist/metric-keys.d.ts#HIGH_CARDINALITY_ATTRIBUTES
+highCardinalityKeysOf: dist/metric-keys.d.ts#highCardinalityKeysOf
+isHighCardinalityKey: dist/metric-keys.d.ts#isHighCardinalityKey
 
 ## ./incoming-span (dist/incoming-span.d.ts): names
 
-type IncomingContextOptions: dist/context.d.ts#IncomingContextOptions
-type IncomingHeaders: dist/context.d.ts#IncomingHeaders
+type IncomingContextOptions: dist/incoming-context.d.ts#IncomingContextOptions
+type IncomingHeaders: dist/incoming-context.d.ts#IncomingHeaders
 IncomingSpanOptions: dist/incoming-span.d.ts#IncomingSpanOptions
-type IncomingTrust: dist/context.d.ts#IncomingTrust
+type IncomingTrust: dist/incoming-context.d.ts#IncomingTrust
 runInIncomingSpan: dist/incoming-span.d.ts#runInIncomingSpan
 
 ## ./node (dist/node.d.ts): names
@@ -472,10 +475,10 @@ export declare const DEFAULT_SERVICE_NAME = "frontend-app";
 ### dist/constants.d.ts#DEFAULT_SERVICE_VERSION
 export declare const DEFAULT_SERVICE_VERSION = "0.0.0";
 
-### dist/context.d.ts#COMMON_CONTEXT_KEYS
+### dist/context-keys.d.ts#COMMON_CONTEXT_KEYS
 export declare const COMMON_CONTEXT_KEYS: ContextKeys<CommonContextKey>;
 
-### dist/context.d.ts#COMMON_CONTEXT_KEY_SPECS
+### dist/context-keys.d.ts#COMMON_CONTEXT_KEY_SPECS
 export declare const COMMON_CONTEXT_KEY_SPECS: {
     readonly "enduser.id": {
         readonly cardinality: "high";
@@ -495,16 +498,16 @@ export declare const COMMON_CONTEXT_KEY_SPECS: {
     };
 };
 
-### dist/context.d.ts#CommonContextKey
+### dist/context-keys.d.ts#CommonContextKey
 export type CommonContextKey = keyof typeof COMMON_CONTEXT_KEY_SPECS;
 
-### dist/context.d.ts#ContextKeyCardinality
+### dist/context-keys.d.ts#ContextKeyCardinality
 export type ContextKeyCardinality = "low" | "high";
 
-### dist/context.d.ts#ContextKeyPropagation
+### dist/context-keys.d.ts#ContextKeyPropagation
 export type ContextKeyPropagation = "internal" | "none";
 
-### dist/context.d.ts#ContextKeyRule
+### dist/context-keys.d.ts#ContextKeyRule
 export interface ContextKeyRule {
     readonly key: string;
     readonly cardinality: ContextKeyCardinality;
@@ -512,92 +515,66 @@ export interface ContextKeyRule {
     readonly maxLength: number;
 }
 
-### dist/context.d.ts#ContextKeySpec
+### dist/context-keys.d.ts#ContextKeySpec
 export interface ContextKeySpec {
     readonly cardinality: ContextKeyCardinality;
     readonly propagate: ContextKeyPropagation;
     readonly maxLength?: number;
 }
 
-### dist/context.d.ts#ContextKeys
+### dist/context-keys.d.ts#ContextKeys
 export interface ContextKeys<K extends string> {
     readonly rules: ReadonlyMap<K, ContextKeyRule>;
     with<T>(values: ContextValues<K>, fn: () => T): T;
     get(key: K, from?: Context): string | undefined;
 }
 
-### dist/context.d.ts#ContextValues
+### dist/context-keys.d.ts#ContextValues
 export type ContextValues<K extends string = string> = {
     readonly [P in K]?: string | null | undefined;
 };
 
-### dist/context.d.ts#DEFAULT_MAX_LENGTH
+### dist/context-keys.d.ts#DEFAULT_MAX_LENGTH
 export declare const DEFAULT_MAX_LENGTH = 256;
 
-### dist/context.d.ts#HIGH_CARDINALITY_ATTRIBUTES
-export declare const HIGH_CARDINALITY_ATTRIBUTES: readonly string[];
-
-### dist/context.d.ts#IncomingContextOptions
-export interface IncomingContextOptions {
-    readonly trust?: IncomingTrust;
-}
-
-### dist/context.d.ts#IncomingHeaderRecord
-export type IncomingHeaderRecord = Readonly<Record<string, string | readonly string[] | undefined>>;
-
-### dist/context.d.ts#IncomingHeaders
-export type IncomingHeaders = IncomingHeaderRecord | Headers;
-
-### dist/context.d.ts#IncomingTrust
-export type IncomingTrust = "all" | "trace" | "none";
-
-### dist/context.d.ts#OTHER_SDK
+### dist/context-keys.d.ts#OTHER_SDK
 export declare const OTHER_SDK = "another SDK";
 
-### dist/context.d.ts#contextKeyRule
+### dist/context-keys.d.ts#contextKeyRule
 export declare function contextKeyRule(key: string): ContextKeyRule | undefined;
 
-### dist/context.d.ts#contextKeyRules
+### dist/context-keys.d.ts#contextKeyRules
 export declare function contextKeyRules(): readonly ContextKeyRule[];
 
-### dist/context.d.ts#contextOwner
+### dist/context-keys.d.ts#contextOwner
 export declare function contextOwner(): string | undefined;
 
-### dist/context.d.ts#contextValue
+### dist/context-keys.d.ts#contextValue
 export declare function contextValue(key: string, from?: Context): string | undefined;
 
-### dist/context.d.ts#contextValues
+### dist/context-keys.d.ts#contextValues
 export declare function contextValues(from?: Context): Readonly<Record<string, string>>;
 
-### dist/context.d.ts#contextWith
+### dist/context-keys.d.ts#contextWith
 export declare function contextWith(values: ContextValues, from?: Context): Context;
 
-### dist/context.d.ts#defineContextKeys
+### dist/context-keys.d.ts#defineContextKeys
 export declare function defineContextKeys<K extends string>(specs: {
     readonly [P in K]: ContextKeySpec;
 }): ContextKeys<K>;
 
-### dist/context.d.ts#extendContextKeys
+### dist/context-keys.d.ts#extendContextKeys
 export declare function extendContextKeys<K extends string, E extends string>(base: ContextKeys<K>, specs: {
     readonly [P in E]: ContextKeySpec;
 }): ContextKeys<K | E>;
 
-### dist/context.d.ts#highCardinalityKeysOf
-export declare function highCardinalityKeysOf(attributes: Readonly<Record<string, unknown>>): string[];
-
-### dist/context.d.ts#incomingContext
-export declare function incomingContext(headers: IncomingHeaders, options?: IncomingContextOptions): Context;
-
-### dist/context.d.ts#isHighCardinalityKey
-export declare function isHighCardinalityKey(key: string): boolean;
-
-### dist/context.d.ts#isInternalCall
+### dist/context-keys.d.ts#isInternalCall
 export declare function isInternalCall(from?: Context): boolean;
 
-### dist/context.d.ts#withContext
+### dist/context-keys.d.ts#withContext
 export declare function withContext<T>(values: ContextValues, fn: () => T): T;
 
-### dist/context.d.ts#withInternalCall
+### dist/context-keys.d.ts#withInternalCall
 export declare function withInternalCall<T>(fn: () => T): T;
 
 ### dist/core.d.ts#ContextManagerOption
@@ -828,6 +805,23 @@ export declare function heapProfileToOtlp(profile: HeapProfile, options: HeapPro
 
 ### dist/id.d.ts#createInstanceId
 export declare function createInstanceId(): string;
+
+### dist/incoming-context.d.ts#IncomingContextOptions
+export interface IncomingContextOptions {
+    readonly trust?: IncomingTrust;
+}
+
+### dist/incoming-context.d.ts#IncomingHeaderRecord
+export type IncomingHeaderRecord = Readonly<Record<string, string | readonly string[] | undefined>>;
+
+### dist/incoming-context.d.ts#IncomingHeaders
+export type IncomingHeaders = IncomingHeaderRecord | Headers;
+
+### dist/incoming-context.d.ts#IncomingTrust
+export type IncomingTrust = "all" | "trace" | "none";
+
+### dist/incoming-context.d.ts#incomingContext
+export declare function incomingContext(headers: IncomingHeaders, options?: IncomingContextOptions): Context;
 
 ### dist/incoming-span.d.ts#IncomingSpanOptions
 export interface IncomingSpanOptions extends IncomingContextOptions {
@@ -1112,6 +1106,15 @@ export interface DiagnosticsOptions {
 
 ### dist/log.d.ts#diagnostics
 export declare function diagnostics(name: string, options?: DiagnosticsOptions): Diagnostics;
+
+### dist/metric-keys.d.ts#HIGH_CARDINALITY_ATTRIBUTES
+export declare const HIGH_CARDINALITY_ATTRIBUTES: readonly string[];
+
+### dist/metric-keys.d.ts#highCardinalityKeysOf
+export declare function highCardinalityKeysOf(attributes: Readonly<Record<string, unknown>>): string[];
+
+### dist/metric-keys.d.ts#isHighCardinalityKey
+export declare function isHighCardinalityKey(key: string): boolean;
 
 ### dist/node-context.d.ts#NodeContext
 export interface NodeContext {

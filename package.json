@@ -41,6 +41,11 @@
       "import": "./dist/context.js",
       "default": "./dist/context.js"
     },
+    "./metric-keys": {
+      "types": "./dist/metric-keys.d.ts",
+      "import": "./dist/metric-keys.js",
+      "default": "./dist/metric-keys.js"
+    },
     "./incoming-span": {
       "types": "./dist/incoming-span.d.ts",
       "import": "./dist/incoming-span.js",

@@ -53,7 +53,7 @@ import {
   MESSAGING_OPERATION_TYPE_VALUE_PROCESS,
 } from "./semconv.js";
 import { runInSpan } from "./span-run.js";
-import type { IncomingTrust } from "./context.js";
+import type { IncomingTrust } from "./incoming-context.js";
 
 /** The name of the default tracer of this entry */
 const TRACER_NAME = "@mark1russell7/otel-ts";
