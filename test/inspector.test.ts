@@ -12,12 +12,12 @@ describe("inspectContext", () => {
       keys: ["session.id", "workspace"],
       sources: [
         { name: "context", values: { "session.id": "s-1", workspace: "" } },
-        { name: "localStorage", values: { workspace: "fleet", "session.id": "s-2" } },
+        { name: "localStorage", values: { workspace: "team-a", "session.id": "s-2" } },
       ],
     });
     expect(view.keys).toEqual([
       { key: "session.id", state: "set", value: "s-1", source: "context", conflicts: [{ source: "localStorage", value: "s-2" }] },
-      { key: "workspace", state: "set", value: "fleet", source: "localStorage", conflicts: [] },
+      { key: "workspace", state: "set", value: "team-a", source: "localStorage", conflicts: [] },
     ]);
     expect(view.missing).toEqual([]);
   });
@@ -59,13 +59,13 @@ describe("readContext", () => {
 
   it("reads the active span, the baggage and each defined key of a context", () => {
     const from = trace.setSpanContext(contextWith({ "session.id": "s-9", "inspector.test.page": "p-9" }, ROOT_CONTEXT), { traceId: TRACE, spanId: SPAN, traceFlags: TraceFlags.SAMPLED });
-    const view = readContext({ from, keys: ["route"], optional: ["request.id", "record.id"], sources: () => [{ name: "router", values: { route: "/a/hub/" } }] });
+    const view = readContext({ from, keys: ["route"], optional: ["request.id", "record.id"], sources: () => [{ name: "router", values: { route: "/orders/" } }] });
 
     expect(view.trace).toEqual({ traceId: TRACE, spanId: SPAN, sampled: true });
     const byKey = Object.fromEntries(view.keys.map((key) => [key.key, key]));
     expect(byKey["session.id"]).toMatchObject({ state: "set", value: "s-9", source: CONTEXT_SOURCE, cardinality: "high", propagate: "internal" });
     expect(byKey["inspector.test.page"]).toMatchObject({ state: "set", value: "p-9", source: CONTEXT_SOURCE, propagate: "none" });
-    expect(byKey["route"]).toMatchObject({ state: "set", value: "/a/hub/", source: "router" });
+    expect(byKey["route"]).toMatchObject({ state: "set", value: "/orders/", source: "router" });
     expect(byKey["request.id"]?.state).toBe("absent");
     expect(view.missing).toEqual(["enduser.id"]);
     expect(view.baggage).toEqual([{ key: "session.id", value: "s-9", defined: true }]);
