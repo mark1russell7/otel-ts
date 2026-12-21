@@ -297,6 +297,11 @@ weaverSamples: dist/weaver.d.ts#weaverSamples
 
 ## ./semconv (dist/semconv.d.ts): names
 
+ATTR_CLOUDEVENTS_EVENT_ID: dist/semconv.d.ts#ATTR_CLOUDEVENTS_EVENT_ID
+ATTR_CLOUDEVENTS_EVENT_SOURCE: dist/semconv.d.ts#ATTR_CLOUDEVENTS_EVENT_SOURCE
+ATTR_CLOUDEVENTS_EVENT_SPEC_VERSION: dist/semconv.d.ts#ATTR_CLOUDEVENTS_EVENT_SPEC_VERSION
+ATTR_CLOUDEVENTS_EVENT_SUBJECT: dist/semconv.d.ts#ATTR_CLOUDEVENTS_EVENT_SUBJECT
+ATTR_CLOUDEVENTS_EVENT_TYPE: dist/semconv.d.ts#ATTR_CLOUDEVENTS_EVENT_TYPE
 ATTR_DB_COLLECTION_NAME: dist/semconv.d.ts#ATTR_DB_COLLECTION_NAME
 ATTR_DB_NAMESPACE: dist/semconv.d.ts#ATTR_DB_NAMESPACE
 ATTR_DB_OPERATION_BATCH_SIZE: dist/semconv.d.ts#ATTR_DB_OPERATION_BATCH_SIZE
@@ -343,18 +348,24 @@ SEMCONV_VERSION: dist/semconv.d.ts#SEMCONV_VERSION
 ATTR_JUNCTION_LINK: dist/spans.d.ts#ATTR_JUNCTION_LINK
 ATTR_JUNCTION_ROLE: dist/spans.d.ts#ATTR_JUNCTION_ROLE
 ContinueJunctionOptions: dist/spans.d.ts#ContinueJunctionOptions
+EventSpanOptions: dist/spans.d.ts#EventSpanOptions
+EventTraceContext: dist/spans.d.ts#EventTraceContext
 Junction: dist/spans.d.ts#Junction
 JunctionOptions: dist/spans.d.ts#JunctionOptions
 LinkSource: dist/spans.d.ts#LinkSource
 LinkedSpanOptions: dist/spans.d.ts#LinkedSpanOptions
 PropagateTo: dist/spans.d.ts#PropagateTo
 SpanIdGenerator: dist/spans.d.ts#SpanIdGenerator
+TracedEvent: dist/spans.d.ts#TracedEvent
 TracedFetchOptions: dist/spans.d.ts#TracedFetchOptions
 captureLink: dist/spans.d.ts#captureLink
 continueJunction: dist/spans.d.ts#continueJunction
+eventLink: dist/spans.d.ts#eventLink
+eventTrace: dist/spans.d.ts#eventTrace
 parseTraceparent: dist/spans.d.ts#parseTraceparent
 plannedIdGenerator: dist/spans.d.ts#plannedIdGenerator
 redactedUrl: dist/spans.d.ts#redactedUrl
+runInEventSpan: dist/spans.d.ts#runInEventSpan
 runInJunction: dist/spans.d.ts#runInJunction
 runInLinkedSpan: dist/spans.d.ts#runInLinkedSpan
 tracedFetch: dist/spans.d.ts#tracedFetch
@@ -1808,6 +1819,21 @@ export declare function collectReadings(reader: MetricReader, at: number, option
 ### dist/pull.d.ts#metricReadings
 export declare function metricReadings(metrics: ResourceMetrics, at: number, options?: MetricReadingsOptions): MetricReading[];
 
+### dist/semconv.d.ts#ATTR_CLOUDEVENTS_EVENT_ID
+export declare const ATTR_CLOUDEVENTS_EVENT_ID = "cloudevents.event_id";
+
+### dist/semconv.d.ts#ATTR_CLOUDEVENTS_EVENT_SOURCE
+export declare const ATTR_CLOUDEVENTS_EVENT_SOURCE = "cloudevents.event_source";
+
+### dist/semconv.d.ts#ATTR_CLOUDEVENTS_EVENT_SPEC_VERSION
+export declare const ATTR_CLOUDEVENTS_EVENT_SPEC_VERSION = "cloudevents.event_spec_version";
+
+### dist/semconv.d.ts#ATTR_CLOUDEVENTS_EVENT_SUBJECT
+export declare const ATTR_CLOUDEVENTS_EVENT_SUBJECT = "cloudevents.event_subject";
+
+### dist/semconv.d.ts#ATTR_CLOUDEVENTS_EVENT_TYPE
+export declare const ATTR_CLOUDEVENTS_EVENT_TYPE = "cloudevents.event_type";
+
 ### dist/semconv.d.ts#ATTR_DB_COLLECTION_NAME
 export declare const ATTR_DB_COLLECTION_NAME = "db.collection.name";
 
@@ -1945,6 +1971,20 @@ export interface ContinueJunctionOptions {
     readonly trust?: IncomingTrust;
 }
 
+### dist/spans.d.ts#EventSpanOptions
+export interface EventSpanOptions {
+    readonly name?: string;
+    readonly attributes?: Attributes;
+    readonly root?: boolean;
+    readonly tracer?: Tracer;
+}
+
+### dist/spans.d.ts#EventTraceContext
+export interface EventTraceContext {
+    readonly traceparent: string;
+    readonly tracestate?: string;
+}
+
 ### dist/spans.d.ts#Junction
 export interface Junction {
     readonly root: string;
@@ -1978,6 +2018,17 @@ export interface SpanIdGenerator {
     generateSpanId(): string;
 }
 
+### dist/spans.d.ts#TracedEvent
+export interface TracedEvent {
+    readonly id: string;
+    readonly source: string;
+    readonly type: string;
+    readonly specversion?: string | undefined;
+    readonly subject?: string | undefined;
+    readonly traceparent?: string | undefined;
+    readonly tracestate?: string | undefined;
+}
+
 ### dist/spans.d.ts#TracedFetchOptions
 export interface TracedFetchOptions {
     readonly attributes?: Attributes;
@@ -1992,6 +2043,12 @@ export declare function captureLink(from?: Context): string | undefined;
 ### dist/spans.d.ts#continueJunction
 export declare function continueJunction<T>(name: string, junction: Junction | undefined | null, fn: () => T, options?: ContinueJunctionOptions): T;
 
+### dist/spans.d.ts#eventLink
+export declare function eventLink(event: TracedEvent): Link | undefined;
+
+### dist/spans.d.ts#eventTrace
+export declare function eventTrace(from?: Context): EventTraceContext | undefined;
+
 ### dist/spans.d.ts#parseTraceparent
 export declare function parseTraceparent(value: string): SpanContext | undefined;
 
@@ -2000,6 +2057,9 @@ export declare function plannedIdGenerator(base?: SpanIdGenerator): SpanIdGenera
 
 ### dist/spans.d.ts#redactedUrl
 export declare function redactedUrl(url: URL): string;
+
+### dist/spans.d.ts#runInEventSpan
+export declare function runInEventSpan<T>(event: TracedEvent, fn: () => T, options?: EventSpanOptions): T;
 
 ### dist/spans.d.ts#runInJunction
 export declare function runInJunction<T>(name: string, fn: (junction: Junction) => T, options?: JunctionOptions): T;

@@ -61,7 +61,10 @@ DataLink: dist/data-links.d.ts#DataLink
 DerivedField: dist/correlations.d.ts#DerivedField
 DerivedLink: dist/correlations.d.ts#DerivedLink
 EMPTY_FIELD_CONFIG: dist/field-options.d.ts#EMPTY_FIELD_CONFIG
+EVENT_ID_ATTRIBUTE: dist/event-links.d.ts#EVENT_ID_ATTRIBUTE
 EXEMPLAR_SERIES_LIMIT: dist/exemplars.d.ts#EXEMPLAR_SERIES_LIMIT
+EventLinkOptions: dist/event-links.d.ts#EventLinkOptions
+EventTraceLinks: dist/event-links.d.ts#EventTraceLinks
 Exemplar: dist/exemplars.d.ts#Exemplar
 ExemplarMark: dist/exemplars.d.ts#ExemplarMark
 ExemplarResult: dist/exemplars.d.ts#ExemplarResult
@@ -131,6 +134,7 @@ LinkScope: dist/data-links.d.ts#LinkScope
 LinkTarget: dist/traces.d.ts#LinkTarget
 LinkTemplate: dist/data-links.d.ts#LinkTemplate
 LinkedBy: dist/traces.d.ts#LinkedBy
+LinkedEvent: dist/event-links.d.ts#LinkedEvent
 LogFilter: dist/model.d.ts#LogFilter
 LogRow: dist/model.d.ts#LogRow
 LogqlExample: dist/model.d.ts#LogqlExample
@@ -356,6 +360,8 @@ editablePanel: dist/panel-edit.d.ts#editablePanel
 emptyDashboard: dist/dashboard-versions.d.ts#emptyDashboard
 errorShareText: dist/service-graph.d.ts#errorShareText
 eventPlace: dist/traces.d.ts#eventPlace
+eventTraceLinks: dist/event-links.d.ts#eventTraceLinks
+eventTraceql: dist/event-links.d.ts#eventTraceql
 exemplarCountText: dist/exemplars.d.ts#exemplarCountText
 exemplarMarks: dist/exemplars.d.ts#exemplarMarks
 exemplarParams: dist/exemplars.d.ts#exemplarParams
@@ -1641,6 +1647,34 @@ export declare const spanFields: (span: Pick<SpanRow, "traceId" | "spanId" | "pa
 
 ### dist/data-links.d.ts#urlWithKeys
 export declare const urlWithKeys: (url: string, keys: readonly (readonly [string, string])[]) => string;
+
+### dist/event-links.d.ts#EVENT_ID_ATTRIBUTE
+export declare const EVENT_ID_ATTRIBUTE = "cloudevents.event_id";
+
+### dist/event-links.d.ts#EventLinkOptions
+export interface EventLinkOptions {
+    readonly beforeMs?: number | undefined;
+    readonly afterMs?: number | undefined;
+}
+
+### dist/event-links.d.ts#EventTraceLinks
+export interface EventTraceLinks {
+    readonly producer?: ViewLink;
+    readonly consumers: ViewLink;
+}
+
+### dist/event-links.d.ts#LinkedEvent
+export interface LinkedEvent {
+    readonly id: string;
+    readonly timeMs?: number | undefined;
+    readonly traceparent?: string | undefined;
+}
+
+### dist/event-links.d.ts#eventTraceLinks
+export declare const eventTraceLinks: (event: LinkedEvent, options?: EventLinkOptions) => EventTraceLinks;
+
+### dist/event-links.d.ts#eventTraceql
+export declare const eventTraceql: (id: string) => string;
 
 ### dist/exemplars.d.ts#EXEMPLAR_SERIES_LIMIT
 export declare const EXEMPLAR_SERIES_LIMIT = 100;

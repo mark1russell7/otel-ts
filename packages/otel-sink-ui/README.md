@@ -453,6 +453,13 @@ The root entry has the functions of the link, with no browser API:
 - `linkSearch(view)` writes a view as the search part of a URL.
 - `withLink(search, view)` puts a view into the search part of the URL of a page, and keeps its other keys.
 
+The links of an event of an event log go to its traces. `eventTraceLinks({ id, timeMs, traceparent })` gives two views:
+
+- `producer`: the trace of the `traceparent` of the event, with the span of the producer open. It is absent when the event has no valid `traceparent`.
+- `consumers`: a TraceQL search `{ span.cloudevents.event_id = "<id>" }`, from 5 minutes before the event to 1 day after it. A consumer that runs its work with `runInEventSpan()` of `@mark1russell7/otel-ts/spans` has this attribute.
+
+The page of an event gives each view to `linkSearch`. The other way, the span of a consumer shows `cloudevents.event_id` in its attributes, and its link opens the trace of the producer. The trace of the producer lists the consumer under "Linked by".
+
 The demo has no sink. Its sample answers only a small part of each query language, and refuses the other queries:
 
 - LogQL: a stream selector on the service and the attributes, line filters and `count_over_time`, with `sum by (service)`.

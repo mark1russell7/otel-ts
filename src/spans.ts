@@ -11,6 +11,8 @@
  *   program makes itself.
  * - `tracedFetch()` runs a fetch in a CLIENT span with the HTTP names of the semantic conventions. It sends
  *   `traceparent` only to the hosts that it permits.
+ * - `eventTrace()` gives the trace context of the producer of an event, for the Distributed Tracing extension of
+ *   CloudEvents. `runInEventSpan()` runs the work of a consumer of the event in a new trace, with a link to the producer.
  *
  * This entry depends on `@opentelemetry/api` only. With no SDK, the spans do not record, and the functions only run
  * their work.
@@ -20,6 +22,7 @@
 import {
   context,
   createContextKey,
+  createTraceState,
   isSpanContextValid,
   propagation,
   SpanKind,
@@ -32,6 +35,11 @@ import {
   type Tracer,
 } from "@opentelemetry/api";
 import {
+  ATTR_CLOUDEVENTS_EVENT_ID,
+  ATTR_CLOUDEVENTS_EVENT_SOURCE,
+  ATTR_CLOUDEVENTS_EVENT_SPEC_VERSION,
+  ATTR_CLOUDEVENTS_EVENT_SUBJECT,
+  ATTR_CLOUDEVENTS_EVENT_TYPE,
   ATTR_ERROR_TYPE,
   ATTR_HTTP_REQUEST_METHOD,
   ATTR_HTTP_REQUEST_METHOD_ORIGINAL,
@@ -39,8 +47,10 @@ import {
   ATTR_SERVER_ADDRESS,
   ATTR_SERVER_PORT,
   ATTR_URL_FULL,
+  ATTR_MESSAGING_OPERATION_TYPE,
   ERROR_TYPE_VALUE_OTHER,
   HTTP_REQUEST_METHOD_VALUE_OTHER,
+  MESSAGING_OPERATION_TYPE_VALUE_PROCESS,
 } from "./semconv.js";
 import { runInSpan } from "./span-run.js";
 import type { IncomingTrust } from "./context.js";
@@ -592,4 +602,118 @@ export async function tracedFetch(input: string | URL | Request, init?: RequestI
   } finally {
     span.end();
   }
+}
+
+// Events
+
+/**
+ * The trace context of the producer of an event: the fields `traceparent` and `tracestate` of the Distributed Tracing
+ * extension of CloudEvents. The fields hold random ids and the trace state of the vendors. They hold no baggage.
+ */
+export interface EventTraceContext {
+  /** The W3C `traceparent` of the span of the producer, in the form of version `00` */
+  readonly traceparent: string;
+  /** The W3C `tracestate` of that span. It is absent when the span has no trace state. */
+  readonly tracestate?: string;
+}
+
+/**
+ * This function gives the trace context of the active span, for the fields of an event that the span produces. It
+ * gives undefined when no valid span is active, and the event then has no trace context. The event gets no baggage:
+ * a log keeps the event for a long time, and each consumer that can read the event can read its fields.
+ *
+ * @example
+ * ```ts
+ * log.append([{ ...fact, ...eventTrace() }]);
+ * ```
+ */
+export function eventTrace(from: Context = context.active()): EventTraceContext | undefined {
+  const spanContext = trace.getSpanContext(from);
+  if (!spanContext || !isSpanContextValid(spanContext)) return undefined;
+  const state = spanContext.traceState?.serialize();
+  return { traceparent: formatTraceparent(spanContext), ...(state ? { tracestate: state } : {}) };
+}
+
+/**
+ * The fields of an event that the span of a consumer reads: the context attributes of CloudEvents 1.0 and the
+ * Distributed Tracing extension. An envelope of CloudEvents has these fields.
+ */
+export interface TracedEvent {
+  /** The id of the event, unique for its source */
+  readonly id: string;
+  /** The source of the event */
+  readonly source: string;
+  /** The type of the event */
+  readonly type: string;
+  /** The version of CloudEvents, for example `1.0` */
+  readonly specversion?: string | undefined;
+  /** The subject of the event in its source */
+  readonly subject?: string | undefined;
+  /** The W3C `traceparent` of the span of the producer */
+  readonly traceparent?: string | undefined;
+  /** The W3C `tracestate` of the span of the producer. It has an effect only with a valid `traceparent`. */
+  readonly tracestate?: string | undefined;
+}
+
+/**
+ * This function gives the link from the span of a consumer to the span of the producer of `event`. It gives undefined
+ * when the event has no valid `traceparent`. The link keeps the `tracestate` of the event, and it has the attribute
+ * `cloudevents.event_id`. Thus one span that processes a batch of events has one link for each event, with its id.
+ */
+export function eventLink(event: TracedEvent): Link | undefined {
+  const parsed = event.traceparent === undefined ? undefined : parseTraceparent(event.traceparent);
+  if (!parsed) return undefined;
+  const spanContext: SpanContext = event.tracestate ? { ...parsed, traceState: createTraceState(event.tracestate) } : parsed;
+  return { context: spanContext, attributes: { [ATTR_CLOUDEVENTS_EVENT_ID]: event.id } };
+}
+
+/** The attributes of the span of a consumer of `event` */
+function eventAttributes(event: TracedEvent): Attributes {
+  return {
+    [ATTR_MESSAGING_OPERATION_TYPE]: MESSAGING_OPERATION_TYPE_VALUE_PROCESS,
+    [ATTR_CLOUDEVENTS_EVENT_ID]: event.id,
+    [ATTR_CLOUDEVENTS_EVENT_SOURCE]: event.source,
+    [ATTR_CLOUDEVENTS_EVENT_TYPE]: event.type,
+    ...(event.specversion === undefined ? {} : { [ATTR_CLOUDEVENTS_EVENT_SPEC_VERSION]: event.specversion }),
+    ...(event.subject === undefined ? {} : { [ATTR_CLOUDEVENTS_EVENT_SUBJECT]: event.subject }),
+  };
+}
+
+/** The options of `runInEventSpan` */
+export interface EventSpanOptions {
+  /** The name of the span. Default: `process <type of the event>`, as the messaging conventions name a process span. */
+  readonly name?: string;
+  /** More attributes of the span at its start, for example `messaging.destination.name` */
+  readonly attributes?: Attributes;
+  /**
+   * True (the default): the span starts a new trace, with a link to the producer. False: the span is a child of the
+   * active span, with the same link. An example is the process span of one event in the trace of a step of a consumer.
+   */
+  readonly root?: boolean;
+  /** The tracer of the span, for example `trace.getTracer("my-consumer")`. Default: the global tracer `@mark1russell7/otel-ts`. */
+  readonly tracer?: Tracer;
+}
+
+/**
+ * This function runs the work of a consumer of `event` in a CONSUMER span, with a link to the span of its producer. The
+ * producer does not wait for the consumer, so the link is not a parent (docs/CONTEXT-DESIGN.md, section 9). The trace
+ * of the producer then shows the consumer in "Linked by", and the span of the consumer names the event with the
+ * attributes `cloudevents.event_id`, `cloudevents.event_source` and `cloudevents.event_type`. An event with no valid
+ * `traceparent` gets a span with no link, so its work still runs.
+ *
+ * The span ends when `fn` returns, or when the promise of `fn` settles. An error of `fn` sets the status of the span
+ * to ERROR, and passes through.
+ *
+ * @example
+ * ```ts
+ * for (const event of page.events) await runInEventSpan(event, () => handle(event));
+ * ```
+ */
+export function runInEventSpan<T>(event: TracedEvent, fn: () => T, options: EventSpanOptions = {}): T {
+  return runInLinkedSpan(options.name ?? `process ${event.type}`, [eventLink(event)], fn, {
+    kind: SpanKind.CONSUMER,
+    attributes: { ...eventAttributes(event), ...options.attributes },
+    ...(options.root === undefined ? {} : { root: options.root }),
+    ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
+  });
 }
