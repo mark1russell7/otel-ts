@@ -8,6 +8,7 @@
 import { err, isOk, ok, type Result } from "@mark1russell7/optional";
 import { fieldOf, isRecord, numberOf, textOf } from "@mark1russell7/optional/read";
 import { isRow, readDashboard, type Dashboard, type DashboardItem } from "./dashboard.ts";
+import { readVariables, type DashboardVariable } from "./variables.ts";
 
 /** One change of a dashboard */
 export type DashboardChange =
@@ -17,6 +18,8 @@ export type DashboardChange =
   | { readonly op: "refresh"; readonly value: number }
   /** The new value of a variable, or no value: the variable goes */
   | { readonly op: "variable"; readonly name: string; readonly value?: string | undefined }
+  /** The new list of the variables of the bar, the `templating` list of Grafana */
+  | { readonly op: "templating"; readonly value: readonly DashboardVariable[] }
   /** The new form of a panel or a row, by its id, or no form: the item goes. A new item goes after the others. */
   | { readonly op: "item"; readonly id: string; readonly value?: DashboardItem | undefined }
   /** The new order of the items, by their ids */
@@ -40,7 +43,7 @@ const sameJson = (a: unknown, b: unknown): boolean => {
 };
 
 /** The empty dashboard: the dashboard before version 1 */
-export const emptyDashboard = (): Dashboard => ({ title: "", panels: [], variables: {}, refreshMs: 0 });
+export const emptyDashboard = (): Dashboard => ({ title: "", panels: [], variables: {}, templating: [], refreshMs: 0 });
 
 /** This function gives the changes from `before` to `after`. Their apply to `before` gives `after`. */
 export const diffDashboards = (before: Dashboard, after: Dashboard): DashboardChange[] => {
@@ -53,6 +56,7 @@ export const diffDashboards = (before: Dashboard, after: Dashboard): DashboardCh
     const now = Object.hasOwn(after.variables, name) ? after.variables[name] : undefined;
     if (was !== now) changes.push(now === undefined ? { op: "variable", name } : { op: "variable", name, value: now });
   }
+  if (!sameJson(before.templating ?? [], after.templating ?? [])) changes.push({ op: "templating", value: after.templating ?? [] });
   const afterIds = new Set(after.panels.map((item) => item.id));
   const beforeById = new Map(before.panels.map((item) => [item.id, item]));
   for (const item of before.panels) if (!afterIds.has(item.id)) changes.push({ op: "item", id: item.id });
@@ -79,6 +83,8 @@ const applyOne = (doc: Dashboard, change: DashboardChange): Dashboard | string =
       const { [change.name]: _gone, ...rest } = doc.variables;
       return { ...doc, variables: change.value === undefined ? rest : { ...rest, [change.name]: change.value } };
     }
+    case "templating":
+      return { ...doc, templating: change.value };
     case "item": {
       const at = doc.panels.findIndex((item) => item.id === change.id);
       if (change.value === undefined) return at < 0 ? `the item "${change.id}" is not in the dashboard` : { ...doc, panels: doc.panels.filter((_, i) => i !== at) };
@@ -151,6 +157,13 @@ export const isDashboardChange = (value: unknown): value is DashboardChange => {
   if (op === "title") return typeof fieldOf(value, "value") === "string";
   if (op === "refresh") return numberOf(value, "value") !== undefined;
   if (op === "variable") return textOf(value, "name") !== undefined && ["string", "undefined"].includes(typeof fieldOf(value, "value"));
+  if (op === "templating") {
+    // Each variable of the list passes the reader of the variables.
+    const list = fieldOf(value, "value");
+    if (!Array.isArray(list)) return false;
+    const read = readVariables({ templating: list });
+    return read.problems.length === 0 && read.variables.length === list.length;
+  }
   if (op === "item") {
     const id = textOf(value, "id");
     const item = fieldOf(value, "value");
@@ -176,6 +189,9 @@ const FIELD_WORDS: Readonly<Record<string, string>> = {
   query: "query",
   options: "options",
   libraryPanel: "library panel",
+  fieldConfig: "field config",
+  transformations: "transformations",
+  repeat: "repeat",
   collapsed: "fold",
   panels: "panels",
   y: "place",
@@ -190,6 +206,10 @@ export const changeText = (change: DashboardChange, before: Dashboard): string =
       return change.value <= 0 ? "The auto refresh is off." : `The auto refresh is each ${change.value / 1000} s.`;
     case "variable":
       return change.value === undefined ? `The variable "${change.name}" is removed.` : `The variable "${change.name}" is "${change.value}".`;
+    case "templating": {
+      const names = change.value.map((variable) => variable.name);
+      return names.length === 0 ? "The dashboard has no variables in its bar." : `The variables of the bar are ${names.map((name) => `"${name}"`).join(", ")}.`;
+    }
     case "item": {
       const was = before.panels.find((item) => item.id === change.id);
       if (change.value === undefined) return `${upper(itemName(was, change.id))} is removed.`;

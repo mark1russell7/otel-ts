@@ -108,6 +108,20 @@ describe("the change algebra of a dashboard", () => {
     const { y: _y, ...noRowPlace } = row;
     expect(isDashboardChange({ op: "item", id: "r", value: noRowPlace })).toBe(false);
   });
+
+  it("keeps the variables of the bar: a change of the templating list, its words and its check", () => {
+    const before = readDashboard(sampleDashboard()).dashboard;
+    const after = readDashboard({ ...sampleDashboard(), templating: [{ name: "zone", type: "custom", query: "eu,us" }] }).dashboard;
+    expect(after.templating?.map((variable) => variable.name)).toEqual(["zone"]);
+    const changes = diffDashboards(before, after);
+    expect(changes.filter((change) => change.op === "templating")).toHaveLength(1);
+    expect(applied(before, json(changes))).toEqual(after);
+    expect(json(changes).every(isDashboardChange)).toBe(true);
+    expect(diffWords(before, after)).toContain('The variables of the bar are "zone".');
+    expect(diffWords(after, before)).toContain("The dashboard has no variables in its bar.");
+    expect(isDashboardChange({ op: "templating", value: "zone" })).toBe(false);
+    expect(isDashboardChange({ op: "templating", value: [{ name: "zone", type: "no-such-kind" }] })).toBe(false);
+  });
 });
 
 describe("the list of versions", () => {

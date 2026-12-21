@@ -218,6 +218,12 @@ const readRefresh = (value: unknown): DashboardVariable["refresh"] => {
   return refresh === 2 || refresh === "range" ? "range" : "load";
 };
 
+/** This function reads the shortest interval of `auto` in milliseconds, in the form of this model, or gives 10 s. */
+const autoMinOf = (value: unknown): number => {
+  const ms = numberOf(value, "autoMinMs");
+  return ms === undefined || !Number.isFinite(ms) || ms < 1 ? 10_000 : Math.round(ms);
+};
+
 /** This function reads the hide of Grafana (1 the label, 2 the variable) or a text. */
 const readHide = (value: unknown): DashboardVariable["hide"] => {
   const hide = fieldOf(value, "hide");
@@ -265,10 +271,13 @@ export const variableProblems = (variable: DashboardVariable): string[] => {
   return out;
 };
 
-/** This function reads one variable, or gives the problem of the value. */
+/**
+ * This function reads one variable, or gives the problem of the value. It reads the form of Grafana and the form that
+ * it gives (`kind`, `autoCount`, `autoMinMs` and the value in `current`), so a saved dashboard keeps its variables.
+ */
 const readVariable = (value: unknown, index: number): DashboardVariable | string => {
   const name = textOf(value, "name");
-  const kind = textOf(value, "type");
+  const kind = textOf(value, "type") ?? textOf(value, "kind");
   const where = name === undefined ? `variable ${index + 1}` : `the variable ${name}`;
   if (!isRecord(value)) return `variable ${index + 1} is not an object`;
   if (name === undefined || !VARIABLE_NAME.test(name)) return `${where} has a name that a query cannot name: use a letter, then letters, digits or _`;
@@ -283,8 +292,11 @@ const readVariable = (value: unknown, index: number): DashboardVariable | string
   const query = type === "query" ? readVariableQuery(value) : undefined;
   const regex = textOf(value, "regex");
   const current = fieldOf(value, "current");
-  const given = type === "adhoc" ? readValue(fieldOf(value, "filters"), type, false) : readValue(isRecord(current) ? current["value"] : current, type, includeAll);
-  const fallback: VariableValue = type === "constant" || type === "textbox" ? (readValue(fieldOf(value, "query"), type, false) ?? "") : type === "adhoc" || multi ? [] : "";
+  const currentValue = isRecord(current) ? current["value"] : current;
+  const given = type === "adhoc" ? readValue(fieldOf(value, "filters") ?? current, type, false) : readValue(currentValue, type, includeAll);
+  // The value of a constant is its query in Grafana, and its current value in the form of this model.
+  const fixed = readValue(fieldOf(value, "query"), type, false) ?? (type === "constant" ? readValue(currentValue, type, false) : undefined);
+  const fallback: VariableValue = type === "constant" || type === "textbox" ? (fixed ?? "") : type === "adhoc" || multi ? [] : "";
   const label = textOf(value, "label");
   const variable: DashboardVariable = {
     name,
@@ -300,8 +312,8 @@ const readVariable = (value: unknown, index: number): DashboardVariable | string
     sort: readSort(value),
     refresh: readRefresh(value),
     auto: type === "interval" && booleanOf(value, "auto") === true,
-    autoCount: Math.max(1, Math.min(1000, Math.round(numberOf(value, "auto_count") ?? 30))),
-    autoMinMs: intervalMs(textOf(value, "auto_min") ?? "") ?? 10_000,
+    autoCount: Math.max(1, Math.min(1000, Math.round(numberOf(value, "auto_count") ?? numberOf(value, "autoCount") ?? 30))),
+    autoMinMs: intervalMs(textOf(value, "auto_min") ?? "") ?? autoMinOf(value),
     current: type === "constant" ? fallback : (given ?? fallback),
     deps: [],
   };

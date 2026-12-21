@@ -94,6 +94,21 @@ describe("the read of the variables", () => {
     expect(problems.join("\n")).toMatch(/self name each other in a loop/);
   });
 
+  it("reads the variables that it gives, so a saved dashboard keeps its variables (property)", () => {
+    const json = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+    fc.assert(
+      fc.property(fc.shuffledSubarray(GRAFANA.templating.list), (list) => {
+        const first = readVariables({ templating: { list } });
+        const again = readVariables({ templating: json(first.variables) });
+        expect(again.problems).toEqual([]);
+        expect(again.variables).toEqual(first.variables);
+        const saved = readDashboard(json(readDashboard({ title: "Saved", templating: { list }, panels: [] }).dashboard));
+        expect(saved.dashboard.templating).toEqual(first.variables);
+      }),
+      { seed: seedOf("otel-sink-ui variables read their own form"), numRuns: 100 },
+    );
+  });
+
   it("reads a dashboard with no templating as no variables, and a repeat by an unknown name as no repeat", () => {
     const read = readDashboard({ panels: [{ id: "p", type: "stat", repeat: "nope", gridPos: { x: 0, y: 0, w: 6, h: 4 } }] });
     expect(read.dashboard.templating).toEqual([]);
