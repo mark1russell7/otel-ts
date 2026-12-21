@@ -1,4 +1,9 @@
 import { embeddedProcess, lint, localDev, type Scenario } from "@mark1russell7/service";
+import { startNodeContext } from "@mark1russell7/otel-ts/node/context";
+import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
+import { SpanStatusCode } from "@opentelemetry/api";
+import { LoggerProvider, SimpleLogRecordProcessor } from "@opentelemetry/sdk-logs";
+import { SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
 import { describe, expect, it } from "vitest";
 import type { AlertNotification, AlertsView } from "./alerting.ts";
 import { freePort, metrics } from "./fixtures.test-util.ts";
@@ -61,8 +66,13 @@ describe("the alerting worker of the service", () => {
       const sent = await fetch(url("/v1/metrics"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(metrics(now - 1000)) });
       expect(sent.status).toBe(200);
       const deadline = Date.now() + 10_000;
-      while (notices.length === 0 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
-      expect(notices.map((n) => [n.rule, n.cap.msgType, n.contactPoint, n.value])).toEqual([["requests", "alert", "phone", 7]]);
+      const firing = () => notices.filter((n) => n.state === "alerting");
+      while (firing().length === 0 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(firing().map((n) => [n.rule, n.cap.msgType, n.contactPoint, n.value])).toEqual([["requests", "alert", "phone", 7]]);
+      // The loop can run before the export: then the rule sent the notice of no data, and its end.
+      expect(notices.filter((n) => n.state !== "alerting").map((n) => [n.state, n.cap.msgType])).toEqual(
+        notices.some((n) => n.state === "nodata") ? [["nodata", "alert"], ["normal", "cancel"]] : [],
+      );
       const view = (await (await fetch(url("/api/alerts"))).json()) as AlertsView;
       expect(view.rules.map((r) => [r.rule.id, r.instances.map((i) => i.state)])).toEqual([["requests", ["alerting"]]]);
       expect(view.contactPoints).toEqual(ALERTING.contactPoints);
@@ -79,5 +89,37 @@ describe("the alerting worker of the service", () => {
     }
     expect(await life.done).toBe(0);
     expect(life.errors).toEqual([]);
+  });
+
+  it("logs each failure of the loop with the trace of its tick span by default", async () => {
+    // The context of a Node service, so the log record of a failure has the trace of its tick.
+    const capture = captureTelemetry({ sdk: "external" });
+    const otel = startNodeContext({
+      serviceName: "otel-sink",
+      spanProcessors: [new SimpleSpanProcessor({ exporter: capture.spanExporter })],
+      loggerProvider: (resource) => new LoggerProvider({ resource, processors: [new SimpleLogRecordProcessor({ exporter: capture.logExporter })] }),
+      env: {},
+    });
+    // After the start, a time that is not a number makes each tick throw.
+    let broken = false;
+    const now = () => (broken ? Number.NaN : Date.now());
+    const life = await declare({ port: await freePort(), probePort: await freePort(), profile: localDev, path: ":memory:", now, alerting: ALERTING, alertEverySeconds: 0.05 }).run({
+      process: embeddedProcess(),
+    });
+    broken = true;
+    try {
+      const deadline = Date.now() + 4000;
+      const failures = async () => (await capture.logRecords()).filter((r) => String(r.body).startsWith("the alerting worker failed"));
+      while ((await failures()).length === 0 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
+      const [record] = await failures();
+      expect(record?.severityText).toBe("ERROR");
+      expect(record?.attributes["otel_sink.alert.failures"]).toBe(1);
+      expect(record?.attributes["exception.type"]).toBe("RangeError");
+      const ticks = (await capture.spans()).filter((span) => span.name === "otel_sink.alert.tick" && span.status.code === SpanStatusCode.ERROR);
+      expect(ticks.map((span) => span.spanContext().traceId)).toContain(record?.spanContext?.traceId);
+    } finally {
+      await life.shutdown("the test ended");
+      await otel.shutdown();
+    }
   });
 });

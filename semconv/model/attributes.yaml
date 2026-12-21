@@ -223,13 +223,23 @@ groups:
       - id: otel_sink.alert.outcome
         type: string
         stability: development
-        brief: The outcome of an evaluation of an alert rule. The query ran, or it cannot run.
-        examples: ["ok", "error"]
+        brief: The outcome of an evaluation of an alert rule. The query ran, it cannot run, it passed its time limit, or the tick skipped it.
+        examples: ["ok", "error", "timeout", "skipped"]
       - id: otel_sink.alert.series
         type: int
         stability: development
         brief: The count of the series of the query of an evaluation of an alert rule.
         examples: [3]
+      - id: otel_sink.alert.skipped
+        type: int
+        stability: development
+        brief: The count of the alert rules that one tick skipped, because the tick used its time budget.
+        examples: [2]
+      - id: otel_sink.alert.failures
+        type: int
+        stability: development
+        brief: The count of the failures of the alerting worker in a row, in the error log of a failure.
+        examples: [1]
 
   - id: otel_ts.node.resource
     type: attribute_group

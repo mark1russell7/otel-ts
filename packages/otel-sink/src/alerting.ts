@@ -23,10 +23,10 @@ import type { DatabaseSync } from "node:sqlite";
 import { isRecord } from "@mark1russell7/optional/read";
 import { canonicalJson, sha256Hex } from "@mark1russell7/rigor-generators";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
-import { logql, MAX_PATTERN, MAX_PROGRAM, type SeriesView } from "./logql.ts";
+import type { RE2JS } from "re2js";
+import { logql, MAX_PATTERN, MAX_POINTS, MAX_PROGRAM, type SeriesView } from "./logql.ts";
 import { promql } from "./promql.ts";
-import { events } from "./query.ts";
-import { re2Of } from "./tables.ts";
+import { ALL_LOGS, jsonPathOf, nanosOf, pointCount, re2Of } from "./tables.ts";
 import type { LogRow } from "./otlp.ts";
 
 /** The event name of each change of the state of an alert instance */
@@ -59,7 +59,7 @@ export interface AlertQuery {
   readonly language: "promql" | "logql";
   /** The text of the query. A LogQL query must be a metric query, for example `sum(count_over_time({service="a"} |= "error" [5m]))`. */
   readonly text: string;
-  /** The window of each evaluation, in milliseconds, up to the time of the evaluation. The default is 5 minutes. */
+  /** The window of each evaluation, in milliseconds, up to the time of the evaluation. The default is 5 minutes, the maximum `MAX_ALERT_RANGE_MS`. */
   readonly rangeMs?: number | undefined;
   /** The step of the series of each evaluation, in milliseconds. The default is one minute, but at most `rangeMs`. */
   readonly stepMs?: number | undefined;
@@ -172,6 +172,16 @@ export const DEFAULT_RANGE_MS: number = 5 * 60 * 1000;
 export const DEFAULT_STEP_MS: number = 60 * 1000;
 /** The most series of one evaluation. More series are an error of the rule. */
 export const MAX_SERIES = 500;
+/** The largest window of an evaluation: 12 hours. The engine evaluates each rule at each tick, so a long window costs much each time. */
+export const MAX_ALERT_RANGE_MS: number = 12 * 60 * 60 * 1000;
+/** The time limit of the evaluation of one rule when the options give none: 10 seconds */
+export const DEFAULT_RULE_TIMEOUT_MS = 10_000;
+/** The time limit of the evaluations of one tick when the options give none: 30 seconds */
+export const DEFAULT_TICK_BUDGET_MS = 30_000;
+/** The time limit of one delivery of a notice when the options give none: 10 seconds */
+export const DEFAULT_DELIVERY_TIMEOUT_MS = 10_000;
+/** The most state events of one read of the restore. The restore reads page after page, so it reads each instance. */
+export const RESTORE_PAGE = 1000;
 
 const ID = /^[A-Za-z0-9._-]{1,128}$/;
 
@@ -206,6 +216,10 @@ export const alertingProblems = (config: AlertingConfig): string[] => {
     if (rule.query.language !== "promql" && rule.query.language !== "logql") problems.push(`${where}: the language must be promql or logql`);
     if (rule.query.text.trim() === "") problems.push(`${where}: the query is empty`);
     problems.push(...durationProblem(`${where}: rangeMs`, rule.query.rangeMs, true), ...durationProblem(`${where}: stepMs`, rule.query.stepMs, true));
+    const rangeMs = rule.query.rangeMs ?? DEFAULT_RANGE_MS;
+    if (rangeMs > MAX_ALERT_RANGE_MS) problems.push(`${where}: rangeMs must be at most ${MAX_ALERT_RANGE_MS} (12 hours)`);
+    else if (rangeMs > 0 && (rule.query.stepMs ?? 1) > 0 && pointCount(0, rangeMs, Math.min(rule.query.stepMs ?? DEFAULT_STEP_MS, rangeMs)) > MAX_POINTS)
+      problems.push(`${where}: stepMs must give at most ${MAX_POINTS} points in rangeMs`);
     problems.push(...durationProblem(`${where}: pendingMs`, rule.pendingMs), ...durationProblem(`${where}: keepFiringMs`, rule.keepFiringMs));
     if (rule.reduce !== undefined && !REDUCERS.includes(rule.reduce)) problems.push(`${where}: no reducer ${rule.reduce}`);
     if (!COMPARISONS.includes(rule.condition.op)) problems.push(`${where}: no comparison ${rule.condition.op}`);
@@ -271,12 +285,22 @@ export const breaches = (value: number, condition: AlertRule["condition"]): bool
   }
 };
 
+/**
+ * The compiled regular expression of each matcher object. The engine matches the same matchers at each tick, for each
+ * instance. Thus each matcher compiles once, also when the config has more patterns than the shared cache of `re2Of`.
+ */
+const matcherRe = new WeakMap<LabelMatcher, RE2JS | string>();
+
 /** This function tells if one matcher selects a set of labels. A bad regular expression selects nothing. */
 const matchOne = (labels: { readonly [name: string]: string }, m: LabelMatcher): boolean => {
   const value = labels[m.label] ?? "";
   if (m.op === "=") return value === m.value;
   if (m.op === "!=") return value !== m.value;
-  const re = re2Of(m.value, MAX_PATTERN, MAX_PROGRAM);
+  let re = matcherRe.get(m);
+  if (re === undefined) {
+    re = re2Of(m.value, MAX_PATTERN, MAX_PROGRAM);
+    matcherRe.set(m, re);
+  }
   if (typeof re === "string") return false;
   return m.op === "=~" ? re.matches(value) : !re.matches(value);
 };
@@ -335,8 +359,11 @@ export interface InstanceState {
   readonly error?: string | undefined;
 }
 
-/** This function tells if a state sends notices: `alerting`, `recovering` and `error` */
-export const isFiring = (state: AlertState): boolean => state === "alerting" || state === "recovering" || state === "error";
+/**
+ * This function tells if a state sends notices: `alerting`, `recovering`, `nodata` and `error`. As in Grafana, a rule
+ * whose query gives no series sends a notice by default. The option `noData` of the rule selects another state.
+ */
+export const isFiring = (state: AlertState): boolean => state === "alerting" || state === "recovering" || state === "nodata" || state === "error";
 
 /**
  * This function gives the next state of an instance from its state and one observation at the time `nowMs`. It is pure.
@@ -440,8 +467,11 @@ export interface AlertsView {
 export interface AlertCounts {
   /** The instances in each state now */
   readonly instances: { readonly [state in AlertState]: number };
-  /** The evaluations of the rules: `ok` when the query ran, `error` when it cannot run */
-  readonly evaluations: { readonly ok: number; readonly error: number };
+  /**
+   * The evaluations of the rules: `ok` when the query ran, `error` when it cannot run, `timeout` when it took more than
+   * the time limit of a rule, and `skipped` for a rule that a tick did not evaluate because the tick used its time budget
+   */
+  readonly evaluations: { readonly ok: number; readonly error: number; readonly timeout: number; readonly skipped: number };
   /** The notices by CAP message type, and the notices that a silence stopped */
   readonly notifications: { readonly alert: number; readonly update: number; readonly cancel: number; readonly silenced: number; readonly failed: number };
 }
@@ -451,14 +481,45 @@ export interface TickResult {
   /** The changes of a state, as rows of the store */
   readonly changes: number;
   readonly notifications: readonly AlertNotification[];
+  /** The ids of the rules that the tick did not evaluate, because the tick used its time budget. The next tick starts with them. */
+  readonly skipped: readonly string[];
+}
+
+/** The context of one delivery of a notice */
+export interface DeliveryContext {
+  /** This signal aborts when the delivery passes its time limit. The engine then counts the delivery as failed. */
+  readonly signal: AbortSignal;
 }
 
 /** The options of the alert engine */
 export interface AlertEngineOptions {
-  /** This function gets each notice. A throw counts as a failed delivery: the engine goes on, and the event records it. */
-  readonly onNotification?: ((notice: AlertNotification) => void | Promise<void>) | undefined;
+  /**
+   * This function gets each notice. A throw counts as a failed delivery: the engine goes on, and the event records it.
+   * The notices of one contact point go one after another, and the contact points go in parallel.
+   */
+  readonly onNotification?: ((notice: AlertNotification, context: DeliveryContext) => void | Promise<void>) | undefined;
   /** The window of the read of the newest states at the first tick, after a restart. The default is 7 days. */
   readonly restoreMs?: number | undefined;
+  /**
+   * The time limit of the evaluation of one rule, in milliseconds. The default is `DEFAULT_RULE_TIMEOUT_MS`. The query
+   * of the store is synchronous, so the engine cannot stop it. A rule that passes the limit gets the outcome `timeout`:
+   * the engine does not use its answer, and the rule goes to the state of its option `onError`.
+   */
+  readonly ruleTimeoutMs?: number | undefined;
+  /**
+   * The time budget of the evaluations of one tick, in milliseconds. The default is `DEFAULT_TICK_BUDGET_MS`. When a tick
+   * passes it, the engine skips the next rules, and the next tick starts with the first skipped rule. Each tick
+   * evaluates one rule at least.
+   */
+  readonly tickBudgetMs?: number | undefined;
+  /**
+   * The time limit of one delivery, in milliseconds. The default is `DEFAULT_DELIVERY_TIMEOUT_MS`. A late delivery
+   * fails, and the next notices of its contact point in the same tick fail with no call. Thus one stuck contact point
+   * costs one time limit for each tick, and the loop goes on.
+   */
+  readonly deliveryTimeoutMs?: number | undefined;
+  /** The monotonic clock of the time limits, in milliseconds. The default is `performance.now`. A test gives a fake clock. */
+  readonly elapsed?: (() => number) | undefined;
 }
 
 /** The labels of an instance: the series labels, then the rule labels, then `alertname` */
@@ -504,6 +565,37 @@ interface RuleRun {
   durationMs: number | null;
 }
 
+/** The error of an evaluation or a delivery that passed its time limit */
+class AlertTimeoutError extends Error {
+  override readonly name = "AlertTimeoutError";
+}
+
+/** One state event of the restore: the newest state event of one instance */
+interface StateRow {
+  readonly timeMs: number;
+  readonly attributes: { readonly [key: string]: unknown };
+}
+
+/**
+ * This function gives the newest state event of each instance from `sinceMs`, in the order of the instance ids. It reads
+ * `RESTORE_PAGE` instances at a time, after the last id of the page before. Thus it reads each instance, with no limit.
+ */
+export function* newestStates(db: DatabaseSync, sinceMs: number): Generator<StateRow> {
+  const path = jsonPathOf(ALERT_ATTRIBUTES.instance);
+  // With one MAX() in the select, SQLite takes the other columns from the row of the maximum: the newest event of each instance.
+  const page = db.prepare(
+    `SELECT json_extract(attributes, ?) AS id, MAX(time_ns) / 1000000 AS timeMs, attributes FROM ${ALL_LOGS}
+     WHERE event_name = ? AND time_ns >= ? AND json_extract(attributes, ?) > ? GROUP BY id ORDER BY id LIMIT ?`,
+  );
+  let after = "";
+  for (;;) {
+    const rows = page.all(path, ALERT_STATE_EVENT, nanosOf(sinceMs), path, after, RESTORE_PAGE);
+    for (const row of rows) yield { timeMs: Number(row["timeMs"]), attributes: JSON.parse(String(row["attributes"])) as StateRow["attributes"] };
+    if (rows.length < RESTORE_PAGE) return;
+    after = String(rows[rows.length - 1]!["id"]);
+  }
+}
+
 /** The alert engine of a sink */
 export interface AlertEngine {
   readonly config: AlertingConfig;
@@ -530,13 +622,19 @@ export const alertEngine = (config: AlertingConfig, store: () => AlertStore, opt
   const problems = alertingProblems(config);
   if (problems.length > 0) throw new RangeError(`the alerting config has problems: ${problems.join("; ")}`);
   const runs = new Map<string, RuleRun>(config.rules.map((rule) => [rule.id, { instances: new Map(), evaluatedMs: null, durationMs: null }]));
-  const evaluations = { ok: 0, error: 0 };
+  const evaluations = { ok: 0, error: 0, timeout: 0, skipped: 0 };
   const notices = { alert: 0, update: 0, cancel: 0, silenced: 0, failed: 0 };
   let restored = false;
 
+  const elapsed = options.elapsed ?? (() => performance.now());
+  const ruleTimeoutMs = options.ruleTimeoutMs ?? DEFAULT_RULE_TIMEOUT_MS;
+  const tickBudgetMs = options.tickBudgetMs ?? DEFAULT_TICK_BUDGET_MS;
+  const deliveryTimeoutMs = options.deliveryTimeoutMs ?? DEFAULT_DELIVERY_TIMEOUT_MS;
+  /** The index of the first rule of the next tick: the first rule that the last tick skipped */
+  let nextRule = 0;
+
   const restore = (db: DatabaseSync, nowMs: number): void => {
-    const rows = events(db, { name: ALERT_STATE_EVENT, sinceMs: nowMs - (options.restoreMs ?? 7 * 24 * 60 * 60 * 1000), limit: 1000, distinct: ALERT_ATTRIBUTES.instance });
-    for (const row of rows) {
+    for (const row of newestStates(db, nowMs - (options.restoreMs ?? 7 * 24 * 60 * 60 * 1000))) {
       const a = row.attributes;
       const run = runs.get(String(a[ALERT_ATTRIBUTES.rule]));
       const state = String(a[ALERT_ATTRIBUTES.state]) as AlertState;
@@ -564,8 +662,11 @@ export const alertEngine = (config: AlertingConfig, store: () => AlertStore, opt
     const out = new Map<string, { labels: Record<string, string>; observation: Observation }>();
     const ruleLabels = instanceLabels(rule, {});
     return tracer().startActiveSpan("otel_sink.alert.evaluate", { attributes: { [ALERT_ATTRIBUTES.rule]: rule.id } }, (span) => {
+      const started = elapsed();
       try {
         const series = ruleSeries(db, rule, nowMs);
+        const tookMs = elapsed() - started;
+        if (tookMs > ruleTimeoutMs) throw new AlertTimeoutError(`the evaluation took ${Math.round(tookMs)} ms, more than the limit of ${ruleTimeoutMs} ms`);
         evaluations.ok++;
         if (series.length === 0) out.set(instanceIdOf(ruleLabels), { labels: ruleLabels, observation: { kind: "nodata" } });
         for (const one of series) {
@@ -578,7 +679,8 @@ export const alertEngine = (config: AlertingConfig, store: () => AlertStore, opt
         }
         span.setAttribute("otel_sink.alert.series", series.length);
       } catch (error) {
-        evaluations.error++;
+        if (error instanceof AlertTimeoutError) evaluations.timeout++;
+        else evaluations.error++;
         const message = error instanceof Error ? error.message : String(error);
         span.recordException(error instanceof Error ? error : message);
         span.setStatus({ code: SpanStatusCode.ERROR, message });
@@ -637,7 +739,14 @@ export const alertEngine = (config: AlertingConfig, store: () => AlertStore, opt
 
   const noticeOf = (rule: AlertRule, id: string, instance: Instance, contactPoint: string, msgType: CapValues["msgType"], nowMs: number): AlertNotification => {
     const value = instance.state.value === null ? "" : ` (value ${instance.state.value})`;
-    const what = msgType === "cancel" ? "resolved" : instance.state.state === "error" ? `cannot run: ${instance.state.error ?? "error"}` : "firing";
+    const what =
+      msgType === "cancel"
+        ? "resolved"
+        : instance.state.state === "error"
+          ? `cannot run: ${instance.state.error ?? "error"}`
+          : instance.state.state === "nodata"
+            ? "no data"
+            : "firing";
     return {
       atMs: nowMs,
       rule: rule.id,
@@ -681,6 +790,54 @@ export const alertEngine = (config: AlertingConfig, store: () => AlertStore, opt
     return out;
   };
 
+  /** This function delivers one notice with the time limit. It gives the error, or undefined for a delivery that worked. */
+  const deliver = async (notice: AlertNotification): Promise<{ error?: string; late?: boolean }> => {
+    const send = options.onNotification;
+    if (send === undefined) return {};
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<"late">((resolve) => {
+      timer = setTimeout(() => resolve("late"), deliveryTimeoutMs);
+    });
+    try {
+      const done = Promise.resolve().then(() => send(notice, { signal: controller.signal }));
+      if ((await Promise.race([done, late])) === "late") {
+        controller.abort(new AlertTimeoutError(`the delivery took more than ${deliveryTimeoutMs} ms`));
+        return { error: `the delivery took more than ${deliveryTimeoutMs} ms`, late: true };
+      }
+      return {};
+    } catch (thrown) {
+      return { error: thrown instanceof Error ? thrown.message : String(thrown) };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  /**
+   * This function delivers the notices of a tick. The notices of one contact point go in their order, and the contact
+   * points go in parallel. After a late delivery, the next notices of that contact point fail with no call.
+   */
+  const deliverAll = async (all: readonly AlertNotification[]): Promise<(string | undefined)[]> => {
+    const errors: (string | undefined)[] = all.map(() => undefined);
+    const byPoint = new Map<string, number[]>();
+    all.forEach((notice, index) => byPoint.set(notice.contactPoint, [...(byPoint.get(notice.contactPoint) ?? []), index]));
+    await Promise.all(
+      [...byPoint.values()].map(async (indexes) => {
+        let stuck = false;
+        for (const index of indexes) {
+          if (stuck) {
+            errors[index] = "not sent: an earlier delivery to the contact point passed its time limit in this tick";
+            continue;
+          }
+          const result = await deliver(all[index]!);
+          errors[index] = result.error;
+          stuck = result.late === true;
+        }
+      }),
+    );
+    return errors;
+  };
+
   return {
     config,
     async tick(nowMs) {
@@ -691,8 +848,21 @@ export const alertEngine = (config: AlertingConfig, store: () => AlertStore, opt
       }
       const rows: LogRow[] = [];
       const sent: AlertNotification[] = [];
+      const skipped: string[] = [];
       let changes = 0;
-      for (const rule of config.rules) {
+      const tickStarted = elapsed();
+      const count = config.rules.length;
+      const first = count === 0 ? 0 : nextRule % count;
+      nextRule = first;
+      for (let k = 0; k < count; k++) {
+        const rule = config.rules[(first + k) % count]!;
+        if (k > 0 && elapsed() - tickStarted >= tickBudgetMs) {
+          // The tick used its budget: the rest wait for the next tick, which starts with them.
+          for (let j = k; j < count; j++) skipped.push(config.rules[(first + j) % count]!.id);
+          evaluations.skipped += count - k;
+          nextRule = (first + k) % count;
+          break;
+        }
         const run = runs.get(rule.id)!;
         const started = performance.now();
         const seen = observe(opened.db, rule, nowMs);
@@ -720,19 +890,15 @@ export const alertEngine = (config: AlertingConfig, store: () => AlertStore, opt
         run.evaluatedMs = nowMs;
         run.durationMs = performance.now() - started;
       }
-      for (const notice of sent) {
-        let error: string | undefined;
-        try {
-          await options.onNotification?.(notice);
-          notices[notice.cap.msgType]++;
-        } catch (thrown) {
-          notices.failed++;
-          error = thrown instanceof Error ? thrown.message : String(thrown);
-        }
+      const errors = await deliverAll(sent);
+      sent.forEach((notice, index) => {
+        const error = errors[index];
+        if (error === undefined) notices[notice.cap.msgType]++;
+        else notices.failed++;
         rows.push(noticeRow(notice, error === undefined ? "sent" : "failed", error));
-      }
+      });
       if (rows.length > 0) opened.insert({ logs: rows });
-      return { changes, notifications: sent };
+      return { changes, notifications: sent, skipped };
     },
     view(nowMs) {
       return {

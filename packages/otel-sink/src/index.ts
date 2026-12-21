@@ -1,7 +1,9 @@
 import { kubernetes, localDev, service, workerLoop } from "@mark1russell7/service";
 import type { DependencyHandle, Profile, ServiceBuilder } from "@mark1russell7/service";
 import { probeServer } from "@mark1russell7/service/http";
-import { alertEngine, type AlertEngine, type AlertingConfig, type AlertNotification } from "./alerting.ts";
+import { diagnostics } from "@mark1russell7/otel-ts/log";
+import { context, SpanStatusCode, trace, type Context } from "@opentelemetry/api";
+import { alertEngine, type AlertEngine, type AlertEngineOptions, type AlertingConfig, type AlertNotification, type DeliveryContext } from "./alerting.ts";
 import { attachApi, type SinkIdentity } from "./api.ts";
 import { DEFAULT_RETENTION, type RetentionRules } from "./retention.ts";
 import { type ShapeCheck, type ShapeCheckOptions, shapeCheck } from "./shape-check.ts";
@@ -101,6 +103,14 @@ export const PRUNE_BATCHES = 20;
 export const PRUNE_BUDGET_MS = 50;
 
 /** These are the options of the service. */
+/** The diagnostics of the sink: log records with the trace context, through otel-ts */
+const log = diagnostics("@mark1russell7/otel-sink");
+
+/** The default of `onAlertError`: an error record in the log, with the trace context of the failed tick */
+export const defaultAlertError = (error: unknown, failures: number): void => {
+  log.error("the alerting worker failed: the next evaluation of the rules tries again after its backoff", error, { "otel_sink.alert.failures": failures });
+};
+
 export interface Options {
   /** This number is the port of the API. */
   readonly port: number;
@@ -121,9 +131,18 @@ export interface Options {
   readonly alerting?: AlertingConfig | undefined;
   /** This time is the sleep of the alerting worker between two evaluations of all the rules, in seconds. The default is 60. */
   readonly alertEverySeconds?: number | undefined;
-  /** This function gets each notice of an alert instance. A throw counts as a failed delivery. The default does nothing. */
-  readonly onNotification?: ((notice: AlertNotification) => void | Promise<void>) | undefined;
-  /** This function gets each failure of an evaluation of all the rules. The default does nothing: the next one tries again after its backoff. */
+  /**
+   * This function gets each notice of an alert instance. A throw, or a delivery that passes `deliveryTimeoutMs` of
+   * `alertLimits`, counts as a failed delivery. The default does nothing.
+   */
+  readonly onNotification?: ((notice: AlertNotification, context: DeliveryContext) => void | Promise<void>) | undefined;
+  /** These time limits of the alert engine replace the defaults: the limit of a rule, the budget of a tick and the limit of a delivery. */
+  readonly alertLimits?: Pick<AlertEngineOptions, "ruleTimeoutMs" | "tickBudgetMs" | "deliveryTimeoutMs"> | undefined;
+  /**
+   * This function gets each failure of an evaluation of all the rules, in the context of the span `otel_sink.alert.tick`
+   * of that evaluation. The default logs an error record with the trace context through `@mark1russell7/otel-ts/log`.
+   * The next evaluation tries again after its backoff.
+   */
   readonly onAlertError?: ((error: unknown, failures: number) => void) | undefined;
   /** This time is the sleep of the retention worker between two prunes, in seconds. The default is 60. */
   readonly pruneEverySeconds?: number | undefined;
@@ -219,7 +238,10 @@ export const declare = (options: Options): ServiceBuilder => {
   // The alert rules, on a loop. Each iteration evaluates each rule once, writes each change of a state and each notice to
   // the store as events, and gives each notice to `onNotification`. A throw is a failure, and the loop waits its backoff.
   const alerts: AlertEngine | undefined =
-    options.alerting === undefined ? undefined : alertEngine(options.alerting, store, { onNotification: options.onNotification });
+    options.alerting === undefined ? undefined : alertEngine(options.alerting, store, { ...options.alertLimits, onNotification: options.onNotification });
+  // The context of the span of each failed tick, by its error. Thus the error log of the failure has the trace of the tick.
+  const failedIn = new WeakMap<object, Context>();
+  const onAlertError = options.onAlertError ?? defaultAlertError;
   const alerting =
     alerts === undefined
       ? undefined
@@ -233,11 +255,26 @@ export const declare = (options: Options): ServiceBuilder => {
             concurrency: count(1),
           },
           {
-            iteration: async () => {
-              await alerts.tick(now());
-              return undefined;
+            iteration: () =>
+              trace.getTracer("@mark1russell7/otel-sink").startActiveSpan("otel_sink.alert.tick", async (span) => {
+                try {
+                  const result = await alerts.tick(now());
+                  span.setAttribute("otel_sink.alert.skipped", result.skipped.length);
+                  return undefined;
+                } catch (error) {
+                  span.recordException(error instanceof Error ? error : String(error));
+                  span.setStatus({ code: SpanStatusCode.ERROR, message: error instanceof Error ? error.message : String(error) });
+                  if (typeof error === "object" && error !== null) failedIn.set(error, context.active());
+                  throw error;
+                } finally {
+                  span.end();
+                }
+              }),
+            onError: (error, failures) => {
+              const from = typeof error === "object" && error !== null ? failedIn.get(error) : undefined;
+              if (from === undefined) onAlertError(error, failures);
+              else context.with(from, () => onAlertError(error, failures));
             },
-            onError: options.onAlertError,
           },
         );
   const named = service("otel-sink");

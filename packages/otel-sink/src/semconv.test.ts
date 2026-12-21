@@ -43,7 +43,7 @@ describe("the samples of otel-sink for Weaver", () => {
       store.prune(T0 + 400 * 24 * 60 * 60 * 1000);
       const alerts: AlertCounts = {
         instances: { normal: 0, pending: 0, alerting: 0, recovering: 0, nodata: 0, error: 0 },
-        evaluations: { ok: 0, error: 0 },
+        evaluations: { ok: 0, error: 0, timeout: 0, skipped: 0 },
         notifications: { alert: 0, update: 0, cancel: 0, silenced: 0, failed: 0 },
       };
       const { resourceMetrics, errors } = await sinkMetrics(() => store, Date.now, () => alerts).reader.collect();

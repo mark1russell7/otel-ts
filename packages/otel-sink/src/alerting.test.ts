@@ -9,7 +9,10 @@ import {
   alertEngine,
   alertingOf,
   alertingProblems,
+  ALERT_ATTRIBUTES,
   instanceIdOf,
+  MAX_ALERT_RANGE_MS,
+  RESTORE_PAGE,
   nextState,
   reduce,
   routesOf,
@@ -20,7 +23,7 @@ import {
   type InstanceState,
   type NotificationPolicy,
 } from "./alerting.ts";
-import { logRows, type PointRow } from "./otlp.ts";
+import { logRows, type LogRow, type PointRow } from "./otlp.ts";
 import { logs } from "./fixtures.test-util.ts";
 import { events } from "./query.ts";
 import { openStore, type Store } from "./store.ts";
@@ -175,6 +178,11 @@ describe("the reducers, the silences and the policy tree", () => {
       "silence s: the end must be after the start",
     ]);
     expect(alertingProblems({ rules: [RULE] })).toEqual([]);
+    // The window has a maximum, and the step must give at most 1000 points in it.
+    const ranged = (rangeMs: number, stepMs?: number): AlertingConfig => ({ rules: [{ ...RULE, query: { language: "promql", text: "up", rangeMs, stepMs } }] });
+    expect(alertingProblems(ranged(MAX_ALERT_RANGE_MS))).toEqual([]);
+    expect(alertingProblems(ranged(MAX_ALERT_RANGE_MS + 1))).toEqual([`rule queue-deep: rangeMs must be at most ${MAX_ALERT_RANGE_MS} (12 hours)`]);
+    expect(alertingProblems(ranged(60 * MIN, 1000))).toEqual(["rule queue-deep: stepMs must give at most 1000 points in rangeMs"]);
     expect(alertingOf(JSON.stringify(CONFIG))).toEqual(CONFIG);
     expect(() => alertingOf("[]")).toThrow(RangeError);
     expect(() => alertEngine(bad, () => openStore(":memory:"))).toThrow(RangeError);
@@ -257,6 +265,65 @@ describe("the alert engine on a store", () => {
     }
   });
 
+  it("sends a notice for no data by default, as Grafana does, and its end when the data comes back", async () => {
+    const store = openStore(":memory:");
+    const sent: AlertNotification[] = [];
+    try {
+      const engine = alertEngine({ ...CONFIG, rules: [{ ...RULE, pendingMs: 0 }] }, () => store, { onNotification: (n) => void sent.push(n) });
+      await engine.tick(T0 + MIN);
+      store.insert({ points: [point(T0 + 2 * MIN, 1)] });
+      await engine.tick(T0 + 2 * MIN);
+      expect(sent.map((n) => [n.atMs - T0, n.cap.msgType, n.state, n.cap.headline])).toEqual([
+        [MIN, "alert", "nodata", "The queue is deep: no data"],
+        [2 * MIN, "cancel", "normal", "The queue is deep: resolved"],
+      ]);
+      // A rule with the option noData "normal" sends nothing.
+      const quiet: AlertNotification[] = [];
+      await alertEngine({ ...CONFIG, rules: [{ ...RULE, id: "quiet", noData: "normal" }] }, () => store, { onNotification: (n) => void quiet.push(n) }).tick(T0 + 20 * MIN);
+      expect(quiet).toEqual([]);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("restores each firing instance after a restart, also past one page of the read", async () => {
+    const store = openStore(":memory:");
+    try {
+      const count = RESTORE_PAGE + 500;
+      const row = (index: number, state: string, atMs: number): LogRow => {
+        const labels = { alertname: RULE.id, shard: String(index) };
+        return {
+          timeNs: BigInt(atMs) * 1_000_000n,
+          service: "otel-sink",
+          severity: 13,
+          body: "state",
+          traceId: null,
+          spanId: null,
+          eventName: ALERT_STATE_EVENT,
+          attributes: JSON.stringify({
+            [ALERT_ATTRIBUTES.rule]: RULE.id,
+            [ALERT_ATTRIBUTES.instance]: instanceIdOf(labels),
+            [ALERT_ATTRIBUTES.labels]: JSON.stringify(labels),
+            [ALERT_ATTRIBUTES.state]: state,
+            [ALERT_ATTRIBUTES.previous]: "normal",
+          }),
+        };
+      };
+      // All the states of one tick have one time, so a read by time cannot page them.
+      store.insert({ logs: Array.from({ length: count }, (_, index) => row(index, "alerting", T0)) });
+      // Only the newest state of an instance counts: instance 0 ended later.
+      store.insert({ logs: [row(0, "normal", T0 + MIN)] });
+      const sent: AlertNotification[] = [];
+      // No series and noData "keep": each restored instance keeps its state.
+      const engine = alertEngine({ ...CONFIG, rules: [{ ...RULE, noData: "keep" }] }, () => store, { onNotification: (n) => void sent.push(n) });
+      await engine.tick(T0 + 2 * MIN);
+      expect(engine.counts().instances.alerting).toBe(count - 1);
+      expect(sent).toEqual([]);
+    } finally {
+      store.close();
+    }
+  });
+
   it("reads the newest states after a restart, and so sends no second alert", async () => {
     const store = openStore(":memory:");
     try {
@@ -319,7 +386,7 @@ describe("the faults of the alert engine", () => {
       expect(sent[0]?.cap.headline).toMatch(/^The queue is deep: cannot run: /);
       const spans = (await capture.spans()).filter((span) => span.name === "otel_sink.alert.evaluate");
       expect(spans.map((span) => [span.attributes["otel_sink.alert.rule"], span.status.code, span.events.map((e) => e.name)])).toEqual([["queue-deep", SpanStatusCode.ERROR, ["exception"]]]);
-      expect(engine.counts().evaluations).toEqual({ ok: 0, error: 1 });
+      expect(engine.counts().evaluations).toEqual({ ok: 0, error: 1, timeout: 0, skipped: 0 });
     } finally {
       store.close();
       unregister();
@@ -363,7 +430,7 @@ describe("the faults of the alert engine", () => {
         ["nothing", ["nodata"]],
         ["log-lines", ["normal"]],
       ]);
-      expect(engine.counts().evaluations).toEqual({ ok: 1, error: 1 });
+      expect(engine.counts().evaluations).toEqual({ ok: 1, error: 1, timeout: 0, skipped: 0 });
     } finally {
       store.close();
     }
@@ -384,6 +451,103 @@ describe("the faults of the alert engine", () => {
       const engine = alertEngine({ rules: [rule] }, () => store);
       await engine.tick(T0 + MIN);
       expect(engine.view(T0 + MIN).rules[0]?.instances.map((i) => [i.state, i.value])).toEqual([["alerting", 2]]);
+    } finally {
+      store.close();
+    }
+  });
+});
+
+describe("the time limits of the alert engine", () => {
+  const rules = ["a", "b", "c", "d"].map((id): AlertRule => ({ ...RULE, id, pendingMs: 0 }));
+
+  it("gives the outcome timeout to a rule that passes its time limit, and does not use its answer", async () => {
+    const capture = captureTelemetry();
+    const unregister = capture.register();
+    const store = openStore(":memory:");
+    try {
+      store.insert({ points: [point(T0, 10)] });
+      // The fake clock moves 6 s at each read: each query takes 6 s.
+      let clock = 0;
+      const engine = alertEngine({ rules: [rules[0]!] }, () => store, { ruleTimeoutMs: 5000, elapsed: () => (clock += 6000) });
+      await engine.tick(T0 + MIN);
+      expect(engine.view(T0 + MIN).rules[0]?.instances.map((i) => [i.state, i.error])).toEqual([["error", "the evaluation took 6000 ms, more than the limit of 5000 ms"]]);
+      expect(engine.counts().evaluations).toEqual({ ok: 0, error: 0, timeout: 1, skipped: 0 });
+      const spans = (await capture.spans()).filter((span) => span.name === "otel_sink.alert.evaluate");
+      expect(spans.map((span) => [span.status.code, span.attributes["error.type"]])).toEqual([[SpanStatusCode.ERROR, "AlertTimeoutError"]]);
+    } finally {
+      store.close();
+      unregister();
+    }
+  });
+
+  it("skips the next rules when a tick passes its budget, and starts the next tick with them, so no rule starves", async () => {
+    const store = openStore(":memory:");
+    try {
+      store.insert({ points: [point(T0, 10)] });
+      // The fake clock moves 1 s at each read. A rule reads it two times, so the second rule starts past a budget of 2.5 s.
+      let clock = 0;
+      const engine = alertEngine({ rules }, () => store, { tickBudgetMs: 2500, elapsed: () => (clock += 1000) });
+      const skipped: (readonly string[])[] = [];
+      for (let n = 1; n <= 4; n++) skipped.push((await engine.tick(T0 + n * MIN)).skipped);
+      expect(skipped).toEqual([
+        ["b", "c", "d"],
+        ["c", "d", "a"],
+        ["d", "a", "b"],
+        ["a", "b", "c"],
+      ]);
+      expect(engine.view(T0 + 4 * MIN).rules.map((r) => [r.rule.id, (r.evaluatedMs ?? 0) - T0])).toEqual([
+        ["a", MIN],
+        ["b", 2 * MIN],
+        ["c", 3 * MIN],
+        ["d", 4 * MIN],
+      ]);
+      expect(engine.counts().evaluations).toEqual({ ok: 4, error: 0, timeout: 0, skipped: 12 });
+    } finally {
+      store.close();
+    }
+  });
+
+  it("gives up a delivery after its time limit, so a stuck contact point does not stop the loop", { timeout: 5000 }, async () => {
+    const store = openStore(":memory:");
+    try {
+      store.insert({ points: [point(T0, 10), point(T0, 10, "billing")] });
+      const config: AlertingConfig = {
+        rules: [{ ...RULE, pendingMs: 0, query: { ...RULE.query, text: "queue_depth" } }],
+        contactPoints: [
+          { name: "stuck", kind: "ntfy" },
+          { name: "phone", kind: "ntfy" },
+        ],
+        policy: { contactPoint: "phone", routes: [{ contactPoint: "stuck", continue: true }, { contactPoint: "phone" }] },
+      };
+      const phone: string[] = [];
+      const aborted: boolean[] = [];
+      const engine = alertEngine(config, () => store, {
+        deliveryTimeoutMs: 50,
+        onNotification: (notice, { signal }) => {
+          if (notice.contactPoint === "phone") return void phone.push(String(notice.labels["service"]));
+          // This contact point never answers.
+          signal.addEventListener("abort", () => aborted.push(true));
+          return new Promise<void>(() => undefined);
+        },
+      });
+      const started = Date.now();
+      const result = await engine.tick(T0 + MIN);
+      expect(Date.now() - started).toBeLessThan(2000);
+      expect(result.notifications.map((n) => n.contactPoint).sort()).toEqual(["phone", "phone", "stuck", "stuck"]);
+      expect(phone.sort()).toEqual(["api", "billing"]);
+      expect(aborted).toEqual([true]);
+      const stuck = events(store.db, { name: ALERT_NOTIFICATION_EVENT, sinceMs: 0, limit: 10 })
+        .filter((e) => e.attributes["otel_sink.alert.contact_point"] === "stuck")
+        .map((e) => [e.attributes["otel_sink.alert.delivery"], e.attributes["otel_sink.alert.error"]]);
+      expect(stuck.sort()).toEqual([
+        ["failed", "not sent: an earlier delivery to the contact point passed its time limit in this tick"],
+        ["failed", "the delivery took more than 50 ms"],
+      ]);
+      expect(engine.counts().notifications).toMatchObject({ alert: 2, failed: 2 });
+      // The next tick goes on.
+      store.insert({ points: [point(T0 + 2 * MIN, 1), point(T0 + 2 * MIN, 1, "billing")] });
+      await engine.tick(T0 + 2 * MIN);
+      expect(engine.view(T0 + 2 * MIN).rules[0]?.instances.map((i) => i.state)).toEqual(["normal", "normal"]);
     } finally {
       store.close();
     }

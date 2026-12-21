@@ -290,7 +290,9 @@ An alert rule is data (`AlertRule`): a saved query of the sink with a threshold.
 - **The condition.** `condition` compares the value with a threshold: `>`, `>=`, `<`, `<=`, `==` or `!=`.
 - **The pending time.** `pendingMs` is the time that the condition must hold before the instance fires. `keepFiringMs` keeps an instance firing after the condition stops.
 
-Each series of the answer is one instance of the rule. Its labels are the labels of the series, the labels of the rule and `alertname`. The states of an instance are `normal`, `pending`, `alerting`, `recovering`, `nodata` and `error`. A query with no series gives the state of `noData`. A query that cannot run gives the state of `onError`.
+Each series of the answer is one instance of the rule. Its labels are the labels of the series, the labels of the rule and `alertname`. The states of an instance are `normal`, `pending`, `alerting`, `recovering`, `nodata` and `error`. A query with no series gives the state of `noData`. A query that cannot run gives the state of `onError`. The window of a query (`rangeMs`) is 12 hours at most, and its step gives 1000 points at most.
+
+The states `alerting`, `recovering`, `nodata` and `error` send notices. As in Grafana, a rule with no data sends a notice by default. To stop it, give the rule `noData: "normal"` or `noData: "keep"`.
 
 Each change of a state is a log record with the event name `otel_sink.alert.state`. Thus `GET /api/events?name=otel_sink.alert.*` gives the state history, and a chart can show it as events. After a restart, the worker reads the newest state of each instance from these records. Thus a firing instance does not send its alert again.
 
@@ -301,6 +303,14 @@ A notice has the values of CAP 1.2, in lower case: the message type, the severit
 A silence stops the notices of the instances that all its matchers select, from `startsMs` to `endsMs`. It does not stop the state history. When a silence ends and the instance still fires, the instance sends its alert.
 
 The service does not start with a config that has problems, and `alertingProblems` gives those problems.
+
+The time limits keep the loop going (the option `alertLimits`):
+
+- `ruleTimeoutMs` (10 s): a rule whose evaluation takes longer gets the outcome `timeout` and the state of `onError`. The query is synchronous, so the limit acts after the query.
+- `tickBudgetMs` (30 s): when a tick passes it, the tick skips the next rules. The next tick starts with the first skipped rule, so each rule gets its turn.
+- `deliveryTimeoutMs` (10 s): a delivery that takes longer fails, and its signal aborts. The next notices of that contact point in the same tick fail with no call. The other contact points go on in parallel.
+
+The restore after a restart reads all the instances, page after page. A failure of a tick is a log record of severity ERROR with the trace of the span `otel_sink.alert.tick`, through `@mark1russell7/otel-ts/log`. The option `onAlertError` replaces that log.
 
 ```json
 {
@@ -321,7 +331,7 @@ The service does not start with a config that has problems, and `alertingProblem
 }
 ```
 
-The metrics of the sink give `otel_sink.alert.instances` by state, `otel_sink.alert.evaluations` by outcome and `otel_sink.alert.notifications` by operation. Each evaluation of a rule is one span `otel_sink.alert.evaluate`.
+The metrics of the sink give `otel_sink.alert.instances` by state, `otel_sink.alert.evaluations` by outcome (`ok`, `error`, `timeout` and `skipped`) and `otel_sink.alert.notifications` by operation. Each evaluation of a rule is one span `otel_sink.alert.evaluate`.
 
 ## The full record
 

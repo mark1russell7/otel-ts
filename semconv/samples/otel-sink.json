@@ -613,6 +613,24 @@
             }
           ],
           "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.alert.outcome",
+              "value": "timeout"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.alert.outcome",
+              "value": "skipped"
+            }
+          ],
+          "value": 0
         }
       ]
     }
