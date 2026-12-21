@@ -241,6 +241,62 @@ groups:
         brief: The count of the failures of the alerting worker in a row, in the error log of a failure.
         examples: [1]
 
+  - id: registry.otel_sink.shape
+    type: attribute_group
+    display_name: Trace shape check attributes
+    brief: The attributes of the span of a daily check of the shape of the traces of otel-sink, and of the log record of a loss.
+    attributes:
+      - id: otel_sink.shape.run.kept
+        type: boolean
+        stability: development
+        brief: True when the check kept a new run. False when the newest run is too recent.
+        examples: [true]
+      - id: otel_sink.shape.run.readings
+        type: int
+        stability: development
+        brief: The count of the readings of the new run. It is 0 when the check kept no run.
+        examples: [24]
+      - id: otel_sink.shape.record.runs
+        type: int
+        stability: development
+        brief: The count of the runs of the record that the ratchet read.
+        examples: [30]
+      - id: otel_sink.shape.loss.count
+        type: int
+        stability: development
+        brief: The count of the losses of the record.
+        examples: [0]
+      - id: otel_sink.shape.service
+        type: string
+        stability: development
+        brief: The service of a loss.
+        examples: ["api"]
+      - id: otel_sink.shape.measure
+        type: string
+        stability: development
+        brief: The ID of the measure of a loss.
+        examples: ["deep.share"]
+      - id: otel_sink.shape.value
+        type: double
+        stability: development
+        brief: The newest value of the measure of a loss.
+        examples: [0.25]
+      - id: otel_sink.shape.state
+        type: string
+        stability: development
+        brief: The state of the ratchet of a loss.
+        examples: ["loss", "hold"]
+      - id: otel_sink.shape.quiet
+        type: boolean
+        stability: development
+        brief: True when the loss is a service that stopped its traces.
+        examples: [false]
+      - id: otel_sink.shape.limit
+        type: double
+        stability: development
+        brief: The limit of the ratchet of a loss. A loss with too few readings has no limit.
+        examples: [0.8]
+
   - id: otel_ts.node.resource
     type: attribute_group
     display_name: Node resource attributes

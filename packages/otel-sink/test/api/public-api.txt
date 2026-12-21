@@ -203,8 +203,10 @@ RuleView: dist/alerting.d.ts#RuleView
 SECRET_ANCHORS: dist/shape.d.ts#SECRET_ANCHORS
 SERVICE_GRAPH_SAMPLE: dist/service-graph.d.ts#SERVICE_GRAPH_SAMPLE
 SERVICE_LABEL: dist/query.d.ts#SERVICE_LABEL
+SHAPE_CHECK_ATTRIBUTES: dist/shape-check.d.ts#SHAPE_CHECK_ATTRIBUTES
 SHAPE_CHECK_EVERY_MS: dist/shape-check.d.ts#SHAPE_CHECK_EVERY_MS
 SHAPE_CHECK_LAG_MS: dist/shape-check.d.ts#SHAPE_CHECK_LAG_MS
+SHAPE_CHECK_SPAN: dist/shape-check.d.ts#SHAPE_CHECK_SPAN
 SHAPE_CHECK_WINDOW_MS: dist/shape-check.d.ts#SHAPE_CHECK_WINDOW_MS
 SHAPE_RECORD_KEEP: dist/shape-check.d.ts#SHAPE_RECORD_KEEP
 SHAPE_RECORD_RUNS: dist/shape-check.d.ts#SHAPE_RECORD_RUNS
@@ -1973,11 +1975,28 @@ export declare const serviceGraphWindowProblems: (window: Window, nowMs: number)
 export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/logs/page", "GET /api/traces/page", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/traceql", "GET /api/coverage", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/profiles", "GET /api/flame", "GET /api/health", "GET /api/chart-events"];
 export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/alerts", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/logs/page", "GET /api/traces/page", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/traceql", "GET /api/coverage", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/profiles", "GET /api/flame", "GET /api/health"];
 
+### dist/shape-check.d.ts#SHAPE_CHECK_ATTRIBUTES
+export declare const SHAPE_CHECK_ATTRIBUTES: {
+    readonly kept: "otel_sink.shape.run.kept";
+    readonly readings: "otel_sink.shape.run.readings";
+    readonly runs: "otel_sink.shape.record.runs";
+    readonly losses: "otel_sink.shape.loss.count";
+    readonly service: "otel_sink.shape.service";
+    readonly measure: "otel_sink.shape.measure";
+    readonly value: "otel_sink.shape.value";
+    readonly state: "otel_sink.shape.state";
+    readonly quiet: "otel_sink.shape.quiet";
+    readonly limit: "otel_sink.shape.limit";
+};
+
 ### dist/shape-check.d.ts#SHAPE_CHECK_EVERY_MS
 export declare const SHAPE_CHECK_EVERY_MS: number;
 
 ### dist/shape-check.d.ts#SHAPE_CHECK_LAG_MS
 export declare const SHAPE_CHECK_LAG_MS: number;
+
+### dist/shape-check.d.ts#SHAPE_CHECK_SPAN
+export declare const SHAPE_CHECK_SPAN = "shape check";
 
 ### dist/shape-check.d.ts#SHAPE_CHECK_WINDOW_MS
 export declare const SHAPE_CHECK_WINDOW_MS: number;
