@@ -6,9 +6,17 @@
 
 ## . (dist/index.d.ts): names
 
+BINARY_OPS: dist/transformations.d.ts#BINARY_OPS
 Bin: dist/panel-data.d.ts#Bin
+BinaryOp: dist/transformations.d.ts#BinaryOp
+CALC_TITLES: dist/transformations.d.ts#CALC_TITLES
+COLOR_MODES: dist/field-options.d.ts#COLOR_MODES
 CallGraph: dist/panel-data.d.ts#CallGraph
 Cell: dist/panel-data.d.ts#Cell
+ColorMode: dist/field-options.d.ts#ColorMode
+DECIMALS_MAX: dist/field-options.d.ts#DECIMALS_MAX
+DEFAULT_LEGEND: dist/field-options.d.ts#DEFAULT_LEGEND
+DEFAULT_TOOLTIP: dist/field-options.d.ts#DEFAULT_TOOLTIP
 Dashboard: dist/dashboard.d.ts#Dashboard
 DashboardItem: dist/dashboard.d.ts#DashboardItem
 DashboardPanel: dist/dashboard.d.ts#DashboardPanel
@@ -16,20 +24,43 @@ DashboardQuery: dist/dashboard.d.ts#DashboardQuery
 DashboardRead: dist/dashboard.d.ts#DashboardRead
 DashboardRow: dist/dashboard.d.ts#DashboardRow
 DashboardSection: dist/dashboard.d.ts#DashboardSection
+EMPTY_FIELD_CONFIG: dist/field-options.d.ts#EMPTY_FIELD_CONFIG
+FIELD_CALCS: dist/transformations.d.ts#FIELD_CALCS
+FIELD_KEYS: dist/panel-edit.d.ts#FIELD_KEYS
+FIELD_OPTION_IDS: dist/field-options.d.ts#FIELD_OPTION_IDS
+FILTER_OPS: dist/transformations.d.ts#FILTER_OPS
+FieldCalc: dist/transformations.d.ts#FieldCalc
+FieldConfig: dist/field-options.d.ts#FieldConfig
+FieldFacts: dist/field-options.d.ts#FieldFacts
+FieldOptionId: dist/field-options.d.ts#FieldOptionId
+FieldOptions: dist/field-options.d.ts#FieldOptions
+FieldOverride: dist/field-options.d.ts#FieldOverride
+FilterCondition: dist/transformations.d.ts#FilterCondition
+FilterOp: dist/transformations.d.ts#FilterOp
+FormInput: dist/panel-edit.d.ts#FormInput
+FormKind: dist/panel-edit.d.ts#FormKind
+FrameField: dist/transformations.d.ts#FrameField
+FrameFieldType: dist/transformations.d.ts#FrameFieldType
+FrameValue: dist/transformations.d.ts#FrameValue
 GRID_COLUMNS: dist/dashboard.d.ts#GRID_COLUMNS
 GRID_UNIT_PX: dist/dashboard.d.ts#GRID_UNIT_PX
 GridPos: dist/dashboard.d.ts#GridPos
 Inline: dist/panel-data.d.ts#Inline
 JsonSchema: dist/panel-types.d.ts#JsonSchema
 LABEL_LIMIT: dist/labels.d.ts#LABEL_LIMIT
+LANG_TITLES: dist/panel-query.d.ts#LANG_TITLES
 LEVELS: dist/panel-types.d.ts#LEVELS
+LEVEL_COLORS: dist/field-options.d.ts#LEVEL_COLORS
 LEVEL_WORD: dist/panel-data.d.ts#LEVEL_WORD
+LIMIT_MAX: dist/transformations.d.ts#LIMIT_MAX
 LINK_CHECKS: dist/traces.d.ts#LINK_CHECKS
 LINK_KEYS: dist/link.d.ts#LINK_KEYS
 LOGQL_EXAMPLES: dist/model.d.ts#LOGQL_EXAMPLES
+LOGQL_FUNCTIONS: dist/panel-query.d.ts#LOGQL_FUNCTIONS
 LOG_LIMIT: dist/model.d.ts#LOG_LIMIT
 LabelPick: dist/labels.d.ts#LabelPick
 LabelRow: dist/labels.d.ts#LabelRow
+LegendOptions: dist/field-options.d.ts#LegendOptions
 Level: dist/panel-types.d.ts#Level
 LinkTarget: dist/traces.d.ts#LinkTarget
 LinkedBy: dist/traces.d.ts#LinkedBy
@@ -40,30 +71,43 @@ LogqlFilter: dist/model.d.ts#LogqlFilter
 LogqlLogsResult: dist/model.d.ts#LogqlLogsResult
 LogqlResult: dist/model.d.ts#LogqlResult
 LogqlSeriesResult: dist/model.d.ts#LogqlSeriesResult
+MATCHER_IDS: dist/field-options.d.ts#MATCHER_IDS
 METRIC_NAME_LIMIT: dist/metrics.d.ts#METRIC_NAME_LIMIT
 MIN_RANGE_MS: dist/range.d.ts#MIN_RANGE_MS
+MappingResult: dist/field-options.d.ts#MappingResult
 MarkdownBlock: dist/panel-data.d.ts#MarkdownBlock
 MetricName: dist/metrics.d.ts#MetricName
+NEW_THRESHOLDS: dist/field-options.d.ts#NEW_THRESHOLDS
+NEW_TRANSFORM: dist/transformations.d.ts#NEW_TRANSFORM
 NODES_MAX: dist/panel-data.d.ts#NODES_MAX
 OpenTrace: dist/traces.d.ts#OpenTrace
+OptionInput: dist/panel-edit.d.ts#OptionInput
+OverrideMatcher: dist/field-options.d.ts#OverrideMatcher
 PANELS_MAX: dist/dashboard.d.ts#PANELS_MAX
 PANEL_TYPES: dist/panel-types.d.ts#PANEL_TYPES
 PANEL_TYPE_IDS: dist/panel-types.d.ts#PANEL_TYPE_IDS
+PANEL_UNITS: dist/field-options.d.ts#PANEL_UNITS
 PROMQL_EXAMPLES: dist/metrics.d.ts#PROMQL_EXAMPLES
+PROMQL_FUNCTIONS: dist/panel-query.d.ts#PROMQL_FUNCTIONS
 Page: dist/model.d.ts#Page
 PageRead: dist/model.d.ts#PageRead
 PanelAnswer: dist/dashboard.d.ts#PanelAnswer
 PanelData: dist/panel-types.d.ts#PanelData
 PanelFailure: dist/dashboard.d.ts#PanelFailure
+PanelFrame: dist/transformations.d.ts#PanelFrame
 PanelQuery: dist/dashboard.d.ts#PanelQuery
 PanelRequest: dist/dashboard.d.ts#PanelRequest
 PanelType: dist/panel-types.d.ts#PanelType
 PanelTypeId: dist/panel-types.d.ts#PanelTypeId
+PanelUnit: dist/field-options.d.ts#PanelUnit
 PromqlFilter: dist/metrics.d.ts#PromqlFilter
+QUERY_LANGS: dist/panel-query.d.ts#QUERY_LANGS
+QUERY_SNIPPETS: dist/panel-query.d.ts#QUERY_SNIPPETS
 QueryCall: dist/dashboard.d.ts#QueryCall
 QueryExample: dist/model.d.ts#QueryExample
 QueryFilter: dist/model.d.ts#QueryFilter
-QueryLang: dist/dashboard.d.ts#QueryLang
+type QueryLang: dist/panel-query.d.ts#QueryLang
+QueryProblem: dist/panel-query.d.ts#QueryProblem
 RANGE_PRESETS: dist/model.d.ts#RANGE_PRESETS
 REDUCERS: dist/panel-types.d.ts#REDUCERS
 RESOURCE_FIRST: dist/model.d.ts#RESOURCE_FIRST
@@ -81,6 +125,7 @@ SHAPE_STALE_MS: dist/shape.d.ts#SHAPE_STALE_MS
 SLICES_MAX: dist/panel-data.d.ts#SLICES_MAX
 SPAN_KINDS: dist/traces.d.ts#SPAN_KINDS
 SPAN_STATUS: dist/traces.d.ts#SPAN_STATUS
+SPECIAL_MATCHES: dist/field-options.d.ts#SPECIAL_MATCHES
 SavedView: dist/model.d.ts#SavedView
 Scope: dist/model.d.ts#Scope
 SeriesPoint: dist/model.d.ts#SeriesPoint
@@ -101,12 +146,17 @@ Slice: dist/panel-data.d.ts#Slice
 SpanEvent: dist/traces.d.ts#SpanEvent
 SpanLink: dist/traces.d.ts#SpanLink
 SpanRow: dist/traces.d.ts#SpanRow
+SpecialMatch: dist/field-options.d.ts#SpecialMatch
 StateRun: dist/panel-data.d.ts#StateRun
 TAIL_CAP: dist/tail.d.ts#TAIL_CAP
 TAIL_POLL_MS: dist/tail.d.ts#TAIL_POLL_MS
 TRACEQL_EXAMPLES: dist/traceql.d.ts#TRACEQL_EXAMPLES
 TRACEQL_SPANS: dist/traceql.d.ts#TRACEQL_SPANS
 TRACE_LIMIT: dist/traces.d.ts#TRACE_LIMIT
+TRANSFORMS_MAX: dist/transformations.d.ts#TRANSFORMS_MAX
+TRANSFORM_FORMS: dist/panel-edit.d.ts#TRANSFORM_FORMS
+TRANSFORM_IDS: dist/transformations.d.ts#TRANSFORM_IDS
+TRANSFORM_TITLES: dist/transformations.d.ts#TRANSFORM_TITLES
 TabId: dist/model.d.ts#TabId
 Tail: dist/tail.d.ts#Tail
 TailFilter: dist/tail.d.ts#TailFilter
@@ -116,7 +166,10 @@ TailState: dist/tail.d.ts#TailState
 TailTimers: dist/tail.d.ts#TailTimers
 ThemeMode: dist/model.d.ts#ThemeMode
 Threshold: dist/panel-data.d.ts#Threshold
+ThresholdStep: dist/field-options.d.ts#ThresholdStep
+Thresholds: dist/field-options.d.ts#Thresholds
 TimeRange: dist/model.d.ts#TimeRange
+TooltipOptions: dist/field-options.d.ts#TooltipOptions
 TraceDetail: dist/traces.d.ts#TraceDetail
 TraceFilter: dist/traces.d.ts#TraceFilter
 TraceRow: dist/traces.d.ts#TraceRow
@@ -124,6 +177,13 @@ TraceqlFilter: dist/traceql.d.ts#TraceqlFilter
 TraceqlResult: dist/traceql.d.ts#TraceqlResult
 TraceqlRow: dist/traceql.d.ts#TraceqlRow
 TraceqlSpanRow: dist/traceql.d.ts#TraceqlSpanRow
+TransformId: dist/transformations.d.ts#TransformId
+TransformOptions: dist/transformations.d.ts#TransformOptions
+Transformation: dist/transformations.d.ts#Transformation
+TransformationsRead: dist/transformations.d.ts#TransformationsRead
+TransformedAnswer: dist/dashboard.d.ts#TransformedAnswer
+ValueDisplay: dist/field-options.d.ts#ValueDisplay
+ValueMapping: dist/field-options.d.ts#ValueMapping
 ValueName: dist/panel-data.d.ts#ValueName
 ValueState: dist/panel-data.d.ts#ValueState
 ViewLink: dist/link.d.ts#ViewLink
@@ -133,20 +193,35 @@ WaterfallRow: dist/traces.d.ts#WaterfallRow
 XY_SERIES_MAX: dist/panel-data.d.ts#XY_SERIES_MAX
 XySeries: dist/panel-data.d.ts#XySeries
 absoluteRange: dist/range.d.ts#absoluteRange
+agrees: dist/transformations.d.ts#agrees
 allPanels: dist/dashboard.d.ts#allPanels
+applyTransformation: dist/transformations.d.ts#applyTransformation
 attributeEntries: dist/model.d.ts#attributeEntries
 attributeText: dist/model.d.ts#attributeText
 barRange: dist/model.d.ts#barRange
 binsOf: dist/panel-data.d.ts#binsOf
+calcValues: dist/transformations.d.ts#calcValues
 callGraphOf: dist/panel-data.d.ts#callGraphOf
 cellsOf: dist/panel-data.d.ts#cellsOf
+changeStep: dist/panel-edit.d.ts#changeStep
 changeType: dist/dashboard.d.ts#changeType
+checkQuery: dist/panel-query.d.ts#checkQuery
 countText: dist/model.d.ts#countText
 dashboardOfSections: dist/dashboard.d.ts#dashboardOfSections
+displayValue: dist/field-options.d.ts#displayValue
 dragRange: dist/range.d.ts#dragRange
 durationText: dist/traces.d.ts#durationText
+editablePanel: dist/panel-edit.d.ts#editablePanel
 eventPlace: dist/traces.d.ts#eventPlace
 extentOf: dist/panel-data.d.ts#extentOf
+fieldConfigOf: dist/field-options.d.ts#fieldConfigOf
+fieldDisplayName: dist/transformations.d.ts#fieldDisplayName
+formInputs: dist/panel-edit.d.ts#formInputs
+formText: dist/panel-edit.d.ts#formText
+formValue: dist/panel-edit.d.ts#formValue
+formatPanelUnit: dist/field-options.d.ts#formatPanelUnit
+framesOfAnswer: dist/transformations.d.ts#framesOfAnswer
+framesToSeries: dist/transformations.d.ts#framesToSeries
 gridPosOf: dist/dashboard.d.ts#gridPosOf
 histogramQueries: dist/metrics.d.ts#histogramQueries
 inlineOf: dist/panel-data.d.ts#inlineOf
@@ -156,13 +231,16 @@ isRow: dist/dashboard.d.ts#isRow
 labelNameOf: dist/labels.d.ts#labelNameOf
 labelParams: dist/labels.d.ts#labelParams
 labelSelector: dist/labels.d.ts#labelSelector
+legendOf: dist/field-options.d.ts#legendOf
 levelOf: dist/model.d.ts#levelOf
+levelOfColor: dist/field-options.d.ts#levelOfColor
 linkSearch: dist/link.d.ts#linkSearch
 linkTarget: dist/traces.d.ts#linkTarget
 linkedTraces: dist/traces.d.ts#linkedTraces
 logParams: dist/model.d.ts#logParams
 logVolume: dist/model.d.ts#logVolume
 logqlParams: dist/model.d.ts#logqlParams
+mappingFor: dist/field-options.d.ts#mappingFor
 markdownBlocks: dist/panel-data.d.ts#markdownBlocks
 mergeTail: dist/tail.d.ts#mergeTail
 metricDetail: dist/metrics.d.ts#metricDetail
@@ -170,14 +248,19 @@ metricNameParams: dist/metrics.d.ts#metricNameParams
 metricOfQuery: dist/metrics.d.ts#metricOfQuery
 metricQuery: dist/metrics.d.ts#metricQuery
 metricSelector: dist/metrics.d.ts#metricSelector
+moveItem: dist/panel-edit.d.ts#moveItem
 newTraceparent: dist/dashboard.d.ts#newTraceparent
 notAfter: dist/range.d.ts#notAfter
+optionInputs: dist/panel-edit.d.ts#optionInputs
 optionNames: dist/panel-types.d.ts#optionNames
+optionsFor: dist/field-options.d.ts#optionsFor
+overrideApplies: dist/field-options.d.ts#overrideApplies
 panelAnswer: dist/dashboard.d.ts#panelAnswer
 panelFailure: dist/dashboard.d.ts#panelFailure
 panelRequest: dist/dashboard.d.ts#panelRequest
 panelSeriesName: dist/panel-data.d.ts#panelSeriesName
 panelType: dist/panel-types.d.ts#panelType
+panelUnit: dist/field-options.d.ts#panelUnit
 parseInstant: dist/range.d.ts#parseInstant
 personChoices: dist/traces.d.ts#personChoices
 personText: dist/traces.d.ts#personText
@@ -192,6 +275,7 @@ queryTracePage: dist/traces.d.ts#queryTracePage
 rangeOf: dist/model.d.ts#rangeOf
 rangeText: dist/range.d.ts#rangeText
 readDashboard: dist/dashboard.d.ts#readDashboard
+readFieldOptions: dist/field-options.d.ts#readFieldOptions
 readLabelRows: dist/labels.d.ts#readLabelRows
 readLink: dist/link.d.ts#readLink
 readLogPage: dist/model.d.ts#readLogPage
@@ -199,21 +283,27 @@ readLogql: dist/model.d.ts#readLogql
 readLogqlLogs: dist/model.d.ts#readLogqlLogs
 readLogqlSeries: dist/model.d.ts#readLogqlSeries
 readLogs: dist/model.d.ts#readLogs
+readMappings: dist/field-options.d.ts#readMappings
 readMetricNames: dist/metrics.d.ts#readMetricNames
+readOverridesJson: dist/panel-edit.d.ts#readOverridesJson
 readPage: dist/model.d.ts#readPage
+readPanelJson: dist/panel-edit.d.ts#readPanelJson
 readPromql: dist/metrics.d.ts#readPromql
 readResource: dist/model.d.ts#readResource
 readScope: dist/model.d.ts#readScope
 readSeries: dist/model.d.ts#readSeries
 readServices: dist/model.d.ts#readServices
 readShapeRecord: dist/shape.d.ts#readShapeRecord
+readThresholds: dist/field-options.d.ts#readThresholds
 readTrace: dist/traces.d.ts#readTrace
 readTracePage: dist/traces.d.ts#readTracePage
 readTraceql: dist/traceql.d.ts#readTraceql
 readTraces: dist/traces.d.ts#readTraces
+readTransformations: dist/transformations.d.ts#readTransformations
 reduceSeries: dist/panel-data.d.ts#reduceSeries
 reducerOf: dist/panel-data.d.ts#reducerOf
 resourceEntries: dist/model.d.ts#resourceEntries
+rowCount: dist/transformations.d.ts#rowCount
 runsOf: dist/panel-data.d.ts#runsOf
 safeHref: dist/panel-data.d.ts#safeHref
 sampleDashboard: dist/sample-dashboard.d.ts#sampleDashboard
@@ -229,7 +319,12 @@ sectionsOf: dist/dashboard.d.ts#sectionsOf
 selectedEntries: dist/traceql.d.ts#selectedEntries
 seriesName: dist/model.d.ts#seriesName
 seriesTable: dist/model.d.ts#seriesTable
+seriesToFrames: dist/transformations.d.ts#seriesToFrames
 serviceParams: dist/model.d.ts#serviceParams
+setDefaults: dist/panel-edit.d.ts#setDefaults
+setOption: dist/panel-edit.d.ts#setOption
+setOverrides: dist/panel-edit.d.ts#setOverrides
+setTransformations: dist/panel-edit.d.ts#setTransformations
 severityName: dist/model.d.ts#severityName
 shapeAge: dist/shape.d.ts#shapeAge
 shapeLosses: dist/shape.d.ts#shapeLosses
@@ -247,12 +342,17 @@ stepOf: dist/panel-data.d.ts#stepOf
 tailKey: dist/tail.d.ts#tailKey
 tailParams: dist/tail.d.ts#tailParams
 thresholdLevel: dist/panel-data.d.ts#thresholdLevel
+thresholdStep: dist/field-options.d.ts#thresholdStep
 thresholdsOf: dist/panel-data.d.ts#thresholdsOf
 toggleRow: dist/dashboard.d.ts#toggleRow
+tooltipOf: dist/field-options.d.ts#tooltipOf
+tooltipOrder: dist/field-options.d.ts#tooltipOrder
 traceIdsOf: dist/dashboard.d.ts#traceIdsOf
 traceParams: dist/traces.d.ts#traceParams
 traceqlCountText: dist/traceql.d.ts#traceqlCountText
 traceqlParams: dist/traceql.d.ts#traceqlParams
+transformAnswer: dist/dashboard.d.ts#transformAnswer
+transformFrames: dist/transformations.d.ts#transformFrames
 updatePanel: dist/dashboard.d.ts#updatePanel
 valueNamesOf: dist/panel-data.d.ts#valueNamesOf
 valueText: dist/model.d.ts#valueText
@@ -318,6 +418,8 @@ export interface DashboardPanel {
     readonly gridPos: GridPos;
     readonly query?: PanelQuery | undefined;
     readonly options: Readonly<Record<string, unknown>>;
+    readonly fieldConfig?: FieldConfig | undefined;
+    readonly transformations?: readonly Transformation[] | undefined;
 }
 
 ### dist/dashboard.d.ts#DashboardQuery
@@ -413,9 +515,6 @@ export interface QueryCall {
     readonly panel: string;
 }
 
-### dist/dashboard.d.ts#QueryLang
-export type QueryLang = "promql" | "logql";
-
 ### dist/dashboard.d.ts#Refresh
 export interface Refresh {
     readonly shown: () => void;
@@ -434,6 +533,12 @@ export interface RefreshOptions {
     readonly busy: () => boolean;
     readonly hidden: () => boolean;
     readonly refresh: () => void;
+}
+
+### dist/dashboard.d.ts#TransformedAnswer
+export interface TransformedAnswer {
+    readonly answer: PanelAnswer;
+    readonly frames: readonly PanelFrame[] | undefined;
 }
 
 ### dist/dashboard.d.ts#allPanels
@@ -484,6 +589,9 @@ export declare const traceIdsOf: (traceparent: string) => {
     readonly spanId: string;
 } | undefined;
 
+### dist/dashboard.d.ts#transformAnswer
+export declare const transformAnswer: (panel: Pick<DashboardPanel, "transformations">, answer: PanelAnswer) => TransformedAnswer;
+
 ### dist/dashboard.d.ts#updatePanel
 export declare const updatePanel: (dashboard: Dashboard, id: string, change: (panel: DashboardPanel) => DashboardPanel) => Dashboard;
 
@@ -512,6 +620,220 @@ export interface DashboardPageProps extends DashboardMountOptions {
 
 ### dist/dashboards.d.ts#mount
 export declare const mount: (element: Element, options: DashboardMountOptions) => (() => void);
+
+### dist/field-options.d.ts#COLOR_MODES
+export declare const COLOR_MODES: readonly ["fixed", "thresholds", "palette-classic"];
+
+### dist/field-options.d.ts#ColorMode
+export type ColorMode = (typeof COLOR_MODES)[number];
+
+### dist/field-options.d.ts#DECIMALS_MAX
+export declare const DECIMALS_MAX = 10;
+
+### dist/field-options.d.ts#DEFAULT_LEGEND
+export declare const DEFAULT_LEGEND: LegendOptions;
+
+### dist/field-options.d.ts#DEFAULT_TOOLTIP
+export declare const DEFAULT_TOOLTIP: TooltipOptions;
+
+### dist/field-options.d.ts#EMPTY_FIELD_CONFIG
+export declare const EMPTY_FIELD_CONFIG: FieldConfig;
+
+### dist/field-options.d.ts#FIELD_OPTION_IDS
+export declare const FIELD_OPTION_IDS: readonly ["unit", "decimals", "min", "max", "displayName", "noValue", "color", "thresholds", "mappings"];
+
+### dist/field-options.d.ts#FieldConfig
+export interface FieldConfig {
+    readonly defaults: FieldOptions;
+    readonly overrides: readonly FieldOverride[];
+}
+
+### dist/field-options.d.ts#FieldFacts
+export type FieldFacts = Pick<FrameField, "name" | "labels"> & {
+    readonly type: FrameFieldType;
+};
+
+### dist/field-options.d.ts#FieldOptionId
+export type FieldOptionId = (typeof FIELD_OPTION_IDS)[number];
+
+### dist/field-options.d.ts#FieldOptions
+export interface FieldOptions {
+    readonly unit?: string | undefined;
+    readonly decimals?: number | undefined;
+    readonly min?: number | undefined;
+    readonly max?: number | undefined;
+    readonly displayName?: string | undefined;
+    readonly noValue?: string | undefined;
+    readonly color?: {
+        readonly mode: ColorMode;
+        readonly fixedColor?: string | undefined;
+    } | undefined;
+    readonly thresholds?: Thresholds | undefined;
+    readonly mappings?: readonly ValueMapping[] | undefined;
+}
+
+### dist/field-options.d.ts#FieldOverride
+export interface FieldOverride {
+    readonly matcher: OverrideMatcher;
+    readonly properties: readonly {
+        readonly id: FieldOptionId;
+        readonly value: unknown;
+    }[];
+}
+
+### dist/field-options.d.ts#LEVEL_COLORS
+export declare const LEVEL_COLORS: Readonly<Record<Level, string>>;
+
+### dist/field-options.d.ts#LegendOptions
+export interface LegendOptions {
+    readonly showLegend: boolean;
+    readonly displayMode: "list" | "table";
+    readonly placement: "bottom" | "right";
+    readonly calcs: readonly FieldCalc[];
+}
+
+### dist/field-options.d.ts#MATCHER_IDS
+export declare const MATCHER_IDS: readonly ["byName", "byRegexp", "byType"];
+
+### dist/field-options.d.ts#MappingResult
+export interface MappingResult {
+    readonly text?: string | undefined;
+    readonly color?: string | undefined;
+}
+
+### dist/field-options.d.ts#NEW_THRESHOLDS
+export declare const NEW_THRESHOLDS: Thresholds;
+
+### dist/field-options.d.ts#OverrideMatcher
+export interface OverrideMatcher {
+    readonly id: (typeof MATCHER_IDS)[number];
+    readonly options: string;
+}
+
+### dist/field-options.d.ts#PANEL_UNITS
+export declare const PANEL_UNITS: readonly PanelUnit[];
+
+### dist/field-options.d.ts#PanelUnit
+export interface PanelUnit {
+    readonly id: string;
+    readonly title: string;
+    readonly group: "Misc" | "Time" | "Data" | "Rate" | "Percent";
+    readonly quantity?: string | undefined;
+    readonly to?: string | undefined;
+    readonly scale?: Scale | undefined;
+    readonly factor?: number | undefined;
+    readonly suffix?: string | undefined;
+    readonly short?: boolean | undefined;
+}
+
+### dist/field-options.d.ts#SPECIAL_MATCHES
+export declare const SPECIAL_MATCHES: readonly ["null", "nan", "null+nan", "true", "false", "empty"];
+
+### dist/field-options.d.ts#SpecialMatch
+export type SpecialMatch = (typeof SPECIAL_MATCHES)[number];
+
+### dist/field-options.d.ts#ThresholdStep
+export interface ThresholdStep {
+    readonly value: number | null;
+    readonly color: string;
+}
+
+### dist/field-options.d.ts#Thresholds
+export interface Thresholds {
+    readonly mode: "absolute" | "percentage";
+    readonly steps: readonly ThresholdStep[];
+}
+
+### dist/field-options.d.ts#TooltipOptions
+export interface TooltipOptions {
+    readonly mode: "single" | "multi" | "none";
+    readonly sort: "none" | "asc" | "desc";
+}
+
+### dist/field-options.d.ts#ValueDisplay
+export interface ValueDisplay {
+    readonly text: string;
+    readonly color: string | undefined;
+    readonly level: Level | undefined;
+    readonly mapped: boolean;
+}
+
+### dist/field-options.d.ts#ValueMapping
+export type ValueMapping = {
+    readonly type: "value";
+    readonly options: Readonly<Record<string, MappingResult>>;
+} | {
+    readonly type: "range";
+    readonly options: {
+        readonly from: number | null;
+        readonly to: number | null;
+        readonly result: MappingResult;
+    };
+} | {
+    readonly type: "regex";
+    readonly options: {
+        readonly pattern: string;
+        readonly result: MappingResult;
+    };
+} | {
+    readonly type: "special";
+    readonly options: {
+        readonly match: SpecialMatch;
+        readonly result: MappingResult;
+    };
+};
+
+### dist/field-options.d.ts#displayValue
+export declare const displayValue: (value: FrameValue, options: FieldOptions, unitText?: (value: number, unit: string, decimals: number | undefined) => string, range?: {
+    readonly min: number;
+    readonly max: number;
+}) => ValueDisplay;
+
+### dist/field-options.d.ts#fieldConfigOf
+export declare const fieldConfigOf: (panel: Pick<DashboardPanel, "options"> & {
+    readonly fieldConfig?: unknown;
+}) => FieldConfig;
+
+### dist/field-options.d.ts#formatPanelUnit
+export declare const formatPanelUnit: (value: number, unitId: string | undefined, decimals?: number) => string | undefined;
+
+### dist/field-options.d.ts#legendOf
+export declare const legendOf: (options: Readonly<Record<string, unknown>>) => LegendOptions;
+
+### dist/field-options.d.ts#levelOfColor
+export declare const levelOfColor: (color: string | undefined) => Level | undefined;
+
+### dist/field-options.d.ts#mappingFor
+export declare const mappingFor: (value: FrameValue, mappings: readonly ValueMapping[]) => MappingResult | undefined;
+
+### dist/field-options.d.ts#optionsFor
+export declare const optionsFor: (config: FieldConfig, field: FieldFacts) => FieldOptions;
+
+### dist/field-options.d.ts#overrideApplies
+export declare const overrideApplies: (matcher: OverrideMatcher, field: FieldFacts) => boolean;
+
+### dist/field-options.d.ts#panelUnit
+export declare const panelUnit: (id: string) => PanelUnit | undefined;
+
+### dist/field-options.d.ts#readFieldOptions
+export declare const readFieldOptions: (value: unknown) => FieldOptions;
+
+### dist/field-options.d.ts#readMappings
+export declare const readMappings: (value: unknown) => ValueMapping[] | undefined;
+
+### dist/field-options.d.ts#readThresholds
+export declare const readThresholds: (value: unknown) => Thresholds | undefined;
+
+### dist/field-options.d.ts#thresholdStep
+export declare const thresholdStep: (value: number, thresholds: Thresholds, min?: number, max?: number) => ThresholdStep | undefined;
+
+### dist/field-options.d.ts#tooltipOf
+export declare const tooltipOf: (options: Readonly<Record<string, unknown>>) => TooltipOptions;
+
+### dist/field-options.d.ts#tooltipOrder
+export declare const tooltipOrder: <T extends {
+    readonly value: number | undefined;
+}>(rows: readonly T[], sort: TooltipOptions["sort"]) => T[];
 
 ### dist/labels.d.ts#LABEL_LIMIT
 export declare const LABEL_LIMIT = 1000;
@@ -1082,6 +1404,113 @@ export declare const valueNamesOf: (options: unknown) => ValueName[];
 ### dist/panel-data.d.ts#xySeries
 export declare const xySeries: (series: readonly SeriesRow[]) => XySeries[];
 
+### dist/panel-edit.d.ts#FIELD_KEYS
+export declare const FIELD_KEYS: readonly string[];
+
+### dist/panel-edit.d.ts#FormInput
+export interface FormInput {
+    readonly key: string;
+    readonly label: string;
+    readonly kind: FormKind;
+    readonly values?: readonly string[] | undefined;
+    readonly mode?: string | undefined;
+    readonly pair?: string | undefined;
+}
+
+### dist/panel-edit.d.ts#FormKind
+export type FormKind = "text" | "number" | "boolean" | "enum" | "list" | "calcs" | "pairs" | "json" | "value";
+
+### dist/panel-edit.d.ts#OptionInput
+export interface OptionInput {
+    readonly key: string;
+    readonly kind: "text" | "number" | "boolean" | "enum";
+    readonly description: string;
+    readonly values: readonly string[];
+    readonly min: number | undefined;
+    readonly max: number | undefined;
+}
+
+### dist/panel-edit.d.ts#TRANSFORM_FORMS
+export declare const TRANSFORM_FORMS: Readonly<Record<TransformId, readonly FormInput[]>>;
+
+### dist/panel-edit.d.ts#changeStep
+export declare const changeStep: (step: Transformation, key: string, value: unknown) => {
+    readonly step: Transformation;
+} | {
+    readonly problem: string;
+};
+
+### dist/panel-edit.d.ts#editablePanel
+export declare const editablePanel: (panel: DashboardPanel) => DashboardPanel;
+
+### dist/panel-edit.d.ts#formInputs
+export declare const formInputs: (step: Transformation) => FormInput[];
+
+### dist/panel-edit.d.ts#formText
+export declare const formText: (input: FormInput, value: unknown) => string;
+
+### dist/panel-edit.d.ts#formValue
+export declare const formValue: (input: FormInput, text: string) => unknown;
+
+### dist/panel-edit.d.ts#moveItem
+export declare const moveItem: <T>(list: readonly T[], from: number, to: number) => T[];
+
+### dist/panel-edit.d.ts#optionInputs
+export declare const optionInputs: (panel: Pick<DashboardPanel, "type">) => OptionInput[];
+
+### dist/panel-edit.d.ts#readOverridesJson
+export declare const readOverridesJson: (text: string) => {
+    readonly overrides: readonly FieldOverride[];
+    readonly problem: string | undefined;
+};
+
+### dist/panel-edit.d.ts#readPanelJson
+export declare const readPanelJson: (text: string, id: string) => {
+    readonly panel: DashboardPanel;
+    readonly problems: readonly string[];
+} | {
+    readonly problems: readonly string[];
+};
+
+### dist/panel-edit.d.ts#setDefaults
+export declare const setDefaults: (panel: DashboardPanel, patch: Partial<Record<keyof FieldOptions, unknown>>) => DashboardPanel;
+
+### dist/panel-edit.d.ts#setOption
+export declare const setOption: (panel: DashboardPanel, key: string, value: unknown) => DashboardPanel;
+
+### dist/panel-edit.d.ts#setOverrides
+export declare const setOverrides: (panel: DashboardPanel, overrides: readonly FieldOverride[]) => DashboardPanel;
+
+### dist/panel-edit.d.ts#setTransformations
+export declare const setTransformations: (panel: DashboardPanel, transformations: readonly Transformation[]) => DashboardPanel;
+
+### dist/panel-query.d.ts#LANG_TITLES
+export declare const LANG_TITLES: Readonly<Record<QueryLang, string>>;
+
+### dist/panel-query.d.ts#LOGQL_FUNCTIONS
+export declare const LOGQL_FUNCTIONS: readonly string[];
+
+### dist/panel-query.d.ts#PROMQL_FUNCTIONS
+export declare const PROMQL_FUNCTIONS: readonly string[];
+
+### dist/panel-query.d.ts#QUERY_LANGS
+export declare const QUERY_LANGS: readonly ["promql", "logql", "traceql"];
+
+### dist/panel-query.d.ts#QUERY_SNIPPETS
+export declare const QUERY_SNIPPETS: Readonly<Record<QueryLang, readonly QueryExample[]>>;
+
+### dist/panel-query.d.ts#QueryLang
+export type QueryLang = (typeof QUERY_LANGS)[number];
+
+### dist/panel-query.d.ts#QueryProblem
+export interface QueryProblem {
+    readonly at: number;
+    readonly message: string;
+}
+
+### dist/panel-query.d.ts#checkQuery
+export declare const checkQuery: (lang: QueryLang, text: string) => QueryProblem[];
+
 ### dist/panel-types.d.ts#JsonSchema
 export type JsonSchema = Readonly<Record<string, unknown>>;
 
@@ -1516,3 +1945,167 @@ export declare const traceParams: (filter: TraceFilter) => SinkParams;
 
 ### dist/traces.d.ts#waterfall
 export declare const waterfall: (spans: readonly SpanRow[]) => Waterfall;
+
+### dist/transformations.d.ts#BINARY_OPS
+export declare const BINARY_OPS: readonly ["+", "-", "*", "/"];
+
+### dist/transformations.d.ts#BinaryOp
+export type BinaryOp = (typeof BINARY_OPS)[number];
+
+### dist/transformations.d.ts#CALC_TITLES
+export declare const CALC_TITLES: Readonly<Record<FieldCalc, string>>;
+
+### dist/transformations.d.ts#FIELD_CALCS
+export declare const FIELD_CALCS: readonly ["lastNotNull", "firstNotNull", "mean", "median", "p95", "max", "min", "sum", "count", "delta", "range"];
+
+### dist/transformations.d.ts#FILTER_OPS
+export declare const FILTER_OPS: readonly ["greater", "greaterOrEqual", "lower", "lowerOrEqual", "equal", "notEqual", "regex", "isNull", "isNotNull"];
+
+### dist/transformations.d.ts#FieldCalc
+export type FieldCalc = (typeof FIELD_CALCS)[number];
+
+### dist/transformations.d.ts#FilterCondition
+export interface FilterCondition {
+    readonly field: string;
+    readonly op: FilterOp;
+    readonly value?: number | string | undefined;
+}
+
+### dist/transformations.d.ts#FilterOp
+export type FilterOp = (typeof FILTER_OPS)[number];
+
+### dist/transformations.d.ts#FrameField
+export interface FrameField {
+    readonly name: string;
+    readonly type: FrameFieldType;
+    readonly values: readonly FrameValue[];
+    readonly labels?: Readonly<Record<string, string>> | undefined;
+}
+
+### dist/transformations.d.ts#FrameFieldType
+export type FrameFieldType = "time" | "number" | "string" | "boolean";
+
+### dist/transformations.d.ts#FrameValue
+export type FrameValue = number | string | boolean | null;
+
+### dist/transformations.d.ts#LIMIT_MAX
+export declare const LIMIT_MAX = 10000;
+
+### dist/transformations.d.ts#NEW_TRANSFORM
+export declare const NEW_TRANSFORM: Readonly<Record<TransformId, Transformation>>;
+
+### dist/transformations.d.ts#PanelFrame
+export interface PanelFrame {
+    readonly name: string;
+    readonly fields: readonly FrameField[];
+}
+
+### dist/transformations.d.ts#TRANSFORMS_MAX
+export declare const TRANSFORMS_MAX = 20;
+
+### dist/transformations.d.ts#TRANSFORM_IDS
+export declare const TRANSFORM_IDS: readonly ["reduce", "filterByValue", "organize", "groupBy", "joinByField", "calculateField", "sortBy", "limit"];
+
+### dist/transformations.d.ts#TRANSFORM_TITLES
+export declare const TRANSFORM_TITLES: Readonly<Record<TransformId, {
+    readonly title: string;
+    readonly hint: string;
+}>>;
+
+### dist/transformations.d.ts#TransformId
+export type TransformId = (typeof TRANSFORM_IDS)[number];
+
+### dist/transformations.d.ts#TransformOptions
+export interface TransformOptions {
+    readonly reduce: {
+        readonly calcs: readonly FieldCalc[];
+        readonly labels?: boolean | undefined;
+    };
+    readonly filterByValue: {
+        readonly type: "include" | "exclude";
+        readonly match: "any" | "all";
+        readonly conditions: readonly FilterCondition[];
+    };
+    readonly organize: {
+        readonly exclude: readonly string[];
+        readonly rename: Readonly<Record<string, string>>;
+        readonly order: readonly string[];
+    };
+    readonly groupBy: {
+        readonly by: readonly string[];
+        readonly aggregate: readonly {
+            readonly field: string;
+            readonly calc: FieldCalc;
+        }[];
+    };
+    readonly joinByField: {
+        readonly field?: string | undefined;
+        readonly mode: "outer" | "inner";
+    };
+    readonly calculateField: {
+        readonly mode: "binary";
+        readonly left: string;
+        readonly op: BinaryOp;
+        readonly right: string | number;
+        readonly alias?: string | undefined;
+        readonly replace?: boolean | undefined;
+    } | {
+        readonly mode: "row";
+        readonly calc: FieldCalc;
+        readonly fields?: readonly string[] | undefined;
+        readonly alias?: string | undefined;
+        readonly replace?: boolean | undefined;
+    };
+    readonly sortBy: {
+        readonly field: string;
+        readonly desc?: boolean | undefined;
+    };
+    readonly limit: {
+        readonly count: number;
+    };
+}
+
+### dist/transformations.d.ts#Transformation
+export type Transformation = {
+    [K in TransformId]: {
+        readonly id: K;
+        readonly options: TransformOptions[K];
+        readonly disabled?: boolean | undefined;
+    };
+}[TransformId];
+
+### dist/transformations.d.ts#TransformationsRead
+export interface TransformationsRead {
+    readonly transformations: readonly Transformation[];
+    readonly problems: readonly string[];
+}
+
+### dist/transformations.d.ts#agrees
+export declare const agrees: (value: FrameValue, condition: FilterCondition) => boolean;
+
+### dist/transformations.d.ts#applyTransformation
+export declare const applyTransformation: (frames: readonly PanelFrame[], step: Transformation) => PanelFrame[];
+
+### dist/transformations.d.ts#calcValues
+export declare const calcValues: (values: readonly FrameValue[], how: FieldCalc) => number | null;
+
+### dist/transformations.d.ts#fieldDisplayName
+export declare const fieldDisplayName: (field: Pick<FrameField, "name" | "labels">) => string;
+
+### dist/transformations.d.ts#framesOfAnswer
+export declare const framesOfAnswer: (answer: PanelAnswer) => PanelFrame[];
+
+### dist/transformations.d.ts#framesToSeries
+export declare const framesToSeries: (frames: readonly PanelFrame[]) => SeriesRow[];
+
+### dist/transformations.d.ts#readTransformations
+export declare const readTransformations: (value: unknown) => TransformationsRead;
+
+### dist/transformations.d.ts#rowCount
+export declare const rowCount: (frame: PanelFrame) => number;
+
+### dist/transformations.d.ts#seriesToFrames
+export declare const seriesToFrames: (series: readonly SeriesRow[]) => PanelFrame[];
+
+### dist/transformations.d.ts#transformFrames
+export declare const transformFrames: (frames: readonly PanelFrame[], steps: readonly Transformation[]) => PanelFrame[];

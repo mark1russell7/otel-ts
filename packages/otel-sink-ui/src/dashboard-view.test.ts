@@ -102,6 +102,16 @@ describe("the sample dashboard", () => {
     expect(document.querySelector('[data-section="folded"] button[aria-expanded="false"]')?.textContent).toContain("1 panel");
   });
 
+  it("draws the table of the transformations with the name of its override, and the legend table of a time series", async () => {
+    const table = await until(() => document.querySelector('[data-panel="heap"] [role="table"], [data-panel="heap"] [role="grid"]'), "the table");
+    const text = await until(() => (table.textContent?.includes("Largest") ? table.textContent : undefined), "the column of the override");
+    expect(text).toContain("space");
+    expect(text).toMatch(/[KM]iB/);
+    const legend = await until(() => document.querySelector('[data-panel="delay"] table'), "the legend table");
+    expect(legend.textContent).toContain("Mean");
+    expect(legend.textContent).toContain("Max");
+  });
+
   it("gives the levels of a state with their words, not only a color", () => {
     const words = document.querySelector('[data-type="state-timeline"] [aria-label="Levels"]')?.textContent ?? "";
     expect(words).toMatch(/OK|Warning|Bad/);

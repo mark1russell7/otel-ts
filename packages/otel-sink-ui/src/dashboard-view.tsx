@@ -4,13 +4,14 @@
  * page, with a new trace context for each call. A failed read shows as the record of the failure with its trace. A
  * draw that throws shows its record in its own panel, and the other panels stay. The
  * auto refresh skips a tick while a panel loads, and it pauses while the page is hidden. In the edit mode, each panel
- * has a picker of its type.
+ * has a picker of its type and a button that opens the panel editor.
  */
 import { LoadingState, type GrafanaTheme2 } from "@grafana/data";
 import { Button, Icon, PanelChrome } from "@grafana/ui";
 import { realClock, type Clock } from "@mark1russell7/algebra/clock";
 import { Component, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  allPanels,
   changeType,
   GRID_COLUMNS,
   GRID_UNIT_PX,
@@ -31,6 +32,7 @@ import {
 } from "./dashboard.ts";
 import type { TimeRange } from "./model.ts";
 import { PANEL_TYPES, panelType, type PanelTypeId } from "./panel-types.ts";
+import { PanelEditor } from "./panel-editor.tsx";
 import { PanelDraw } from "./panels.tsx";
 import { colorsOf, useWidth } from "./shared.ts";
 import { durationText } from "./traces.ts";
@@ -77,6 +79,8 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
   useEffect(() => setDashboard(props.dashboard), [props.dashboard]);
   const [reload, setReload] = useState(0);
   const [editing, setEditing] = useState(props.editing === true);
+  /** The id of the panel in the panel editor, or undefined when the editor is closed */
+  const [open, setOpen] = useState<string | undefined>(undefined);
   const [paused, setPaused] = useState(false);
   const loading = useRef(new Set<string>());
   const [ref, width] = useWidth();
@@ -118,6 +122,25 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
   const now = props.now ?? Date.now;
   const column = (width - (GRID_COLUMNS - 1) * GRID_GAP_PX) / GRID_COLUMNS;
   const panelWidth = (w: number): number => (narrow ? width : Math.floor(w * column + (w - 1) * GRID_GAP_PX));
+  const edited = open === undefined ? undefined : allPanels(dashboard).find((panel) => panel.id === open);
+  if (edited !== undefined)
+    return (
+      <PanelEditor
+        panel={edited}
+        query={query}
+        range={range}
+        variables={dashboard.variables}
+        theme={theme}
+        traceparent={traceparent}
+        now={now}
+        onFailure={onFailure}
+        onApply={(panel) => {
+          change(updatePanel(dashboard, edited.id, () => panel));
+          setOpen(undefined);
+        }}
+        onDiscard={() => setOpen(undefined)}
+      />
+    );
   return (
     <div ref={ref} data-view="dashboard" style={{ display: "grid", gap: GRID_GAP_PX }}>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
@@ -169,6 +192,7 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
                         onLoading={onLoading}
                         onFailure={onFailure}
                         onType={(type) => change(updatePanel(dashboard, panel.id, (one) => changeType(one, type)))}
+                        onEdit={() => setOpen(panel.id)}
                       />
                     </div>
                   ))}
@@ -197,7 +221,8 @@ const RowTitle = ({ title, collapsed, count, theme, onToggle }: { readonly title
   );
 };
 
-interface PanelBoxProps {
+/** The props of one panel of a dashboard */
+export interface PanelBoxProps {
   readonly panel: DashboardPanel;
   readonly query: DashboardQuery;
   readonly range: TimeRange;
@@ -212,10 +237,12 @@ interface PanelBoxProps {
   readonly onLoading: (id: string, busy: boolean) => void;
   readonly onFailure: ((failure: PanelFailure) => void) | undefined;
   readonly onType: (type: PanelTypeId) => void;
+  /** This function opens the panel editor. With none, the edit mode has no button "Edit". */
+  readonly onEdit?: (() => void) | undefined;
 }
 
-/** One panel: its chrome, its load and its draw */
-const PanelBox = ({ panel, query, range, variables, theme, width, height, reload, editing, traceparent, now, onLoading, onFailure, onType }: PanelBoxProps): ReactNode => {
+/** One panel: its chrome, its load and its draw. The panel editor draws its preview with it. */
+export const PanelBox = ({ panel, query, range, variables, theme, width, height, reload, editing, traceparent, now, onLoading, onFailure, onType, onEdit }: PanelBoxProps): ReactNode => {
   const request = useMemo(() => panelRequest(panel, range, variables), [panel, range, variables]);
   const key = JSON.stringify(request ?? null);
   const [load, setLoad] = useState<PanelLoad>({ state: "loading" });
@@ -262,7 +289,18 @@ const PanelBox = ({ panel, query, range, variables, theme, width, height, reload
         {...(panel.description === undefined ? {} : { description: panel.description })}
         loadingState={loadingState}
         {...(load.state === "failed" ? { statusMessage: load.failure.message } : {})}
-        actions={editing ? <TypePicker type={panel.type} theme={theme} onPick={onType} /> : undefined}
+        actions={
+          editing ? (
+            <div style={{ display: "flex", gap: 4 }}>
+              {onEdit === undefined ? null : (
+                <Button size="sm" variant="secondary" fill="outline" icon="pen" aria-label={`Edit panel ${panel.title || panel.id}`} onClick={onEdit}>
+                  Edit
+                </Button>
+              )}
+              <TypePicker type={panel.type} theme={theme} onPick={onType} />
+            </div>
+          ) : undefined
+        }
       >
         {(innerWidth, innerHeight) => (
           <div style={{ width: innerWidth, height: innerHeight, overflow: "auto" }}>

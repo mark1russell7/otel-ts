@@ -7,11 +7,15 @@
  */
 import type { Cancel, Clock } from "@mark1russell7/algebra/clock";
 import { booleanOf, fieldOf, isRecord, numberOf, readArray, recordOf, textOf } from "@mark1russell7/optional/read";
+import { fieldConfigOf, type FieldConfig } from "./field-options.ts";
 import { promqlParams, readPromql } from "./metrics.ts";
 import { logqlParams, positionOf, problemOf, readLogql, type LogRow, type SeriesResult, type SinkParams, type SinkRoute, type TimeRange } from "./model.ts";
 import { isPanelType, optionNames, panelType, type PanelTypeId } from "./panel-types.ts";
+import type { QueryLang } from "./panel-query.ts";
 import { flameParams, readFlame, type FlameGraph } from "./profiles.ts";
+import { readTraceql, traceqlParams } from "./traceql.ts";
 import { readTraces, traceParams, type TraceRow } from "./traces.ts";
+import { framesToSeries, readTransformations, seriesToFrames, transformFrames, type PanelFrame, type Transformation } from "./transformations.ts";
 
 /** The count of the columns of the grid */
 export const GRID_COLUMNS = 24;
@@ -30,8 +34,7 @@ export interface GridPos {
   readonly h: number;
 }
 
-/** The query languages of a panel */
-export type QueryLang = "promql" | "logql";
+export type { QueryLang } from "./panel-query.ts";
 
 /** The query of a panel. A query names a variable as `$name` or `${name}`. */
 export interface PanelQuery {
@@ -50,6 +53,10 @@ export interface DashboardPanel {
   readonly query?: PanelQuery | undefined;
   /** The options of the panel. The JSON Schema of each panel type tells its options. */
   readonly options: Readonly<Record<string, unknown>>;
+  /** The field options of the panel: the defaults and the overrides. A panel with none has the options of the first dashboards. */
+  readonly fieldConfig?: FieldConfig | undefined;
+  /** The transformations of the data of the panel, in order */
+  readonly transformations?: readonly Transformation[] | undefined;
 }
 
 /** A row of a dashboard: a title over the panels under it, up to the next row. A folded row keeps its panels in `panels`. */
@@ -104,11 +111,11 @@ export const gridPosOf = (value: unknown): GridPos => {
 const readQuery = (value: unknown): PanelQuery | undefined => {
   const lang = textOf(value, "lang");
   const text = textOf(value, "text");
-  return (lang === "promql" || lang === "logql") && text !== undefined ? { lang, text } : undefined;
+  return (lang === "promql" || lang === "logql" || lang === "traceql") && text !== undefined ? { lang, text } : undefined;
 };
 
-/** This function reads one panel, or gives the problem of the value. */
-const readPanel = (value: unknown, index: number): DashboardPanel | string => {
+/** This function reads one panel, or gives the problem of the value. It adds the problem of each skipped transformation to `problems`. */
+const readPanel = (value: unknown, index: number, problems: string[]): DashboardPanel | string => {
   const type = fieldOf(value, "type");
   const where = `panel ${index + 1}`;
   if (!isRecord(value)) return `${where} is not an object`;
@@ -116,6 +123,10 @@ const readPanel = (value: unknown, index: number): DashboardPanel | string => {
   const id = textOf(value, "id") ?? (numberOf(value, "id") === undefined ? undefined : String(numberOf(value, "id")));
   const query = readQuery(fieldOf(value, "query"));
   const description = textOf(value, "description");
+  const options = recordOf(value, "options") ?? {};
+  const rawConfig = fieldOf(value, "fieldConfig");
+  const transforms = readTransformations(fieldOf(value, "transformations"));
+  for (const problem of transforms.problems) problems.push(`${where}: ${problem}`);
   return {
     id: id ?? `panel-${index + 1}`,
     type,
@@ -123,14 +134,16 @@ const readPanel = (value: unknown, index: number): DashboardPanel | string => {
     ...(description === undefined ? {} : { description }),
     gridPos: gridPosOf(fieldOf(value, "gridPos")),
     ...(query === undefined ? {} : { query }),
-    options: recordOf(value, "options") ?? {},
+    options,
+    ...(rawConfig === undefined ? {} : { fieldConfig: fieldConfigOf({ options: {}, fieldConfig: rawConfig }) }),
+    ...(transforms.transformations.length === 0 ? {} : { transformations: transforms.transformations }),
   };
 };
 
 /** This function reads one row, or gives the problem of the value. */
 const readRow = (value: unknown, index: number, problems: string[]): DashboardRow => {
   const panels = (readArray(fieldOf(value, "panels"), (one) => one) ?? []).flatMap((one, k) => {
-    const panel = readPanel(one, k);
+    const panel = readPanel(one, k, problems);
     if (typeof panel === "string") {
       problems.push(`row ${index + 1}: ${panel}`);
       return [];
@@ -168,7 +181,7 @@ export const readDashboard = (value: unknown): DashboardRead => {
       const row = unique(readRow(one, index, problems));
       return [{ ...row, panels: row.panels.map(unique) }];
     }
-    const panel = readPanel(one, index);
+    const panel = readPanel(one, index, problems);
     if (typeof panel === "string") {
       problems.push(panel);
       return [];
@@ -289,7 +302,8 @@ export const changeType = (panel: DashboardPanel, type: PanelTypeId): DashboardP
   const names = new Set(optionNames(type));
   const kept = Object.fromEntries(Object.entries(panel.options).filter(([name]) => names.has(name)));
   const { query: _query, ...rest } = panel;
-  return { ...(record.data === "series" || record.data === "logs" ? panel : rest), type, options: { ...record.defaults, ...kept } };
+  const keeps = record.data === "series" || record.data === "logs" || (record.data === "traces" && panel.query?.lang === "traceql");
+  return { ...(keeps ? panel : rest), type, options: { ...record.defaults, ...kept } };
 };
 
 /** A variable in a query: `$name` or `${name}` */
@@ -318,6 +332,12 @@ const optionText = (panel: DashboardPanel, name: string): string | undefined => 
 export const panelRequest = (panel: DashboardPanel, range: TimeRange, variables: Readonly<Record<string, string>>): PanelRequest | undefined => {
   const { data } = panelType(panel.type);
   const service = variables["service"] ?? "";
+  if (data === "traces" && panel.query?.lang === "traceql" && panel.query.text.trim() !== "") {
+    return {
+      route: "traceql",
+      params: traceqlParams({ range, query: withVariables(panel.query.text, variables), service, limit: optionNumber(panel, "limit") ?? 20 }),
+    };
+  }
   if (data === "traces") {
     return {
       route: "traces",
@@ -332,7 +352,7 @@ export const panelRequest = (panel: DashboardPanel, range: TimeRange, variables:
     };
   }
   if (data === "flame") return { route: "flame", params: flameParams(range, service) };
-  if (data === "none" || panel.query === undefined || panel.query.text.trim() === "") return undefined;
+  if (data === "none" || panel.query === undefined || panel.query.lang === "traceql" || panel.query.text.trim() === "") return undefined;
   const query = withVariables(panel.query.text, variables);
   if (panel.query.lang === "promql") return { route: "promql", params: promqlParams({ range, query }) };
   return { route: "logql", params: logqlParams({ range, query, limit: data === "logs" ? (optionNumber(panel, "limit") ?? 100) : undefined }) };
@@ -353,6 +373,11 @@ export type PanelAnswer =
 export const panelAnswer = (type: PanelTypeId, request: PanelRequest | undefined, answer: unknown): PanelAnswer => {
   const { data, name } = panelType(type);
   if (data === "none" || request === undefined) return { kind: "none" };
+  if (data === "traces" && request.route === "traceql") {
+    const result = readTraceql(answer);
+    if (result === undefined) throw new Error("The answer of the sink is not a TraceQL answer.");
+    return { kind: "traces", rows: result.traces };
+  }
   if (data === "traces") return { kind: "traces", rows: readTraces(answer) };
   if (data === "flame") return { kind: "flame", graph: readFlame(answer) };
   if (request.route === "promql") {
@@ -529,4 +554,23 @@ export const startRefresh = (options: RefreshOptions): Refresh => {
     },
     counts: () => ({ ...counts }),
   };
+};
+
+/** The data of a panel after its transformations: the data to draw, and the frames of the transformations */
+export interface TransformedAnswer {
+  readonly answer: PanelAnswer;
+  /** The frames after the transformations, or undefined for a panel with no transformation that is on */
+  readonly frames: readonly PanelFrame[] | undefined;
+}
+
+/**
+ * This function applies the transformations of a panel to the series of its answer. The series of the answer are the
+ * series of the frames after the transformations. A table draws the frames. A panel of logs, traces or a flame graph
+ * keeps its answer.
+ */
+export const transformAnswer = (panel: Pick<DashboardPanel, "transformations">, answer: PanelAnswer): TransformedAnswer => {
+  const steps = (panel.transformations ?? []).filter((step) => step.disabled !== true);
+  if (steps.length === 0 || answer.kind !== "series") return { answer, frames: undefined };
+  const frames = transformFrames(seriesToFrames(answer.result.series), steps);
+  return { answer: { kind: "series", result: { ...answer.result, series: framesToSeries(frames) } }, frames };
 };

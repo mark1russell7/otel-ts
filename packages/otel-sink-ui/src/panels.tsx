@@ -7,20 +7,36 @@
 import {
   applyFieldOverrides,
   dateTime,
+  FieldColorModeId,
   FieldType,
   formattedValueToString,
   getValueFormat,
   ThresholdsMode,
   toDataFrame,
   VizOrientation,
+  type DataFrame,
   type DisplayValue,
   type FieldSparkline,
   type GrafanaTheme2,
 } from "@grafana/data";
-import { BarGaugeDisplayMode, GraphDrawStyle, LegendDisplayMode, StackingMode, VisibilityMode } from "@grafana/schema";
-import { BarGauge, BigValue, BigValueColorMode, BigValueGraphMode, Table, TimeSeries } from "@grafana/ui";
-import { useMemo, type CSSProperties, type ReactNode } from "react";
-import type { DashboardPanel, PanelAnswer } from "./dashboard.ts";
+import { BarGaugeDisplayMode, GraphDrawStyle, GraphThresholdsStyleMode, LegendDisplayMode, StackingMode, VisibilityMode } from "@grafana/schema";
+import { BarGauge, BigValue, BigValueColorMode, BigValueGraphMode, Table, TimeSeries, TooltipPlugin2 } from "@grafana/ui";
+import { useMemo, type ComponentProps, type CSSProperties, type ReactNode } from "react";
+import { transformAnswer, type DashboardPanel, type PanelAnswer } from "./dashboard.ts";
+import {
+  displayValue,
+  fieldConfigOf,
+  formatPanelUnit,
+  LEVEL_COLORS,
+  legendOf,
+  optionsFor,
+  tooltipOf,
+  tooltipOrder,
+  type FieldConfig,
+  type FieldOptions,
+  type Thresholds,
+  type ValueDisplay,
+} from "./field-options.ts";
 import { severityName, type LogRow, type SeriesRow, type TimeRange } from "./model.ts";
 import {
   binsOf,
@@ -35,10 +51,6 @@ import {
   runsOf,
   scaleShare,
   slicesOf,
-  stateOf,
-  thresholdLevel,
-  thresholdsOf,
-  valueNamesOf,
   xySeries,
   type Inline,
   type ValueState,
@@ -48,6 +60,7 @@ import { flameLayout, flameValueText, frameHue, shareText } from "./profiles.ts"
 import { colorOf, seriesFrames } from "./query-parts.tsx";
 import { colorsOf, timeText } from "./shared.ts";
 import { durationText, type TraceRow } from "./traces.ts";
+import type { PanelFrame } from "./transformations.ts";
 
 /** The props of the draw of a panel */
 export interface PanelDrawProps {
@@ -61,24 +74,87 @@ export interface PanelDrawProps {
   readonly height: number;
 }
 
-/** This function writes a value with a unit of Grafana, for example `1.50 s` for the unit `s`. */
-export const formatValue = (value: number | undefined, unit: string | undefined): string =>
-  value === undefined || !Number.isFinite(value) ? "No data" : formattedValueToString(getValueFormat(unit ?? "short")(value, undefined));
+/** This function writes a number with a unit of Grafana that is not in `PANEL_UNITS`, for example `12 req/s` for the unit `reqps`. */
+const grafanaText = (value: number, unit: string, decimals: number | undefined): string => formattedValueToString(getValueFormat(unit === "" ? "short" : unit)(value, decimals));
 
-/** The color name of each level in the palette of Grafana */
-const LEVEL_COLOR: Readonly<Record<Level, string>> = { ok: "green", warn: "orange", bad: "red" };
+/**
+ * This function writes a value with its unit, for example `1.5 s` for the unit `s`. A unit of `PANEL_UNITS` writes its
+ * text with `@mark1russell7/quantity`, and another unit of Grafana writes the text of Grafana.
+ */
+export const formatValue = (value: number | undefined, unit: string | undefined, decimals?: number): string =>
+  value === undefined || !Number.isFinite(value) ? "No data" : (formatPanelUnit(value, unit, decimals) ?? grafanaText(value, unit ?? "", decimals));
+
+/** This function gives the options of the value field of a series: the defaults of the panel, then each override that applies. */
+const seriesOptions = (config: FieldConfig, labels: Readonly<Record<string, string>>): FieldOptions => optionsFor(config, { name: "Value", type: "number", labels });
+
+/** This function gives the text and the color of a value with the options of its field. */
+const showValue = (value: number | undefined, options: FieldOptions, range?: { readonly min: number; readonly max: number }): ValueDisplay =>
+  displayValue(value ?? null, options, grafanaText, range);
+
+/** This function gives the writer of the values of a panel: the unit and the decimals of the defaults of the panel. */
+const writerOf = (panel: DashboardPanel): ((value: number | undefined) => string) => {
+  const { unit, decimals } = fieldConfigOf(panel).defaults;
+  return (value) => formatValue(value, unit, decimals);
+};
+
+/** This function gives the thresholds of Grafana of a field, for a BarGauge or the threshold lines of a time series. */
+const grafanaThresholds = (thresholds: Thresholds | undefined, plain: string): { mode: ThresholdsMode; steps: { value: number; color: string }[] } =>
+  thresholds === undefined
+    ? { mode: ThresholdsMode.Absolute, steps: [{ value: -Infinity, color: plain }] }
+    : { mode: thresholds.mode === "percentage" ? ThresholdsMode.Percentage : ThresholdsMode.Absolute, steps: thresholds.steps.map((step) => ({ value: step.value ?? -Infinity, color: step.color })) };
+
+/** This function gives the display value of Grafana of a display: its text, and its color or `plain`. */
+const grafanaDisplay = (theme: GrafanaTheme2, shown: ValueDisplay, value: number | undefined, plain = "green", title?: string): DisplayValue => ({
+  numeric: value ?? Number.NaN,
+  text: shown.text,
+  color: theme.visualization.getColorByName(shown.color ?? plain),
+  ...(title === undefined ? {} : { title }),
+});
+
+/**
+ * This function puts the field options of a panel on the frames of Grafana: the display name, the fixed color and the
+ * thresholds of each field, and a display of each value with the unit, the decimals and the value mappings.
+ */
+const withFieldOptions = (frames: DataFrame[], config: FieldConfig, theme: GrafanaTheme2, lines: boolean): DataFrame[] => {
+  for (const frame of frames) {
+    for (const field of frame.fields) {
+      if (field.type === FieldType.time) continue;
+      const labels = field.labels ?? {};
+      const options = optionsFor(config, { name: field.name, type: field.type === FieldType.number ? "number" : field.type === FieldType.boolean ? "boolean" : "string", labels });
+      if (options.displayName !== undefined) {
+        field.config.displayName = options.displayName;
+        field.state = { ...field.state, displayName: options.displayName };
+      }
+      if (options.color?.mode === "fixed" && options.color.fixedColor !== undefined) field.config.color = { mode: FieldColorModeId.Fixed, fixedColor: options.color.fixedColor };
+      if (options.thresholds !== undefined) {
+        field.config.thresholds = grafanaThresholds(options.thresholds, "green");
+        if (lines) field.config.custom = { ...field.config.custom, thresholdsStyle: { mode: GraphThresholdsStyleMode.Line } };
+      }
+      field.display = (value: unknown): DisplayValue => {
+        const number = typeof value === "number" ? value : undefined;
+        const shown = typeof value === "string" ? displayValue(value, options, grafanaText) : showValue(number, options);
+        return { numeric: number ?? Number.NaN, text: shown.text, ...(shown.color === undefined ? {} : { color: theme.visualization.getColorByName(shown.color) }) };
+      };
+    }
+  }
+  return frames;
+};
+
 
 /** This function gives the color of a state: the color of its level, else the color of a plain mark. */
-const levelColor = (theme: GrafanaTheme2, level: Level | undefined, plain = "blue"): string => theme.visualization.getColorByName(level === undefined ? plain : LEVEL_COLOR[level]);
+const levelColor = (theme: GrafanaTheme2, level: Level | undefined, plain = "blue"): string => theme.visualization.getColorByName(level === undefined ? plain : LEVEL_COLORS[level]);
 
 /** This function gives the text of a state: its name, else its value with the unit, then the word of its level. */
-const stateText = (state: ValueState, value: number, unit: string | undefined): string =>
-  `${state.name ?? formatValue(value, unit)}${state.level === undefined ? "" : ` (${LEVEL_WORD[state.level]})`}`;
+const stateText = (state: ValueState, value: number, write: (value: number) => string): string =>
+  `${state.name ?? write(value)}${state.level === undefined ? "" : ` (${LEVEL_WORD[state.level]})`}`;
 
-const unitOf = (panel: DashboardPanel): string | undefined => {
-  const unit = panel.options["unit"];
-  return typeof unit === "string" && unit !== "" ? unit : undefined;
-};
+/** This function gives the state of a value with the options of its field: the text of a value mapping, and the level of its color. */
+const stateFor =
+  (options: FieldOptions) =>
+  (value: number): ValueState => {
+    const shown = showValue(value, options);
+    return { name: shown.mapped ? shown.text : undefined, level: shown.level };
+  };
 
 const numberOption = (panel: DashboardPanel, name: string, fallback: number): number => {
   const value = panel.options[name];
@@ -115,8 +191,13 @@ const SeriesPanel = ({ panel, series, range, theme, width, height, bars }: Omit<
   const style = bars
     ? { drawStyle: GraphDrawStyle.Bars, fillOpacity: 80, lineWidth: 1, showPoints: VisibilityMode.Never, ...(stacked ? { stacking: { mode: StackingMode.Normal, group: "A" } } : {}) }
     : { drawStyle: GraphDrawStyle.Line, lineWidth: 2, fillOpacity: fill, showPoints: VisibilityMode.Never, spanNulls: false };
-  const unit = unitOf(panel);
-  const frames = useMemo(() => seriesFrames(series, theme, panelSeriesName, style, unit), [series, theme, bars, stacked, fill, unit]);
+  const config = useMemo(() => fieldConfigOf(panel), [panel]);
+  const legend = legendOf(panel.options);
+  const tooltip = tooltipOf(panel.options);
+  const frames = useMemo(() => {
+    const name = (labels: Readonly<Record<string, string>>): string => seriesOptions(config, labels).displayName ?? panelSeriesName(labels);
+    return withFieldOptions(seriesFrames(series, theme, name, style, config.defaults.unit), config, theme, !bars);
+  }, [series, theme, bars, stacked, fill, config]);
   if (series.length === 0) return <Empty theme={theme}>The query gives no series in this range.</Empty>;
   const from = dateTime(range.fromMs);
   const to = dateTime(range.toMs);
@@ -127,36 +208,80 @@ const SeriesPanel = ({ panel, series, range, theme, width, height, bars }: Omit<
       height={height}
       timeRange={{ from, to, raw: { from, to } }}
       timeZone="browser"
-      legend={{ showLegend: series.length > 1 && height > 140, displayMode: LegendDisplayMode.List, placement: "bottom", calcs: [] }}
-    />
+      legend={{
+        showLegend: legend.showLegend && height > 140 && (series.length > 1 || legend.calcs.length > 0),
+        displayMode: legend.displayMode === "table" ? LegendDisplayMode.Table : LegendDisplayMode.List,
+        placement: legend.placement,
+        calcs: [...legend.calcs],
+      }}
+    >
+      {(builder, aligned) =>
+        tooltip.mode === "none" ? null : (
+            <TooltipPlugin2
+              config={builder}
+              hoverMode={(tooltip.mode === "single" ? 0 : 1) as ComponentProps<typeof TooltipPlugin2>["hoverMode"]}
+              render={(_u, dataIdxs, seriesIdx) => <SeriesTooltip frame={aligned} dataIdxs={dataIdxs} seriesIdx={tooltip.mode === "single" ? seriesIdx : null} sort={tooltip.sort} theme={theme} />}
+            />
+          )
+      }
+    </TimeSeries>
   );
 };
 
-/** The values of the series of a panel: the name, the value by the reducer, and the points */
+/** The tooltip of a time series: the time of the pointer, and the value of each series, or of the nearest series */
+const SeriesTooltip = ({
+  frame,
+  dataIdxs,
+  seriesIdx,
+  sort,
+  theme,
+}: {
+  readonly frame: DataFrame;
+  readonly dataIdxs: readonly (number | null)[];
+  readonly seriesIdx: number | null;
+  readonly sort: "none" | "asc" | "desc";
+  readonly theme: GrafanaTheme2;
+}): ReactNode => {
+  const at = dataIdxs.find((i) => i !== null) ?? null;
+  const time = at === null ? undefined : frame.fields[0]?.values[at];
+  const rows = frame.fields.flatMap((field, i) => {
+    if (i === 0 || field.type !== FieldType.number || (seriesIdx !== null && i !== seriesIdx)) return [];
+    const index = dataIdxs[i] ?? at;
+    const value = index === null ? undefined : field.values[index];
+    const number = typeof value === "number" ? value : undefined;
+    const shown = field.display?.(value);
+    return [{ name: field.state?.displayName ?? field.name, value: number, text: shown === undefined ? String(value ?? "") : formattedValueToString(shown), color: field.config.color?.fixedColor ?? "text" }];
+  });
+  const c = colorsOf(theme);
+  return (
+    <div data-testid="series-tooltip" style={{ padding: 6, background: c.canvas, border: `1px solid ${c.border}`, fontSize: theme.typography.bodySmall.fontSize, display: "grid", gap: 2 }}>
+      {typeof time === "number" ? <strong>{timeText(time)}</strong> : null}
+      {tooltipOrder(rows, sort).map((row) => (
+        <span key={row.name} style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 2, background: theme.visualization.getColorByName(row.color) }} />
+          <span style={{ flex: "1 1 auto" }}>{row.name}</span>
+          <span>{row.text}</span>
+        </span>
+      ))}
+    </div>
+  );
+};
+
+/** The values of the series of a panel: the name, the value by the reducer, the points and the field options of the series */
 interface Reduced {
   readonly name: string;
   readonly value: number | undefined;
   readonly series: SeriesRow;
+  readonly options: FieldOptions;
 }
 
 const reducedOf = (panel: DashboardPanel, series: readonly SeriesRow[]): Reduced[] => {
   const reducer = reducerOf(panel.options["reduce"]);
-  return series.map((one) => ({ name: panelSeriesName(one.labels), value: reduceSeries(one.points, reducer), series: one }));
-};
-
-/** This function gives the display value of Grafana of a value: its text with the unit, and the color of its state. */
-const displayOf = (panel: DashboardPanel, theme: GrafanaTheme2, value: number | undefined, title?: string): DisplayValue => {
-  const numeric = value ?? Number.NaN;
-  const state = value === undefined ? { name: undefined, level: undefined } : stateOf(value, valueNamesOf(panel.options), thresholdsOf(panel.options));
-  const formatted = value === undefined ? { text: "No data" } : getValueFormat(unitOf(panel) ?? "short")(value, undefined);
-  return {
-    numeric,
-    text: state.name ?? formatted.text,
-    ...(state.name === undefined && formatted.prefix !== undefined ? { prefix: formatted.prefix } : {}),
-    ...(state.name === undefined && formatted.suffix !== undefined ? { suffix: formatted.suffix } : {}),
-    color: levelColor(theme, state.level, "green"),
-    ...(title === undefined ? {} : { title }),
-  };
+  const config = fieldConfigOf(panel);
+  return series.map((one) => {
+    const options = seriesOptions(config, one.labels);
+    return { name: options.displayName ?? panelSeriesName(one.labels), value: reduceSeries(one.points, reducer), series: one, options };
+  });
 };
 
 /** The trend of a stat: the fields of one series, as Grafana gives them to a sparkline */
@@ -185,11 +310,11 @@ const StatPanel = ({ panel, series, theme, width, height }: Omit<PanelDrawProps,
   const values = reducedOf(panel, series).slice(0, 4);
   if (values.length === 0) return <Empty theme={theme}>No data</Empty>;
   const each = Math.max(40, Math.floor(width / values.length));
-  const thresholds = thresholdsOf(panel.options);
   return (
     <div style={{ display: "flex", height }}>
       {values.map((one) => {
-        const level = one.value === undefined ? undefined : thresholdLevel(one.value, thresholds);
+        const shown = showValue(one.value, one.options);
+        const level = shown.level;
         const sparkline = panel.options["graph"] === false ? undefined : sparklineOf(one.series, theme);
         return (
           <div key={one.name} data-stat={one.name} title={level === undefined ? one.name : `${one.name}: ${LEVEL_WORD[level]}`} style={{ position: "relative" }}>
@@ -197,7 +322,7 @@ const StatPanel = ({ panel, series, theme, width, height }: Omit<PanelDrawProps,
               theme={theme}
               width={each}
               height={height}
-              value={displayOf(panel, theme, one.value, values.length > 1 ? one.name : undefined)}
+              value={grafanaDisplay(theme, shown, one.value, "green", values.length > 1 ? one.name : undefined)}
               {...(sparkline === undefined ? {} : { sparkline })}
               colorMode={BigValueColorMode.Value}
               graphMode={sparkline === undefined ? BigValueGraphMode.None : BigValueGraphMode.Area}
@@ -221,54 +346,80 @@ const BarGaugePanel = ({ panel, series, theme, width, height }: Omit<PanelDrawPr
   const vertical = panel.options["orientation"] === "vertical";
   const mode = panel.options["mode"] === "basic" ? BarGaugeDisplayMode.Basic : panel.options["mode"] === "lcd" ? BarGaugeDisplayMode.Lcd : BarGaugeDisplayMode.Gradient;
   const found = values.flatMap((v) => (v.value === undefined ? [] : [v.value]));
-  const min = numberOption(panel, "min", Math.min(0, ...found));
-  const max = numberOption(panel, "max", Math.max(1, ...found));
-  const thresholds = thresholdsOf(panel.options);
-  const display = (value: unknown): DisplayValue => displayOf(panel, theme, typeof value === "number" ? value : undefined);
   const itemW = vertical ? Math.max(24, Math.floor(width / values.length) - 4) : width;
   const itemH = vertical ? height : Math.max(20, Math.floor(height / values.length) - 4);
   return (
     <div style={{ display: "flex", flexDirection: vertical ? "row" : "column", gap: 4 }}>
       {values.map((one) => {
-        const level = one.value === undefined ? undefined : thresholdLevel(one.value, thresholds);
+        const min = one.options.min ?? Math.min(0, ...found);
+        const max = one.options.max ?? Math.max(1, ...found);
+        const shown = showValue(one.value, one.options, { min, max });
+        const level = shown.level;
+        const plain = one.options.thresholds === undefined ? "blue" : "green";
+        const display = (value: unknown): DisplayValue => {
+          const number = typeof value === "number" ? value : undefined;
+          return grafanaDisplay(theme, showValue(number, one.options, { min, max }), number, plain);
+        };
         return (
-          <div key={one.name} data-bar={one.name} title={`${one.name}: ${formatValue(one.value, unitOf(panel))}${level === undefined ? "" : ` (${LEVEL_WORD[level]})`}`}>
+          <div key={one.name} data-bar={one.name} data-level={level ?? "none"} title={`${one.name}: ${shown.text}${level === undefined ? "" : ` (${LEVEL_WORD[level]})`}`}>
             <BarGauge
               theme={theme}
               width={itemW}
               height={itemH}
-              field={{ min, max, thresholds: { mode: ThresholdsMode.Absolute, steps: [{ value: -Infinity, color: thresholds.length === 0 ? "blue" : "green" }, ...thresholds.map((t) => ({ value: t.value, color: LEVEL_COLOR[t.level] }))] } }}
+              field={{ min, max, thresholds: grafanaThresholds(one.options.thresholds, plain) }}
               display={display}
-              value={{ ...displayOf(panel, theme, one.value, one.name), percent: scaleShare(one.value ?? min, min, max) }}
+              value={{ ...grafanaDisplay(theme, shown, one.value, plain, one.name), percent: scaleShare(one.value ?? min, min, max) }}
               orientation={vertical ? VizOrientation.Vertical : VizOrientation.Horizontal}
               displayMode={mode}
             />
           </div>
         );
       })}
-      <LevelLegend theme={theme} levels={levelsIn(values.flatMap((v) => (v.value === undefined ? [] : [{ name: undefined, level: thresholdLevel(v.value, thresholds) }])))} />
+      <LevelLegend theme={theme} levels={levelsIn(values.map((v) => ({ name: undefined, level: showValue(v.value, v.options).level })))} />
     </div>
   );
 };
 
-/** A table: the Table of @grafana/ui, with one row for each series, its labels and its value */
-const TablePanel = ({ panel, series, theme, width, height }: Omit<PanelDrawProps, "answer" | "range"> & { readonly series: readonly SeriesRow[] }): ReactNode => {
-  const unit = unitOf(panel);
+/** The type of Grafana of the type of a field of a frame */
+const GRAFANA_TYPE = { time: FieldType.time, number: FieldType.number, string: FieldType.string, boolean: FieldType.boolean } as const;
+
+/** A table: the Table of @grafana/ui, with one row for each series, its labels and its value. With transformations, it shows the frames of the transformations. */
+const TablePanel = ({ panel, series, frames, theme, width, height }: Omit<PanelDrawProps, "answer" | "range"> & { readonly series: readonly SeriesRow[]; readonly frames: readonly PanelFrame[] | undefined }): ReactNode => {
   const byName = panel.options["sort"] === "name";
+  const config = useMemo(() => fieldConfigOf(panel), [panel]);
   const frame = useMemo(() => {
-    const rows = reducedOf(panel, series).sort((a, b) => (byName ? (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) : (b.value ?? -Infinity) - (a.value ?? -Infinity)));
-    const keys = [...new Set(rows.flatMap((r) => Object.keys(r.series.labels)))].filter((k) => k !== "__name__").sort();
-    const data = toDataFrame({
-      fields: [
-        ...keys.map((key) => ({ name: key, type: FieldType.string, values: rows.map((r) => r.series.labels[key] ?? "") })),
-        { name: "Value", type: FieldType.number, values: rows.map((r) => r.value ?? null), config: unit === undefined ? {} : { unit } },
-      ],
-    });
-    return applyFieldOverrides({ data: [data], fieldConfig: { defaults: {}, overrides: [] }, replaceVariables: (v: string) => v, theme, timeZone: "browser" })[0];
-  }, [series, theme, unit, byName, panel.options["reduce"]]);
-  if (series.length === 0 || frame === undefined) return <Empty theme={theme}>The query gives no series in this range.</Empty>;
+    let data: DataFrame;
+    if (frames !== undefined) {
+      const first = frames[0];
+      if (first === undefined) return undefined;
+      data = toDataFrame({ name: first.name, fields: first.fields.map((f) => ({ name: f.name, type: GRAFANA_TYPE[f.type], values: [...f.values], ...(f.labels === undefined ? {} : { labels: { ...f.labels } }) })) });
+    } else {
+      const rows = reducedOf(panel, series).sort((a, b) => (byName ? (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) : (b.value ?? -Infinity) - (a.value ?? -Infinity)));
+      const keys = [...new Set(rows.flatMap((r) => Object.keys(r.series.labels)))].filter((k) => k !== "__name__").sort();
+      data = toDataFrame({
+        fields: [
+          ...keys.map((key) => ({ name: key, type: FieldType.string, values: rows.map((r) => r.series.labels[key] ?? "") })),
+          { name: "Value", type: FieldType.number, values: rows.map((r) => r.value ?? null) },
+        ],
+      });
+    }
+    const [done] = applyFieldOverrides({ data: [data], fieldConfig: { defaults: {}, overrides: [] }, replaceVariables: (v: string) => v, theme, timeZone: "browser" });
+    return done === undefined ? undefined : withFieldOptions([done], config, theme, false)[0];
+  }, [series, frames, theme, config, byName, panel.options["reduce"]]);
+  if (frame === undefined || (frames === undefined && series.length === 0)) return <Empty theme={theme}>{frames === undefined ? "The query gives no series in this range." : "The transformations give no frame."}</Empty>;
   // The default least width of a column is 150 px: a narrow panel then hides its last columns.
-  return <Table data={frame} width={width} height={height} columnMinWidth={Math.max(40, Math.floor(width / (frame.fields.length + 1)))} ariaLabel={panel.title || "Table"} />;
+  const more = frames !== undefined && frames.length > 1;
+  const tableHeight = more ? Math.max(40, height - 20) : height;
+  return (
+    <>
+      {more ? (
+        <p data-testid="frames-note" style={{ margin: 0, height: 20, color: colorsOf(theme).muted, fontSize: theme.typography.bodySmall.fontSize }}>
+          {`The table shows frame 1 of ${frames.length}. A Join or Reduce transformation makes one frame.`}
+        </p>
+      ) : null}
+      <Table data={frame} width={width} height={tableHeight} columnMinWidth={Math.max(40, Math.floor(width / (frame.fields.length + 1)))} ariaLabel={panel.title || "Table"} />
+    </>
+  );
 };
 
 /** The polar point of an angle on a circle, with 0 at the top and the angle clockwise */
@@ -290,9 +441,6 @@ const arcPath = (cx: number, cy: number, r: number, inner: number, a0: number, a
 const GaugePanel = ({ panel, series, theme, width, height }: Omit<PanelDrawProps, "answer" | "range"> & { readonly series: readonly SeriesRow[] }): ReactNode => {
   const values = reducedOf(panel, series).slice(0, 4);
   if (values.length === 0) return <Empty theme={theme}>No data</Empty>;
-  const min = numberOption(panel, "min", 0);
-  const max = numberOption(panel, "max", 1);
-  const thresholds = thresholdsOf(panel.options);
   const c = colorsOf(theme);
   const each = Math.floor(width / values.length);
   const size = Math.max(40, Math.min(each, height));
@@ -302,14 +450,17 @@ const GaugePanel = ({ panel, series, theme, width, height }: Omit<PanelDrawProps
   return (
     <div style={{ display: "flex", justifyContent: "space-around" }}>
       {values.map((one) => {
+        const min = one.options.min ?? 0;
+        const max = one.options.max ?? 1;
         const share = scaleShare(one.value ?? min, min, max);
-        const state = one.value === undefined ? { name: undefined, level: undefined } : stateOf(one.value, valueNamesOf(panel.options), thresholds);
-        const text = one.value === undefined ? "No data" : (state.name ?? formatValue(one.value, unitOf(panel)));
+        const shown = showValue(one.value, one.options, { min, max });
+        const state = { level: shown.level };
+        const text = shown.text;
         return (
           <svg key={one.name} role="img" aria-label={`${one.name}: ${text}${state.level === undefined ? "" : `, ${LEVEL_WORD[state.level]}`}`} width={each} height={size} data-gauge={one.name}>
             <title>{`${one.name}: ${text}`}</title>
             <path d={arcPath(each / 2, size / 2 + 6, r, r * 0.78, start, start + whole)} fill={c.border} />
-            {share > 0 ? <path data-share={share.toFixed(3)} d={arcPath(each / 2, size / 2 + 6, r, r * 0.78, start, start + whole * share)} fill={levelColor(theme, state.level, "green")} /> : null}
+            {share > 0 ? <path data-share={share.toFixed(3)} d={arcPath(each / 2, size / 2 + 6, r, r * 0.78, start, start + whole * share)} fill={shown.color === undefined ? levelColor(theme, state.level, "green") : theme.visualization.getColorByName(shown.color)} /> : null}
             <text x={each / 2} y={size / 2 + 6} textAnchor="middle" dominantBaseline="middle" fill={c.text} fontSize={Math.max(11, r / 3)}>
               {text}
             </text>
@@ -331,6 +482,7 @@ const PiePanel = ({ panel, series, theme, width, height }: Omit<PanelDrawProps, 
   const size = Math.max(60, Math.min(narrow ? width : width * 0.55, narrow ? height * 0.6 : height));
   const r = size / 2 - 4;
   const inner = panel.options["donut"] === true ? r * 0.55 : 0;
+  const write = writerOf(panel);
   let angle = 0;
   const c = colorsOf(theme);
   return (
@@ -342,7 +494,7 @@ const PiePanel = ({ panel, series, theme, width, height }: Omit<PanelDrawProps, 
           const color = slice.other ? c.muted : theme.visualization.getColorByName(colorOf(i));
           return (
             <path key={slice.name} data-slice={slice.name} d={arcPath(size / 2, size / 2, r, inner, from, angle)} fill={color} stroke={c.canvas} strokeWidth={1}>
-              <title>{`${slice.name}: ${formatValue(slice.value, unitOf(panel))}, ${shareText(slice.share, 1)}`}</title>
+              <title>{`${slice.name}: ${write(slice.value)}, ${shareText(slice.share, 1)}`}</title>
             </path>
           );
         })}
@@ -376,10 +528,9 @@ const RowFrame = ({ width, label, rows, children }: { readonly width: number; re
 /** A state timeline: the spans of the states of each series as bands, each with its value or name and its level */
 const StateTimelinePanel = ({ panel, series, range, theme, width }: Omit<PanelDrawProps, "answer" | "height"> & { readonly series: readonly SeriesRow[] }): ReactNode => {
   const shown = series.slice(0, 12);
-  const unit = unitOf(panel);
-  const names = valueNamesOf(panel.options);
-  const thresholds = thresholdsOf(panel.options);
-  const runs = shown.map((one) => runsOf(one.points, (value) => stateOf(value, names, thresholds)));
+  const config = fieldConfigOf(panel);
+  const options = shown.map((one) => seriesOptions(config, one.labels));
+  const runs = shown.map((one, i) => runsOf(one.points, stateFor(options[i] ?? config.defaults)));
   if (shown.length === 0) return <Empty theme={theme}>The query gives no series in this range.</Empty>;
   const c = colorsOf(theme);
   const left = nameWidth(width);
@@ -396,7 +547,7 @@ const StateTimelinePanel = ({ panel, series, range, theme, width }: Omit<PanelDr
               {(runs[i] ?? []).map((run) => {
                 const x = left + 4 + (Math.max(0, run.fromMs - range.fromMs) / span) * band;
                 const w = Math.max(1, ((Math.min(range.toMs, run.toMs) - Math.max(range.fromMs, run.fromMs)) / span) * band);
-                const text = stateText(run, run.value, unit);
+                const text = stateText(run, run.value, (value) => showValue(value, options[i] ?? config.defaults).text);
                 return (
                   <g key={run.fromMs} data-run={run.level ?? "none"}>
                     <rect x={x} y={0} width={w} height={row} fill={levelColor(theme, run.level)} opacity={0.85}>
@@ -423,11 +574,10 @@ const StateTimelinePanel = ({ panel, series, range, theme, width }: Omit<PanelDr
 const StatusHistoryPanel = ({ panel, series, range, theme, width }: Omit<PanelDrawProps, "answer" | "height"> & { readonly series: readonly SeriesRow[] }): ReactNode => {
   const shown = series.slice(0, 12);
   if (shown.length === 0) return <Empty theme={theme}>The query gives no series in this range.</Empty>;
-  const unit = unitOf(panel);
-  const names = valueNamesOf(panel.options);
-  const thresholds = thresholdsOf(panel.options);
+  const config = fieldConfigOf(panel);
+  const options = shown.map((one) => seriesOptions(config, one.labels));
   const columns = numberOption(panel, "columns", 24);
-  const cells = shown.map((one) => cellsOf(one.points, range.fromMs, range.toMs, columns).map((cell) => ({ ...cell, ...stateOf(cell.value, names, thresholds) })));
+  const cells = shown.map((one, i) => cellsOf(one.points, range.fromMs, range.toMs, columns).map((cell) => ({ ...cell, ...stateFor(options[i] ?? config.defaults)(cell.value) })));
   const c = colorsOf(theme);
   const left = nameWidth(width);
   const span = Math.max(1, range.toMs - range.fromMs);
@@ -445,7 +595,7 @@ const StatusHistoryPanel = ({ panel, series, range, theme, width }: Omit<PanelDr
                 const w = Math.max(1, ((cell.toMs - cell.fromMs) / span) * band - 2);
                 return (
                   <rect key={cell.fromMs} data-cell={cell.level ?? "none"} x={x} y={0} width={w} height={row} rx={2} fill={levelColor(theme, cell.level)} opacity={0.85}>
-                    <title>{`${stateText(cell, cell.value, unit)} at ${timeText(cell.fromMs)}`}</title>
+                    <title>{`${stateText(cell, cell.value, (value) => showValue(value, options[i] ?? config.defaults).text)} at ${timeText(cell.fromMs)}`}</title>
                   </rect>
                 );
               })}
@@ -479,7 +629,7 @@ const HeatmapPanel = ({ panel, series, range, theme, width, height }: Omit<Panel
   const row = Math.max(6, Math.min(24, Math.floor((height - 20) / shown.length)));
   const color = theme.visualization.getColorByName("orange");
   const span = Math.max(1, range.toMs - range.fromMs);
-  const unit = unitOf(panel);
+  const unit = writerOf(panel);
   return (
     <>
       <svg role="img" aria-label={`Heatmap of ${shown.length} series`} width={width} height={shown.length * row}>
@@ -501,14 +651,14 @@ const HeatmapPanel = ({ panel, series, range, theme, width, height }: Omit<Panel
                 fill={color}
                 opacity={high > low ? 0.08 + 0.92 * scaleShare(cell.value, low, high) : 0.6}
               >
-                <title>{`${panelSeriesName(one.labels)}: ${formatValue(cell.value, unit)} at ${timeText(cell.fromMs)}`}</title>
+                <title>{`${panelSeriesName(one.labels)}: ${unit(cell.value)} at ${timeText(cell.fromMs)}`}</title>
               </rect>
             ))}
           </g>
         ))}
       </svg>
       <p style={{ margin: "4px 0 0", color: c.muted, fontSize: theme.typography.bodySmall.fontSize }}>
-        Light: {formatValue(low, unit)} · Dark: {formatValue(high, unit)}
+        Light: {unit(low)} · Dark: {unit(high)}
       </p>
     </>
   );
@@ -525,7 +675,7 @@ const HistogramPanel = ({ panel, series, theme, width, height }: Omit<PanelDrawP
   const most = extentOf(bins.map((b) => b.count))?.high ?? 0;
   const plot = Math.max(20, height - 22);
   const w = width / bins.length;
-  const unit = unitOf(panel);
+  const unit = writerOf(panel);
   const color = theme.visualization.getColorByName("blue");
   return (
     <svg role="img" aria-label={`Histogram of ${bins.length} bins`} width={width} height={plot + 20}>
@@ -533,16 +683,16 @@ const HistogramPanel = ({ panel, series, theme, width, height }: Omit<PanelDrawP
         const h = most === 0 ? 0 : (bin.count / most) * plot;
         return (
           <rect key={bin.from} data-bin={bin.count} x={i * w + 1} y={plot - h} width={Math.max(1, w - 2)} height={h} fill={color} opacity={0.85}>
-            <title>{`${formatValue(bin.from, unit)} to ${formatValue(bin.to, unit)}: ${bin.count}`}</title>
+            <title>{`${unit(bin.from)} to ${unit(bin.to)}: ${bin.count}`}</title>
           </rect>
         );
       })}
       <line x1={0} x2={width} y1={plot} y2={plot} stroke={c.border} />
       <text x={0} y={plot + 14} fill={c.muted} fontSize={11}>
-        {formatValue(bins[0]?.from, unit)}
+        {unit(bins[0]?.from)}
       </text>
       <text x={width} y={plot + 14} textAnchor="end" fill={c.muted} fontSize={11}>
-        {formatValue(bins.at(-1)?.to, unit)}
+        {unit(bins.at(-1)?.to)}
       </text>
     </svg>
   );
@@ -560,7 +710,7 @@ const XyPanel = ({ panel, series, theme, width, height }: Omit<PanelDrawProps, "
   const sx = (x: number): number => pad + scaleShare(x, x0, x1) * (width - pad - 8);
   const sy = (y: number): number => height - pad - scaleShare(y, y0, y1) * (height - pad - 8);
   const xName = series[0] === undefined ? "x" : panelSeriesName(series[0].labels);
-  const unit = unitOf(panel);
+  const unit = writerOf(panel);
   const xUnit = typeof panel.options["xUnit"] === "string" ? panel.options["xUnit"] : undefined;
   return (
     <svg role="img" aria-label={`XY chart of ${sets.length} series against ${xName}`} width={width} height={height}>
@@ -570,7 +720,7 @@ const XyPanel = ({ panel, series, theme, width, height }: Omit<PanelDrawProps, "
         <g key={set.name} data-xy={set.name} fill={theme.visualization.getColorByName(colorOf(i + 1))}>
           {set.pairs.map(([x, y], k) => (
             <circle key={k} cx={sx(x)} cy={sy(y)} r={3}>
-              <title>{`${set.name}: ${formatValue(y, unit)} at ${xName} ${formatValue(x, xUnit)}`}</title>
+              <title>{`${set.name}: ${unit(y)} at ${xName} ${formatValue(x, xUnit)}`}</title>
             </circle>
           ))}
         </g>
@@ -595,7 +745,7 @@ const NodeGraphPanel = ({ panel, series, theme, width, height }: Omit<PanelDrawP
   const r = Math.max(30, Math.min(width, height) / 2 - 40);
   const place = new Map(graph.nodes.map((node, i) => [node.id, polar(width / 2, height / 2, graph.nodes.length === 1 ? 0 : r, (i / graph.nodes.length) * Math.PI * 2)] as const));
   const node = 16;
-  const unit = unitOf(panel);
+  const unit = writerOf(panel);
   const line = theme.visualization.getColorByName("blue");
   return (
     <svg role="img" aria-label={`Node graph of ${graph.nodes.length} services and ${graph.edges.length} calls`} width={width} height={height}>
@@ -612,7 +762,7 @@ const NodeGraphPanel = ({ panel, series, theme, width, height }: Omit<PanelDrawP
         return (
           <g key={`${edge.from}>${edge.to}`} data-edge={`${edge.from}>${edge.to}`}>
             <line x1={ax + ux * node} y1={ay + uy * node} x2={bx - ux * node} y2={by - uy * node} stroke={line} strokeWidth={1.5} markerEnd={`url(#arrow-${panel.id})`}>
-              <title>{`${edge.from} to ${edge.to}: ${formatValue(edge.value, unit)}`}</title>
+              <title>{`${edge.from} to ${edge.to}: ${unit(edge.value)}`}</title>
             </line>
           </g>
         );
@@ -622,7 +772,7 @@ const NodeGraphPanel = ({ panel, series, theme, width, height }: Omit<PanelDrawP
         return (
           <g key={one.id} data-node={one.id}>
             <circle cx={x} cy={y} r={node} fill={c.canvas} stroke={theme.visualization.getColorByName("green")} strokeWidth={2}>
-              <title>{`${one.id}: ${formatValue(one.total, unit)}`}</title>
+              <title>{`${one.id}: ${unit(one.total)}`}</title>
             </circle>
             <text x={x} y={y + node + 12} textAnchor="middle" fill={c.text} fontSize={11}>
               {one.id}
@@ -789,7 +939,8 @@ export const PanelDraw = ({ panel, answer, range, theme, width, height }: PanelD
   if (answer.kind === "traces") return <TracesPanel rows={answer.rows} theme={theme} />;
   if (answer.kind === "flame") return <FlamePanel answer={answer} theme={theme} width={width} />;
   if (answer.kind === "none") return <Empty theme={theme}>The panel has no query.</Empty>;
-  const series = answer.result.series;
+  const transformed = transformAnswer(panel, answer);
+  const series = transformed.answer.kind === "series" ? transformed.answer.result.series : [];
   const base = { panel, series, theme, width, height };
   switch (panel.type) {
     case "timeseries":
@@ -803,7 +954,7 @@ export const PanelDraw = ({ panel, answer, range, theme, width, height }: PanelD
     case "bargauge":
       return <BarGaugePanel {...base} />;
     case "table":
-      return <TablePanel {...base} />;
+      return <TablePanel {...base} frames={transformed.frames} />;
     case "piechart":
       return <PiePanel {...base} />;
     case "state-timeline":
