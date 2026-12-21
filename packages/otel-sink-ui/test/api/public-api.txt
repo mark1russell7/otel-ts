@@ -6,6 +6,11 @@
 
 ## . (dist/index.d.ts): names
 
+EXEMPLAR_SERIES_LIMIT: dist/exemplars.d.ts#EXEMPLAR_SERIES_LIMIT
+Exemplar: dist/exemplars.d.ts#Exemplar
+ExemplarMark: dist/exemplars.d.ts#ExemplarMark
+ExemplarResult: dist/exemplars.d.ts#ExemplarResult
+ExemplarSeriesRow: dist/exemplars.d.ts#ExemplarSeriesRow
 GRAPH_BOX: dist/service-graph.d.ts#GRAPH_BOX
 GRAPH_EDGE_LIMIT: dist/service-graph.d.ts#GRAPH_EDGE_LIMIT
 GRAPH_MAX_RANGE_MS: dist/service-graph.d.ts#GRAPH_MAX_RANGE_MS
@@ -28,6 +33,8 @@ LogqlFilter: dist/model.d.ts#LogqlFilter
 LogqlLogsResult: dist/model.d.ts#LogqlLogsResult
 LogqlResult: dist/model.d.ts#LogqlResult
 LogqlSeriesResult: dist/model.d.ts#LogqlSeriesResult
+MARK_SIZE: dist/exemplars.d.ts#MARK_SIZE
+MAX_MARKS: dist/exemplars.d.ts#MAX_MARKS
 METRIC_NAME_LIMIT: dist/metrics.d.ts#METRIC_NAME_LIMIT
 MIN_RANGE_MS: dist/range.d.ts#MIN_RANGE_MS
 MetricName: dist/metrics.d.ts#MetricName
@@ -109,6 +116,10 @@ edgeMiddle: dist/service-graph.d.ts#edgeMiddle
 edgePath: dist/service-graph.d.ts#edgePath
 errorShareText: dist/service-graph.d.ts#errorShareText
 eventPlace: dist/traces.d.ts#eventPlace
+exemplarCountText: dist/exemplars.d.ts#exemplarCountText
+exemplarMarks: dist/exemplars.d.ts#exemplarMarks
+exemplarParams: dist/exemplars.d.ts#exemplarParams
+exemplarText: dist/exemplars.d.ts#exemplarText
 graphLayout: dist/service-graph.d.ts#graphLayout
 graphRangeClipped: dist/service-graph.d.ts#graphRangeClipped
 histogramQueries: dist/metrics.d.ts#histogramQueries
@@ -123,6 +134,7 @@ linkedTraces: dist/traces.d.ts#linkedTraces
 logParams: dist/model.d.ts#logParams
 logVolume: dist/model.d.ts#logVolume
 logqlParams: dist/model.d.ts#logqlParams
+markPlace: dist/exemplars.d.ts#markPlace
 mergeTail: dist/tail.d.ts#mergeTail
 metricDetail: dist/metrics.d.ts#metricDetail
 metricNameParams: dist/metrics.d.ts#metricNameParams
@@ -143,6 +155,7 @@ queryTracePage: dist/traces.d.ts#queryTracePage
 rangeOf: dist/model.d.ts#rangeOf
 rangeText: dist/range.d.ts#rangeText
 rateText: dist/service-graph.d.ts#rateText
+readExemplars: dist/exemplars.d.ts#readExemplars
 readLabelRows: dist/labels.d.ts#readLabelRows
 readLink: dist/link.d.ts#readLink
 readLogPage: dist/model.d.ts#readLogPage
@@ -190,6 +203,7 @@ spanSetText: dist/traceql.d.ts#spanSetText
 startTail: dist/tail.d.ts#startTail
 tailKey: dist/tail.d.ts#tailKey
 tailParams: dist/tail.d.ts#tailParams
+thinMarks: dist/exemplars.d.ts#thinMarks
 traceParams: dist/traces.d.ts#traceParams
 traceqlCountText: dist/traceql.d.ts#traceqlCountText
 traceqlParams: dist/traceql.d.ts#traceqlParams
@@ -218,6 +232,65 @@ mount: dist/mount.d.ts#mount
 file ./bundle: dist/bundle/otel-sink-ui.js
 
 ## Declarations
+
+### dist/exemplars.d.ts#EXEMPLAR_SERIES_LIMIT
+export declare const EXEMPLAR_SERIES_LIMIT = 100;
+
+### dist/exemplars.d.ts#Exemplar
+export interface Exemplar {
+    readonly timeMs: number;
+    readonly value: number;
+    readonly traceId: string;
+    readonly spanId?: string;
+}
+
+### dist/exemplars.d.ts#ExemplarMark
+export interface ExemplarMark extends Exemplar {
+    readonly series: number;
+    readonly labels: Readonly<Record<string, string>>;
+}
+
+### dist/exemplars.d.ts#ExemplarResult
+export interface ExemplarResult {
+    readonly series: readonly ExemplarSeriesRow[];
+    readonly truncated: boolean;
+}
+
+### dist/exemplars.d.ts#ExemplarSeriesRow
+export interface ExemplarSeriesRow {
+    readonly labels: Readonly<Record<string, string>>;
+    readonly exemplars: readonly Exemplar[];
+}
+
+### dist/exemplars.d.ts#MARK_SIZE
+export declare const MARK_SIZE = 9;
+
+### dist/exemplars.d.ts#MAX_MARKS
+export declare const MAX_MARKS = 500;
+
+### dist/exemplars.d.ts#exemplarCountText
+export declare const exemplarCountText: (count: number, truncated: boolean) => string;
+
+### dist/exemplars.d.ts#exemplarMarks
+export declare const exemplarMarks: (chart: readonly SeriesRow[], result: ExemplarResult) => ExemplarMark[];
+
+### dist/exemplars.d.ts#exemplarParams
+export declare const exemplarParams: (filter: PromqlFilter) => SinkParams;
+
+### dist/exemplars.d.ts#exemplarText
+export declare const exemplarText: (mark: ExemplarMark, unit: string | undefined, seriesName: string | undefined) => string;
+
+### dist/exemplars.d.ts#markPlace
+export declare const markPlace: (x: number, y: number, width: number, height: number) => {
+    readonly x: number;
+    readonly y: number;
+} | undefined;
+
+### dist/exemplars.d.ts#readExemplars
+export declare const readExemplars: (answer: unknown) => ExemplarResult;
+
+### dist/exemplars.d.ts#thinMarks
+export declare const thinMarks: (marks: readonly ExemplarMark[], max?: number) => readonly ExemplarMark[];
 
 ### dist/labels.d.ts#LABEL_LIMIT
 export declare const LABEL_LIMIT = 1000;
@@ -499,7 +572,7 @@ export type SinkParams = Readonly<Record<string, string | number>>;
 export type SinkQuery = (route: SinkRoute, params: SinkParams) => Promise<unknown>;
 
 ### dist/model.d.ts#SinkRoute
-export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "traceql" | "flame" | "trace-shape/ratchet" | "service-graph";
+export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "exemplars" | "traceql" | "flame" | "trace-shape/ratchet" | "service-graph";
 
 ### dist/model.d.ts#TabId
 export type TabId = "logs" | "traces" | "metrics" | "profiles";

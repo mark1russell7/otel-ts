@@ -205,7 +205,7 @@ The route has no cut for guests. Each series of each service is in the answer. A
 
 - **The answer.** It is `{ kind: "exemplars", truncated, series }`. Each series has its `labels` and its `exemplars`: `timeMs`, `value`, `traceId`, `spanId` and `attributes`.
 - **The selectors.** The sink reads each selector of the query, also inside a function or an aggregation. It ignores the step, the ranges and the offsets, as the `query_exemplars` API of Prometheus does.
-- **A histogram.** An exemplar of a histogram point is on the bucket series that holds its value: the smallest bound that is not less than the value, else `le="+Inf"`. The `_count` and `_sum` series have the same exemplars.
+- **A histogram.** An exemplar of a histogram point is on the bucket series of its value. That bucket has the smallest bound that is not less than the value, else `le="+Inf"`. The `_count` and `_sum` series have the same exemplars.
 - **The window.** An exemplar has its time from `since` to `until`. The sink reads the points up to 5 minutes after `until`, because a point comes after its exemplars.
 - **The limits.** The answer has at most `limit` series and 10000 exemplars (`MAX_EXEMPLARS`). With more, `truncated` is true. A query that `/api/promql` refuses gets the same 400 with the same position.
 
