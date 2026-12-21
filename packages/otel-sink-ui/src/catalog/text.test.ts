@@ -7,7 +7,7 @@ import { dataText, TEXT_ROWS, unreadableRows } from "./text.ts";
 const NOW = Date.UTC(2026, 11, 5, 15, 0, 0);
 const query = sampleQuery(NOW);
 
-const recordOf = async (route: SinkRoute, params: Record<string, string | number> = {}): Promise<QueryRecord> => ({
+const queryRecord = async (route: SinkRoute, params: Record<string, string | number> = {}): Promise<QueryRecord> => ({
   id: 1,
   route,
   params,
@@ -24,34 +24,34 @@ describe("dataText", () => {
   });
 
   it("lists the log records of a page, and tells how many more there are", async () => {
-    const lines = dataText("logs", [await recordOf("logs/page")]);
+    const lines = dataText("logs", [await queryRecord("logs/page")]);
     expect(lines[0]).toMatch(/^\d+ log records$/);
     expect(lines.length).toBeGreaterThan(2);
     expect(lines.length).toBeLessThanOrEqual(TEXT_ROWS + 2);
   });
 
   it("lists the traces of a search and the spans of one trace", async () => {
-    const search = dataText("traces", [await recordOf("traces/page")]);
+    const search = dataText("traces", [await queryRecord("traces/page")]);
     expect(search[0]).toMatch(/^\d+ traces$/);
     expect(search[1]).toMatch(/spans/);
-    const traces = (await recordOf("traces/page")).answer as { traces: { traceId: string }[] };
+    const traces = (await queryRecord("traces/page")).answer as { traces: { traceId: string }[] };
     const first = traces.traces[0]?.traceId ?? "";
-    const one = dataText("traces", [await recordOf("trace", { id: first })]);
+    const one = dataText("traces", [await queryRecord("trace", { id: first })]);
     expect(one[0]).toMatch(/^\d+ spans$/);
   });
 
   it("lists the series of a metric query and the top functions of a flame graph", async () => {
-    const series = dataText("metrics", [await recordOf("promql", { query: "max by (service) (nodejs_eventloop_delay_max)" })]);
+    const series = dataText("metrics", [await queryRecord("promql", { query: "max by (service) (nodejs_eventloop_delay_max)" })]);
     expect(series[0]).toMatch(/^\d+ series$/);
-    const flame = dataText("profiles", [await recordOf("flame")]);
+    const flame = dataText("profiles", [await queryRecord("flame")]);
     expect(flame[0]).toMatch(/profiles$/);
     expect(flame.length).toBeGreaterThan(1);
   });
 
   it("gives the problem of a failed query, and reads the newest answer of the view only", async () => {
-    const failed: QueryRecord = { ...(await recordOf("logs/page")), problem: "the sink refused the query" };
+    const failed: QueryRecord = { ...(await queryRecord("logs/page")), problem: "the sink refused the query" };
     expect(dataText("logs", [failed])).toStrictEqual(["The query of the route logs/page failed: the sink refused the query"]);
-    const other = await recordOf("flame");
+    const other = await queryRecord("flame");
     expect(dataText("logs", [other])).toStrictEqual(["No data yet."]);
   });
 });
