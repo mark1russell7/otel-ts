@@ -111,7 +111,7 @@ describe("the links of the views", { timeout: 15_000 }, () => {
     const traces = anchors(details, '[data-value-links="service"]').find((a) => a.textContent === "Traces of api");
     expect(traces?.getAttribute("href")).toBe("?tab=traces&service=api&range=6h");
     await click(traces);
-    expect([page(root).dataset.tab, page(root).dataset.service, page(root).dataset.range]).toEqual(["traces", "api", "6h"]);
+    expect([page(root).dataset["tab"], page(root).dataset["service"], page(root).dataset["range"]]).toEqual(["traces", "api", "6h"]);
     expect(last()).toMatchObject({ tab: "traces", service: "api", range: "6h" });
     // The panel links of the logs view go with it.
     expect(root.querySelector('nav[aria-label="Links of the logs view"]')).toBeNull();
@@ -124,11 +124,11 @@ describe("the links of the views", { timeout: 15_000 }, () => {
     asked.length = 0;
     const details = await openDetails(root);
     await click(anchors(details, '[data-value-links="trace_id"]')[0]);
-    expect(page(root).dataset.range).toBe("absolute");
+    expect(page(root).dataset["range"]).toBe("absolute");
     expect(last()).toMatchObject({ tab: "logs", from, to, logql: `{trace_id="${TRACE}"}` });
     expect(last()?.service).toBeUndefined();
     // The logs view runs the query of the link in the range of the page.
-    expect(asked.filter((p) => p.route === "logql")).toContainEqual({ route: "logql", query: `{trace_id="${TRACE}"}`, since: from, until: to, limit: 500 });
+    expect(asked.filter((p) => p["route"] === "logql")).toContainEqual({ route: "logql", query: `{trace_id="${TRACE}"}`, since: from, until: to, limit: 500 });
   });
 
   it("shows no page links and no panel links with no links, and the default links of a service", async () => {
