@@ -1,0 +1,884 @@
+# The names of @mark1russell7/lag, which init() sends. test/node/semconv-lag.test.ts makes this file from the catalog
+# of lag. Do not edit it. UPDATE_SEMCONV_SAMPLES=1 writes it again.
+# Not here: page. A name of lag that is also a namespace of the registry (test/support/semconv.ts).
+imports:
+  events:
+    - browser.web_vital
+groups:
+  - id: registry.lag
+    type: attribute_group
+    display_name: Lag monitor attributes
+    brief: The attributes of the metrics, events and spans of the monitors of lag.
+    attributes:
+      - id: blocking_duration_ms
+        type: double
+        stability: development
+        brief: "The attribute blocking_duration_ms of the monitors of lag."
+        examples: [12.5]
+      - ref: browser.web_vital.delta
+      - ref: browser.web_vital.id
+      - ref: browser.web_vital.name
+      - ref: browser.web_vital.navigation_type
+      - ref: browser.web_vital.rating
+      - ref: browser.web_vital.value
+      - id: callback.name
+        type: string
+        stability: development
+        brief: "The attribute callback.name of the monitors of lag."
+        examples: ["x"]
+      - id: callback.source
+        type: string
+        stability: development
+        brief: "The attribute callback.source of the monitors of lag."
+        examples: ["x"]
+      - id: direction
+        type: string
+        stability: development
+        brief: "The attribute direction of the monitors of lag."
+        examples: ["x"]
+      - id: duration_ms
+        type: double
+        stability: development
+        brief: "The attribute duration_ms of the monitors of lag."
+        examples: [12.5]
+      - id: from
+        type: string
+        stability: development
+        brief: "The attribute from of the monitors of lag."
+        examples: ["x"]
+      - id: id
+        type: string
+        stability: development
+        brief: "The attribute id of the monitors of lag."
+        examples: ["x"]
+      - id: interaction
+        type: string
+        stability: development
+        brief: "The attribute interaction of the monitors of lag."
+        examples: ["x"]
+      - id: kind
+        type: string
+        stability: development
+        brief: "The attribute kind of the monitors of lag."
+        examples: ["x"]
+      - id: lag.event.time
+        type: string
+        stability: development
+        brief: "The attribute lag.event.time of the monitors of lag."
+        examples: ["x"]
+      - id: lag.hang.page_id
+        type: string
+        stability: development
+        brief: "The attribute lag.hang.page_id of the monitors of lag."
+        examples: ["x"]
+      - id: lag.hang.source
+        type: string
+        stability: development
+        brief: "The attribute lag.hang.source of the monitors of lag."
+        examples: ["x"]
+      - id: lag.page_view.id
+        type: string
+        stability: development
+        brief: "The attribute lag.page_view.id of the monitors of lag."
+        examples: ["x"]
+      - id: lag.page_view.previous_id
+        type: string
+        stability: development
+        brief: "The attribute lag.page_view.previous_id of the monitors of lag."
+        examples: ["x"]
+      - id: lag.page_view.span_id
+        type: string
+        stability: development
+        brief: "The attribute lag.page_view.span_id of the monitors of lag."
+        examples: ["x"]
+      - id: lag.page_view.trace_id
+        type: string
+        stability: development
+        brief: "The attribute lag.page_view.trace_id of the monitors of lag."
+        examples: ["x"]
+      - id: lag.page_view.url
+        type: string
+        stability: development
+        brief: "The attribute lag.page_view.url of the monitors of lag."
+        examples: ["x"]
+      - id: lag.web_vital.cls
+        type: double
+        stability: development
+        brief: "The attribute lag.web_vital.cls of the monitors of lag."
+        examples: [12.5]
+      - id: lag.web_vital.fcp
+        type: double
+        stability: development
+        brief: "The attribute lag.web_vital.fcp of the monitors of lag."
+        examples: [12.5]
+      - id: lag.web_vital.inp
+        type: double
+        stability: development
+        brief: "The attribute lag.web_vital.inp of the monitors of lag."
+        examples: [12.5]
+      - id: lag.web_vital.input_delay_ms
+        type: double
+        stability: development
+        brief: "The attribute lag.web_vital.input_delay_ms of the monitors of lag."
+        examples: [12.5]
+      - id: lag.web_vital.interaction_target
+        type: string
+        stability: development
+        brief: "The attribute lag.web_vital.interaction_target of the monitors of lag."
+        examples: ["x"]
+      - id: lag.web_vital.interaction_type
+        type: string
+        stability: development
+        brief: "The attribute lag.web_vital.interaction_type of the monitors of lag."
+        examples: ["x"]
+      - id: lag.web_vital.largest_shift_target
+        type: string
+        stability: development
+        brief: "The attribute lag.web_vital.largest_shift_target of the monitors of lag."
+        examples: ["x"]
+      - id: lag.web_vital.lcp
+        type: double
+        stability: development
+        brief: "The attribute lag.web_vital.lcp of the monitors of lag."
+        examples: [12.5]
+      - id: lag.web_vital.presentation_delay_ms
+        type: double
+        stability: development
+        brief: "The attribute lag.web_vital.presentation_delay_ms of the monitors of lag."
+        examples: [12.5]
+      - id: lag.web_vital.processing_duration_ms
+        type: double
+        stability: development
+        brief: "The attribute lag.web_vital.processing_duration_ms of the monitors of lag."
+        examples: [12.5]
+      - id: lag.web_vital.target
+        type: string
+        stability: development
+        brief: "The attribute lag.web_vital.target of the monitors of lag."
+        examples: ["x"]
+      - id: lag.web_vital.ttfb
+        type: double
+        stability: development
+        brief: "The attribute lag.web_vital.ttfb of the monitors of lag."
+        examples: [12.5]
+      - id: lag.web_vital.url
+        type: string
+        stability: development
+        brief: "The attribute lag.web_vital.url of the monitors of lag."
+        examples: ["x"]
+      - id: lateness_ms
+        type: double
+        stability: development
+        brief: "The attribute lateness_ms of the monitors of lag."
+        examples: [12.5]
+      - id: line_number
+        type: int
+        stability: development
+        brief: "The attribute line_number of the monitors of lag."
+        examples: [1]
+      - id: magnitude_ms
+        type: double
+        stability: development
+        brief: "The attribute magnitude_ms of the monitors of lag."
+        examples: [12.5]
+      - id: message
+        type: string
+        stability: development
+        brief: "The attribute message of the monitors of lag."
+        examples: ["x"]
+      - id: mode
+        type: string
+        stability: development
+        brief: "The attribute mode of the monitors of lag."
+        examples: ["x"]
+      - id: navigation_type
+        type: string
+        stability: development
+        brief: "The attribute navigation_type of the monitors of lag."
+        examples: ["x"]
+      - id: operation
+        type: string
+        stability: development
+        brief: "The attribute operation of the monitors of lag."
+        examples: ["x"]
+      - id: outcome
+        type: string
+        stability: development
+        brief: "The attribute outcome of the monitors of lag."
+        examples: ["x"]
+      - id: phase
+        type: string
+        stability: development
+        brief: "The attribute phase of the monitors of lag."
+        examples: ["x"]
+      - id: previous_state
+        type: string
+        stability: development
+        brief: "The attribute previous_state of the monitors of lag."
+        examples: ["x"]
+      - id: script.duration_ms
+        type: double
+        stability: development
+        brief: "The attribute script.duration_ms of the monitors of lag."
+        examples: [12.5]
+      - id: script.invoker
+        type: string
+        stability: development
+        brief: "The attribute script.invoker of the monitors of lag."
+        examples: ["x"]
+      - id: script.invoker_type
+        type: string
+        stability: development
+        brief: "The attribute script.invoker_type of the monitors of lag."
+        examples: ["x"]
+      - id: script.source_url
+        type: string
+        stability: development
+        brief: "The attribute script.source_url of the monitors of lag."
+        examples: ["x"]
+      - ref: session.id
+      - id: skew_ms
+        type: double
+        stability: development
+        brief: "The attribute skew_ms of the monitors of lag."
+        examples: [12.5]
+      - id: source
+        type: string
+        stability: development
+        brief: "The attribute source of the monitors of lag."
+        examples: ["x"]
+      - id: source_file
+        type: string
+        stability: development
+        brief: "The attribute source_file of the monitors of lag."
+        examples: ["x"]
+      - id: source_kind
+        type: string
+        stability: development
+        brief: "The attribute source_kind of the monitors of lag."
+        examples: ["x"]
+      - ref: state
+      - id: throttled
+        type: string
+        stability: development
+        brief: "The attribute throttled of the monitors of lag."
+        examples: ["x"]
+      - id: timed_out
+        type: string
+        stability: development
+        brief: "The attribute timed_out of the monitors of lag."
+        examples: ["x"]
+      - id: to
+        type: string
+        stability: development
+        brief: "The attribute to of the monitors of lag."
+        examples: ["x"]
+      - id: trigger
+        type: string
+        stability: development
+        brief: "The attribute trigger of the monitors of lag."
+        examples: ["x"]
+      - id: type
+        type: string
+        stability: development
+        brief: "The attribute type of the monitors of lag."
+        examples: ["x"]
+      - ref: url.template
+
+  - id: event.lag.main_thread.hang
+    type: event
+    name: lag.main_thread.hang
+    stability: development
+    brief: "A main-thread hang that the worker detected. The worker sends the start itself, because the main thread cannot. The phase `abandoned` means that the page closed or crashed during the hang. It comes from the next page (`lag.hang.source: journal`), from another open page of the origin (`lag.hang.source: peer`), or from the page itself at its close (`lag.hang.source: self`)."
+    attributes:
+      - ref: phase
+        requirement_level: recommended
+      - ref: duration_ms
+        requirement_level: recommended
+      - ref: lag.hang.page_id
+        requirement_level: recommended
+      - ref: lag.hang.source
+        requirement_level: recommended
+      - ref: lag.page_view.id
+        requirement_level: recommended
+
+  - id: event.lag.clock.jump
+    type: event
+    name: lag.clock.jump
+    stability: development
+    brief: "A discontinuity between the wall clock and the monotonic clock, with its classification as a suspend or a step."
+    attributes:
+      - ref: direction
+        requirement_level: recommended
+      - ref: kind
+        requirement_level: recommended
+      - ref: magnitude_ms
+        requirement_level: recommended
+      - ref: skew_ms
+        requirement_level: recommended
+      - ref: lateness_ms
+        requirement_level: recommended
+      - ref: lag.page_view.id
+        requirement_level: recommended
+
+  - id: event.lag.long_animation_frame
+    type: event
+    name: lag.long_animation_frame
+    stability: development
+    brief: "A long animation frame above the attribution threshold, with the script that blocked it most."
+    attributes:
+      - ref: duration_ms
+        requirement_level: recommended
+      - ref: blocking_duration_ms
+        requirement_level: recommended
+      - ref: script.invoker
+        requirement_level: recommended
+      - ref: script.invoker_type
+        requirement_level: recommended
+      - ref: script.source_url
+        requirement_level: recommended
+      - ref: script.duration_ms
+        requirement_level: recommended
+      - ref: lag.page_view.id
+        requirement_level: recommended
+
+  - id: event.lag.browser_report
+    type: event
+    name: lag.browser_report
+    stability: development
+    brief: "One report from the Reporting API."
+    attributes:
+      - ref: type
+        requirement_level: recommended
+      - ref: id
+        requirement_level: recommended
+      - ref: message
+        requirement_level: recommended
+      - ref: source_file
+        requirement_level: recommended
+      - ref: line_number
+        requirement_level: recommended
+      - ref: lag.page_view.id
+        requirement_level: recommended
+
+  - id: event.lag.stall
+    type: event
+    name: lag.stall
+    stability: development
+    brief: "One stall episode, with its classification as a hang or a suspend and its longest sample. The time is the start of the episode."
+    attributes:
+      - ref: kind
+        requirement_level: recommended
+      - ref: duration_ms
+        requirement_level: recommended
+      - ref: lag.page_view.id
+        requirement_level: recommended
+
+  - id: event.lag.lifecycle.transition
+    type: event
+    name: lag.lifecycle.transition
+    stability: development
+    brief: "One transition of the lifecycle state of the page, with the browser event that caused it. A restore from the back/forward cache gives a transition also when the state does not change."
+    attributes:
+      - ref: from
+        requirement_level: recommended
+      - ref: to
+        requirement_level: recommended
+      - ref: trigger
+        requirement_level: recommended
+      - ref: lag.page_view.id
+        requirement_level: recommended
+
+  - id: event.lag.page_view.start
+    type: event
+    name: lag.page_view.start
+    stability: development
+    brief: "The start of one page view: the load, a restore from the back/forward cache, or a soft navigation. The time is the start of the view. With a span sink, the event has the identity of the sampled span of the view, thus a dashboard can link the view to its trace."
+    attributes:
+      - ref: navigation_type
+        requirement_level: recommended
+      - ref: lag.page_view.id
+        requirement_level: recommended
+      - ref: lag.page_view.url
+        requirement_level: recommended
+      - ref: lag.page_view.previous_id
+        requirement_level: recommended
+      - ref: lag.page_view.trace_id
+        requirement_level: recommended
+      - ref: lag.page_view.span_id
+        requirement_level: recommended
+
+  - id: event.lag.pressure.change
+    type: event
+    name: lag.pressure.change
+    stability: development
+    brief: "One change of the compute pressure state of one source. The first record of a source is a change from no state."
+    attributes:
+      - ref: source
+        requirement_level: recommended
+      - ref: state
+        requirement_level: recommended
+      - ref: previous_state
+        requirement_level: recommended
+      - ref: lag.page_view.id
+        requirement_level: recommended
+
+  - id: event.lag.long_callback
+    type: event
+    name: lag.long_callback
+    stability: development
+    brief: "One long callback (50 ms or more by default), with its name, the API that started it, the source kind and the operation of its context. It names the code that blocked the main thread also in Firefox and Safari, which have no Long Animation Frames. Only with the add-on @mark1russell7/lag/async-context. The time is the start of the callback."
+    attributes:
+      - ref: duration_ms
+        requirement_level: recommended
+      - ref: callback.name
+        requirement_level: recommended
+      - ref: callback.source
+        requirement_level: recommended
+      - ref: source_kind
+        requirement_level: recommended
+      - ref: operation
+        requirement_level: recommended
+      - ref: lag.page_view.id
+        requirement_level: recommended
+
+  - id: metric.lag_drift_histogram
+    type: metric
+    metric_name: lag_drift_histogram
+    stability: development
+    brief: "The lag of one window (approximately 100 ms) of chained timeouts: its duration minus the idle duration of its steps. Each block of the main thread in the window adds to the lag. The attribute `source` marks a value of one long step of throttled timers: that value can be false, because one timer that wakes off the grid gives the same steps as a block."
+    instrument: histogram
+    unit: "ms"
+    attributes:
+      - ref: source
+        requirement_level: recommended
+
+  - id: metric.lag_drift_unread_steps
+    type: metric
+    metric_name: lag_drift_unread_steps
+    stability: development
+    brief: "The number of throttled steps that were too long for the grid and gave no value, by the reason. During the throttling, no value does not tell that no block occurred: this count tells that a step was not read. A block that ends before the next step of the grid changes no step, so this count does not see it."
+    instrument: counter
+    unit: "{step}"
+    attributes:
+      - ref: mode
+        requirement_level: recommended
+
+  - id: metric.lag_drift_throttle_starts
+    type: metric
+    metric_name: lag_drift_throttle_starts
+    stability: development
+    brief: "The number of times that DriftLag found throttled timers on a visible page. The attribute page is unchanged when no change was seen for 30 s or more (the document, animations, scroll and media). In Safari on macOS, such a page can get the grid of 1 s. It is changed after a more recent change, and not-read with no change clock."
+    instrument: counter
+    unit: "{start}"
+
+  - id: metric.lag_drift_baseline_histogram
+    type: metric
+    metric_name: lag_drift_baseline_histogram
+    stability: development
+    brief: "The idle duration of one timer step: the mean of the recent steps that are not blocks. An increase needs a probe that shows an idle thread. It is the timer granularity of the browser and the operating system. DriftLag subtracts it."
+    instrument: histogram
+    unit: "ms"
+
+  - id: metric.lag_macrotask_histogram
+    type: metric
+    metric_name: lag_macrotask_histogram
+    stability: development
+    brief: "The time that a zero-delay timeout waits in the task queue. The monitor measures one sample every 5 seconds."
+    instrument: histogram
+    unit: "ms"
+
+  - id: metric.lag_samples_discarded
+    type: metric
+    metric_name: lag_samples_discarded
+    stability: development
+    brief: "The number of samples that a monitor did not record because the measurement window was not valid."
+    instrument: counter
+    unit: "{sample}"
+    attributes:
+      - ref: reason
+        requirement_level: recommended
+
+  - id: metric.lag_stalls
+    type: metric
+    metric_name: lag_stalls
+    stability: development
+    brief: "The number of stall episodes: very long samples (5000 ms or more) of all monitors whose windows overlap count as one episode. A hang has no evidence of a suspend. A suspend has evidence that the system stopped."
+    instrument: counter
+    unit: "{stall}"
+    attributes:
+      - ref: kind
+        requirement_level: recommended
+
+  - id: metric.lag_stall_duration_histogram
+    type: metric
+    metric_name: lag_stall_duration_histogram
+    stability: development
+    brief: "The duration of each stall episode: its longest sample."
+    instrument: histogram
+    unit: "ms"
+    attributes:
+      - ref: kind
+        requirement_level: recommended
+
+  - id: metric.lag_worker_main_block_histogram
+    type: metric
+    metric_name: lag_worker_main_block_histogram
+    stability: development
+    brief: "The time that a worker heartbeat waited for the main thread. This is main-thread blocking, measured from outside the main thread."
+    instrument: histogram
+    unit: "ms"
+
+  - id: metric.lag_worker_self_lag_histogram
+    type: metric
+    metric_name: lag_worker_self_lag_histogram
+    stability: development
+    brief: "The lateness of the heartbeat timer of the worker. A high value shows that the worker itself did not operate."
+    instrument: histogram
+    unit: "ms"
+
+  - id: metric.lag_worker_clock_offset_histogram
+    type: metric
+    metric_name: lag_worker_clock_offset_histogram
+    stability: development
+    brief: "The absolute offset between the worker clock and the main-thread clock, from the clock synchronization exchange."
+    instrument: histogram
+    unit: "ms"
+
+  - id: metric.lag_main_thread_hangs
+    type: metric
+    metric_name: lag_main_thread_hangs
+    stability: development
+    brief: "The number of main-thread hangs that the worker detected. In a hang, the main thread does not acknowledge heartbeats. The outcome `abandoned` means that the page closed or crashed during the hang. The next page of the origin reports it from the hang journal. Another open page of the origin, or the page itself at its close, can also report it (PeerHangWatch)."
+    instrument: counter
+    unit: "{hang}"
+    attributes:
+      - ref: outcome
+        requirement_level: recommended
+
+  - id: metric.lag_main_thread_hang_duration_histogram
+    type: metric
+    metric_name: lag_main_thread_hang_duration_histogram
+    stability: development
+    brief: "The duration of each main-thread hang. For an abandoned hang, the duration until the worker saw the hang for the last time. Without a record of the worker, it is the duration from the last heartbeat of the page to its end."
+    instrument: histogram
+    unit: "ms"
+    attributes:
+      - ref: outcome
+        requirement_level: recommended
+
+  - id: metric.lag_loaf_blocking_histogram
+    type: metric
+    metric_name: lag_loaf_blocking_histogram
+    stability: development
+    brief: "The blocking duration of each long animation frame."
+    instrument: histogram
+    unit: "ms"
+
+  - id: metric.lag_loaf_duration_histogram
+    type: metric
+    metric_name: lag_loaf_duration_histogram
+    stability: development
+    brief: "The total duration of each long animation frame."
+    instrument: histogram
+    unit: "ms"
+
+  - id: metric.lag_event_duration_histogram
+    type: metric
+    metric_name: lag_event_duration_histogram
+    stability: development
+    brief: "The duration of each interaction event of 16 ms or more, from input to the next paint."
+    instrument: histogram
+    unit: "ms"
+    attributes:
+      - ref: interaction
+        requirement_level: recommended
+
+  - id: metric.lag_event_input_delay_histogram
+    type: metric
+    metric_name: lag_event_input_delay_histogram
+    stability: development
+    brief: "The time from the input to the start of the event handlers."
+    instrument: histogram
+    unit: "ms"
+    attributes:
+      - ref: interaction
+        requirement_level: recommended
+
+  - id: metric.lag_event_processing_histogram
+    type: metric
+    metric_name: lag_event_processing_histogram
+    stability: development
+    brief: "The time that the event handlers used to process the event."
+    instrument: histogram
+    unit: "ms"
+    attributes:
+      - ref: interaction
+        requirement_level: recommended
+
+  - id: metric.lag_event_presentation_delay_histogram
+    type: metric
+    metric_name: lag_event_presentation_delay_histogram
+    stability: development
+    brief: "The time from the end of the event handlers to the next paint."
+    instrument: histogram
+    unit: "ms"
+    attributes:
+      - ref: interaction
+        requirement_level: recommended
+
+  - id: metric.lag_layout_shift_histogram
+    type: metric
+    metric_name: lag_layout_shift_histogram
+    stability: development
+    brief: "The score of each layout shift that did not follow user input."
+    instrument: histogram
+    unit: "1"
+
+  - id: metric.lag_web_vital_inp_histogram
+    type: metric
+    metric_name: lag_web_vital_inp_histogram
+    stability: development
+    brief: "Interaction to Next Paint (INP) for each page view."
+    instrument: histogram
+    unit: "ms"
+    attributes:
+      - ref: navigation_type
+        requirement_level: recommended
+
+  - id: metric.lag_web_vital_cls_histogram
+    type: metric
+    metric_name: lag_web_vital_cls_histogram
+    stability: development
+    brief: "Cumulative Layout Shift (CLS) for each page view, in browsers that have layout-shift entries."
+    instrument: histogram
+    unit: "1"
+    attributes:
+      - ref: navigation_type
+        requirement_level: recommended
+
+  - id: metric.lag_web_vital_lcp_histogram
+    type: metric
+    metric_name: lag_web_vital_lcp_histogram
+    stability: development
+    brief: "Largest Contentful Paint (LCP) for each page view."
+    instrument: histogram
+    unit: "ms"
+    attributes:
+      - ref: navigation_type
+        requirement_level: recommended
+
+  - id: metric.lag_web_vital_fcp_histogram
+    type: metric
+    metric_name: lag_web_vital_fcp_histogram
+    stability: development
+    brief: "First Contentful Paint (FCP) for each page view."
+    instrument: histogram
+    unit: "ms"
+    attributes:
+      - ref: navigation_type
+        requirement_level: recommended
+
+  - id: metric.lag_web_vital_ttfb_histogram
+    type: metric
+    metric_name: lag_web_vital_ttfb_histogram
+    stability: development
+    brief: "Time to First Byte (TTFB) for each page view. A restore from the back/forward cache and a soft navigation have no network response and get 0, as in web-vitals. A page without a navigation entry gets no value."
+    instrument: histogram
+    unit: "ms"
+    attributes:
+      - ref: navigation_type
+        requirement_level: recommended
+
+  - id: metric.lag_frame_delta_histogram
+    type: metric
+    metric_name: lag_frame_delta_histogram
+    stability: development
+    brief: "The time between two animation frame callbacks."
+    instrument: histogram
+    unit: "ms"
+
+  - id: metric.lag_frames
+    type: metric
+    metric_name: lag_frames
+    stability: development
+    brief: "The number of delivered frames and the estimated number of dropped frames."
+    instrument: counter
+    unit: "{frame}"
+    attributes:
+      - ref: outcome
+        requirement_level: recommended
+
+  - id: metric.lag_idle_time_remaining_histogram
+    type: metric
+    metric_name: lag_idle_time_remaining_histogram
+    stability: development
+    brief: "The idle time that was available when an idle callback started."
+    instrument: histogram
+    unit: "ms"
+
+  - id: metric.lag_idle_gap_histogram
+    type: metric
+    metric_name: lag_idle_gap_histogram
+    stability: development
+    brief: "The time between two idle callbacks."
+    instrument: histogram
+    unit: "ms"
+
+  - id: metric.lag_idle_callbacks
+    type: metric
+    metric_name: lag_idle_callbacks
+    stability: development
+    brief: "The number of idle callbacks. A callback that timed out started because no idle period came before its timeout."
+    instrument: counter
+    unit: "{callback}"
+    attributes:
+      - ref: timed_out
+        requirement_level: recommended
+
+  - id: metric.lag_scheduling_microtask_histogram
+    type: metric
+    metric_name: lag_scheduling_microtask_histogram
+    stability: development
+    brief: "The latency of a queueMicrotask callback. This value stays near 0 and is a baseline."
+    instrument: histogram
+    unit: "ms"
+
+  - id: metric.lag_scheduling_macrotask_histogram
+    type: metric
+    metric_name: lag_scheduling_macrotask_histogram
+    stability: development
+    brief: "The latency of a zero-delay timeout."
+    instrument: histogram
+    unit: "ms"
+
+  - id: metric.lag_scheduling_message_channel_histogram
+    type: metric
+    metric_name: lag_scheduling_message_channel_histogram
+    stability: development
+    brief: "The latency of a MessageChannel message."
+    instrument: histogram
+    unit: "ms"
+
+  - id: metric.lag_memory_used_bytes_histogram
+    type: metric
+    metric_name: lag_memory_used_bytes_histogram
+    stability: development
+    brief: "The used heap memory of each sample."
+    instrument: histogram
+    unit: "By"
+    attributes:
+      - ref: source
+        requirement_level: recommended
+
+  - id: metric.lag_memory_usage_ratio_histogram
+    type: metric
+    metric_name: lag_memory_usage_ratio_histogram
+    stability: development
+    brief: "The used heap divided by the heap limit. Only the legacy source supplies the limit."
+    instrument: histogram
+    unit: "1"
+
+  - id: metric.lag_pressure_state_histogram
+    type: metric
+    metric_name: lag_pressure_state_histogram
+    stability: development
+    brief: "The compute pressure state of each record: 0 nominal, 1 fair, 2 serious, 3 critical."
+    instrument: histogram
+    unit: "1"
+    attributes:
+      - ref: source
+        requirement_level: recommended
+
+  - id: metric.lag_gc_events
+    type: metric
+    metric_name: lag_gc_events
+    stability: development
+    brief: "The number of garbage collections that the detector saw."
+    instrument: counter
+    unit: "{gc}"
+
+  - id: metric.lag_lifecycle_transitions
+    type: metric
+    metric_name: lag_lifecycle_transitions
+    stability: development
+    brief: "The number of page lifecycle transitions. A restore from the back/forward cache always counts, with the trigger pageshow, also when the state does not change (Chromium makes the page visible before pageshow)."
+    instrument: counter
+    unit: "{transition}"
+    attributes:
+      - ref: from
+        requirement_level: recommended
+      - ref: to
+        requirement_level: recommended
+      - ref: trigger
+        requirement_level: recommended
+
+  - id: metric.lag_timer_calibrations
+    type: metric
+    metric_name: lag_timer_calibrations
+    stability: development
+    brief: "The number of timer calibration rounds. A throttled round shows that the browser slowed the timers."
+    instrument: counter
+    unit: "{calibration}"
+    attributes:
+      - ref: throttled
+        requirement_level: recommended
+
+  - id: metric.lag_clock_resolution_histogram
+    type: metric
+    metric_name: lag_clock_resolution_histogram
+    stability: development
+    brief: "The resolution of performance.now(). The checker measures it one time for each page."
+    instrument: histogram
+    unit: "ms"
+
+  - id: metric.lag_clock_skew_histogram
+    type: metric
+    metric_name: lag_clock_skew_histogram
+    stability: development
+    brief: "The absolute difference between Date.now() and the absolute monotonic clock (timeOrigin from the start plus performance.now())."
+    instrument: histogram
+    unit: "ms"
+
+  - id: metric.lag_clock_jumps
+    type: metric
+    metric_name: lag_clock_jumps
+    stability: development
+    brief: "The number of discontinuities between the wall clock and the monotonic clock: a suspend (the monotonic clock stopped while the device slept) or a step of the system clock."
+    instrument: counter
+    unit: "{jump}"
+    attributes:
+      - ref: direction
+        requirement_level: recommended
+      - ref: kind
+        requirement_level: recommended
+
+  - id: metric.lag_browser_reports
+    type: metric
+    metric_name: lag_browser_reports
+    stability: development
+    brief: "The number of reports from the Reporting API, for example interventions and deprecations."
+    instrument: counter
+    unit: "{report}"
+    attributes:
+      - ref: type
+        requirement_level: recommended
+
+  - id: metric.lag_liveness_block_histogram
+    type: metric
+    metric_name: lag_liveness_block_histogram
+    stability: development
+    brief: "The duration of each main-thread block that a worker saw through shared memory."
+    instrument: histogram
+    unit: "ms"
+
+  - id: metric.lag_long_callback_duration_histogram
+    type: metric
+    metric_name: lag_long_callback_duration_histogram
+    stability: development
+    brief: "The duration of each long callback that the callback hook of async-browser-context measured (50 ms or more by default): a timer, a promise reaction, an event listener, an observer, a stream method, a lock callback, an animation frame callback or the step of an async function after an await. A callback that a long callback starts synchronously is in both durations. Only with the add-on @mark1russell7/lag/async-context."
+    instrument: histogram
+    unit: "ms"
+    attributes:
+      - ref: source_kind
+        requirement_level: recommended

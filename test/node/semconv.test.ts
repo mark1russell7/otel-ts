@@ -5,7 +5,9 @@
  *
  * This file pins the samples of otel-ts to the code: it makes them from the real record builders and compares them
  * with the file. `UPDATE_SEMCONV_SAMPLES=1` writes the file. It also holds the gate of the exceptions. Each name
- * of the registry outside the namespaces `otel_ts.` and `otel_sink.` has an exception with a reason and an end.
+ * of the registry outside the namespaces `otel_ts.`, `otel_sink.` and `lag.` has an exception with a reason and an end.
+ * The samples of `init()` and of the Node entries have their own tests (`semconv-init.test.ts`,
+ * `semconv-entries.test.ts`).
  */
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -152,9 +154,9 @@ describe("the exceptions of the registry", () => {
     expect(names).toContain("otel_sink.store.rows");
   });
 
-  it("cover each name outside the namespaces otel_ts. and otel_sink.", () => {
+  it("cover each name outside the namespaces otel_ts., otel_sink. and lag.", () => {
     const excepted = new Set(exceptions.flatMap((exception) => exception.names));
-    expect(names.filter((name) => !/^otel_(ts|sink)\./.test(name) && !excepted.has(name))).toEqual([]);
+    expect(names.filter((name) => !/^(otel_ts|otel_sink|lag)\./.test(name) && !excepted.has(name))).toEqual([]);
   });
 
   it("name only names of the registry, so an exception ends with its name", () => {

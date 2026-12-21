@@ -16,7 +16,7 @@ import { SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
 import type { RE2JS } from "re2js";
 import { MAX_PATTERN, MAX_POINTS, MAX_PROGRAM, MAX_QUERY, MAX_RANGE_MS, type LogqlSeries, type SeriesView, type SqlPart, type SqlValue } from "./logql.ts";
 import { windowProblems, type Window } from "./query.ts";
-import { defaultStepMs, nanosOf, pointCount, re2Of } from "./tables.ts";
+import { defaultStepMs, jsonPathOf, nanosOf, pointCount, re2Of } from "./tables.ts";
 
 /** The lookback of an instant selector: the newest point of a series in the last 5 minutes, as in Prometheus */
 export const PROMQL_LOOKBACK_MS = 300_000;
@@ -87,9 +87,6 @@ const LABEL_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** The label name of an attribute key: each character that is not a letter, a digit or `_` becomes `_` */
 const labelNameOf = (key: string): string => key.replace(/[^A-Za-z0-9_]/g, "_");
-
-/** The JSON path of a label in the text of the labels */
-const pathOf = (label: string): string => `$."${label}"`;
 
 const childrenOf = (node: Node): Node[] => {
   const list: Node[] = [];
@@ -276,7 +273,7 @@ const nameCondition = (suffix: string, matcher: Matcher): SqlPart | null | "none
 /** The condition of a matcher on the text of the labels. A missing label has the value "". */
 const labelCondition = (matcher: Matcher): SqlPart => {
   const value = "COALESCE(json_extract(labels, ?), '')";
-  const path = pathOf(matcher.label);
+  const path = jsonPathOf(matcher.label);
   if (matcher.op === "=") return part(`${value} = ?`, path, matcher.value);
   if (matcher.op === "!=") return part(`${value} != ?`, path, matcher.value);
   return part(`promql_match(?, ${value}) = ${matcher.op === "=~" ? 1 : 0}`, matcher.value, path);
@@ -470,9 +467,9 @@ const aggregationOf = (c: Compile, node: Node): Expr => {
   if (modifier?.by === true && modifier.labels.length > 0) {
     // The keys of a JSON object in the order of their names, and no key for a missing label: json_patch drops each null.
     const names = [...new Set(modifier.labels)].sort();
-    key = part(`json_patch('{}', json_object(${names.map(() => "?, json_extract(labels, ?)").join(", ")}))`, ...names.flatMap((n) => [n, pathOf(n)]));
+    key = part(`json_patch('{}', json_object(${names.map(() => "?, json_extract(labels, ?)").join(", ")}))`, ...names.flatMap((n) => [n, jsonPathOf(n)]));
   } else if (modifier?.by === false) {
-    const paths = [...modifier.labels.map(pathOf), "$.__name__"];
+    const paths = [...modifier.labels.map(jsonPathOf), "$.__name__"];
     key = part(`json_remove(labels, ${paths.map(() => "?").join(", ")})`, ...paths);
   }
   const value = op === "COUNT" ? "COUNT(*)" : `${op}(value)`;
