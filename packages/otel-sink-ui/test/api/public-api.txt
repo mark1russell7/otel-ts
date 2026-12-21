@@ -6,9 +6,14 @@
 
 ## . (dist/index.d.ts): names
 
+ALL: dist/variables.d.ts#ALL
+ALL_VALUE: dist/variables.d.ts#ALL_VALUE
+AUTO: dist/variables.d.ts#AUTO
+AdhocFilter: dist/variables.d.ts#AdhocFilter
 Bin: dist/panel-data.d.ts#Bin
 CallGraph: dist/panel-data.d.ts#CallGraph
 Cell: dist/panel-data.d.ts#Cell
+DEFAULT_INTERVALS: dist/variables.d.ts#DEFAULT_INTERVALS
 Dashboard: dist/dashboard.d.ts#Dashboard
 DashboardItem: dist/dashboard.d.ts#DashboardItem
 DashboardPanel: dist/dashboard.d.ts#DashboardPanel
@@ -16,16 +21,25 @@ DashboardQuery: dist/dashboard.d.ts#DashboardQuery
 DashboardRead: dist/dashboard.d.ts#DashboardRead
 DashboardRow: dist/dashboard.d.ts#DashboardRow
 DashboardSection: dist/dashboard.d.ts#DashboardSection
+DashboardVariable: dist/variables.d.ts#DashboardVariable
+FILTERS_MAX: dist/variables.d.ts#FILTERS_MAX
+FILTER_OPS: dist/variables.d.ts#FILTER_OPS
+FORMATS: dist/variables.d.ts#FORMATS
+FillValue: dist/variables.d.ts#FillValue
+FillValues: dist/variables.d.ts#FillValues
+FilterOp: dist/variables.d.ts#FilterOp
 GRID_COLUMNS: dist/dashboard.d.ts#GRID_COLUMNS
 GRID_UNIT_PX: dist/dashboard.d.ts#GRID_UNIT_PX
 GridPos: dist/dashboard.d.ts#GridPos
 Inline: dist/panel-data.d.ts#Inline
 JsonSchema: dist/panel-types.d.ts#JsonSchema
 LABEL_LIMIT: dist/labels.d.ts#LABEL_LIMIT
+LABEL_NAME: dist/variables.d.ts#LABEL_NAME
 LEVELS: dist/panel-types.d.ts#LEVELS
 LEVEL_WORD: dist/panel-data.d.ts#LEVEL_WORD
 LINK_CHECKS: dist/traces.d.ts#LINK_CHECKS
 LINK_KEYS: dist/link.d.ts#LINK_KEYS
+LINK_PREFIX: dist/variables.d.ts#LINK_PREFIX
 LOGQL_EXAMPLES: dist/model.d.ts#LOGQL_EXAMPLES
 LOG_LIMIT: dist/model.d.ts#LOG_LIMIT
 LabelPick: dist/labels.d.ts#LabelPick
@@ -40,12 +54,15 @@ LogqlFilter: dist/model.d.ts#LogqlFilter
 LogqlLogsResult: dist/model.d.ts#LogqlLogsResult
 LogqlResult: dist/model.d.ts#LogqlResult
 LogqlSeriesResult: dist/model.d.ts#LogqlSeriesResult
+MAX_PER_ROW: dist/repeat.d.ts#MAX_PER_ROW
 METRIC_NAME_LIMIT: dist/metrics.d.ts#METRIC_NAME_LIMIT
 MIN_RANGE_MS: dist/range.d.ts#MIN_RANGE_MS
 MarkdownBlock: dist/panel-data.d.ts#MarkdownBlock
 MetricName: dist/metrics.d.ts#MetricName
 NODES_MAX: dist/panel-data.d.ts#NODES_MAX
+OPTIONS_MAX: dist/variables.d.ts#OPTIONS_MAX
 OpenTrace: dist/traces.d.ts#OpenTrace
+OptionsLoad: dist/variables.d.ts#OptionsLoad
 PANELS_MAX: dist/dashboard.d.ts#PANELS_MAX
 PANEL_TYPES: dist/panel-types.d.ts#PANEL_TYPES
 PANEL_TYPE_IDS: dist/panel-types.d.ts#PANEL_TYPE_IDS
@@ -60,12 +77,15 @@ PanelRequest: dist/dashboard.d.ts#PanelRequest
 PanelType: dist/panel-types.d.ts#PanelType
 PanelTypeId: dist/panel-types.d.ts#PanelTypeId
 PromqlFilter: dist/metrics.d.ts#PromqlFilter
+QUERY_MAX: dist/variables.d.ts#QUERY_MAX
 QueryCall: dist/dashboard.d.ts#QueryCall
 QueryExample: dist/model.d.ts#QueryExample
 QueryFilter: dist/model.d.ts#QueryFilter
 QueryLang: dist/dashboard.d.ts#QueryLang
 RANGE_PRESETS: dist/model.d.ts#RANGE_PRESETS
 REDUCERS: dist/panel-types.d.ts#REDUCERS
+REGEX_MAX: dist/variables.d.ts#REGEX_MAX
+REPEAT_MAX: dist/variables.d.ts#REPEAT_MAX
 RESOURCE_FIRST: dist/model.d.ts#RESOURCE_FIRST
 RESOURCE_FOLD: dist/model.d.ts#RESOURCE_FOLD
 RangePreset: dist/model.d.ts#RangePreset
@@ -124,8 +144,19 @@ TraceqlFilter: dist/traceql.d.ts#TraceqlFilter
 TraceqlResult: dist/traceql.d.ts#TraceqlResult
 TraceqlRow: dist/traceql.d.ts#TraceqlRow
 TraceqlSpanRow: dist/traceql.d.ts#TraceqlSpanRow
+VARIABLE_KINDS: dist/variables.d.ts#VARIABLE_KINDS
+VARIABLE_NAME: dist/variables.d.ts#VARIABLE_NAME
+VARIABLE_VALUE: dist/variables.d.ts#VARIABLE_VALUE
+ValueFormat: dist/variables.d.ts#ValueFormat
 ValueName: dist/panel-data.d.ts#ValueName
 ValueState: dist/panel-data.d.ts#ValueState
+VariableFailure: dist/dashboard.d.ts#VariableFailure
+VariableKind: dist/variables.d.ts#VariableKind
+VariableQuery: dist/variables.d.ts#VariableQuery
+VariableRequest: dist/variables.d.ts#VariableRequest
+VariableState: dist/variables.d.ts#VariableState
+VariableValue: dist/variables.d.ts#VariableValue
+VariablesRead: dist/variables.d.ts#VariablesRead
 ViewLink: dist/link.d.ts#ViewLink
 VolumeBucket: dist/model.d.ts#VolumeBucket
 Waterfall: dist/traces.d.ts#Waterfall
@@ -133,23 +164,42 @@ WaterfallRow: dist/traces.d.ts#WaterfallRow
 XY_SERIES_MAX: dist/panel-data.d.ts#XY_SERIES_MAX
 XySeries: dist/panel-data.d.ts#XySeries
 absoluteRange: dist/range.d.ts#absoluteRange
+adhocFilters: dist/variables.d.ts#adhocFilters
 allPanels: dist/dashboard.d.ts#allPanels
+applyFilters: dist/variables.d.ts#applyFilters
 attributeEntries: dist/model.d.ts#attributeEntries
 attributeText: dist/model.d.ts#attributeText
+autoInterval: dist/variables.d.ts#autoInterval
 barRange: dist/model.d.ts#barRange
 binsOf: dist/panel-data.d.ts#binsOf
+builtinValues: dist/variables.d.ts#builtinValues
 callGraphOf: dist/panel-data.d.ts#callGraphOf
 cellsOf: dist/panel-data.d.ts#cellsOf
 changeType: dist/dashboard.d.ts#changeType
+copyId: dist/repeat.d.ts#copyId
 countText: dist/model.d.ts#countText
 dashboardOfSections: dist/dashboard.d.ts#dashboardOfSections
+dependents: dist/variables.d.ts#dependents
 dragRange: dist/range.d.ts#dragRange
 durationText: dist/traces.d.ts#durationText
 eventPlace: dist/traces.d.ts#eventPlace
+expandRepeats: dist/repeat.d.ts#expandRepeats
+fillTitle: dist/variables.d.ts#fillTitle
+fillValue: dist/variables.d.ts#fillValue
+fillValuesOf: dist/variables.d.ts#fillValuesOf
+fillVariables: dist/variables.d.ts#fillVariables
+filterMatchers: dist/variables.d.ts#filterMatchers
+filterOfText: dist/variables.d.ts#filterOfText
+filterText: dist/variables.d.ts#filterText
+fitValue: dist/variables.d.ts#fitValue
 gridPosOf: dist/dashboard.d.ts#gridPosOf
+heightOf: dist/dashboard.d.ts#heightOf
 histogramQueries: dist/metrics.d.ts#histogramQueries
+initialState: dist/variables.d.ts#initialState
 inlineOf: dist/panel-data.d.ts#inlineOf
 instantText: dist/range.d.ts#instantText
+intervalMs: dist/variables.d.ts#intervalMs
+isFilter: dist/variables.d.ts#isFilter
 isPanelType: dist/panel-types.d.ts#isPanelType
 isRow: dist/dashboard.d.ts#isRow
 labelNameOf: dist/labels.d.ts#labelNameOf
@@ -159,6 +209,7 @@ levelOf: dist/model.d.ts#levelOf
 linkSearch: dist/link.d.ts#linkSearch
 linkTarget: dist/traces.d.ts#linkTarget
 linkedTraces: dist/traces.d.ts#linkedTraces
+loadOrder: dist/variables.d.ts#loadOrder
 logParams: dist/model.d.ts#logParams
 logVolume: dist/model.d.ts#logVolume
 logqlParams: dist/model.d.ts#logqlParams
@@ -169,14 +220,17 @@ metricNameParams: dist/metrics.d.ts#metricNameParams
 metricOfQuery: dist/metrics.d.ts#metricOfQuery
 metricQuery: dist/metrics.d.ts#metricQuery
 metricSelector: dist/metrics.d.ts#metricSelector
+namesIn: dist/variables.d.ts#namesIn
 newTraceparent: dist/dashboard.d.ts#newTraceparent
 notAfter: dist/range.d.ts#notAfter
 optionNames: dist/panel-types.d.ts#optionNames
+optionsOfAnswer: dist/variables.d.ts#optionsOfAnswer
 panelAnswer: dist/dashboard.d.ts#panelAnswer
 panelFailure: dist/dashboard.d.ts#panelFailure
 panelRequest: dist/dashboard.d.ts#panelRequest
 panelSeriesName: dist/panel-data.d.ts#panelSeriesName
 panelType: dist/panel-types.d.ts#panelType
+paramsOfValue: dist/variables.d.ts#paramsOfValue
 parseInstant: dist/range.d.ts#parseInstant
 personChoices: dist/traces.d.ts#personChoices
 personText: dist/traces.d.ts#personText
@@ -210,8 +264,13 @@ readTrace: dist/traces.d.ts#readTrace
 readTracePage: dist/traces.d.ts#readTracePage
 readTraceql: dist/traceql.d.ts#readTraceql
 readTraces: dist/traces.d.ts#readTraces
+readVariableLink: dist/variables.d.ts#readVariableLink
+readVariables: dist/variables.d.ts#readVariables
 reduceSeries: dist/panel-data.d.ts#reduceSeries
 reducerOf: dist/panel-data.d.ts#reducerOf
+repeatPanels: dist/repeat.d.ts#repeatPanels
+repeatValuesOf: dist/variables.d.ts#repeatValuesOf
+resolveVariables: dist/variables.d.ts#resolveVariables
 resourceEntries: dist/model.d.ts#resourceEntries
 runsOf: dist/panel-data.d.ts#runsOf
 safeHref: dist/panel-data.d.ts#safeHref
@@ -228,6 +287,7 @@ sectionsOf: dist/dashboard.d.ts#sectionsOf
 selectedEntries: dist/traceql.d.ts#selectedEntries
 seriesName: dist/model.d.ts#seriesName
 seriesTable: dist/model.d.ts#seriesTable
+serviceOf: dist/variables.d.ts#serviceOf
 serviceParams: dist/model.d.ts#serviceParams
 severityName: dist/model.d.ts#severityName
 shapeAge: dist/shape.d.ts#shapeAge
@@ -242,6 +302,7 @@ spanSetText: dist/traceql.d.ts#spanSetText
 startRefresh: dist/dashboard.d.ts#startRefresh
 startTail: dist/tail.d.ts#startTail
 stateOf: dist/panel-data.d.ts#stateOf
+staticOptions: dist/variables.d.ts#staticOptions
 stepOf: dist/panel-data.d.ts#stepOf
 tailKey: dist/tail.d.ts#tailKey
 tailParams: dist/tail.d.ts#tailParams
@@ -254,12 +315,18 @@ traceqlCountText: dist/traceql.d.ts#traceqlCountText
 traceqlParams: dist/traceql.d.ts#traceqlParams
 updatePanel: dist/dashboard.d.ts#updatePanel
 valueNamesOf: dist/panel-data.d.ts#valueNamesOf
+valueOfParams: dist/variables.d.ts#valueOfParams
 valueText: dist/model.d.ts#valueText
+variableFailure: dist/dashboard.d.ts#variableFailure
+variableProblems: dist/variables.d.ts#variableProblems
+variableQueryText: dist/variables.d.ts#variableQueryText
+variableRequest: dist/variables.d.ts#variableRequest
 waterfall: dist/traces.d.ts#waterfall
 withCursor: dist/model.d.ts#withCursor
 withLink: dist/link.d.ts#withLink
 withSelector: dist/labels.d.ts#withSelector
 withVariables: dist/dashboard.d.ts#withVariables
+writeVariableLink: dist/variables.d.ts#writeVariableLink
 xySeries: dist/panel-data.d.ts#xySeries
 zoomOut: dist/range.d.ts#zoomOut
 
@@ -276,6 +343,7 @@ mount: dist/mount.d.ts#mount
 
 ## ./dashboards (dist/dashboards.d.ts): names
 
+type AdhocFilter: dist/variables.d.ts#AdhocFilter
 type Dashboard: dist/dashboard.d.ts#Dashboard
 type DashboardItem: dist/dashboard.d.ts#DashboardItem
 DashboardMountOptions: dist/dashboards.d.ts#DashboardMountOptions
@@ -284,11 +352,15 @@ DashboardPageProps: dist/dashboards.d.ts#DashboardPageProps
 type DashboardPanel: dist/dashboard.d.ts#DashboardPanel
 type DashboardQuery: dist/dashboard.d.ts#DashboardQuery
 type DashboardRow: dist/dashboard.d.ts#DashboardRow
+type DashboardVariable: dist/variables.d.ts#DashboardVariable
 type PanelFailure: dist/dashboard.d.ts#PanelFailure
 type PanelTypeId: dist/panel-types.d.ts#PanelTypeId
 type QueryCall: dist/dashboard.d.ts#QueryCall
 type ThemeMode: dist/model.d.ts#ThemeMode
 type TimeRange: dist/model.d.ts#TimeRange
+type VariableFailure: dist/dashboard.d.ts#VariableFailure
+type VariableKind: dist/variables.d.ts#VariableKind
+type VariableValue: dist/variables.d.ts#VariableValue
 mount: dist/dashboards.d.ts#mount
 
 ## ./bundle: no declaration file for ./dist/bundle/otel-sink-ui.js
@@ -302,6 +374,7 @@ export interface Dashboard {
     readonly title: string;
     readonly panels: readonly DashboardItem[];
     readonly variables: Readonly<Record<string, string>>;
+    readonly templating?: readonly DashboardVariable[] | undefined;
     readonly refreshMs: number;
 }
 
@@ -317,6 +390,11 @@ export interface DashboardPanel {
     readonly gridPos: GridPos;
     readonly query?: PanelQuery | undefined;
     readonly options: Readonly<Record<string, unknown>>;
+    readonly repeat?: string | undefined;
+    readonly repeatDirection?: "h" | "v" | undefined;
+    readonly maxPerRow?: number | undefined;
+    readonly scopedVars?: Readonly<Record<string, string>> | undefined;
+    readonly repeatOf?: string | undefined;
 }
 
 ### dist/dashboard.d.ts#DashboardQuery
@@ -336,6 +414,9 @@ export interface DashboardRow {
     readonly y: number;
     readonly collapsed: boolean;
     readonly panels: readonly DashboardPanel[];
+    readonly repeat?: string | undefined;
+    readonly scopedVars?: Readonly<Record<string, string>> | undefined;
+    readonly repeatOf?: string | undefined;
 }
 
 ### dist/dashboard.d.ts#DashboardSection
@@ -434,6 +515,18 @@ export interface RefreshOptions {
     readonly refresh: () => void;
 }
 
+### dist/dashboard.d.ts#VariableFailure
+export interface VariableFailure {
+    readonly kind: "variable-failure";
+    readonly variable: string;
+    readonly route: SinkRoute;
+    readonly message: string;
+    readonly position: number | undefined;
+    readonly traceId: string;
+    readonly spanId: string;
+    readonly atMs: number;
+}
+
 ### dist/dashboard.d.ts#allPanels
 export declare const allPanels: (dashboard: Dashboard) => DashboardPanel[];
 
@@ -445,6 +538,9 @@ export declare const dashboardOfSections: (base: Dashboard, sections: readonly D
 
 ### dist/dashboard.d.ts#gridPosOf
 export declare const gridPosOf: (value: unknown) => GridPos;
+
+### dist/dashboard.d.ts#heightOf
+export declare const heightOf: (panels: readonly DashboardPanel[]) => number;
 
 ### dist/dashboard.d.ts#isRow
 export declare const isRow: (item: DashboardItem) => item is DashboardRow;
@@ -459,7 +555,7 @@ export declare const panelAnswer: (type: PanelTypeId, request: PanelRequest | un
 export declare const panelFailure: (panel: DashboardPanel, request: PanelRequest, call: QueryCall, error: unknown, atMs: number) => PanelFailure;
 
 ### dist/dashboard.d.ts#panelRequest
-export declare const panelRequest: (panel: DashboardPanel, range: TimeRange, variables: Readonly<Record<string, string>>) => PanelRequest | undefined;
+export declare const panelRequest: (panel: DashboardPanel, range: TimeRange, values: FillValues, filters?: readonly AdhocFilter[]) => PanelRequest | undefined;
 
 ### dist/dashboard.d.ts#placePanels
 export declare const placePanels: (panels: readonly DashboardPanel[]) => DashboardPanel[];
@@ -485,8 +581,11 @@ export declare const traceIdsOf: (traceparent: string) => {
 ### dist/dashboard.d.ts#updatePanel
 export declare const updatePanel: (dashboard: Dashboard, id: string, change: (panel: DashboardPanel) => DashboardPanel) => Dashboard;
 
+### dist/dashboard.d.ts#variableFailure
+export declare const variableFailure: (variable: string, route: SinkRoute, call: QueryCall, error: unknown, atMs: number) => VariableFailure;
+
 ### dist/dashboard.d.ts#withVariables
-export declare const withVariables: (text: string, variables: Readonly<Record<string, string>>) => string;
+export declare const withVariables: (text: string, variables: FillValues) => string;
 
 ### dist/dashboards.d.ts#DashboardMountOptions
 export interface DashboardMountOptions {
@@ -496,7 +595,9 @@ export interface DashboardMountOptions {
     readonly range?: string | TimeRange | undefined;
     readonly now?: (() => number) | undefined;
     readonly traceparent?: (() => string) | undefined;
-    readonly onFailure?: ((failure: PanelFailure) => void) | undefined;
+    readonly onFailure?: ((failure: PanelFailure | VariableFailure) => void) | undefined;
+    readonly search?: string | undefined;
+    readonly onSearch?: ((search: string) => void) | undefined;
     readonly onChange?: ((dashboard: Dashboard) => void) | undefined;
     readonly editing?: boolean | undefined;
 }
@@ -1153,6 +1254,18 @@ export declare const shiftRange: (range: TimeRange, direction: -1 | 1, nowMs: nu
 ### dist/range.d.ts#zoomOut
 export declare const zoomOut: (range: TimeRange, nowMs: number, factor?: number) => TimeRange;
 
+### dist/repeat.d.ts#MAX_PER_ROW
+export declare const MAX_PER_ROW = 4;
+
+### dist/repeat.d.ts#copyId
+export declare const copyId: (id: string, scope: Readonly<Record<string, string>>) => string;
+
+### dist/repeat.d.ts#expandRepeats
+export declare const expandRepeats: (dashboard: Dashboard, valuesOf: (name: string) => readonly string[]) => DashboardSection[];
+
+### dist/repeat.d.ts#repeatPanels
+export declare const repeatPanels: (panels: readonly DashboardPanel[], scope: Readonly<Record<string, string>>, valuesOf: (name: string) => readonly string[]) => DashboardPanel[];
+
 ### dist/sample-dashboard.d.ts#sampleDashboard
 export declare const sampleDashboard: () => Record<string, unknown>;
 
@@ -1508,3 +1621,226 @@ export declare const traceParams: (filter: TraceFilter) => SinkParams;
 
 ### dist/traces.d.ts#waterfall
 export declare const waterfall: (spans: readonly SpanRow[]) => Waterfall;
+
+### dist/variables.d.ts#ALL
+export declare const ALL = "$__all";
+
+### dist/variables.d.ts#ALL_VALUE
+export declare const ALL_VALUE: RegExp;
+
+### dist/variables.d.ts#AUTO
+export declare const AUTO = "auto";
+
+### dist/variables.d.ts#AdhocFilter
+export interface AdhocFilter {
+    readonly key: string;
+    readonly op: FilterOp;
+    readonly value: string;
+}
+
+### dist/variables.d.ts#DEFAULT_INTERVALS
+export declare const DEFAULT_INTERVALS: readonly string[];
+
+### dist/variables.d.ts#DashboardVariable
+export interface DashboardVariable {
+    readonly name: string;
+    readonly kind: VariableKind;
+    readonly label?: string | undefined;
+    readonly hide: "none" | "label" | "variable";
+    readonly multi: boolean;
+    readonly includeAll: boolean;
+    readonly allValue?: string | undefined;
+    readonly options: readonly string[];
+    readonly query?: VariableQuery | undefined;
+    readonly regex?: string | undefined;
+    readonly sort: "none" | "asc" | "desc";
+    readonly refresh: "load" | "range";
+    readonly auto: boolean;
+    readonly autoCount: number;
+    readonly autoMinMs: number;
+    readonly current: VariableValue;
+    readonly deps: readonly string[];
+}
+
+### dist/variables.d.ts#FILTERS_MAX
+export declare const FILTERS_MAX = 20;
+
+### dist/variables.d.ts#FILTER_OPS
+export declare const FILTER_OPS: readonly ["=", "!=", "=~", "!~"];
+
+### dist/variables.d.ts#FORMATS
+export declare const FORMATS: readonly ["regex", "pipe", "csv", "raw", "text", "glob", "json", "doublequote", "singlequote", "queryparam"];
+
+### dist/variables.d.ts#FillValue
+export type FillValue = string | readonly string[] | {
+    readonly raw: string;
+};
+
+### dist/variables.d.ts#FillValues
+export type FillValues = Readonly<Record<string, FillValue | VariableValue>>;
+
+### dist/variables.d.ts#FilterOp
+export type FilterOp = (typeof FILTER_OPS)[number];
+
+### dist/variables.d.ts#LABEL_NAME
+export declare const LABEL_NAME: RegExp;
+
+### dist/variables.d.ts#LINK_PREFIX
+export declare const LINK_PREFIX = "var-";
+
+### dist/variables.d.ts#OPTIONS_MAX
+export declare const OPTIONS_MAX = 200;
+
+### dist/variables.d.ts#OptionsLoad
+export type OptionsLoad = (variable: DashboardVariable, request: VariableRequest) => Promise<readonly string[]>;
+
+### dist/variables.d.ts#QUERY_MAX
+export declare const QUERY_MAX = 2000;
+
+### dist/variables.d.ts#REGEX_MAX
+export declare const REGEX_MAX = 200;
+
+### dist/variables.d.ts#REPEAT_MAX
+export declare const REPEAT_MAX = 50;
+
+### dist/variables.d.ts#VARIABLE_KINDS
+export declare const VARIABLE_KINDS: readonly ["query", "custom", "constant", "interval", "textbox", "adhoc"];
+
+### dist/variables.d.ts#VARIABLE_NAME
+export declare const VARIABLE_NAME: RegExp;
+
+### dist/variables.d.ts#VARIABLE_VALUE
+export declare const VARIABLE_VALUE: RegExp;
+
+### dist/variables.d.ts#ValueFormat
+export type ValueFormat = (typeof FORMATS)[number];
+
+### dist/variables.d.ts#VariableKind
+export type VariableKind = (typeof VARIABLE_KINDS)[number];
+
+### dist/variables.d.ts#VariableQuery
+export interface VariableQuery {
+    readonly lang: "promql" | "logql";
+    readonly text: string;
+    readonly label?: string | undefined;
+}
+
+### dist/variables.d.ts#VariableRequest
+export interface VariableRequest {
+    readonly route: Extract<SinkRoute, "promql" | "logql">;
+    readonly params: SinkParams;
+    readonly label: string;
+}
+
+### dist/variables.d.ts#VariableState
+export interface VariableState {
+    readonly values: Readonly<Record<string, VariableValue>>;
+    readonly options: Readonly<Record<string, readonly string[]>>;
+}
+
+### dist/variables.d.ts#VariableValue
+export type VariableValue = string | readonly string[] | readonly AdhocFilter[];
+
+### dist/variables.d.ts#VariablesRead
+export interface VariablesRead {
+    readonly variables: readonly DashboardVariable[];
+    readonly problems: readonly string[];
+}
+
+### dist/variables.d.ts#adhocFilters
+export declare const adhocFilters: (variables: readonly Pick<DashboardVariable, "name" | "kind">[], values: Readonly<Record<string, VariableValue>>) => AdhocFilter[];
+
+### dist/variables.d.ts#applyFilters
+export declare const applyFilters: (text: string, filters: readonly AdhocFilter[]) => string;
+
+### dist/variables.d.ts#autoInterval
+export declare const autoInterval: (rangeMs: number, count?: number, minMs?: number) => string;
+
+### dist/variables.d.ts#builtinValues
+export declare const builtinValues: (range: TimeRange) => Record<string, string>;
+
+### dist/variables.d.ts#dependents
+export declare const dependents: (variables: readonly Pick<DashboardVariable, "name" | "deps">[], name: string) => Set<string>;
+
+### dist/variables.d.ts#fillTitle
+export declare const fillTitle: (text: string, values: FillValues) => string;
+
+### dist/variables.d.ts#fillValue
+export declare const fillValue: (variable: Pick<DashboardVariable, "kind" | "allValue" | "autoCount" | "autoMinMs">, value: VariableValue, options: readonly string[], rangeMs: number) => FillValue;
+
+### dist/variables.d.ts#fillValuesOf
+export declare const fillValuesOf: (variables: readonly DashboardVariable[], state: VariableState, range: TimeRange) => Record<string, FillValue | VariableValue>;
+
+### dist/variables.d.ts#fillVariables
+export declare const fillVariables: (text: string, values: FillValues) => string;
+
+### dist/variables.d.ts#filterMatchers
+export declare const filterMatchers: (filters: readonly AdhocFilter[]) => string;
+
+### dist/variables.d.ts#filterOfText
+export declare const filterOfText: (text: string) => AdhocFilter | undefined;
+
+### dist/variables.d.ts#filterText
+export declare const filterText: (filter: AdhocFilter) => string;
+
+### dist/variables.d.ts#fitValue
+export declare const fitValue: (variable: Pick<DashboardVariable, "kind" | "multi" | "includeAll" | "current">, value: VariableValue, options: readonly string[]) => VariableValue;
+
+### dist/variables.d.ts#initialState
+export declare const initialState: (variables: readonly DashboardVariable[], link?: Readonly<Record<string, VariableValue>>) => VariableState;
+
+### dist/variables.d.ts#intervalMs
+export declare const intervalMs: (text: string) => number | undefined;
+
+### dist/variables.d.ts#isFilter
+export declare const isFilter: (value: unknown) => value is AdhocFilter;
+
+### dist/variables.d.ts#loadOrder
+export declare const loadOrder: (variables: readonly DashboardVariable[]) => string[];
+
+### dist/variables.d.ts#namesIn
+export declare const namesIn: (text: string) => string[];
+
+### dist/variables.d.ts#optionsOfAnswer
+export declare const optionsOfAnswer: (answer: unknown, label: string, regex?: string, sort?: DashboardVariable["sort"]) => string[];
+
+### dist/variables.d.ts#paramsOfValue
+export declare const paramsOfValue: (params: URLSearchParams, variable: Pick<DashboardVariable, "name" | "kind">, value: VariableValue | undefined) => void;
+
+### dist/variables.d.ts#readVariableLink
+export declare const readVariableLink: (variables: readonly DashboardVariable[], search: string) => Record<string, VariableValue>;
+
+### dist/variables.d.ts#readVariables
+export declare const readVariables: (dashboard: unknown) => VariablesRead;
+
+### dist/variables.d.ts#repeatValuesOf
+export declare const repeatValuesOf: (value: VariableValue | undefined, options: readonly string[]) => string[];
+
+### dist/variables.d.ts#resolveVariables
+export declare const resolveVariables: (variables: readonly DashboardVariable[], state: VariableState, names: ReadonlySet<string>, range: TimeRange, load: OptionsLoad, onError?: (variable: DashboardVariable, error: unknown) => void) => Promise<VariableState>;
+
+### dist/variables.d.ts#serviceOf
+export declare const serviceOf: (values: FillValues) => string;
+
+### dist/variables.d.ts#staticOptions
+export declare const staticOptions: (variable: Pick<DashboardVariable, "kind" | "options" | "auto">) => string[];
+
+### dist/variables.d.ts#valueOfParams
+export declare const valueOfParams: (variable: Pick<DashboardVariable, "name" | "kind" | "multi" | "includeAll">, params: URLSearchParams) => VariableValue | undefined;
+
+### dist/variables.d.ts#variableProblems
+export declare const variableProblems: (variable: DashboardVariable) => string[];
+
+### dist/variables.d.ts#variableQueryText
+export declare const variableQueryText: (query: VariableQuery) => {
+    readonly text: string;
+    readonly label: string;
+} | {
+    readonly problem: string;
+};
+
+### dist/variables.d.ts#variableRequest
+export declare const variableRequest: (variable: DashboardVariable, values: FillValues, range: TimeRange) => VariableRequest | undefined;
+
+### dist/variables.d.ts#writeVariableLink
+export declare const writeVariableLink: (search: string, variables: readonly DashboardVariable[], values: Readonly<Record<string, VariableValue>>) => string;
