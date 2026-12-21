@@ -11,6 +11,7 @@ LINK_CHECKS: dist/traces.d.ts#LINK_CHECKS
 LINK_KEYS: dist/link.d.ts#LINK_KEYS
 LOGQL_EXAMPLES: dist/model.d.ts#LOGQL_EXAMPLES
 LOG_LIMIT: dist/model.d.ts#LOG_LIMIT
+LOG_PAGE_SIZE: dist/model.d.ts#LOG_PAGE_SIZE
 LabelPick: dist/labels.d.ts#LabelPick
 LabelRow: dist/labels.d.ts#LabelRow
 LinkTarget: dist/traces.d.ts#LinkTarget
@@ -309,6 +310,9 @@ export declare const LOGQL_EXAMPLES: readonly LogqlExample[];
 
 ### dist/model.d.ts#LOG_LIMIT
 export declare const LOG_LIMIT = 500;
+
+### dist/model.d.ts#LOG_PAGE_SIZE
+export declare const LOG_PAGE_SIZE = 1000;
 
 ### dist/model.d.ts#LogFilter
 export interface LogFilter {
