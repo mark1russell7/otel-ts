@@ -34,13 +34,17 @@ export interface PanelUnit {
   readonly short?: boolean | undefined;
 }
 
-/** The scale of a time from nanoseconds: `ns`, `µs`, then the steps of the scale `DURATION_MS` */
+/**
+ * The scale of a time from nanoseconds: `ns`, `µs`, then the steps of the scale `DURATION_MS`. This scale, `BITS_1000`
+ * and the prefixes `SHORT` are local copies until `@mark1russell7/quantity` has them. The request is
+ * https://github.com/metrograph-labs/systems/issues/799.
+ */
 const DURATION_NS: Scale = {
   steps: [{ unit: "ns", digits: 0 }, { unit: "us", digits: 2, significant: 2 }, ...DURATION_MS.steps],
   ...(DURATION_MS.compound === undefined ? {} : { compound: DURATION_MS.compound }),
 };
 
-/** The scale of bits with steps of 1000 */
+/** The scale of bits with steps of 1000. It moves to `@mark1russell7/quantity` (https://github.com/metrograph-labs/systems/issues/799). */
 const BITS_1000: Scale = { steps: [{ unit: "bit", digits: 0 }, { unit: "kbit", digits: 1 }, { unit: "Mbit", digits: 1 }, { unit: "Gbit", digits: 1 }, { unit: "Tbit", digits: 1 }] };
 
 /** The units of the unit picker. Each id is the id of a unit of Grafana, so the JSON of a Grafana panel keeps its unit. */
@@ -80,7 +84,7 @@ const plain = (value: number, digits: number | undefined): string => {
   return signed(size.toLocaleString("en-US", digits === undefined ? { maximumFractionDigits: auto } : { minimumFractionDigits: digits, maximumFractionDigits: digits }), value < 0);
 };
 
-/** The prefixes of the unit `short` */
+/** The prefixes of the unit `short`. They move to `@mark1russell7/quantity` (https://github.com/metrograph-labs/systems/issues/799). */
 const SHORT = [
   [1e12, "T"],
   [1e9, "B"],
