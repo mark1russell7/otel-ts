@@ -3,11 +3,12 @@
 // a PNG of each view (the logs, the trace search, one failed trace with its span details, events and links) to the folder of its
 // argument. It also shows the series of a LogQL metric query and the problem of a refused LogQL query. In the metrics
 // view, it shows the series of a PromQL query and the problem of a refused PromQL query. In the saved view "TraceQL", it
-// shows the traces of a TraceQL query and the problem of a refused one. It opens a shareable link too. It fails in
-// these conditions:
+// shows the traces of a TraceQL query and the problem of a refused one. It opens a shareable link too, and the link of
+// a split view. It fails in these conditions:
 //
 // - a view does not render;
 // - the page does not open the view of the link, or does not write its view into the URL;
+// - a split view does not show two panes at 1280, or shows two panes at 390;
 // - the page is wider than its screen, or a form control is wider than its box;
 // - the page asks for a file that the bundle does not have, or makes a request to another origin;
 // - the policy refuses anything other than the eval probe of zod (zod catches it).
@@ -28,7 +29,7 @@ import { promisify } from "node:util";
 import { metricQuery } from "../src/metrics.ts";
 import { sampleSpans } from "../src/sample.ts";
 import { linkSearch } from "../src/link.ts";
-import { GATE_LINK, readGate, type GateView } from "./gate.ts";
+import { GATE_LINK, GATE_SPLIT, readGate, type GateView } from "./gate.ts";
 
 // Chrome runs async: the server of this process answers its requests while it runs.
 const run = promisify(execFile);
@@ -180,8 +181,12 @@ const VIEWS: readonly { readonly name: GateView; readonly search: string }[] = [
   { name: "traceql-problem", search: `&traceql=${encodeURIComponent('{ resource.service.name = "gateway" } >> { status = error }')}` },
   // The flame graph of the sample CPU profiles
   { name: "profiles", search: "&tab=profiles" },
+  // The service graph of the sample: five services, and errors on the calls from checkout to payments
+  { name: "service-graph", search: "&tab=traces&saved=service-graph" },
   // A shareable link: the page opens its tab, service and range, and writes its full view back into the URL.
   { name: "link", search: `&${linkSearch(GATE_LINK)}` },
+  // A split view: two panes side by side at 1280, and only the left pane at 390.
+  { name: "split", search: `&${linkSearch(GATE_SPLIT)}` },
 ];
 
 /** The paths that the page asked for and the server did not have */

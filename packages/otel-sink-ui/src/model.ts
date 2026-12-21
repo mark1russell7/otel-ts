@@ -8,16 +8,16 @@ import { arrayOf, fieldOf, isRecord, numberOf, readArray, readText, recordOf, te
 export type TabId = "logs" | "traces" | "metrics" | "profiles";
 
 /**
- * The saved views of the traces tab: the search of the traces, the traces of a TraceQL query, and the record of the daily
- * checks of their shape
+ * The saved views of the traces tab: the search of the traces, the traces of a TraceQL query, the record of the daily
+ * checks of their shape, and the service graph
  */
-export type SavedView = "search" | "traceql" | "shape";
+export type SavedView = "search" | "traceql" | "shape" | "service-graph";
 
 /** The light or dark theme of Grafana */
 export type ThemeMode = "light" | "dark";
 
 /** The query routes of an otel-sink that the views read */
-export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "traceql" | "flame" | "trace-shape/ratchet";
+export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "traceql" | "flame" | "trace-shape/ratchet" | "service-graph";
 
 /** The parameters of one query: the query string of the route */
 export type SinkParams = Readonly<Record<string, string | number>>;
@@ -495,6 +495,28 @@ export const seriesTable = (series: readonly SeriesRow[]): SeriesTable => {
  * example, 1234.5 gives `1230` and 0.5 gives `0.5`.
  */
 export const valueText = (value: number): string => (Number.isInteger(value) ? String(value) : String(Number(value.toPrecision(3))));
+
+/** The smallest, the largest and the last value of a series */
+export interface SeriesStats {
+  readonly min: number;
+  readonly max: number;
+  /** The value of the newest point */
+  readonly last: number;
+}
+
+/** This function gives the smallest, the largest and the last value of the points of a series. No points give `undefined`. */
+export const seriesStats = (points: readonly SeriesPoint[]): SeriesStats | undefined => {
+  const first = points[0];
+  const newest = points.at(-1);
+  if (first === undefined || newest === undefined) return undefined;
+  let min = first.value;
+  let max = first.value;
+  for (const point of points) {
+    if (point.value < min) min = point.value;
+    if (point.value > max) max = point.value;
+  }
+  return { min, max, last: newest.value };
+};
 
 /** An example query that the box of a query view offers */
 export interface QueryExample {

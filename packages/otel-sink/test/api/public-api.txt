@@ -28,6 +28,7 @@ ERROR_SEVERITY: dist/query.d.ts#ERROR_SEVERITY
 ErrorWindow: dist/query.d.ts#ErrorWindow
 EventRule: dist/retention.d.ts#EventRule
 EventWindow: dist/query.d.ts#EventWindow
+ExemplarView: dist/query.d.ts#ExemplarView
 FAST_BURN: dist/slo.d.ts#FAST_BURN
 FIRST_DELETE_ROWS: dist/store.d.ts#FIRST_DELETE_ROWS
 FLAME_ROOT: dist/profiles.d.ts#FLAME_ROOT
@@ -78,6 +79,7 @@ MAX_POINTS: dist/logql.d.ts#MAX_POINTS
 MAX_PROGRAM: dist/logql.d.ts#MAX_PROGRAM
 MAX_QUERY: dist/logql.d.ts#MAX_QUERY
 MAX_RANGE_MS: dist/logql.d.ts#MAX_RANGE_MS
+MAX_SERVICE_GRAPH_MS: dist/service-graph.d.ts#MAX_SERVICE_GRAPH_MS
 MAX_TEXT: dist/query.d.ts#MAX_TEXT
 MIGRATIONS: dist/store.d.ts#MIGRATIONS
 Measure: dist/slo.d.ts#Measure
@@ -88,6 +90,7 @@ NameView: dist/query.d.ts#NameView
 NameWindow: dist/query.d.ts#NameWindow
 type Nanos: @mark1russell7/otel-ts/otlp#Nanos (external)
 Options: dist/index.d.ts#Options
+type OtlpExemplar: @mark1russell7/otel-ts/otlp#OtlpExemplar (external)
 type OtlpHistogramPoint: @mark1russell7/otel-ts/otlp#OtlpHistogramPoint (external)
 type OtlpLogRecord: @mark1russell7/otel-ts/otlp#OtlpLogRecord (external)
 type OtlpMetric: @mark1russell7/otel-ts/otlp#OtlpMetric (external)
@@ -130,6 +133,7 @@ type RowContext: dist/otlp.d.ts#RowContext
 RowCosts: dist/store.d.ts#RowCosts
 Rows: dist/store.d.ts#Rows
 SECRET_ANCHORS: dist/shape.d.ts#SECRET_ANCHORS
+SERVICE_GRAPH_SAMPLE: dist/service-graph.d.ts#SERVICE_GRAPH_SAMPLE
 SERVICE_LABEL: dist/query.d.ts#SERVICE_LABEL
 SHAPE_CHECK_EVERY_MS: dist/shape-check.d.ts#SHAPE_CHECK_EVERY_MS
 SHAPE_CHECK_LAG_MS: dist/shape-check.d.ts#SHAPE_CHECK_LAG_MS
@@ -144,6 +148,9 @@ SampleView: dist/logql.d.ts#SampleView
 type ScopeRow: dist/otlp.d.ts#ScopeRow
 ScopeView: dist/query.d.ts#ScopeView
 SeriesView: dist/logql.d.ts#SeriesView
+ServiceGraph: dist/service-graph.d.ts#ServiceGraph
+ServiceGraphEdge: dist/service-graph.d.ts#ServiceGraphEdge
+ServiceGraphNode: dist/service-graph.d.ts#ServiceGraphNode
 ServiceView: dist/query.d.ts#ServiceView
 ShapeCheck: dist/shape-check.d.ts#ShapeCheck
 ShapeCheckOptions: dist/shape-check.d.ts#ShapeCheckOptions
@@ -279,6 +286,10 @@ receiver: dist/api.d.ts#receiver
 retentionOf: dist/retention.d.ts#retentionOf
 retentionProblems: dist/retention.d.ts#retentionProblems
 seriesSql: dist/logql.d.ts#seriesSql
+serviceGraph: dist/service-graph.d.ts#serviceGraph
+serviceGraphEdgesQuery: dist/service-graph.d.ts#serviceGraphEdgesQuery
+serviceGraphSampleQuery: dist/service-graph.d.ts#serviceGraphSampleQuery
+serviceGraphWindowProblems: dist/service-graph.d.ts#serviceGraphWindowProblems
 services: dist/query.d.ts#services
 shapeCheck: dist/shape-check.d.ts#shapeCheck
 shapeRecord: dist/shape-check.d.ts#shapeRecord
@@ -483,6 +494,7 @@ export interface Link {
     readonly precision: "exact" | "window";
     readonly state: "live" | "missing";
     readonly reason: string | null;
+    readonly fallback?: "resource and time";
 }
 
 ### dist/links.d.ts#LinkKey
@@ -674,6 +686,8 @@ export interface PointRow extends RowContext {
     readonly attributes: string;
     readonly value: number | null;
     readonly histogram: string | null;
+    readonly unit?: string;
+    readonly exemplars?: string | null | undefined;
 }
 
 ### dist/otlp.d.ts#ResourceRow
@@ -926,6 +940,17 @@ export interface EventWindow extends Window {
     readonly distinct?: string | undefined;
 }
 
+### dist/query.d.ts#ExemplarView
+export interface ExemplarView {
+    readonly timeMs: number;
+    readonly value: number | null;
+    readonly traceId: string;
+    readonly spanId: string | null;
+    readonly attributes: {
+        readonly [key: string]: Value;
+    };
+}
+
 ### dist/query.d.ts#HistogramView
 export interface HistogramView {
     readonly count: number;
@@ -986,6 +1011,7 @@ export interface NameView {
     readonly count: number;
     readonly lastMs: number;
     readonly services: readonly string[];
+    readonly unit?: string;
 }
 
 ### dist/query.d.ts#NameWindow
@@ -1004,6 +1030,7 @@ export interface PointView {
     };
     readonly value: number | null;
     readonly histogram: HistogramView | null;
+    readonly exemplars?: readonly ExemplarView[];
     readonly resource: ResourceView | null;
     readonly scope: ScopeView | null;
 }
@@ -1237,7 +1264,57 @@ export declare const retentionProblems: (rules: RetentionRules) => string[];
 export declare const GRAFANA_ROUTES: readonly ["GET /loki/api/v1/query_range", "GET /loki/api/v1/query", "GET /loki/api/v1/labels", "GET /loki/api/v1/label/{name}/values", "GET /api/v1/query", "POST /api/v1/query", "GET /api/v1/query_range", "POST /api/v1/query_range", "GET /api/v1/labels", "POST /api/v1/labels", "GET /api/v1/label/{name}/values", "GET /api/v1/series", "POST /api/v1/series", "GET /api/v1/metadata", "GET /api/v1/query_exemplars", "POST /api/v1/query_exemplars", "GET /api/v1/status/buildinfo", "GET /api/echo", "GET /api/status/buildinfo", "GET /api/traces/{id}", "GET /api/v2/traces/{id}", "GET /api/search", "GET /api/search/tags", "GET /api/v2/search/tags", "GET /api/search/tag/{name}/values", "GET /api/v2/search/tag/{name}/values"];
 
 ### dist/routes.d.ts#QUERY_ROUTES
-export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/logs/page", "GET /api/traces/page", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/traceql", "GET /api/coverage", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/profiles", "GET /api/flame", "GET /api/health"];
+export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/logs/page", "GET /api/traces/page", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/traceql", "GET /api/coverage", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/service-graph", "GET /api/profiles", "GET /api/flame", "GET /api/health"];
+
+### dist/service-graph.d.ts#MAX_SERVICE_GRAPH_MS
+export declare const MAX_SERVICE_GRAPH_MS: number;
+
+### dist/service-graph.d.ts#SERVICE_GRAPH_SAMPLE
+export declare const SERVICE_GRAPH_SAMPLE: number;
+
+### dist/service-graph.d.ts#ServiceGraph
+export interface ServiceGraph {
+    readonly sinceMs: number;
+    readonly untilMs: number;
+    readonly nodes: readonly ServiceGraphNode[];
+    readonly edges: readonly ServiceGraphEdge[];
+    readonly truncated: boolean;
+}
+
+### dist/service-graph.d.ts#ServiceGraphEdge
+export interface ServiceGraphEdge {
+    readonly client: string;
+    readonly server: string;
+    readonly calls: number;
+    readonly ratePerS: number;
+    readonly errors: number;
+    readonly errorShare: number;
+    readonly p50Ms: number;
+    readonly p95Ms: number;
+    readonly sampled: number;
+}
+
+### dist/service-graph.d.ts#ServiceGraphNode
+export interface ServiceGraphNode {
+    readonly service: string;
+    readonly spans: number;
+    readonly errors: number;
+}
+
+### dist/service-graph.d.ts#serviceGraph
+export declare const serviceGraph: (db: DatabaseSync, window: Window, nowMs: number) => ServiceGraph;
+
+### dist/service-graph.d.ts#serviceGraphEdgesQuery
+export declare const serviceGraphEdgesQuery: (window: Window) => SqlPart;
+
+### dist/service-graph.d.ts#serviceGraphSampleQuery
+export declare const serviceGraphSampleQuery: (window: Window, edges: readonly {
+    readonly client: string;
+    readonly server: string;
+}[]) => SqlPart;
+
+### dist/service-graph.d.ts#serviceGraphWindowProblems
+export declare const serviceGraphWindowProblems: (window: Window, nowMs: number) => string[];
 
 ### dist/shape-check.d.ts#SHAPE_CHECK_EVERY_MS
 export declare const SHAPE_CHECK_EVERY_MS: number;

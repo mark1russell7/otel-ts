@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+import { sampleServiceGraph } from "./sample.ts";
+import { edgePath, errorShareText, GRAPH_BOX, GRAPH_EDGE_LIMIT, GRAPH_MAX_RANGE_MS, graphLayout, graphRangeClipped, rateText, readServiceGraph, serviceGraphParams } from "./service-graph.ts";
+
+const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
+const HOUR = 60 * 60 * 1000;
+
+const edge = (client: string, server: string, calls = 10) => ({ client, server, calls, ratePerS: calls / 3600, errors: 0, errorShare: 0, p50Ms: 5, p95Ms: 9 });
+
+describe("the model of the service graph", () => {
+  it("gives the parameters of a time range and a service", () => {
+    const range = { fromMs: NOW - HOUR + 0.5, toMs: NOW - 0.5 };
+    expect(serviceGraphParams(range)).toEqual({ since: NOW - HOUR, until: NOW, limit: GRAPH_EDGE_LIMIT });
+    expect(serviceGraphParams(range, "api")).toEqual({ since: NOW - HOUR, until: NOW, limit: GRAPH_EDGE_LIMIT, service: "api" });
+    expect(graphRangeClipped(range)).toBe(false);
+  });
+
+  it("asks for the last 24 hours of a longer range, the longest window of the sink", () => {
+    const week = { fromMs: NOW - 7 * 24 * HOUR, toMs: NOW };
+    expect(graphRangeClipped(week)).toBe(true);
+    expect(serviceGraphParams(week)).toEqual({ since: NOW - GRAPH_MAX_RANGE_MS, until: NOW, limit: GRAPH_EDGE_LIMIT });
+    const day = { fromMs: NOW - GRAPH_MAX_RANGE_MS, toMs: NOW };
+    expect(graphRangeClipped(day)).toBe(false);
+    expect(serviceGraphParams(day)["since"]).toBe(NOW - GRAPH_MAX_RANGE_MS);
+  });
+
+  it("reads the nodes and the edges, skips a bad row, and adds a node for each service of an edge", () => {
+    const graph = readServiceGraph({
+      nodes: [{ service: "api", spans: 4, errors: 1 }, { spans: 3 }],
+      edges: [edge("web", "api"), { client: "web", calls: 3 }, { client: "api", server: "db", calls: 2, errors: 1 }],
+    });
+    expect(graph.nodes).toEqual([
+      { service: "api", spans: 4, errors: 1 },
+      { service: "web", spans: 0, errors: 0 },
+      { service: "db", spans: 0, errors: 0 },
+    ]);
+    expect(graph.edges.map((e) => [e.client, e.server, e.errorShare])).toEqual([
+      ["web", "api", 0],
+      ["api", "db", 0.5],
+    ]);
+    // An edge with no `sampled` comes from a sink that read each call.
+    expect(graph.edges.map((e) => e.sampled)).toEqual([10, 2]);
+    expect(graph.truncated).toBe(false);
+    expect(readServiceGraph({ nodes: [], edges: [{ ...edge("a", "b", 5000), sampled: 1000 }], truncated: true })).toMatchObject({ edges: [{ sampled: 1000 }], truncated: true });
+    expect(readServiceGraph("not a graph")).toEqual({ nodes: [], edges: [], truncated: false });
+  });
+
+  it("puts each service in the column of its least count of calls from a first caller", () => {
+    const graph = readServiceGraph({
+      nodes: ["web", "api", "db", "cache", "alone"].map((service) => ({ service, spans: 1, errors: 0 })),
+      edges: [edge("web", "api"), edge("api", "db"), edge("web", "cache"), edge("cache", "db"), edge("db", "api")],
+    });
+    const layout = graphLayout(graph);
+    expect(layout.nodes.map((node) => [node.service, node.column])).toEqual([
+      ["alone", 0],
+      ["web", 0],
+      ["api", 1],
+      ["cache", 1],
+      ["db", 2],
+    ]);
+    const step = GRAPH_BOX.width + GRAPH_BOX.columnGap;
+    expect(layout.nodes.find((node) => node.service === "db")).toMatchObject({ x: GRAPH_BOX.margin + 2 * step, y: GRAPH_BOX.margin });
+    expect(layout.width).toBe(2 * GRAPH_BOX.margin + 3 * GRAPH_BOX.width + 2 * GRAPH_BOX.columnGap);
+    expect(layout.height).toBe(2 * GRAPH_BOX.margin + 2 * (GRAPH_BOX.height + GRAPH_BOX.rowGap));
+  });
+
+  it("puts a loop of services with no first caller in columns from its first name", () => {
+    const layout = graphLayout(readServiceGraph({ nodes: [], edges: [edge("b", "a"), edge("a", "b")] }));
+    expect(layout.nodes.map((node) => [node.service, node.column])).toEqual([
+      ["a", 0],
+      ["b", 1],
+    ]);
+    const [a, b] = layout.nodes;
+    // The edge from b back to a curves below the boxes.
+    expect(edgePath(b!, a!)).toMatch(/^M \d+ \d+ C /);
+    expect(edgePath(a!, b!).startsWith(`M ${a!.x + GRAPH_BOX.width} `)).toBe(true);
+    expect(graphLayout({ nodes: [], edges: [], truncated: false })).toEqual({ nodes: [], edges: [], width: 0, height: 0 });
+  });
+
+  it("gives the text of a rate and of an error share", () => {
+    expect([rateText(0), rateText(0.001), rateText(0.05), rateText(2.345), rateText(123.4)]).toEqual(["0/s", "0.06/min", "0.05/s", "2.3/s", "123/s"]);
+    expect([errorShareText(0), errorShareText(1 / 3), errorShareText(0.03)]).toEqual(["0%", "33.3%", "3%"]);
+  });
+
+  it("gives a sample graph with errors on one edge, and the edges of one service", () => {
+    const graph = readServiceGraph(sampleServiceGraph({ since: NOW - HOUR, until: NOW }));
+    expect(graph.nodes.map((node) => node.service)).toEqual(["checkout", "gateway", "inventory", "ledger", "payments"]);
+    expect(graph.edges.filter((e) => e.errors > 0).map((e) => `${e.client}>${e.server}`)).toEqual(["gateway>checkout", "checkout>payments"]);
+    expect(graph.edges[0]?.ratePerS).toBe(5400 / 3600);
+    const one = readServiceGraph(sampleServiceGraph({ service: "ledger" }));
+    expect(one.edges.map((e) => `${e.client}>${e.server}`)).toEqual(["payments>ledger"]);
+  });
+});

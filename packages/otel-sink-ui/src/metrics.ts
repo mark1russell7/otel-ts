@@ -20,6 +20,8 @@ export interface MetricName {
   readonly lastMs: number;
   /** The services that sent the metric, in the order of their names */
   readonly services: readonly string[];
+  /** The unit of the metric in the form of UCUM, for example `s` or `By`. A sink of 0.4.17 or earlier gives no unit. */
+  readonly unit?: string;
 }
 
 /** This function gives the parameters of the route `names` for the metric names of a time range. */
@@ -34,17 +36,25 @@ export const metricNameParams = (range: TimeRange, service = ""): SinkParams => 
 const readMetricName = (value: unknown): MetricName | undefined => {
   const name = textOf(value, "name");
   if (name === undefined) return undefined;
-  return { name, count: numberOf(value, "count") ?? 0, lastMs: numberOf(value, "lastMs") ?? 0, services: arrayOf(value, "services", readText) ?? [] };
+  const unit = textOf(value, "unit");
+  return {
+    name,
+    count: numberOf(value, "count") ?? 0,
+    lastMs: numberOf(value, "lastMs") ?? 0,
+    services: arrayOf(value, "services", readText) ?? [],
+    ...(unit === undefined || unit === "" ? {} : { unit }),
+  };
 };
 
 /**
  * This function decodes the answer of the route `names`. The sink answers an array, and a procedure host answers an
- * object with the field `names`. It skips a row with no name.
+ * object with the field `names`. It skips a row with no name. A row with no unit or an empty unit gives no unit.
  */
 export const readMetricNames = (answer: unknown): readonly MetricName[] => readArray(answer, readMetricName) ?? arrayOf(answer, "names", readMetricName) ?? [];
 
-/** This function gives the detail of a metric in the picker: the count of its points, then its services. */
-export const metricDetail = (metric: MetricName): string => [`points: ${metric.count}`, ...(metric.services.length === 0 ? [] : [metric.services.join(", ")])].join(" · ");
+/** This function gives the detail of a metric in the picker: the count of its points, its unit, then its services. */
+export const metricDetail = (metric: MetricName): string =>
+  [`points: ${metric.count}`, ...(metric.unit === undefined ? [] : [`unit: ${metric.unit}`]), ...(metric.services.length === 0 ? [] : [metric.services.join(", ")])].join(" · ");
 
 /** A name that PromQL reads with no quotes */
 const PLAIN_NAME = /^[A-Za-z_:][A-Za-z0-9_:]*$/;
@@ -87,6 +97,16 @@ export const histogramQueries = (name: string): readonly QueryExample[] => [
 export const metricOfQuery = (names: readonly MetricName[], query: string): string | undefined => {
   const text = query.trim();
   return names.find((metric) => metricQuery(metric.name) === text)?.name;
+};
+
+/**
+ * This function gives the unit of the series of a query: the unit of the metric whose query is `query`. The query of a
+ * picked metric keeps the unit of the metric. A query of another form gives `undefined`, because a function such as
+ * `rate` changes the unit.
+ */
+export const unitOfQuery = (names: readonly MetricName[], query: string): string | undefined => {
+  const name = metricOfQuery(names, query);
+  return name === undefined ? undefined : names.find((metric) => metric.name === name)?.unit;
 };
 
 /** The inputs of a PromQL query. The routes `promql` and `logql` take the same parameters. */

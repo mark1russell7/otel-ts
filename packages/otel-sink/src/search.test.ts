@@ -213,6 +213,33 @@ describe("names", () => {
     }
   });
 
+  it("gives the unit of each metric, and no unit for a metric with no unit, a span or an event", () => {
+    const store = seeded();
+    try {
+      store.insert({
+        points: pointRows({
+          resourceMetrics: [
+            {
+              resource: { attributes: [{ key: "service.name", value: { stringValue: "api" } }] },
+              scopeMetrics: [{ metrics: [{ name: "queue", unit: "", gauge: { dataPoints: [{ timeUnixNano: String(BigInt(T0) * 1_000_000n), asInt: "3" }] } }] }],
+            },
+          ],
+        }),
+      });
+      const units = names(store.db, { ...ALL, signal: "metrics" }).map((n) => [n.name, n.unit]);
+      expect(units).toEqual([
+        ["duration", "s"],
+        ["queue", undefined],
+        ["requests", "{request}"],
+      ]);
+      expect(names(store.db, { ...ALL, signal: "metrics" }).find((n) => n.name === "queue")).not.toHaveProperty("unit");
+      expect(names(store.db, { ...ALL, signal: "spans" }).some((n) => "unit" in n)).toBe(false);
+      expect(names(store.db, { ...ALL, signal: "events" }).some((n) => "unit" in n)).toBe(false);
+    } finally {
+      store.close();
+    }
+  });
+
   it("reads the signal from the query string and refuses another signal", () => {
     expect(nameWindowOf("/api/names?of=spans", 0).signal).toBe("spans");
     expect(nameWindowProblems(nameWindowOf("/api/names?of=spans&since=0", 0))).toEqual([]);

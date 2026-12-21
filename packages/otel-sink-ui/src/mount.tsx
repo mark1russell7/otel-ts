@@ -5,7 +5,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app.tsx";
-import { readLink, withLink, type ViewLink } from "./link.ts";
+import { readLink, withLink, type PaneLink, type ViewLink } from "./link.ts";
 import type { SavedView, SinkQuery, TabId, ThemeMode } from "./model.ts";
 import type { LinkOptions } from "./data-links.ts";
 
@@ -42,6 +42,11 @@ export interface MountOptions {
   readonly from?: number | undefined;
   /** The end of the first absolute range, in milliseconds since the epoch */
   readonly to?: number | undefined;
+  /**
+   * The right pane of a split view: its tab, service, queries and open trace. The other options are the left pane,
+   * and the two panes share `range`. A page narrower than 800 px shows only the left pane.
+   */
+  readonly split?: PaneLink | undefined;
   /**
    * When it is true, the URL of the page is the shareable link of the view. The views open the view of the link in the
    * URL, before the other options. After each change of the view, they write it into the URL with `history.replaceState`.
@@ -96,6 +101,7 @@ export const mount = (element: Element, options: MountOptions): (() => void) => 
         range={first.range}
         from={first.from}
         to={first.to}
+        split={first.split}
         onLink={onLink}
         links={first.links}
         variables={first.variables}
@@ -106,5 +112,5 @@ export const mount = (element: Element, options: MountOptions): (() => void) => 
 };
 
 export type { SinkParams, SinkQuery, SinkRoute, TabId, ThemeMode } from "./model.ts";
-export type { ViewLink } from "./link.ts";
+export type { PaneLink, ViewLink } from "./link.ts";
 export type { DataLink, ExploreTemplate, LinkOptions, LinkTemplate, PanelLink } from "./data-links.ts";

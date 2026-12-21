@@ -10,6 +10,12 @@ DEFAULT_DATA_LINKS: dist/data-links.d.ts#DEFAULT_DATA_LINKS
 DataLink: dist/data-links.d.ts#DataLink
 ExploreTemplate: dist/data-links.d.ts#ExploreTemplate
 FillMode: dist/data-links.d.ts#FillMode
+GRAPH_BOX: dist/service-graph.d.ts#GRAPH_BOX
+GRAPH_EDGE_LIMIT: dist/service-graph.d.ts#GRAPH_EDGE_LIMIT
+GRAPH_MAX_RANGE_MS: dist/service-graph.d.ts#GRAPH_MAX_RANGE_MS
+GraphEdge: dist/service-graph.d.ts#GraphEdge
+GraphLayout: dist/service-graph.d.ts#GraphLayout
+GraphNode: dist/service-graph.d.ts#GraphNode
 LABEL_LIMIT: dist/labels.d.ts#LABEL_LIMIT
 LINK_CHECKS: dist/traces.d.ts#LINK_CHECKS
 LINK_KEYS: dist/link.d.ts#LINK_KEYS
@@ -36,7 +42,9 @@ OpenTrace: dist/traces.d.ts#OpenTrace
 PROMQL_EXAMPLES: dist/metrics.d.ts#PROMQL_EXAMPLES
 Page: dist/model.d.ts#Page
 PageRead: dist/model.d.ts#PageRead
+PaneLink: dist/link.d.ts#PaneLink
 PanelLink: dist/data-links.d.ts#PanelLink
+PlacedNode: dist/service-graph.d.ts#PlacedNode
 PromqlFilter: dist/metrics.d.ts#PromqlFilter
 QueryExample: dist/model.d.ts#QueryExample
 QueryFilter: dist/model.d.ts#QueryFilter
@@ -58,7 +66,9 @@ Scope: dist/model.d.ts#Scope
 SeriesPoint: dist/model.d.ts#SeriesPoint
 SeriesResult: dist/model.d.ts#SeriesResult
 SeriesRow: dist/model.d.ts#SeriesRow
+SeriesStats: dist/model.d.ts#SeriesStats
 SeriesTable: dist/model.d.ts#SeriesTable
+ServiceGraphView: dist/service-graph.d.ts#ServiceGraphView
 ServiceRow: dist/model.d.ts#ServiceRow
 SeverityLevel: dist/model.d.ts#SeverityLevel
 ShapeAge: dist/shape.d.ts#ShapeAge
@@ -105,8 +115,13 @@ countText: dist/model.d.ts#countText
 dataLinksOf: dist/data-links.d.ts#dataLinksOf
 dragRange: dist/range.d.ts#dragRange
 durationText: dist/traces.d.ts#durationText
+edgeMiddle: dist/service-graph.d.ts#edgeMiddle
+edgePath: dist/service-graph.d.ts#edgePath
+errorShareText: dist/service-graph.d.ts#errorShareText
 eventPlace: dist/traces.d.ts#eventPlace
 exploreView: dist/data-links.d.ts#exploreView
+graphLayout: dist/service-graph.d.ts#graphLayout
+graphRangeClipped: dist/service-graph.d.ts#graphRangeClipped
 histogramQueries: dist/metrics.d.ts#histogramQueries
 instantText: dist/range.d.ts#instantText
 labelNameOf: dist/labels.d.ts#labelNameOf
@@ -141,6 +156,7 @@ queryPage: dist/model.d.ts#queryPage
 queryTracePage: dist/traces.d.ts#queryTracePage
 rangeOf: dist/model.d.ts#rangeOf
 rangeText: dist/range.d.ts#rangeText
+rateText: dist/service-graph.d.ts#rateText
 readLabelRows: dist/labels.d.ts#readLabelRows
 readLink: dist/link.d.ts#readLink
 readLogPage: dist/model.d.ts#readLogPage
@@ -154,6 +170,7 @@ readPromql: dist/metrics.d.ts#readPromql
 readResource: dist/model.d.ts#readResource
 readScope: dist/model.d.ts#readScope
 readSeries: dist/model.d.ts#readSeries
+readServiceGraph: dist/service-graph.d.ts#readServiceGraph
 readServices: dist/model.d.ts#readServices
 readShapeRecord: dist/shape.d.ts#readShapeRecord
 readTrace: dist/traces.d.ts#readTrace
@@ -165,6 +182,7 @@ resourceEntries: dist/model.d.ts#resourceEntries
 safeUrl: dist/data-links.d.ts#safeUrl
 sampleLogs: dist/sample.d.ts#sampleLogs
 sampleQuery: dist/sample.d.ts#sampleQuery
+sampleServiceGraph: dist/sample.d.ts#sampleServiceGraph
 sampleServices: dist/sample.d.ts#sampleServices
 sampleShapeRecord: dist/sample.d.ts#sampleShapeRecord
 sampleSpans: dist/sample.d.ts#sampleSpans
@@ -172,7 +190,9 @@ sampleTraces: dist/sample.d.ts#sampleTraces
 scopeText: dist/model.d.ts#scopeText
 selectedEntries: dist/traceql.d.ts#selectedEntries
 seriesName: dist/model.d.ts#seriesName
+seriesStats: dist/model.d.ts#seriesStats
 seriesTable: dist/model.d.ts#seriesTable
+serviceGraphParams: dist/service-graph.d.ts#serviceGraphParams
 serviceParams: dist/model.d.ts#serviceParams
 severityName: dist/model.d.ts#severityName
 shapeAge: dist/shape.d.ts#shapeAge
@@ -190,6 +210,7 @@ tailParams: dist/tail.d.ts#tailParams
 traceParams: dist/traces.d.ts#traceParams
 traceqlCountText: dist/traceql.d.ts#traceqlCountText
 traceqlParams: dist/traceql.d.ts#traceqlParams
+unitOfQuery: dist/metrics.d.ts#unitOfQuery
 urlWithKeys: dist/data-links.d.ts#urlWithKeys
 valueText: dist/model.d.ts#valueText
 waterfall: dist/traces.d.ts#waterfall
@@ -205,6 +226,7 @@ type ExploreTemplate: dist/data-links.d.ts#ExploreTemplate
 type LinkOptions: dist/data-links.d.ts#LinkOptions
 type LinkTemplate: dist/data-links.d.ts#LinkTemplate
 MountOptions: dist/mount.d.ts#MountOptions
+type PaneLink: dist/link.d.ts#PaneLink
 type PanelLink: dist/data-links.d.ts#PanelLink
 type SinkParams: dist/model.d.ts#SinkParams
 type SinkQuery: dist/model.d.ts#SinkQuery
@@ -344,6 +366,9 @@ export declare const withSelector: (query: string, selector: string) => string;
 ### dist/link.d.ts#LINK_KEYS
 export declare const LINK_KEYS: readonly (keyof ViewLink)[];
 
+### dist/link.d.ts#PaneLink
+export type PaneLink = Omit<ViewLink, "range" | "from" | "to" | "split">;
+
 ### dist/link.d.ts#ViewLink
 export interface ViewLink {
     readonly tab?: TabId | undefined;
@@ -357,6 +382,7 @@ export interface ViewLink {
     readonly traceql?: string | undefined;
     readonly trace?: string | undefined;
     readonly span?: string | undefined;
+    readonly split?: PaneLink | undefined;
 }
 
 ### dist/link.d.ts#linkSearch
@@ -377,6 +403,7 @@ export interface MetricName {
     readonly count: number;
     readonly lastMs: number;
     readonly services: readonly string[];
+    readonly unit?: string;
 }
 
 ### dist/metrics.d.ts#PROMQL_EXAMPLES
@@ -417,6 +444,9 @@ export declare const readMetricNames: (answer: unknown) => readonly MetricName[]
 
 ### dist/metrics.d.ts#readPromql
 export declare const readPromql: (answer: unknown) => SeriesResult | undefined;
+
+### dist/metrics.d.ts#unitOfQuery
+export declare const unitOfQuery: (names: readonly MetricName[], query: string) => string | undefined;
 
 ### dist/model.d.ts#LOGQL_EXAMPLES
 export declare const LOGQL_EXAMPLES: readonly LogqlExample[];
@@ -522,7 +552,7 @@ export type Resource = Readonly<Record<string, unknown>>;
 export declare const SEVERITY_LEVELS: readonly SeverityLevel[];
 
 ### dist/model.d.ts#SavedView
-export type SavedView = "search" | "traceql" | "shape";
+export type SavedView = "search" | "traceql" | "shape" | "service-graph";
 
 ### dist/model.d.ts#Scope
 export interface Scope {
@@ -548,6 +578,13 @@ export interface SeriesResult {
 export interface SeriesRow {
     readonly labels: Readonly<Record<string, string>>;
     readonly points: readonly SeriesPoint[];
+}
+
+### dist/model.d.ts#SeriesStats
+export interface SeriesStats {
+    readonly min: number;
+    readonly max: number;
+    readonly last: number;
 }
 
 ### dist/model.d.ts#SeriesTable
@@ -576,7 +613,7 @@ export type SinkParams = Readonly<Record<string, string | number>>;
 export type SinkQuery = (route: SinkRoute, params: SinkParams) => Promise<unknown>;
 
 ### dist/model.d.ts#SinkRoute
-export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "traceql" | "flame" | "trace-shape/ratchet";
+export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "traceql" | "flame" | "trace-shape/ratchet" | "service-graph";
 
 ### dist/model.d.ts#TabId
 export type TabId = "logs" | "traces" | "metrics" | "profiles";
@@ -674,6 +711,9 @@ export declare const scopeText: (scope: Scope) => string;
 ### dist/model.d.ts#seriesName
 export declare const seriesName: (labels: Readonly<Record<string, string>>) => string;
 
+### dist/model.d.ts#seriesStats
+export declare const seriesStats: (points: readonly SeriesPoint[]) => SeriesStats | undefined;
+
 ### dist/model.d.ts#seriesTable
 export declare const seriesTable: (series: readonly SeriesRow[]) => SeriesTable;
 
@@ -705,6 +745,7 @@ export interface MountOptions {
     readonly range?: string | undefined;
     readonly from?: number | undefined;
     readonly to?: number | undefined;
+    readonly split?: PaneLink | undefined;
     readonly link?: boolean | undefined;
     readonly onLink?: ((link: ViewLink) => void) | undefined;
     readonly links?: LinkOptions | undefined;
@@ -753,6 +794,9 @@ export declare const sampleLogs: (nowMs: number) => LogRow[];
 ### dist/sample.d.ts#sampleQuery
 export declare const sampleQuery: (nowMs: number) => SinkQuery;
 
+### dist/sample.d.ts#sampleServiceGraph
+export declare const sampleServiceGraph: (params?: SinkParams) => unknown;
+
 ### dist/sample.d.ts#sampleServices
 export declare const sampleServices: () => ServiceRow[];
 
@@ -764,6 +808,90 @@ export declare const sampleSpans: (nowMs: number, k: number) => SpanRow[];
 
 ### dist/sample.d.ts#sampleTraces
 export declare const sampleTraces: (nowMs: number) => TraceRow[];
+
+### dist/service-graph.d.ts#GRAPH_BOX
+export declare const GRAPH_BOX: {
+    readonly width: 150;
+    readonly height: 48;
+    readonly columnGap: 90;
+    readonly rowGap: 28;
+    readonly margin: 16;
+};
+
+### dist/service-graph.d.ts#GRAPH_EDGE_LIMIT
+export declare const GRAPH_EDGE_LIMIT = 200;
+
+### dist/service-graph.d.ts#GRAPH_MAX_RANGE_MS
+export declare const GRAPH_MAX_RANGE_MS: number;
+
+### dist/service-graph.d.ts#GraphEdge
+export interface GraphEdge {
+    readonly client: string;
+    readonly server: string;
+    readonly calls: number;
+    readonly ratePerS: number;
+    readonly errors: number;
+    readonly errorShare: number;
+    readonly p50Ms: number;
+    readonly p95Ms: number;
+    readonly sampled: number;
+}
+
+### dist/service-graph.d.ts#GraphLayout
+export interface GraphLayout {
+    readonly nodes: readonly PlacedNode[];
+    readonly edges: readonly GraphEdge[];
+    readonly width: number;
+    readonly height: number;
+}
+
+### dist/service-graph.d.ts#GraphNode
+export interface GraphNode {
+    readonly service: string;
+    readonly spans: number;
+    readonly errors: number;
+}
+
+### dist/service-graph.d.ts#PlacedNode
+export interface PlacedNode extends GraphNode {
+    readonly x: number;
+    readonly y: number;
+    readonly column: number;
+}
+
+### dist/service-graph.d.ts#ServiceGraphView
+export interface ServiceGraphView {
+    readonly nodes: readonly GraphNode[];
+    readonly edges: readonly GraphEdge[];
+    readonly truncated: boolean;
+}
+
+### dist/service-graph.d.ts#edgeMiddle
+export declare const edgeMiddle: (from: PlacedNode, to: PlacedNode) => {
+    readonly x: number;
+    readonly y: number;
+};
+
+### dist/service-graph.d.ts#edgePath
+export declare const edgePath: (from: PlacedNode, to: PlacedNode) => string;
+
+### dist/service-graph.d.ts#errorShareText
+export declare const errorShareText: (share: number) => string;
+
+### dist/service-graph.d.ts#graphLayout
+export declare const graphLayout: (graph: ServiceGraphView) => GraphLayout;
+
+### dist/service-graph.d.ts#graphRangeClipped
+export declare const graphRangeClipped: (range: TimeRange) => boolean;
+
+### dist/service-graph.d.ts#rateText
+export declare const rateText: (ratePerS: number) => string;
+
+### dist/service-graph.d.ts#readServiceGraph
+export declare const readServiceGraph: (answer: unknown) => ServiceGraphView;
+
+### dist/service-graph.d.ts#serviceGraphParams
+export declare const serviceGraphParams: (range: TimeRange, service?: string) => SinkParams;
 
 ### dist/shape.d.ts#SHAPE_STALE_MS
 export declare const SHAPE_STALE_MS: number;

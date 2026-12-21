@@ -57,7 +57,7 @@ otel-sink service uninstall
 - `POST /v1/traces`, `POST /v1/logs` and `POST /v1/metrics` take a body of OTLP JSON, with gzip or without it.
 - **Only JSON.** The default protocol of the OTLP exporters is `http/protobuf`. The sink answers it with 415, and the body of the answer names the setting `OTEL_EXPORTER_OTLP_PROTOCOL=http/json`.
 - **The limits.** A body larger than 8 MiB gets 413. A body that is not OTLP JSON gets 400. The sink reads and drops the rest of a refused body, thus the sender reads the answer and gets no reset.
-- **The metrics.** The sink keeps the points of sums, gauges and histograms. It keeps the count, the sum and the buckets of each histogram point.
+- **The metrics.** The sink keeps the points of sums, gauges and histograms. It keeps the count, the sum and the buckets of each histogram point. It also keeps each exemplar with a trace id: its time, value, trace id, span id and filtered attributes. An exemplar with no trace id names no span, thus the sink does not keep it. The sink keeps 16 exemplars of each point at most: an even spread of their values, with the smallest and the largest value.
 - **The profiles.** `POST /v1development/profiles` takes a body of OTLP profiles JSON (opentelemetry-proto 1.12.0). The signal is in development, and its format can change. The sink keeps each profile with the samples of each stack. It keeps each stack once, with the SHA-256 of its frames. A body with an index past the end of its table gets 400.
 - **No home folder in a frame.** The sink changes the path of each frame before it keeps it. A path in the working folder of the process (`process.working_directory`) is relative to it. A path in a package starts after the last folder `node_modules`. Another path in a home folder starts with `~`.
 
@@ -72,7 +72,7 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/trace?id=<trace id>` | The spans and the logs of one trace, in the order of their times, and `linkedBy`: the spans of other traces with a link into this trace |
 | `GET /api/services` | For each service: the count of spans, the count of failed spans, the error rate, the slowest span and the end of the newest span (`lastMs`) |
 | `GET /api/events?name=<name>` | The log records with that event name, the newest first. Refer to [Events](#events). |
-| `GET /api/points?name=<name>` | The metric points with that metric name, the newest first. The name can be a prefix with a last `*`, for example `netdiag.*`. A point of a sum or a gauge has its `value`. A point of a histogram has its sum as `value`, and its `histogram` with the count and the buckets. |
+| `GET /api/points?name=<name>` | The metric points with that metric name, the newest first. The name can be a prefix with a last `*`, for example `netdiag.*`. A point of a sum or a gauge has its `value`. A point of a histogram has its sum as `value`, and its `histogram` with the count and the buckets. A point with exemplars also has `exemplars`. |
 | `GET /api/stats` | The rows and the bytes of each signal, the size of the file, and the retention rules |
 | `GET /api/metrics` | The metrics of the sink as readings. Refer to [The metrics of the sink](#the-metrics-of-the-sink). |
 | `GET /api/slo` | The error budget of each SLO at the time of the request. Refer to [SLOs and error budgets](#slos-and-error-budgets). |
@@ -80,7 +80,7 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/logs/page` | One page of the log records of `GET /api/logs`, with the same filters: `{ logs, total, next }`. `total` is the count of all the matching records. To get the next page, send `cursor=<next>`. `next` is null on the last page. |
 | `GET /api/traces` | The traces with a span in the window that matches each filter, the newest first: `name` (a span name, or a prefix with a last `*`), `minMs` (the least duration of the span), `status` (0, 1 or 2), `enduser` (a person) and `service`. Each trace has its root span, its time, its counts, its services and its persons (`endusers`). |
 | `GET /api/traces/page` | One page of the traces of `GET /api/traces`, with the same filters: `{ traces, total, next }`. `total` is the count of all the matching traces. To get the next page, send `cursor=<next>`. `next` is null on the last page. |
-| `GET /api/names?of=<signal>` | The names of the `metrics`, the `spans` or the `events` of the window, in the order of the names, each with its count, its newest time and its services |
+| `GET /api/names?of=<signal>` | The names of the `metrics`, the `spans` or the `events` of the window, in the order of the names, each with its count, its newest time and its services. A metric also has its `unit` of UCUM, when its export gives one. |
 | `GET /api/names?of=labels` | The attribute keys of the log records and the events of the window, each with its count, its newest time and its services |
 | `GET /api/names?of=labels&label=<key>` | The values of one attribute key, as the text that a LogQL matcher compares, each with its count. The key `service` gives the services |
 | `GET /api/health` | The identity of the sink: its version, its process ID and its start time. `otel-sink service restart` reads it. |
@@ -101,6 +101,7 @@ The person of a record is the attribute `enduser.id` of the record, or else of i
 | `GET /api/coverage` | For each service and each signal: the count and the share of the records that carry each context key. Refer to [Coverage of the context keys](#coverage-of-the-context-keys). |
 | `GET /api/trace-shape` | For each service: the spans of each trace, the spans whose parent is not in the store, the traces across services, the spans with the semantic conventions, the strings with the shape of a token and the links of the spans. Refer to [The shape of the traces](#the-shape-of-the-traces). |
 | `GET /api/trace-shape/ratchet` | The ratchet of each measure of the shape over the record of the daily checks, and the losses. Refer to [The daily check of the shape](#the-daily-check-of-the-shape). |
+| `GET /api/service-graph` | The calls between the services: `{ sinceMs, untilMs, nodes, edges, truncated }`. Each edge goes from the service of a parent span to the service of a child span. It has `calls`, `ratePerS`, `errors`, `errorShare`, `p50Ms`, `p95Ms` and `sampled`. The window is 24 hours at most. Refer to [The service graph](#the-service-graph). |
 
 The search of the traces and the query of the names read the rows of the window from the time index. Thus their time depends on the rows of the window, not on the rows of the store:
 
@@ -296,9 +297,10 @@ Each span, log record and metric point keeps the full OTLP record, not only the 
 Logs, metrics, traces and profiles give 12 directed links. `LINKS` holds each link as data: its key, its precision and its state. `linkTarget(link, record)` gives the query of the API that gives the linked records of one record.
 
 - **By trace id** (exact): a log goes to its trace, and a trace goes to its logs, with `GET /api/trace`.
+- **By exemplar** (exact): a metric point goes to the trace of its exemplar with the largest value, for example the slowest request. Of equal values, the newest one counts. A point with no exemplar uses its `fallback`: resource and time. The OpenTelemetry SDK for JavaScript records no exemplars yet, thus its points use the fallback.
 - **By resource and time** (a window): a span, a log or a metric point goes to the records of its service in a window. The window starts 60 s (`LINK_WINDOW_MS`) before the record and ends 60 s after it. The default export interval of the metrics is 60 s, so the window holds at least one point.
 
-Six links are live: logs and traces by trace id, and the four links between traces, metrics and logs by resource and time. The six links of the profiles are missing, because the sink has no profiles signal yet. A test follows each live link through the API, from a record to its target record.
+Six links are live: logs and traces by trace id, metrics to traces by exemplar, and three links by resource and time (traces to metrics, logs to metrics and metrics to logs). The six links of the profiles are missing, because the sink has no profiles signal yet. A test follows each live link through the API, from a record to its target record.
 
 ## Coverage of the context keys
 
@@ -393,6 +395,18 @@ The sink checks the shape of its traces each day and keeps a record of each chec
 - **The record.** The table `shape_runs` keeps one row for each measure of each service of each run. The retention rules do not apply to it: a run deletes the runs older than the newest 400 (`SHAPE_RECORD_KEEP`). A window with no spans keeps no row.
 - **The losses.** `GET /api/trace-shape/ratchet` gives `{ runs, lastMs, verdicts, losses }` over the newest 90 runs (`SHAPE_RECORD_RUNS`). The callback `onShapeCheck` gets each new run with its losses, and the metric `otel_sink.shape.losses` counts them. The age of the newest run is the metric `otel_sink.shape.age`.
 - **As a library.** `shapeCheck(db, nowMs)` does one check, `shapeRecord(db)` reads the state of the record, and `shapeRuns(db)` gives the runs from the oldest.
+
+## The service graph
+
+`GET /api/service-graph` gives the calls between the services of a window. The view "Service graph" of the traces tab in `@mark1russell7/otel-sink-ui` shows it.
+
+- **The edges.** An edge goes from the service of a parent span (the client) to the service of its child span (the server), when the two services are different. A span whose parent is not in the store makes no edge.
+- **The window.** A call counts when its child span starts in the window. `ratePerS` divides the calls by the duration of the window: from `since` to `until`, or to the time of the query. The route answers 400 to a window longer than 24 hours (`MAX_SERVICE_GRAPH_MS`).
+- **The errors.** A call fails when the child span or the parent span has the status error, as in the service graph of Tempo.
+- **The durations.** `p50Ms` and `p95Ms` are linear quantiles of the durations of the child spans. They come from the newest 1000 calls of the edge (`SERVICE_GRAPH_SAMPLE`), and `sampled` gives the count of these calls.
+- **The filters.** With `service`, the graph has only the edges to and from that service. `limit` is the most edges, the most calls first. `truncated` is true when the window has more edges.
+- **The cost.** SQLite counts the calls and the errors of each edge. Thus the memory of a query grows with the edges and the samples, not with the spans of the window.
+- **As a library.** `serviceGraph(db, window, nowMs)` gives the same answer.
 
 ## Retention
 
