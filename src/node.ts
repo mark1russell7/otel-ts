@@ -28,16 +28,26 @@
  * @packageDocumentation
  */
 import { register } from "node:module";
-import { context, logs, metrics, propagation, trace, type Attributes } from "@opentelemetry/api";
+import { context, diag, logs, metrics, propagation, trace, type Attributes } from "@opentelemetry/api";
+import { getNumberFromEnv, getStringFromEnv } from "@opentelemetry/core";
 import { registerInstrumentations } from "@opentelemetry/instrumentation";
 import { NodeSDK, type NodeSDKConfiguration } from "@opentelemetry/sdk-node";
 import type { LogRecordExporter } from "@opentelemetry/sdk-logs";
-import { NoopSpanProcessor, type SpanExporter } from "@opentelemetry/sdk-trace";
+import {
+  AlwaysOffSampler,
+  AlwaysOnSampler,
+  NoopSpanProcessor,
+  ParentBasedSampler,
+  TraceIdRatioBasedSampler,
+  type Sampler,
+  type SpanExporter,
+} from "@opentelemetry/sdk-trace";
 import { ContextPropagator, claimContextRegistration } from "./context-propagator.js";
 import { contextMetricViews } from "./context-processors.js";
 import { shareLoggerProvider, unshareLoggerProvider } from "./logs-api.js";
 import { histogramAggregation, nodeLogRecordProcessors, nodeSpanProcessors } from "./node-exporters.js";
 import { nodeResourceDetectors, nodeServiceName, registerNodeContext } from "./node-registration.js";
+import { untrustedParentSampler } from "./node-sampler.js";
 import { nodeServiceVersion } from "./node-service-version.js";
 
 export { exporterNames, histogramAggregation, otlpProtocol, type ExporterName, type OtlpProtocol, type OtlpSignal } from "./node-exporters.js";
@@ -184,6 +194,36 @@ export function startNodeTelemetry(options: NodeTelemetryOptions = {}): NodeTele
   return { enabled, esmHook, shutdown };
 }
 
+/**
+ * The sampler that `OTEL_TRACES_SAMPLER` and `OTEL_TRACES_SAMPLER_ARG` of `process.env` name, with the names and the
+ * defaults of the NodeSDK. The NodeSDK reads them only when it gets no sampler, and it does not export that function.
+ */
+function envSampler(): Sampler {
+  const ratio = (): TraceIdRatioBasedSampler => {
+    const value = getNumberFromEnv("OTEL_TRACES_SAMPLER_ARG");
+    if (value !== undefined && value >= 0 && value <= 1) return new TraceIdRatioBasedSampler(value);
+    diag.error("OTEL_TRACES_SAMPLER_ARG is not a number from 0 to 1. The ratio is 1.");
+    return new TraceIdRatioBasedSampler(1);
+  };
+  const parentBased = (root: Sampler): Sampler => new ParentBasedSampler({ root });
+  const name = getStringFromEnv("OTEL_TRACES_SAMPLER");
+  switch (name) {
+    case "always_on":
+      return new AlwaysOnSampler();
+    case "always_off":
+      return new AlwaysOffSampler();
+    case "traceidratio":
+      return ratio();
+    case "parentbased_always_off":
+      return parentBased(new AlwaysOffSampler());
+    case "parentbased_traceidratio":
+      return parentBased(ratio());
+    default:
+      if (name !== undefined && name !== "parentbased_always_on") diag.error(`OTEL_TRACES_SAMPLER "${name}" is not known. The sampler is parentbased_always_on.`);
+      return parentBased(new AlwaysOnSampler());
+  }
+}
+
 /** Start the SDK with export on, and give the function that stops it and removes the registration */
 function startSdk(options: NodeTelemetryOptions, env: NodeJS.ProcessEnv, registerHook: () => void): () => Promise<void> {
   const release = claimContextRegistration("startNodeTelemetry()");
@@ -198,6 +238,7 @@ function startSdk(options: NodeTelemetryOptions, env: NodeJS.ProcessEnv, registe
     sdk = new NodeSDK({
       serviceName: nodeServiceName(options.serviceName, env),
       textMapPropagator: new ContextPropagator(),
+      sampler: untrustedParentSampler(envSampler()),
       // The aggregation of OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION:
       // the views replace the preference of each reader
       views: contextMetricViews(histogramAggregation(env), { serviceVersion: nodeServiceVersion(env, options.resourceAttributes ?? {}), contextAttributes }),

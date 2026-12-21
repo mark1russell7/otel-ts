@@ -289,9 +289,10 @@ The rules:
 - `withInternalCall(fn)` marks the calls that `fn` starts as internal calls. `isInternalCall()` reads the mark.
 - `incomingContext(headers, { trust })` gives the context of an incoming call, for its handler. It reads the headers of `node:http` or the `Headers` of a Fetch `Request`, from the root context. Start the handler in it: `context.with(incomingContext(req.headers, { trust }), handler)`. The option `trust` tells how much of the context of the caller stays:
   - `"all"`: the trace and the baggage, for a caller that passed its check.
-  - `"trace"` (the default): the trace only. The baggage of the caller goes, and each key that a propagator of the program read from the headers goes too.
+  - `"trace"` (the default): the trace only. The baggage of the caller goes, and each key that a propagator of the program read from the headers goes too. The sampler of `/node` does not follow the sampled flag of this caller (see below).
   - `"none"`: nothing. The call starts a new trace, for a public edge.
 - `runInIncomingSpan(name, headers, fn, { trust, tracer, attributes })` of the entry `@mark1russell7/otel-ts/incoming-span` starts `fn` in a span of the kind SERVER. The parent of the span is `incomingContext(headers, { trust })`, so the span continues the trace of the caller. Use it for a route that no instrumentation covers, for example a raw route of `node:http`. The entry is apart from `/context`, so `/node/context` does not load it. The span ends when `fn` returns or its promise settles. An error of `fn` gives the span the status ERROR and passes through.
+- A caller that is not trusted cannot force sampling. With trust `"trace"`, the sampler of `/node` with export on decides as for a new trace of the service, with its ratio (`OTEL_TRACES_SAMPLER_ARG`). The span keeps the trace id of the caller. The flag `00` does not stop the sampling. The ratio does not come from the trace id of the caller, because the caller chooses that id. To follow the decision of a caller, give it trust `"all"`. This rule does not cover a server that reads the headers with `propagation.extract`, for example the HTTP instrumentation of OpenTelemetry. `/node/context` has no ratio: it samples each new trace, and it follows the flag of each caller.
 
 In the browser, `init()` registers the context when `tracing` is on (the default):
 
@@ -329,9 +330,9 @@ try {
 }
 ```
 
-- Each record goes to the global logger provider of the program, in the active context. Thus it has the trace id and the span id of the active span.
+- Each record goes to the global logger provider of that moment, in the active context. Thus it has the trace id and the span id of the active span.
 - With no provider, a record goes to the no-op logger of the API.
-- A library can make its logger when its module loads. The records go to the provider that the program registers later.
+- A library can make its logger when its module loads. The records also arrive after the program registers a provider, or replaces one.
 - `error()` puts the error record of the cause in the attributes: `exception.type`, `exception.message` and `error.record.id`. It gives the record. It does not mark the active span as failed, because the caller decides that.
 - Each text goes through the redaction of the error record.
 - `enabled(level)` tells if the provider takes the records of a level. Use it before the attributes of a record cost much to make.
@@ -373,7 +374,7 @@ if (!response.ok) reportError(new Error(`HTTP ${response.status}`), { from: call
 ```
 
 - With a valid span in the active context (or in `options.from`), the call is in the trace of that span.
-- Else the call starts a new trace with random ids, in a span that does not record. The trace is sampled, so a server with a parent-based sampler records its span. Give `sampled: false` to clear the flag.
+- Else the call starts a new trace with random ids, in a span that does not record. The trace is sampled, so a server that trusts the caller and has a parent-based sampler records its span. A server that reads the call with trust `"trace"` samples it by its own ratio. Give `sampled: false` to clear the flag.
 - `headers` holds only `traceparent`. The call sends no baggage.
 - Give `call.context` as `from` to the record. Without a context manager, the active context does not change.
 
@@ -437,6 +438,7 @@ health.liveMark?.action("zoom"); // a short token, never typed text
 - The time of a crash, a discard or a hang is the last beat of its mark. The observed time is the time of the report.
 - The watch looks for stale marks one time, at its start. A load that becomes stale later is found by a later load.
 - `toOtlpLogs(records, resource)` gives the body of `POST /v1/logs` in OTLP/HTTP JSON. `@mark1russell7/otel-sink` stores it, and `GET /api/events?name=browser.page.*` finds it.
+- `toOtlpSpans(spans, { attributes, resource, scope })` gives the body of `POST /v1/traces` for the spans that a page made with no SDK. It keeps only the attributes that `attributes` lists, and `url.path` keeps no query string and no hash.
 - `capturePageErrors()` captures the errors only. Where there is no `document`, the entry registers nothing.
 - The entry `@mark1russell7/otel-ts/otlp` has the types of the OTLP JSON body of logs. The sink uses the same types.
 
@@ -444,8 +446,10 @@ health.liveMark?.action("zoom"); // a short token, never typed text
 
 The folder `semconv/model` is the registry of the telemetry of otel-ts and otel-sink, over the semantic conventions of OpenTelemetry 1.45.0. It defines our own attributes, events and metrics. CI checks the registry with OpenTelemetry Weaver (`weaver registry check`). CI also compares the samples of `semconv/samples` with the registry (`weaver registry live-check`), and a violation stops the check.
 
-- The tests make the samples from the real record builders and pin them. `UPDATE_SEMCONV_SAMPLES=1` writes them again after a change of the telemetry.
-- `semconv/exceptions.json` lists each name that is outside the namespaces `otel_ts.` and `otel_sink.`. Each exception has the rule that it breaks, the reason and the roadmap item that ends it. A test refuses a name with no exception.
+- The tests make the samples from the real record builders, from `init()` in a page and from the Node entries, and pin them. `UPDATE_SEMCONV_SAMPLES=1` writes them again after a change of the telemetry.
+- `semconv/model/lag.yaml` has the names of the monitors of lag. A test makes it from the catalog of lag.
+- A test fails on a captured name that the registry does not have, before CI starts Weaver.
+- `semconv/exceptions.json` lists each name that is outside the namespaces `otel_ts.`, `otel_sink.` and `lag.`. Each exception has the rule that it breaks, the reason and the roadmap item that ends it. A test refuses a name with no exception.
 - The entry `@mark1russell7/otel-ts/weaver` gives the samples of Weaver from OTLP JSON bodies of logs, traces and metrics. Thus an app can check its own telemetry in the same way:
 
 ```ts
@@ -702,7 +706,7 @@ The instrumentations patch a module when it loads, so this module must load befo
 
 Only one part of a program registers the context. A second `startNodeTelemetry()` before the `shutdown()` of the first is an error. `shutdown()` removes the registration.
 
-With export on, the exporters come from `OTEL_TRACES_EXPORTER` and `OTEL_LOGS_EXPORTER`: `otlp` (the default), `console` or `none`. The OTLP protocol comes from `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` and `OTEL_EXPORTER_OTLP_LOGS_PROTOCOL`, else `OTEL_EXPORTER_OTLP_PROTOCOL`: `http/protobuf` (the default) or `http/json`. Another name is an error. For grpc, give `traceExporter` and `logExporter`. The sampler and the metric readers are those of the SDK. The metric views take the histogram aggregation from `OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION`: `explicit_bucket_histogram` (the default) or `base2_exponential_bucket_histogram`. A view decides the aggregation, so this variable also sets the aggregation of a reader in `metricReaders`.
+With export on, the exporters come from `OTEL_TRACES_EXPORTER` and `OTEL_LOGS_EXPORTER`: `otlp` (the default), `console` or `none`. The OTLP protocol comes from `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` and `OTEL_EXPORTER_OTLP_LOGS_PROTOCOL`, else `OTEL_EXPORTER_OTLP_PROTOCOL`: `http/protobuf` (the default) or `http/json`. Another name is an error. For grpc, give `traceExporter` and `logExporter`. The metric readers are those of the SDK. The sampler is the one that `OTEL_TRACES_SAMPLER` names, with the rule for a caller that is not trusted. The metric views take the histogram aggregation from `OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION`: `explicit_bucket_histogram` (the default) or `base2_exponential_bucket_histogram`. A view decides the aggregation, so this variable also sets the aggregation of a reader in `metricReaders`.
 
 By default, it stops the SDK and sends the last spans at `SIGTERM` and `SIGINT`. Then, when the service has no listener of its own for the signal, the process ends with the signal, as it does without `startNodeTelemetry()`. When the service has a listener, that listener ends the process. Set `stopOnSignals: false` to add no listener.
 

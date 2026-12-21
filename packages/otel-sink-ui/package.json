@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/package",
   "name": "@mark1russell7/otel-sink-ui",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "The views of traces, logs, metrics and profiles of an otel-sink on @grafana/ui, mounted by any page with one query function.",
   "keywords": [
     "opentelemetry",
@@ -65,6 +65,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
+    "@mark1russell7/algebra": "^0.9.18",
     "@mark1russell7/optional": "^1.6.0",
     "@mark1russell7/text": "^0.0.30"
   },
@@ -73,9 +74,11 @@
     "@grafana/schema": "13.3.2",
     "@grafana/ui": "13.3.2",
     "@mark1russell7/cue": "^2.0.0",
+    "@mark1russell7/rigor-generators": "^0.2.10",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "esbuild": "^0.28.2",
+    "fast-check": "^4.11.0",
     "happy-dom": "^21.0.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

@@ -1,0 +1,675 @@
+[
+  {
+    "log": {
+      "event_name": "",
+      "severity_number": 0,
+      "severity_text": "",
+      "body": "x",
+      "attributes": [
+        {
+          "name": "enduser.id",
+          "value": "x"
+        },
+        {
+          "name": "record.id",
+          "value": "x"
+        },
+        {
+          "name": "request.id",
+          "value": "x"
+        },
+        {
+          "name": "session.id",
+          "value": "x"
+        }
+      ]
+    }
+  },
+  {
+    "log": {
+      "event_name": "",
+      "severity_number": 17,
+      "severity_text": "ERROR",
+      "body": "x",
+      "attributes": [
+        {
+          "name": "enduser.id",
+          "value": "x"
+        },
+        {
+          "name": "error.record.id",
+          "value": "x"
+        },
+        {
+          "name": "exception.message",
+          "value": "x"
+        },
+        {
+          "name": "exception.type",
+          "value": "x"
+        },
+        {
+          "name": "record.id",
+          "value": "x"
+        },
+        {
+          "name": "request.id",
+          "value": "x"
+        },
+        {
+          "name": "session.id",
+          "value": "x"
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "nodejs.eventloop.delay.max",
+      "instrument": "gauge",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "service.version",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "nodejs.eventloop.delay.mean",
+      "instrument": "gauge",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "service.version",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "nodejs.eventloop.delay.min",
+      "instrument": "gauge",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "service.version",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "nodejs.eventloop.delay.p50",
+      "instrument": "gauge",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "service.version",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "nodejs.eventloop.delay.p90",
+      "instrument": "gauge",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "service.version",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "nodejs.eventloop.delay.p99",
+      "instrument": "gauge",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "service.version",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "nodejs.eventloop.delay.stddev",
+      "instrument": "gauge",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "service.version",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "nodejs.eventloop.time",
+      "instrument": "counter",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "nodejs.eventloop.state",
+              "value": "x"
+            },
+            {
+              "name": "service.version",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "nodejs.eventloop.utilization",
+      "instrument": "gauge",
+      "unit": "1",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "service.version",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "v8js.gc.duration",
+      "instrument": "histogram",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "service.version",
+              "value": "x"
+            },
+            {
+              "name": "v8js.gc.type",
+              "value": "x"
+            }
+          ],
+          "count": 1,
+          "sum": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "v8js.memory.heap.space.available_size",
+      "instrument": "gauge",
+      "unit": "By",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "service.version",
+              "value": "x"
+            },
+            {
+              "name": "v8js.heap.space.name",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "v8js.memory.heap.space.physical_size",
+      "instrument": "gauge",
+      "unit": "By",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "service.version",
+              "value": "x"
+            },
+            {
+              "name": "v8js.heap.space.name",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "v8js.memory.heap.space.size",
+      "instrument": "updowncounter",
+      "unit": "By",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "service.version",
+              "value": "x"
+            },
+            {
+              "name": "v8js.heap.space.name",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "v8js.memory.heap.used",
+      "instrument": "gauge",
+      "unit": "By",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "service.version",
+              "value": "x"
+            },
+            {
+              "name": "v8js.heap.space.name",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "v8js.resource.active",
+      "instrument": "gauge",
+      "unit": "{resource}",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "service.version",
+              "value": "x"
+            },
+            {
+              "name": "v8js.resource.type",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "resource": {
+      "attributes": [
+        {
+          "name": "host.arch",
+          "value": "x"
+        },
+        {
+          "name": "host.id",
+          "value": "x"
+        },
+        {
+          "name": "host.name",
+          "value": "x"
+        },
+        {
+          "name": "os.type",
+          "value": "x"
+        },
+        {
+          "name": "os.version",
+          "value": "x"
+        },
+        {
+          "name": "process.command",
+          "value": "x"
+        },
+        {
+          "name": "process.command_args",
+          "value": [
+            "x"
+          ]
+        },
+        {
+          "name": "process.executable.name",
+          "value": "x"
+        },
+        {
+          "name": "process.executable.path",
+          "value": "x"
+        },
+        {
+          "name": "process.owner",
+          "value": "x"
+        },
+        {
+          "name": "process.pid",
+          "value": 0
+        },
+        {
+          "name": "process.runtime.description",
+          "value": "x"
+        },
+        {
+          "name": "process.runtime.name",
+          "value": "x"
+        },
+        {
+          "name": "process.runtime.version",
+          "value": "x"
+        },
+        {
+          "name": "service.instance.id",
+          "value": "x"
+        },
+        {
+          "name": "service.name",
+          "value": "x"
+        },
+        {
+          "name": "service.version",
+          "value": "x"
+        },
+        {
+          "name": "telemetry.sdk.language",
+          "value": "x"
+        },
+        {
+          "name": "telemetry.sdk.name",
+          "value": "x"
+        },
+        {
+          "name": "telemetry.sdk.version",
+          "value": "x"
+        }
+      ]
+    }
+  },
+  {
+    "resource": {
+      "attributes": [
+        {
+          "name": "host.arch",
+          "value": "x"
+        },
+        {
+          "name": "host.id",
+          "value": "x"
+        },
+        {
+          "name": "host.name",
+          "value": "x"
+        },
+        {
+          "name": "os.type",
+          "value": "x"
+        },
+        {
+          "name": "os.version",
+          "value": "x"
+        },
+        {
+          "name": "process.command",
+          "value": "x"
+        },
+        {
+          "name": "process.command_args",
+          "value": [
+            "x"
+          ]
+        },
+        {
+          "name": "process.executable.name",
+          "value": "x"
+        },
+        {
+          "name": "process.executable.path",
+          "value": "x"
+        },
+        {
+          "name": "process.owner",
+          "value": "x"
+        },
+        {
+          "name": "process.pid",
+          "value": 0
+        },
+        {
+          "name": "process.runtime.description",
+          "value": "x"
+        },
+        {
+          "name": "process.runtime.name",
+          "value": "x"
+        },
+        {
+          "name": "process.runtime.version",
+          "value": "x"
+        },
+        {
+          "name": "service.instance.id",
+          "value": "x"
+        },
+        {
+          "name": "service.name",
+          "value": "x"
+        },
+        {
+          "name": "telemetry.sdk.language",
+          "value": "x"
+        },
+        {
+          "name": "telemetry.sdk.name",
+          "value": "x"
+        },
+        {
+          "name": "telemetry.sdk.version",
+          "value": "x"
+        }
+      ]
+    }
+  },
+  {
+    "resource": {
+      "attributes": [
+        {
+          "name": "process.pid",
+          "value": 0
+        },
+        {
+          "name": "process.runtime.name",
+          "value": "x"
+        },
+        {
+          "name": "process.runtime.version",
+          "value": "x"
+        },
+        {
+          "name": "service.name",
+          "value": "x"
+        }
+      ]
+    }
+  },
+  {
+    "span": {
+      "name": "GET",
+      "kind": "client",
+      "attributes": [
+        {
+          "name": "enduser.id",
+          "value": "x"
+        },
+        {
+          "name": "http.request.method",
+          "value": "x"
+        },
+        {
+          "name": "http.response.status_code",
+          "value": 0
+        },
+        {
+          "name": "record.id",
+          "value": "x"
+        },
+        {
+          "name": "request.id",
+          "value": "x"
+        },
+        {
+          "name": "server.address",
+          "value": "x"
+        },
+        {
+          "name": "server.port",
+          "value": 0
+        },
+        {
+          "name": "session.id",
+          "value": "x"
+        },
+        {
+          "name": "url.full",
+          "value": "x"
+        }
+      ]
+    }
+  },
+  {
+    "span": {
+      "name": "HTTP",
+      "kind": "client",
+      "attributes": [
+        {
+          "name": "enduser.id",
+          "value": "x"
+        },
+        {
+          "name": "error.type",
+          "value": "x"
+        },
+        {
+          "name": "http.request.method",
+          "value": "x"
+        },
+        {
+          "name": "http.request.method_original",
+          "value": "x"
+        },
+        {
+          "name": "record.id",
+          "value": "x"
+        },
+        {
+          "name": "request.id",
+          "value": "x"
+        },
+        {
+          "name": "server.address",
+          "value": "x"
+        },
+        {
+          "name": "server.port",
+          "value": 0
+        },
+        {
+          "name": "session.id",
+          "value": "x"
+        },
+        {
+          "name": "url.full",
+          "value": "x"
+        }
+      ]
+    }
+  },
+  {
+    "span": {
+      "name": "work",
+      "kind": "internal",
+      "attributes": [
+        {
+          "name": "enduser.id",
+          "value": "x"
+        },
+        {
+          "name": "record.id",
+          "value": "x"
+        },
+        {
+          "name": "request.id",
+          "value": "x"
+        },
+        {
+          "name": "session.id",
+          "value": "x"
+        }
+      ]
+    }
+  }
+]

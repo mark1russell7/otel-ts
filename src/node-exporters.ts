@@ -4,7 +4,8 @@
  * The NodeSDK makes its processors from the `OTEL_*` variables, but it has no
  * public way to add a processor to them. So otel-ts makes them: the context
  * processor of C3 first, then one processor for each exporter that the
- * variables name. The sampler and the metric readers stay those of the SDK.
+ * variables name. The metric readers stay those of the SDK. The sampler is the sampler that the variables name, with
+ * the rule for a caller that is not trusted (node-sampler.ts).
  *
  * An OTLP exporter loads only when the variables name its signal and its protocol (`loadPeer`).
  */

@@ -1,0 +1,11 @@
+{
+  "source": "https://grafana.com/docs/tempo/latest/api_docs/#search-tags-v2",
+  "strict": true,
+  "body": {
+    "scopes": [
+      { "name": "resource", "tags": ["service.name"] },
+      { "name": "span", "tags": ["http.method"] },
+      { "name": "intrinsic", "tags": ["duration", "kind", "name", "status", "statusMessage"] }
+    ]
+  }
+}

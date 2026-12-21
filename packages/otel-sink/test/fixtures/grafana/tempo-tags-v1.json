@@ -1,0 +1,5 @@
+{
+  "source": "https://grafana.com/docs/tempo/latest/api_docs/#search-tags",
+  "strict": true,
+  "body": { "tagNames": ["host.name", "http.method", "service.name"] }
+}

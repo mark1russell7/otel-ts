@@ -22,6 +22,15 @@ export const serviceParam = (window: Window): (string | bigint)[] => [
   ...(window.untilMs === undefined ? [] : [nanosOf(window.untilMs)]),
 ];
 
+/**
+ * This function gives the JSON path of an attribute key in a JSON object of SQLite: `$."key"`. Each read of the sink
+ * uses it, thus the sink has one rule for the quotes: the label is the key as `JSON.stringify` writes it. A dot is a
+ * part of the key, and a key with a backslash selects itself. An older SQLite, for example 3.46, cannot read a `"` in
+ * a label. There the path of a key with a `"` selects nothing. SQLite ends a label at U+0000, thus no path can name
+ * a key with that character.
+ */
+export const jsonPathOf = (key: string): string => `$.${JSON.stringify(key)}`;
+
 /** The LIKE pattern of a text: each character of LIKE in the text is a literal, with the escape character `\` */
 export const containsOf = (text: string): string => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
@@ -123,7 +132,7 @@ export const hiddenFilter = (hidden: readonly string[], column = "service"): { r
   hidden.length === 0 ? { sql: "", params: [] } : { sql: ` AND ${column} NOT IN (SELECT value FROM json_each(?))`, params: [JSON.stringify(hidden)] };
 
 /** The JSON path of the person of a record in its attributes and in the attributes of its resource: `enduser.id` of the semantic conventions */
-const ENDUSER_PATH = '$."enduser.id"';
+const ENDUSER_PATH = jsonPathOf("enduser.id");
 
 /**
  * This function gives the SQL of the person filter, and its parameters. A row matches when the attribute `enduser.id` of the row
