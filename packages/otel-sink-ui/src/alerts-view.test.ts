@@ -86,7 +86,8 @@ describe("the alerts tab", () => {
     const container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
-    act(() => root?.render(createElement(App, { query: queryOf(store, engine), now: () => NOW, tab: "alerts", range: "1h" })));
+    // The zone of the page is UTC+05:30, so the end of the silence (12:10 UTC) shows as 17:40.
+    act(() => root?.render(createElement(App, { query: queryOf(store, engine), now: () => NOW, tab: "alerts", range: "1h", zone: "Asia/Kolkata" })));
     const rule = await until(() => document.querySelector<HTMLElement>('[data-rule="queue-deep"]'));
     expect(rule.dataset["state"]).toBe("alerting");
     expect(text("alerts-summary")).toContain("1 firing");
@@ -97,9 +98,10 @@ describe("the alerts tab", () => {
       ["normal", expect.stringContaining('service="billing", team="core"')],
     ]);
     expect(rows[0]?.[1]).toContain("silenced");
-    expect(rule.textContent).toContain("When last > 10 for 1m");
+    expect(rule.textContent).toContain("When last > 10 for 1 min");
     expect(text("alerts-silences")).toContain('service="api"');
     expect(text("alerts-silences")).toContain("the deploy of api");
+    expect(text("alerts-silences")).toContain("until 2026-12-21 17:40");
     expect(text("alerts-contact-points")).toBe("Contact points: phone (ntfy)");
     const history = [...document.querySelectorAll<HTMLElement>('[data-testid="alerts-history"] [data-change]')].map((row) => row.dataset["change"]);
     expect(history).toEqual(["alerting", "pending"]);

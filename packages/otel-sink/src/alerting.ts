@@ -580,7 +580,7 @@ interface StateRow {
  * This function gives the newest state event of each instance from `sinceMs`, in the order of the instance ids. It reads
  * `RESTORE_PAGE` instances at a time, after the last id of the page before. Thus it reads each instance, with no limit.
  */
-export function* newestStates(db: DatabaseSync, sinceMs: number): Generator<StateRow> {
+function* newestStates(db: DatabaseSync, sinceMs: number): Generator<StateRow> {
   const path = jsonPathOf(ALERT_ATTRIBUTES.instance);
   // With one MAX() in the select, SQLite takes the other columns from the row of the maximum: the newest event of each instance.
   const page = db.prepare(

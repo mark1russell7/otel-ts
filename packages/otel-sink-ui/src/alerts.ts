@@ -4,6 +4,7 @@
  * The model reads both answers and gives the order and the texts of the view.
  */
 import { arrayOf, booleanOf, numberOf, recordOf, textOf } from "@mark1russell7/optional/read";
+import { formatOnScale, quantity, type Scale } from "@mark1russell7/quantity";
 
 /** The states of an alert instance, the worst first */
 export const ALERT_STATES = ["error", "alerting", "recovering", "pending", "nodata", "normal"] as const;
@@ -72,23 +73,19 @@ const isState = (value: string | undefined): value is AlertState => (ALERT_STATE
 /** The rank of a state: 0 for the worst */
 export const stateRank = (state: AlertState): number => ALERT_STATES.indexOf(state);
 
-/** This function tells if a state sends notices */
-export const isFiring = (state: AlertState): boolean => state === "alerting" || state === "recovering" || state === "error";
+/** This function tells if a state sends notices. As in the engine of the sink, a rule with no data sends a notice. */
+export const isFiring = (state: AlertState): boolean => state === "alerting" || state === "recovering" || state === "nodata" || state === "error";
 
 const labelsOf = (value: unknown, key: string): Record<string, string> =>
   Object.fromEntries(Object.entries(recordOf(value, key) ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
 
 const textsOf = (value: unknown, key: string): readonly string[] => arrayOf(value, key, (item) => (typeof item === "string" ? item : undefined)) ?? [];
 
-/** This function gives the text of a duration in milliseconds: `0s`, `90s`, `5m`, `1h30m` or `2d` */
-export const durationText = (ms: number): string => {
-  if (ms < 60_000 || ms % 60_000 !== 0) return `${Math.round(ms / 1000)}s`;
-  const minutes = ms / 60_000;
-  if (minutes < 60) return `${minutes}m`;
-  if (minutes % (24 * 60) === 0) return `${minutes / (24 * 60)}d`;
-  const rest = minutes % 60;
-  return rest === 0 ? `${minutes / 60}h` : `${Math.floor(minutes / 60)}h${rest}m`;
-};
+/**
+ * The scale of the times of the tab, for `formatOnScale` of `@mark1russell7/quantity`: whole seconds, then two whole
+ * units from 1 minute, for example `45 s`, `1 h 30 min` or `1 day 2 h`.
+ */
+export const ALERT_TIME_SCALE: Scale = { steps: [{ unit: "s", digits: 0 }], compound: { units: ["d", "h", "min", "s"], parts: 2 } };
 
 const readInstance = (value: unknown): AlertInstance | undefined => {
   const instance = textOf(value, "instance");
@@ -122,7 +119,7 @@ const readRule = (value: unknown): AlertRuleRow | undefined => {
     title: textOf(rule, "title") ?? id,
     language: textOf(query, "language") ?? "promql",
     query: textOf(query, "text") ?? "",
-    condition: `${textOf(rule, "reduce") ?? "last"} ${op} ${threshold ?? "?"}${pendingMs > 0 ? ` for ${durationText(pendingMs)}` : ""}`,
+    condition: `${textOf(rule, "reduce") ?? "last"} ${op} ${threshold ?? "?"}${pendingMs > 0 ? ` for ${formatOnScale(quantity(pendingMs, "ms"), ALERT_TIME_SCALE)}` : ""}`,
     severity: textOf(rule, "severity") ?? "moderate",
     evaluatedMs: numberOf(value, "evaluatedMs") ?? null,
     state: instances[0]?.state ?? "normal",

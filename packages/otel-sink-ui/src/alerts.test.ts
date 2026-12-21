@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { alertCounts, durationText, labelsText, readAlertChanges, readAlerts } from "./alerts.ts";
+import { formatOnScale, quantity } from "@mark1russell7/quantity";
+import { ALERT_TIME_SCALE, alertCounts, isFiring, labelsText, readAlertChanges, readAlerts } from "./alerts.ts";
 import { sampleAlertEvents, sampleAlerts } from "./sample-alerts.ts";
 
 const NOW = Date.UTC(2026, 11, 21, 12);
@@ -22,7 +23,7 @@ describe("the model of the alerts tab", () => {
       ["hot", "alerting", ["alerting", "pending"]],
       ["calm", "normal", ["normal"]],
     ]);
-    expect(record.rules[1]?.condition).toBe("last > 1 for 5m");
+    expect(record.rules[1]?.condition).toBe("last > 1 for 5 min");
     expect(record.silences).toEqual([{ id: "work", comment: "", matchers: 'team="core"', startsMs: NOW - 1, endsMs: NOW + 1, active: true }]);
     expect(record.contactPoints).toEqual([{ name: "phone", kind: "ntfy" }]);
     expect(alertCounts(record)).toEqual({ firing: 2, pending: 1, silenced: 1 });
@@ -39,8 +40,11 @@ describe("the model of the alerts tab", () => {
   });
 
   it("gives the texts of durations and labels", () => {
-    expect([0, 45_000, 60_000, 300_000, 3_600_000, 5_400_000, 86_400_000].map(durationText)).toEqual(["0s", "45s", "1m", "5m", "1h", "1h30m", "1d"]);
+    const text = (ms: number) => formatOnScale(quantity(ms, "ms"), ALERT_TIME_SCALE);
+    expect([0, 45_000, 60_000, 300_000, 3_600_000, 5_400_000, 86_400_000, 90_061_000].map(text)).toEqual(["0 s", "45 s", "1 min", "5 min", "1 h", "1 h 30 min", "1 day", "1 day 1 h"]);
     expect(labelsText({ alertname: "a", team: "core", service: "api" })).toBe('service="api", team="core"');
+    // As in the engine of the sink, a rule with no data sends notices, so the tab counts it as firing.
+    expect((["error", "alerting", "recovering", "nodata", "pending", "normal"] as const).filter(isFiring)).toEqual(["error", "alerting", "recovering", "nodata"]);
   });
 
   it("reads the sample answers of the demo page", () => {

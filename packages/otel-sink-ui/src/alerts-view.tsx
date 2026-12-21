@@ -5,10 +5,15 @@
  */
 import type { GrafanaTheme2 } from "@grafana/data";
 import { Alert, Badge, type BadgeColor, EmptyState } from "@grafana/ui";
-import type { CSSProperties, ReactNode } from "react";
-import { alertCounts, durationText, labelsText, readAlertChanges, readAlerts, type AlertChange, type AlertRuleRow, type AlertState } from "./alerts.ts";
+import { formatOnScale, quantity } from "@mark1russell7/quantity";
+import { useContext, type CSSProperties, type ReactNode } from "react";
+import { ALERT_TIME_SCALE, alertCounts, labelsText, readAlertChanges, readAlerts, type AlertChange, type AlertRuleRow, type AlertState } from "./alerts.ts";
 import type { SinkQuery, TimeRange } from "./model.ts";
-import { colorsOf, useLoad, useWidth } from "./shared.ts";
+import { colorsOf, useLoad, useWidth, ZoneContext } from "./shared.ts";
+import { zonedText } from "./time-zone.ts";
+
+/** This function gives the text of a time in milliseconds on the scale of the tab, for example `1 h 30 min` */
+const timeText = (ms: number): string => formatOnScale(quantity(ms, "ms"), ALERT_TIME_SCALE);
 
 /** The color and the text of each state */
 const STATE_BADGE: Readonly<Record<AlertState, { readonly color: BadgeColor; readonly text: string }>> = {
@@ -33,6 +38,7 @@ interface AlertsViewProps {
 /** The alerts tab: the rules with their instances, the silences, the contact points and the state history */
 export const AlertsView = ({ query, range, theme, reload, now }: AlertsViewProps): ReactNode => {
   const [ref, width] = useWidth();
+  const zone = useContext(ZoneContext);
   const narrow = width > 0 && width < 640;
   const load = useLoad(
     async () => {
@@ -81,7 +87,7 @@ export const AlertsView = ({ query, range, theme, reload, now }: AlertsViewProps
               <Badge color={(s.active ? "blue" : "darkgrey") as BadgeColor} text={s.active ? "active" : nowMs < s.startsMs ? "later" : "ended"} style={BADGE} />
               <code>{s.matchers}</code>
               <span style={{ color: c.muted }}>
-                until {new Date(s.endsMs).toISOString().slice(0, 16).replace("T", " ")}
+                until {zonedText(s.endsMs, zone).slice(0, 16)}
                 {s.comment === "" ? "" : `: ${s.comment}`}
               </span>
             </p>
@@ -115,7 +121,7 @@ const RuleBlock = ({ rule, theme, narrow, nowMs }: { readonly rule: AlertRuleRow
       </p>
       <p style={{ margin: "2px 0", color: c.muted, fontSize: theme.typography.bodySmall.fontSize }}>
         When {rule.condition}
-        {rule.evaluatedMs === null ? ", not evaluated yet" : `, evaluated ${durationText(Math.max(0, Math.round((nowMs - rule.evaluatedMs) / 1000) * 1000))} ago`}
+        {rule.evaluatedMs === null ? ", not evaluated yet" : `, evaluated ${timeText(Math.max(0, Math.round((nowMs - rule.evaluatedMs) / 1000) * 1000))} ago`}
       </p>
       {rule.instances.length > 0 ? (
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: theme.typography.bodySmall.fontSize }}>
@@ -135,7 +141,7 @@ const RuleBlock = ({ rule, theme, narrow, nowMs }: { readonly rule: AlertRuleRow
                   {one.error === null ? null : <span style={{ color: c.muted }}> {one.error}</span>}
                 </td>
                 <td style={{ ...mono, textAlign: "right" }}>{one.value === null ? "" : String(one.value)}</td>
-                {narrow ? null : <td style={{ ...mono, textAlign: "right" }}>{durationText(Math.max(0, Math.round((nowMs - one.sinceMs) / 1000) * 1000))}</td>}
+                {narrow ? null : <td style={{ ...mono, textAlign: "right" }}>{timeText(Math.max(0, Math.round((nowMs - one.sinceMs) / 1000) * 1000))}</td>}
                 <td style={{ textAlign: "right" }}>
                   <Badge color={STATE_BADGE[one.state].color} text={STATE_BADGE[one.state].text} style={BADGE} />
                   {one.silencedBy.length > 0 ? <Badge color={"blue" as BadgeColor} text="silenced" style={{ ...BADGE, marginLeft: 4 }} /> : null}
@@ -157,7 +163,7 @@ const History = ({ changes, theme, nowMs }: { readonly changes: readonly AlertCh
       {changes.length === 0 ? <p style={{ color: c.muted, margin: 0 }}>No change of a state in the time range.</p> : null}
       {changes.map((change) => (
         <p key={`${change.timeMs} ${change.instance}`} data-change={change.to} style={{ margin: "2px 0", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <span style={{ color: c.muted, fontFamily: theme.typography.fontFamilyMonospace }}>{durationText(Math.max(0, Math.round((nowMs - change.timeMs) / 60_000) * 60_000))} ago</span>
+          <span style={{ color: c.muted, fontFamily: theme.typography.fontFamilyMonospace }}>{timeText(Math.max(0, Math.round((nowMs - change.timeMs) / 60_000) * 60_000))} ago</span>
           <span>{change.rule}</span>
           <span style={{ color: c.muted }}>{change.from} to</span>
           {(STATE_BADGE as Record<string, { color: BadgeColor; text: string }>)[change.to] === undefined ? (

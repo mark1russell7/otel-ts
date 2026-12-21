@@ -67,6 +67,7 @@
   "dependencies": {
     "@mark1russell7/algebra": "^0.9.18",
     "@mark1russell7/optional": "^1.6.0",
+    "@mark1russell7/quantity": "^0.5.4",
     "@mark1russell7/text": "^0.0.30"
   },
   "devDependencies": {

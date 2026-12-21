@@ -42,11 +42,15 @@ CoverageSignal: dist/coverage.d.ts#CoverageSignal
 CoverageView: dist/coverage.d.ts#CoverageView
 CoverageWindow: dist/coverage.d.ts#CoverageWindow
 DEFAULT_COVERAGE_KEYS: dist/coverage.d.ts#DEFAULT_COVERAGE_KEYS
+DEFAULT_DELIVERY_TIMEOUT_MS: dist/alerting.d.ts#DEFAULT_DELIVERY_TIMEOUT_MS
 DEFAULT_PROFILE_RULE: dist/retention.d.ts#DEFAULT_PROFILE_RULE
 DEFAULT_RANGE_MS: dist/alerting.d.ts#DEFAULT_RANGE_MS
 DEFAULT_REPEAT_MS: dist/alerting.d.ts#DEFAULT_REPEAT_MS
 DEFAULT_RETENTION: dist/retention.d.ts#DEFAULT_RETENTION
+DEFAULT_RULE_TIMEOUT_MS: dist/alerting.d.ts#DEFAULT_RULE_TIMEOUT_MS
 DEFAULT_STEP_MS: dist/alerting.d.ts#DEFAULT_STEP_MS
+DEFAULT_TICK_BUDGET_MS: dist/alerting.d.ts#DEFAULT_TICK_BUDGET_MS
+DeliveryContext: dist/alerting.d.ts#DeliveryContext
 ERROR_SEVERITY: dist/query.d.ts#ERROR_SEVERITY
 ErrorWindow: dist/query.d.ts#ErrorWindow
 EventRule: dist/retention.d.ts#EventRule
@@ -94,6 +98,7 @@ LogqlPlan: dist/logql.d.ts#LogqlPlan
 LogqlSeries: dist/logql.d.ts#LogqlSeries
 LogqlWindow: dist/logql.d.ts#LogqlWindow
 type LogsExport: @mark1russell7/otel-ts/otlp#LogsExport (external)
+MAX_ALERT_RANGE_MS: dist/alerting.d.ts#MAX_ALERT_RANGE_MS
 MAX_BODY_BYTES: dist/api.d.ts#MAX_BODY_BYTES
 MAX_COVERAGE_KEYS: dist/coverage.d.ts#MAX_COVERAGE_KEYS
 MAX_COVERAGE_KEY_LENGTH: dist/coverage.d.ts#MAX_COVERAGE_KEY_LENGTH
@@ -150,6 +155,7 @@ Pruned: dist/store.d.ts#Pruned
 QUERY_ROUTES: dist/routes.d.ts#QUERY_ROUTES
 RECEIVER_ROUTES: dist/api.d.ts#RECEIVER_ROUTES
 REDUCERS: dist/alerting.d.ts#REDUCERS
+RESTORE_PAGE: dist/alerting.d.ts#RESTORE_PAGE
 ROW_OVERHEAD: dist/store.d.ts#ROW_OVERHEAD
 RangeFunction: dist/logql.d.ts#RangeFunction
 RecordOf: dist/links.d.ts#RecordOf
@@ -264,6 +270,7 @@ coverage: dist/coverage.d.ts#coverage
 coverageWindowOf: dist/api.d.ts#coverageWindowOf
 coverageWindowProblems: dist/coverage.d.ts#coverageWindowProblems
 declare: dist/index.d.ts#declare
+defaultAlertError: dist/index.d.ts#defaultAlertError
 downTime: dist/slo.d.ts#downTime
 enduserProblems: dist/query.d.ts#enduserProblems
 errorWindowOf: dist/api.d.ts#errorWindowOf
@@ -406,6 +413,8 @@ export interface AlertCounts {
     readonly evaluations: {
         readonly ok: number;
         readonly error: number;
+        readonly timeout: number;
+        readonly skipped: number;
     };
     readonly notifications: {
         readonly alert: number;
@@ -426,8 +435,12 @@ export interface AlertEngine {
 
 ### dist/alerting.d.ts#AlertEngineOptions
 export interface AlertEngineOptions {
-    readonly onNotification?: ((notice: AlertNotification) => void | Promise<void>) | undefined;
+    readonly onNotification?: ((notice: AlertNotification, context: DeliveryContext) => void | Promise<void>) | undefined;
     readonly restoreMs?: number | undefined;
+    readonly ruleTimeoutMs?: number | undefined;
+    readonly tickBudgetMs?: number | undefined;
+    readonly deliveryTimeoutMs?: number | undefined;
+    readonly elapsed?: (() => number) | undefined;
 }
 
 ### dist/alerting.d.ts#AlertNotification
@@ -532,14 +545,28 @@ export interface ContactPoint {
     } | undefined;
 }
 
+### dist/alerting.d.ts#DEFAULT_DELIVERY_TIMEOUT_MS
+export declare const DEFAULT_DELIVERY_TIMEOUT_MS = 10000;
+
 ### dist/alerting.d.ts#DEFAULT_RANGE_MS
 export declare const DEFAULT_RANGE_MS: number;
 
 ### dist/alerting.d.ts#DEFAULT_REPEAT_MS
 export declare const DEFAULT_REPEAT_MS: number;
 
+### dist/alerting.d.ts#DEFAULT_RULE_TIMEOUT_MS
+export declare const DEFAULT_RULE_TIMEOUT_MS = 10000;
+
 ### dist/alerting.d.ts#DEFAULT_STEP_MS
 export declare const DEFAULT_STEP_MS: number;
+
+### dist/alerting.d.ts#DEFAULT_TICK_BUDGET_MS
+export declare const DEFAULT_TICK_BUDGET_MS = 30000;
+
+### dist/alerting.d.ts#DeliveryContext
+export interface DeliveryContext {
+    readonly signal: AbortSignal;
+}
 
 ### dist/alerting.d.ts#InstanceState
 export interface InstanceState {
@@ -566,6 +593,9 @@ export interface LabelMatcher {
     readonly op: "=" | "!=" | "=~" | "!~";
     readonly value: string;
 }
+
+### dist/alerting.d.ts#MAX_ALERT_RANGE_MS
+export declare const MAX_ALERT_RANGE_MS: number;
 
 ### dist/alerting.d.ts#MAX_SERIES
 export declare const MAX_SERIES = 500;
@@ -598,6 +628,9 @@ export type Observation = {
 ### dist/alerting.d.ts#REDUCERS
 export declare const REDUCERS: readonly ["last", "min", "max", "mean", "sum", "count"];
 
+### dist/alerting.d.ts#RESTORE_PAGE
+export declare const RESTORE_PAGE = 1000;
+
 ### dist/alerting.d.ts#Reducer
 export type Reducer = (typeof REDUCERS)[number];
 
@@ -628,6 +661,7 @@ export interface Silence {
 export interface TickResult {
     readonly changes: number;
     readonly notifications: readonly AlertNotification[];
+    readonly skipped: readonly string[];
 }
 
 ### dist/alerting.d.ts#alertEngine
@@ -799,7 +833,8 @@ export interface Options {
     readonly slos?: readonly Slo[] | undefined;
     readonly alerting?: AlertingConfig | undefined;
     readonly alertEverySeconds?: number | undefined;
-    readonly onNotification?: ((notice: AlertNotification) => void | Promise<void>) | undefined;
+    readonly onNotification?: ((notice: AlertNotification, context: DeliveryContext) => void | Promise<void>) | undefined;
+    readonly alertLimits?: Pick<AlertEngineOptions, "ruleTimeoutMs" | "tickBudgetMs" | "deliveryTimeoutMs"> | undefined;
     readonly onAlertError?: ((error: unknown, failures: number) => void) | undefined;
     readonly pruneEverySeconds?: number | undefined;
     readonly pruneBudgetMs?: number | undefined;
@@ -825,6 +860,9 @@ export declare const PRUNE_BUDGET_MS = 50;
 
 ### dist/index.d.ts#declare
 export declare const declare: (options: Options) => ServiceBuilder;
+
+### dist/index.d.ts#defaultAlertError
+export declare const defaultAlertError: (error: unknown, failures: number) => void;
 
 ### dist/index.d.ts#isOwnEndpoint
 export declare const isOwnEndpoint: (endpoint: string | undefined, port: number) => boolean;
