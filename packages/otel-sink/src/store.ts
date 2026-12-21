@@ -285,10 +285,45 @@ const HOLD_READ_MS = 5;
 /** The hold of a prune that is done: the step does not hold */
 const NO_HOLD: Hold = { ms: 0, end: "none" };
 
+/**
+ * The thread that started the log before a prune of `pruneStep`.
+ *
+ * - `worker`: the worker of checkpoints started the log on its own thread, or told that the next write does not start it.
+ * - `main`: the store did the write that starts the log on its own thread. The event loop stopped for the sync of the header.
+ * - `none`: the checkpoints are at a commit, so the step did no start of the log.
+ */
+export type LogStartPlace = "worker" | "main" | "none";
+
+/**
+ * The kinds of the outcome of a log start of the worker that let the store skip its own write. The worker gives them
+ * for the file of the store:
+ *
+ * - `started`: the worker started the log.
+ * - `held`: a reader held the log, and the worker added one page. Thus the next write adds to the log.
+ * - `pending`: the log has pages that wait for a copy. Thus the next write adds to the log.
+ *
+ * The outcomes `busy` and `fault` do not tell that, so the store then does the write itself.
+ */
+const WORKER_LOG_STARTS: readonly string[] = ["started", "held", "pending"];
+
+/**
+ * The log start of a worker of checkpoints, from `@mark1russell7/sqlite` 0.10.2. An older worker has no such request. The
+ * request does a passive checkpoint on the connection of the worker. When the copy is full, it writes one page, and
+ * the worker thread pays the sync of the new header.
+ */
+interface LogStartRequest {
+  readonly startLog?: (() => Promise<readonly { readonly kind: string }[]>) | undefined;
+}
+
 /** One step of the retention: the start of the log, one prune, and the hold after it */
 export interface PruneStep {
-  /** The time of the write that started the log before the prune, in milliseconds. It is 0 with the checkpoints at a commit. */
+  /**
+   * The time of the write of the store that started the log before the prune, in milliseconds. This write stops the
+   * event loop. It is 0 when the worker started the log, and with the checkpoints at a commit.
+   */
   readonly logStartMs: number;
+  /** The thread that started the log before the prune */
+  readonly logStartOn: LogStartPlace;
   readonly pruned: Pruned;
   readonly hold: Hold;
 }
@@ -361,8 +396,10 @@ export interface Store {
    * `holdForCheckpoints`, when the prune is not done. Thus no copy and no sync of the worker share the disk with a delete.
    *
    * After a full copy, the next write starts the log again, and SQLite syncs the new header on the thread of that write.
-   * Thus the step does a small write first, and the event loop turns before the prune. The time of that sync is then no
-   * part of the budget of the prune, and no part of the measured cost of a row.
+   * Thus the step first asks the worker to start the log on its own thread (`startLog` of the worker). The event loop
+   * goes on during that sync. When the worker has no log start, or its outcome is `busy` or `fault`, the store does a
+   * small write itself. Then the event loop turns before the prune. The time of that sync is no part of the budget of
+   * the prune, and no part of the measured cost of a row.
    *
    * A store with its checkpoints at a commit only prunes.
    */
@@ -884,6 +921,18 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     return ms;
   };
 
+  /**
+   * This function asks the worker to start the log on its own thread. It tells if the next write of the store does not
+   * start the log: the worker has the request, and it gave an outcome of `WORKER_LOG_STARTS` for each file. A worker
+   * with no request, a rejection, no outcome, `busy` and `fault` give false.
+   */
+  const workerStartsLog = async (current: CheckpointWorker): Promise<boolean> => {
+    const { startLog: request } = current as CheckpointWorker & LogStartRequest;
+    if (typeof request !== "function") return false;
+    const outcomes = await request.call(current).catch(() => undefined);
+    return outcomes !== undefined && outcomes.length > 0 && outcomes.every((outcome) => WORKER_LOG_STARTS.includes(outcome.kind));
+  };
+
   const store: Store = {
     db,
     rules,
@@ -1046,9 +1095,15 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
       await current?.pause().catch(() => undefined);
       let pruned: Pruned;
       let logStartMs = 0;
+      let logStartOn: LogStartPlace = "none";
       try {
         if (current !== undefined) {
-          logStartMs = startLog();
+          // The worker is in the pause, so no round copies the log between its log start and the prune.
+          if (await workerStartsLog(current)) logStartOn = "worker";
+          else {
+            logStartMs = startLog();
+            logStartOn = "main";
+          }
           // The intake gets a turn between the sync of the log and the prune. The first wait ends in the check phase of this
           // turn of the event loop. The loop reads its sockets before the second one ends.
           await turn();
@@ -1058,7 +1113,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
       } finally {
         current?.resume();
       }
-      return { logStartMs, pruned, hold: pruned.done ? NO_HOLD : await store.holdForCheckpoints({ maxMs: maxHoldMs, signal }) };
+      return { logStartMs, logStartOn, pruned, hold: pruned.done ? NO_HOLD : await store.holdForCheckpoints({ maxMs: maxHoldMs, signal }) };
     },
     pruneStats() {
       const costOf = (part: Part): number | undefined => rowCosts.get(part.sizeKey);

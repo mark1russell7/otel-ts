@@ -58,6 +58,7 @@ LinkedByView: dist/query.d.ts#LinkedByView
 LogPage: dist/pages.d.ts#LogPage
 LogPageWindow: dist/pages.d.ts#LogPageWindow
 type LogRow: dist/otlp.d.ts#LogRow
+LogStartPlace: dist/store.d.ts#LogStartPlace
 LogView: dist/query.d.ts#LogView
 LogWindow: dist/query.d.ts#LogWindow
 LogqlAnswer: dist/logql.d.ts#LogqlAnswer
@@ -1553,6 +1554,9 @@ export interface Hold {
 ### dist/store.d.ts#HoldEnd
 export type HoldEnd = "none" | "caught-up" | "fault" | "limit" | "abort";
 
+### dist/store.d.ts#LogStartPlace
+export type LogStartPlace = "worker" | "main" | "none";
+
 ### dist/store.d.ts#MIGRATIONS
 export declare const MIGRATIONS: readonly Migration[];
 
@@ -1576,6 +1580,7 @@ export interface PruneStats {
 ### dist/store.d.ts#PruneStep
 export interface PruneStep {
     readonly logStartMs: number;
+    readonly logStartOn: LogStartPlace;
     readonly pruned: Pruned;
     readonly hold: Hold;
 }

@@ -11,7 +11,8 @@
  * (the longest prune or start of the log), `logStartMs` (the longest start of the log), `calls` and `loopMaxMs`. It
  * also has `steps` (the longest step of each kind over the prunes), `firstMs` (the time of the first prune) and
  * `walBytes` (the size of the write-ahead log after the prunes). Its `checkpoints` gives the place and the notes of the
- * checkpoints. Its `holds` gives the sum of the times of the holds and the count of their ends.
+ * checkpoints. Its `holds` gives the sum of the times of the holds and the count of their ends. Its `logStartsOn` gives
+ * the count of the starts of the log on the worker of checkpoints and on the main thread.
  * A child that deletes another count of rows than the fixture has past their age is an error.
  *
  * Usage: `node bench/prune-child.ts --arm <id> --db <file> --case <id>`
@@ -40,6 +41,8 @@ const delay = monitorEventLoopDelay({ resolution: 1 });
 const calls: Pruned[] = [];
 /** The time of the write that started the log before each prune of the loop `step` */
 const logStarts: number[] = [];
+/** The count of the starts of the log by the thread that did them: the worker of checkpoints, or the main thread */
+const logStartsOn = { worker: 0, main: 0 };
 delay.enable();
 if (arm.mode === "full") calls.push(store.prune(PRUNE_NOW_MS));
 else
@@ -50,6 +53,7 @@ else
     if (arm.loop === "step") {
       const step = await store.pruneStep(PRUNE_NOW_MS, limits);
       logStarts.push(step.logStartMs);
+      if (step.logStartOn !== "none") logStartsOn[step.logStartOn]++;
       pruned = step.pruned;
     } else pruned = store.prune(PRUNE_NOW_MS, limits);
     calls.push(pruned);
@@ -78,4 +82,4 @@ const loopMaxMs = delay.max / 1e6;
 const kinds = ["statement", "commit", "sweep", "vacuum"] as const;
 const steps = Object.fromEntries(kinds.map((kind) => [kind, Math.max(...calls.map((pruned) => pruned.steps[kind]))])) as unknown as PruneSteps;
 const firstMs = calls[0]?.ms ?? 0;
-createPrinter({ out: process.stdout, err: process.stderr }).line(JSON.stringify({ ms, rows, vacuumMs, longestMs, calls: calls.length, loopMaxMs, steps, logStartMs, firstMs, walBytes, checkpoints: { place, notes }, holds }));
+createPrinter({ out: process.stdout, err: process.stderr }).line(JSON.stringify({ ms, rows, vacuumMs, longestMs, calls: calls.length, loopMaxMs, steps, logStartMs, firstMs, walBytes, checkpoints: { place, notes }, holds, logStartsOn }));
