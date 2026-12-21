@@ -6,6 +6,9 @@
 
 ## . (dist/index.d.ts): names
 
+BROWSER_ZONE: dist/time-zone.d.ts#BROWSER_ZONE
+CALENDAR_RANGES: dist/range.d.ts#CALENDAR_RANGES
+CalendarRange: dist/range.d.ts#CalendarRange
 LABEL_LIMIT: dist/labels.d.ts#LABEL_LIMIT
 LINK_CHECKS: dist/traces.d.ts#LINK_CHECKS
 LINK_KEYS: dist/link.d.ts#LINK_KEYS
@@ -25,6 +28,7 @@ LogqlSeriesResult: dist/model.d.ts#LogqlSeriesResult
 METRIC_NAME_LIMIT: dist/metrics.d.ts#METRIC_NAME_LIMIT
 MIN_RANGE_MS: dist/range.d.ts#MIN_RANGE_MS
 MetricName: dist/metrics.d.ts#MetricName
+OPEN_CALENDAR: dist/range.d.ts#OPEN_CALENDAR
 OpenTrace: dist/traces.d.ts#OpenTrace
 PROMQL_EXAMPLES: dist/metrics.d.ts#PROMQL_EXAMPLES
 Page: dist/model.d.ts#Page
@@ -32,11 +36,15 @@ PageRead: dist/model.d.ts#PageRead
 PromqlFilter: dist/metrics.d.ts#PromqlFilter
 QueryExample: dist/model.d.ts#QueryExample
 QueryFilter: dist/model.d.ts#QueryFilter
+RANGE_BUTTONS: dist/model.d.ts#RANGE_BUTTONS
 RANGE_PRESETS: dist/model.d.ts#RANGE_PRESETS
+REFRESH_INTERVALS: dist/refresh.d.ts#REFRESH_INTERVALS
 RESOURCE_FIRST: dist/model.d.ts#RESOURCE_FIRST
 RESOURCE_FOLD: dist/model.d.ts#RESOURCE_FOLD
 RangePreset: dist/model.d.ts#RangePreset
 RangeProblem: dist/range.d.ts#RangeProblem
+RefreshInterval: dist/refresh.d.ts#RefreshInterval
+RefreshOptions: dist/refresh.d.ts#RefreshOptions
 Resource: dist/model.d.ts#Resource
 SERIES_LIMIT: dist/metrics.d.ts#SERIES_LIMIT
 SERVICE_LABEL: dist/labels.d.ts#SERVICE_LABEL
@@ -84,20 +92,27 @@ TraceqlFilter: dist/traceql.d.ts#TraceqlFilter
 TraceqlResult: dist/traceql.d.ts#TraceqlResult
 TraceqlRow: dist/traceql.d.ts#TraceqlRow
 TraceqlSpanRow: dist/traceql.d.ts#TraceqlSpanRow
+UTC_ZONE: dist/time-zone.d.ts#UTC_ZONE
 ViewLink: dist/link.d.ts#ViewLink
 VolumeBucket: dist/model.d.ts#VolumeBucket
 Waterfall: dist/traces.d.ts#Waterfall
 WaterfallRow: dist/traces.d.ts#WaterfallRow
+ZoneChoice: dist/time-zone.d.ts#ZoneChoice
+ZoneOption: dist/time-zone.d.ts#ZoneOption
 absoluteRange: dist/range.d.ts#absoluteRange
 attributeEntries: dist/model.d.ts#attributeEntries
 attributeText: dist/model.d.ts#attributeText
 barRange: dist/model.d.ts#barRange
+browserZone: dist/time-zone.d.ts#browserZone
+calendarRange: dist/range.d.ts#calendarRange
 countText: dist/model.d.ts#countText
+dayStart: dist/time-zone.d.ts#dayStart
 dragRange: dist/range.d.ts#dragRange
 durationText: dist/traces.d.ts#durationText
 eventPlace: dist/traces.d.ts#eventPlace
 histogramQueries: dist/metrics.d.ts#histogramQueries
 instantText: dist/range.d.ts#instantText
+isZoneChoice: dist/time-zone.d.ts#isZoneChoice
 labelNameOf: dist/labels.d.ts#labelNameOf
 labelParams: dist/labels.d.ts#labelParams
 labelSelector: dist/labels.d.ts#labelSelector
@@ -115,7 +130,9 @@ metricOfQuery: dist/metrics.d.ts#metricOfQuery
 metricQuery: dist/metrics.d.ts#metricQuery
 metricSelector: dist/metrics.d.ts#metricSelector
 notAfter: dist/range.d.ts#notAfter
+offsetText: dist/time-zone.d.ts#offsetText
 parseInstant: dist/range.d.ts#parseInstant
+parseZoned: dist/time-zone.d.ts#parseZoned
 personChoices: dist/traces.d.ts#personChoices
 personText: dist/traces.d.ts#personText
 positionOf: dist/model.d.ts#positionOf
@@ -146,6 +163,9 @@ readTrace: dist/traces.d.ts#readTrace
 readTracePage: dist/traces.d.ts#readTracePage
 readTraceql: dist/traceql.d.ts#readTraceql
 readTraces: dist/traces.d.ts#readTraces
+refreshInterval: dist/refresh.d.ts#refreshInterval
+refreshMs: dist/refresh.d.ts#refreshMs
+resolveZone: dist/time-zone.d.ts#resolveZone
 resourceEntries: dist/model.d.ts#resourceEntries
 sampleLogs: dist/sample.d.ts#sampleLogs
 sampleQuery: dist/sample.d.ts#sampleQuery
@@ -167,6 +187,7 @@ shiftRange: dist/range.d.ts#shiftRange
 shortId: dist/traces.d.ts#shortId
 spanPerson: dist/traces.d.ts#spanPerson
 spanSetText: dist/traceql.d.ts#spanSetText
+startRefresh: dist/refresh.d.ts#startRefresh
 startTail: dist/tail.d.ts#startTail
 tailKey: dist/tail.d.ts#tailKey
 tailParams: dist/tail.d.ts#tailParams
@@ -175,9 +196,13 @@ traceqlCountText: dist/traceql.d.ts#traceqlCountText
 traceqlParams: dist/traceql.d.ts#traceqlParams
 valueText: dist/model.d.ts#valueText
 waterfall: dist/traces.d.ts#waterfall
+weekdayOf: dist/time-zone.d.ts#weekdayOf
 withCursor: dist/model.d.ts#withCursor
 withLink: dist/link.d.ts#withLink
 withSelector: dist/labels.d.ts#withSelector
+zoneOptions: dist/time-zone.d.ts#zoneOptions
+zonedClock: dist/time-zone.d.ts#zonedClock
+zonedText: dist/time-zone.d.ts#zonedText
 zoomOut: dist/range.d.ts#zoomOut
 
 ## ./mount (dist/mount.d.ts): names
@@ -237,6 +262,8 @@ export interface ViewLink {
     readonly range?: string | undefined;
     readonly from?: number | undefined;
     readonly to?: number | undefined;
+    readonly refresh?: string | undefined;
+    readonly zone?: string | undefined;
     readonly saved?: SavedView | undefined;
     readonly logql?: string | undefined;
     readonly promql?: string | undefined;
@@ -384,6 +411,9 @@ export interface QueryFilter {
     readonly limit?: number | undefined;
     readonly stepMs?: number | undefined;
 }
+
+### dist/model.d.ts#RANGE_BUTTONS
+export declare const RANGE_BUTTONS: readonly string[];
 
 ### dist/model.d.ts#RANGE_PRESETS
 export declare const RANGE_PRESETS: readonly RangePreset[];
@@ -589,6 +619,8 @@ export interface MountOptions {
     readonly traceql?: string | undefined;
     readonly service?: string | undefined;
     readonly range?: string | undefined;
+    readonly refresh?: string | undefined;
+    readonly zone?: string | undefined;
     readonly from?: number | undefined;
     readonly to?: number | undefined;
     readonly link?: boolean | undefined;
@@ -598,8 +630,20 @@ export interface MountOptions {
 ### dist/mount.d.ts#mount
 export declare const mount: (element: Element, options: MountOptions) => (() => void);
 
+### dist/range.d.ts#CALENDAR_RANGES
+export declare const CALENDAR_RANGES: readonly CalendarRange[];
+
+### dist/range.d.ts#CalendarRange
+export interface CalendarRange {
+    readonly id: "today" | "yesterday" | "day-before" | "week" | "last-week";
+    readonly label: string;
+}
+
 ### dist/range.d.ts#MIN_RANGE_MS
 export declare const MIN_RANGE_MS = 1000;
+
+### dist/range.d.ts#OPEN_CALENDAR
+export declare const OPEN_CALENDAR: readonly string[];
 
 ### dist/range.d.ts#RangeProblem
 export interface RangeProblem {
@@ -608,28 +652,60 @@ export interface RangeProblem {
 }
 
 ### dist/range.d.ts#absoluteRange
-export declare const absoluteRange: (fromText: string, toText: string) => Result<TimeRange, RangeProblem>;
+export declare const absoluteRange: (fromText: string, toText: string, zone?: ZoneChoice) => Result<TimeRange, RangeProblem>;
+
+### dist/range.d.ts#calendarRange
+export declare const calendarRange: (id: string, nowMs: number, zone?: ZoneChoice) => TimeRange | null;
 
 ### dist/range.d.ts#dragRange
 export declare const dragRange: (aMs: number, bMs: number, nowMs: number) => TimeRange | null;
 
 ### dist/range.d.ts#instantText
-export declare const instantText: (ms: number) => string;
+export declare const instantText: (ms: number, zone?: ZoneChoice) => string;
 
 ### dist/range.d.ts#notAfter
 export declare const notAfter: (range: TimeRange, nowMs: number) => TimeRange;
 
 ### dist/range.d.ts#parseInstant
-export declare const parseInstant: (text: string) => number | null;
+export declare const parseInstant: (text: string, zone?: ZoneChoice) => number | null;
 
 ### dist/range.d.ts#rangeText
-export declare const rangeText: (range: TimeRange) => string;
+export declare const rangeText: (range: TimeRange, zone?: ZoneChoice) => string;
 
 ### dist/range.d.ts#shiftRange
 export declare const shiftRange: (range: TimeRange, direction: -1 | 1, nowMs: number) => TimeRange;
 
 ### dist/range.d.ts#zoomOut
 export declare const zoomOut: (range: TimeRange, nowMs: number, factor?: number) => TimeRange;
+
+### dist/refresh.d.ts#REFRESH_INTERVALS
+export declare const REFRESH_INTERVALS: readonly RefreshInterval[];
+
+### dist/refresh.d.ts#RefreshInterval
+export interface RefreshInterval {
+    readonly id: string;
+    readonly label: string;
+    readonly ms: number;
+}
+
+### dist/refresh.d.ts#RefreshOptions
+export interface RefreshOptions {
+    readonly clock: Pick<Clock, "after">;
+    readonly everyMs: number;
+    readonly onRefresh: () => void;
+    readonly active?: (() => boolean) | undefined;
+    readonly busy?: (() => boolean) | undefined;
+    readonly onShow?: ((listener: () => void) => () => void) | undefined;
+}
+
+### dist/refresh.d.ts#refreshInterval
+export declare const refreshInterval: (id: string | undefined) => RefreshInterval | null;
+
+### dist/refresh.d.ts#refreshMs
+export declare const refreshMs: (id: string | undefined) => number;
+
+### dist/refresh.d.ts#startRefresh
+export declare const startRefresh: ({ clock, everyMs, onRefresh, active, busy, onShow }: RefreshOptions) => (() => void);
 
 ### dist/sample.d.ts#sampleLogs
 export declare const sampleLogs: (nowMs: number) => LogRow[];
@@ -771,6 +847,51 @@ export declare const tailKey: (row: LogRow) => string;
 
 ### dist/tail.d.ts#tailParams
 export declare const tailParams: (filter: TailFilter, sinceMs: number) => SinkParams;
+
+### dist/time-zone.d.ts#BROWSER_ZONE
+export declare const BROWSER_ZONE = "browser";
+
+### dist/time-zone.d.ts#UTC_ZONE
+export declare const UTC_ZONE = "utc";
+
+### dist/time-zone.d.ts#ZoneChoice
+export type ZoneChoice = string;
+
+### dist/time-zone.d.ts#ZoneOption
+export interface ZoneOption {
+    readonly label: string;
+    readonly value: ZoneChoice;
+}
+
+### dist/time-zone.d.ts#browserZone
+export declare const browserZone: () => string;
+
+### dist/time-zone.d.ts#dayStart
+export declare const dayStart: (ms: number, choice: ZoneChoice, daysBack?: number) => number;
+
+### dist/time-zone.d.ts#isZoneChoice
+export declare const isZoneChoice: (choice: string) => boolean;
+
+### dist/time-zone.d.ts#offsetText
+export declare const offsetText: (ms: number, choice: ZoneChoice) => string;
+
+### dist/time-zone.d.ts#parseZoned
+export declare const parseZoned: (text: string, choice?: ZoneChoice) => number | null;
+
+### dist/time-zone.d.ts#resolveZone
+export declare const resolveZone: (choice: ZoneChoice | undefined) => string;
+
+### dist/time-zone.d.ts#weekdayOf
+export declare const weekdayOf: (ms: number, choice?: ZoneChoice) => number;
+
+### dist/time-zone.d.ts#zoneOptions
+export declare const zoneOptions: () => readonly ZoneOption[];
+
+### dist/time-zone.d.ts#zonedClock
+export declare const zonedClock: (ms: number, choice?: ZoneChoice) => string;
+
+### dist/time-zone.d.ts#zonedText
+export declare const zonedText: (ms: number, choice?: ZoneChoice) => string;
 
 ### dist/traceql.d.ts#TRACEQL_EXAMPLES
 export declare const TRACEQL_EXAMPLES: readonly QueryExample[];

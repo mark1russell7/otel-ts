@@ -3,6 +3,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { linkSearch, readLink, withLink, type ViewLink } from "./link.ts";
 import { RANGE_PRESETS } from "./model.ts";
+import { REFRESH_INTERVALS } from "./refresh.ts";
 import { firstSaved, firstTab } from "./start.ts";
 
 const hex = (length: number): fc.Arbitrary<string> => fc.string({ unit: fc.constantFrom(..."0123456789abcdefABCDEF"), minLength: length, maxLength: length });
@@ -14,6 +15,8 @@ const anyLink: fc.Arbitrary<ViewLink> = fc
       tab: fc.constantFrom("logs", "traces", "metrics", "profiles"),
       service: fc.string({ minLength: 1 }),
       range: fc.constantFrom(...RANGE_PRESETS.map((p) => p.id)),
+      refresh: fc.constantFrom(...REFRESH_INTERVALS.filter((i) => i.ms > 0).map((i) => i.id)),
+      zone: fc.constantFrom("utc", "Europe/Berlin", "America/New_York", "Asia/Kolkata"),
       saved: fc.constantFrom("search", "traceql", "shape"),
       // A query text can hold each sign of a URL: & = ? # % + and spaces.
       logql: fc.string({ unit: fc.oneof(fc.constantFrom(..."&=?#%+ {}|\"'~"), fc.string({ unit: "grapheme", minLength: 1, maxLength: 1 })) }),
@@ -67,6 +70,12 @@ describe("the shareable link", () => {
     expect(linkSearch({ span: "00000000abc00001", service: "" })).toBe("");
   });
 
+  it("reads and writes the id of a calendar range as the range", () => {
+    expect(linkSearch({ tab: "logs", range: "week" })).toBe("tab=logs&range=week");
+    expect(readLink("range=today").range).toBe("today");
+    expect(readLink("range=fortnight").range).toBeUndefined();
+  });
+
   it("writes an absolute range as from and to in place of the preset", () => {
     const fromMs = Date.UTC(2026, 11, 5, 14, 0, 0);
     expect(linkSearch({ tab: "logs", range: "6h", from: fromMs, to: fromMs + 3_600_000 })).toBe(`tab=logs&from=${fromMs}&to=${fromMs + 3_600_000}`);
@@ -85,5 +94,23 @@ describe("the shareable link", () => {
     const link = readLink(linkSearch({ traceql: "{ }" }));
     expect([firstTab(link), firstSaved(link)]).toEqual(["traces", "traceql"]);
     expect(firstTab(readLink("promql=up"))).toBe("metrics");
+  });
+});
+
+describe("the refresh and the zone of a link", () => {
+  it("writes and reads the refresh interval and the zone", () => {
+    const link: ViewLink = { tab: "metrics", range: "3h", refresh: "30s", zone: "Europe/Berlin" };
+    expect(linkSearch(link)).toBe("tab=metrics&range=3h&refresh=30s&zone=Europe%2FBerlin");
+    expect(readLink(linkSearch(link))).toStrictEqual(link);
+  });
+
+  it("writes no key for refresh off and for the zone of the browser", () => {
+    expect(linkSearch({ tab: "logs", refresh: "off", zone: "browser" })).toBe("tab=logs");
+  });
+
+  it("drops an interval or a zone that it does not know", () => {
+    expect(readLink("refresh=off&zone=browser")).toStrictEqual({});
+    expect(readLink("refresh=3s&zone=Mars%2FOlympus")).toStrictEqual({});
+    expect(readLink("zone=utc")).toStrictEqual({ zone: "utc" });
   });
 });
