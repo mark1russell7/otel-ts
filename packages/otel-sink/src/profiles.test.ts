@@ -247,12 +247,16 @@ describe("the profiles of the store", () => {
   });
 
   it("holds the size of the profiles at its cap at each insert, and deletes the oldest profiles first", () => {
-    const one = withStore(undefined, (store) => {
+    // The first profile counts its stacks. A next profile with the same stacks counts only its own rows.
+    const [one, two] = withStore(undefined, (store) => {
       store.insert({ profiles: profileRows(cpuExport(T0)) });
-      return store.sizes().profiles.bytes;
+      const first = store.sizes().profiles.bytes;
+      store.insert({ profiles: profileRows(cpuExport(T0 + 1000, { id: 2 })) });
+      return [first, store.sizes().profiles.bytes];
     });
-    expect(one).toBeGreaterThan(0);
-    const maxBytes = Math.floor(3.5 * one);
+    expect(two - one).toBeGreaterThan(0);
+    expect(two - one).toBeLessThan(one);
+    const maxBytes = Math.floor(one + 2.5 * (two - one));
     withStore({ ...DEFAULT_RETENTION, profiles: { maxAgeMs: HOUR, maxBytes } }, (store) => {
       for (let i = 0; i < 10; i++) {
         store.insert({ profiles: profileRows(cpuExport(T0 + i * 1000, { id: i + 1 })) });
