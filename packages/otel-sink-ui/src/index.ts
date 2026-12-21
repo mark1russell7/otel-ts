@@ -1,8 +1,9 @@
 /**
  * The model of the otel-sink views, with no React. It has the query function type, the time ranges, the changes of a
  * time range and the severity levels. It also has the decoders of the answers, the PromQL query of a metric, the stream
- * selector of the label browser and the sample data. The views are in the entry `./mount`, and the browser bundle in
- * the entry `./bundle`.
+ * selector of the label browser and the sample data. It also has the model of a dashboard, the catalog of the panel
+ * types and the data of each panel type. The views are in the entry `./mount`, the dashboards in the entry
+ * `./dashboards`, and the browser bundle in the entry `./bundle`.
  */
 export * from "./model.ts";
 export * from "./metrics.ts";
@@ -14,3 +15,7 @@ export * from "./link.ts";
 export * from "./tail.ts";
 export * from "./range.ts";
 export { sampleLogs, sampleQuery, sampleServices, sampleShapeRecord, sampleSpans, sampleTraces } from "./sample.ts";
+export * from "./dashboard.ts";
+export * from "./panel-types.ts";
+export * from "./panel-data.ts";
+export { sampleDashboard } from "./sample-dashboard.ts";

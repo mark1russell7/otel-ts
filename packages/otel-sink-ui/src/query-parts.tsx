@@ -16,15 +16,21 @@ import { ChartZoom } from "./zoom.tsx";
 export type SeriesNamer = (labels: Readonly<Record<string, string>>) => string;
 
 /** The colors of the series, by their place in the answer */
-const SERIES_COLORS = ["blue", "green", "purple", "orange", "yellow", "red", "#8ab8ff", "#73bf69"] as const;
+export const SERIES_COLORS = ["blue", "green", "purple", "orange", "yellow", "red", "#8ab8ff", "#73bf69"] as const;
 
-const colorOf = (i: number): string => SERIES_COLORS[i % SERIES_COLORS.length] ?? "blue";
+export const colorOf = (i: number): string => SERIES_COLORS[i % SERIES_COLORS.length] ?? "blue";
 
 /** The style of a series: a line with no points */
 const LINE_STYLE = { drawStyle: GraphDrawStyle.Line, lineWidth: 2, fillOpacity: 8, showPoints: VisibilityMode.Never, spanNulls: false };
 
-/** The frame of the chart: one time field and one number field for each series */
-const seriesFrames = (series: readonly SeriesRow[], theme: GrafanaTheme2, name: SeriesNamer): DataFrame[] => {
+/** The style of the series of a chart, as the field config of Grafana reads it */
+export type SeriesStyle = Readonly<Record<string, unknown>>;
+
+/**
+ * This function gives the frame of a chart: one time field and one number field for each series. The default style is
+ * a line with no points. `unit` is an id of the units of Grafana, for the axis and the tooltip.
+ */
+export const seriesFrames = (series: readonly SeriesRow[], theme: GrafanaTheme2, name: SeriesNamer, style: SeriesStyle = LINE_STYLE, unit?: string): DataFrame[] => {
   const table = seriesTable(series);
   const frame = toDataFrame({
     name: "series",
@@ -34,7 +40,7 @@ const seriesFrames = (series: readonly SeriesRow[], theme: GrafanaTheme2, name: 
         name: name(s.labels),
         type: FieldType.number,
         values: [...(table.values[i] ?? [])],
-        config: { displayName: name(s.labels), color: { mode: FieldColorModeId.Fixed, fixedColor: colorOf(i) }, custom: LINE_STYLE },
+        config: { displayName: name(s.labels), color: { mode: FieldColorModeId.Fixed, fixedColor: colorOf(i) }, custom: style, ...(unit === undefined ? {} : { unit }) },
       })),
     ],
   });

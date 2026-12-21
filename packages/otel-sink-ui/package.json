@@ -18,6 +18,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./mount": "./src/mount.tsx",
+    "./dashboards": "./src/dashboards.tsx",
     "./package.json": "./package.json"
   },
   "files": [
@@ -42,6 +43,10 @@
       "./mount": {
         "types": "./dist/mount.d.ts",
         "default": "./dist/bundle/otel-sink-ui.js"
+      },
+      "./dashboards": {
+        "types": "./dist/dashboards.d.ts",
+        "default": "./dist/bundle/dashboards.js"
       },
       "./bundle": "./dist/bundle/otel-sink-ui.js",
       "./package.json": "./package.json"
