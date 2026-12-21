@@ -327,7 +327,7 @@ describe("LogQL log queries", () => {
 
 describe("LogQL trace and span ids", () => {
   /** The bodies of the records of a query over four records: two of trace 1, one of trace 2 and one with no trace */
-  const bodiesOf = (query: string): readonly string[] => {
+  const bodiesOf = (query: string): readonly (string | null)[] => {
     const store = openStore(":memory:");
     try {
       store.insert({
