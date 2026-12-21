@@ -123,7 +123,8 @@ The flip test: a transport that drops the header turns the gate red, and a clean
 ### 7. Sampling
 
 - The root of a trace decides: the browser page, or the first service of a call with no `traceparent`. The default is all traces (ratio 1.0). `OTEL_TRACES_SAMPLER_ARG` sets a ratio.
-- Each other part follows its parent (`ParentBased`), so a trace is never cut in the middle.
+- Each other part follows its parent (`ParentBased`), so a trace is never cut in the middle. The exception is a caller that is not trusted.
+- A server does not follow the sampled flag of a caller that it reads with trust `"trace"` (section 5). An outside caller can set the flag on each request, and each sampled trace costs money at its store. The sampler of `/node` with export on decides as for a new trace of the service. The input of that decision is a random id, not the trace id that the caller chose. The span keeps the trace id of the caller. `/node/context` has no ratio and keeps the default of the SDK.
 - A log record keeps its trace id and its context keys also when its trace is not sampled. Thus a log line always leads to its request.
 - Tail sampling (keep each trace with an error) is a part of the collector, in item C9.
 
