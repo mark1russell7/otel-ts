@@ -76,6 +76,7 @@ ContextKeySpec: dist/context.d.ts#ContextKeySpec
 ContextKeys: dist/context.d.ts#ContextKeys
 ContextValues: dist/context.d.ts#ContextValues
 DEFAULT_MAX_LENGTH: dist/context.d.ts#DEFAULT_MAX_LENGTH
+HIGH_CARDINALITY_ATTRIBUTES: dist/context.d.ts#HIGH_CARDINALITY_ATTRIBUTES
 IncomingContextOptions: dist/context.d.ts#IncomingContextOptions
 IncomingHeaderRecord: dist/context.d.ts#IncomingHeaderRecord
 IncomingHeaders: dist/context.d.ts#IncomingHeaders
@@ -89,7 +90,9 @@ contextValues: dist/context.d.ts#contextValues
 contextWith: dist/context.d.ts#contextWith
 defineContextKeys: dist/context.d.ts#defineContextKeys
 extendContextKeys: dist/context.d.ts#extendContextKeys
+highCardinalityKeysOf: dist/context.d.ts#highCardinalityKeysOf
 incomingContext: dist/context.d.ts#incomingContext
+isHighCardinalityKey: dist/context.d.ts#isHighCardinalityKey
 isInternalCall: dist/context.d.ts#isInternalCall
 withContext: dist/context.d.ts#withContext
 withInternalCall: dist/context.d.ts#withInternalCall
@@ -464,6 +467,9 @@ export type ContextValues<K extends string = string> = {
 ### dist/context.d.ts#DEFAULT_MAX_LENGTH
 export declare const DEFAULT_MAX_LENGTH = 256;
 
+### dist/context.d.ts#HIGH_CARDINALITY_ATTRIBUTES
+export declare const HIGH_CARDINALITY_ATTRIBUTES: readonly string[];
+
 ### dist/context.d.ts#IncomingContextOptions
 export interface IncomingContextOptions {
     readonly trust?: IncomingTrust;
@@ -509,8 +515,14 @@ export declare function extendContextKeys<K extends string, E extends string>(ba
     readonly [P in E]: ContextKeySpec;
 }): ContextKeys<K | E>;
 
+### dist/context.d.ts#highCardinalityKeysOf
+export declare function highCardinalityKeysOf(attributes: Readonly<Record<string, unknown>>): string[];
+
 ### dist/context.d.ts#incomingContext
 export declare function incomingContext(headers: IncomingHeaders, options?: IncomingContextOptions): Context;
+
+### dist/context.d.ts#isHighCardinalityKey
+export declare function isHighCardinalityKey(key: string): boolean;
 
 ### dist/context.d.ts#isInternalCall
 export declare function isInternalCall(from?: Context): boolean;

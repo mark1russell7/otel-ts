@@ -240,6 +240,48 @@ export function contextKeyRules(): readonly ContextKeyRule[] {
 }
 
 /**
+ * The attributes of the semantic conventions that are not context keys, but have one value for each client, request
+ * or person: no metric point gets them (docs/CONTEXT-DESIGN.md, section 4). `url.path` stays on points.
+ */
+export const HIGH_CARDINALITY_ATTRIBUTES: readonly string[] = Object.freeze([
+  "client.address",
+  "client.port",
+  "source.address",
+  "source.port",
+  "network.peer.address",
+  "network.peer.port",
+  "url.full",
+  "url.query",
+  "user_agent.original",
+  "user.id",
+  "user.name",
+  "user.full_name",
+  "user.email",
+  "user.hash",
+  "enduser.pseudo.id",
+  "session.previous_id",
+]);
+
+const HIGH_CARDINALITY_SET: ReadonlySet<string> = new Set(HIGH_CARDINALITY_ATTRIBUTES);
+
+/**
+ * This function tells if no metric point can have the attribute `key`: a defined context key with
+ * `cardinality: "high"`, or a name of `HIGH_CARDINALITY_ATTRIBUTES`. The views of the meter provider remove these keys.
+ * A gate of a program reads the same rule (`highCardinalityKeysOf`).
+ */
+export function isHighCardinalityKey(key: string): boolean {
+  return HIGH_CARDINALITY_SET.has(key) || registry().get(key)?.cardinality === "high";
+}
+
+/**
+ * This function gives the keys of `attributes` that no metric point can have (`isHighCardinalityKey`), in their order.
+ * A gate of a program calls it on each point that it reads, and expects an empty list.
+ */
+export function highCardinalityKeysOf(attributes: Readonly<Record<string, unknown>>): string[] {
+  return Object.keys(attributes).filter(isHighCardinalityKey);
+}
+
+/**
  * Run `fn` in a new context with these values, on top of the values of the
  * active context. The async storage keeps the context through `await`,
  * timers and callbacks. A key that is not defined, a value that is not a
