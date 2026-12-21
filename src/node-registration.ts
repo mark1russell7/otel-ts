@@ -19,7 +19,8 @@ import {
   serviceInstanceIdDetector,
   type ResourceDetector,
 } from "@opentelemetry/resources";
-import { TracerProvider, type SpanProcessor } from "@opentelemetry/sdk-trace";
+import { RandomIdGenerator, TracerProvider, type SpanProcessor } from "@opentelemetry/sdk-trace";
+import { plannedIdGenerator } from "./junction-ids.js";
 import { ATTR_SERVICE_NAME } from "@opentelemetry/semantic-conventions";
 import { createContextSpanProcessor, isContextSpanProcessor, withContextAttributes } from "./context-attributes.js";
 import { ContextPropagator, claimContextRegistration } from "./context-propagator.js";
@@ -112,7 +113,7 @@ export function registerNodeContext(caller: string, options: NodeContextRegistra
       .merge(detectResources({ detectors: nodeResourceDetectors(env, options.resourceAttributes ?? {}) }))
       .merge(resourceFromAttributes({ [ATTR_SERVICE_NAME]: nodeServiceName(options.serviceName, env) }));
     const contextAttributes = options.contextAttributes ?? true;
-    tracerProvider = new TracerProvider({ resource, spanProcessors: registrationSpanProcessors(options.spanProcessors ?? [], contextAttributes) });
+    tracerProvider = new TracerProvider({ resource, idGenerator: plannedIdGenerator(new RandomIdGenerator()), spanProcessors: registrationSpanProcessors(options.spanProcessors ?? [], contextAttributes) });
     meterProvider = options.meterProvider?.(resource);
     const made = options.loggerProvider?.(resource);
     // A factory makes the provider with its processors, so the context keys go in before the record reaches them

@@ -38,6 +38,7 @@ import {
   AlwaysOnSampler,
   NoopSpanProcessor,
   ParentBasedSampler,
+  RandomIdGenerator,
   TraceIdRatioBasedSampler,
   type Sampler,
   type SpanExporter,
@@ -48,6 +49,7 @@ import { shareLoggerProvider, unshareLoggerProvider } from "./logs-api.js";
 import { histogramAggregation, nodeLogRecordProcessors, nodeSpanProcessors } from "./node-exporters.js";
 import { nodeResourceDetectors, nodeServiceName, registerNodeContext } from "./node-registration.js";
 import { untrustedParentSampler } from "./node-sampler.js";
+import { plannedIdGenerator } from "./junction-ids.js";
 import { nodeServiceVersion } from "./node-service-version.js";
 
 export { exporterNames, histogramAggregation, otlpProtocol, type ExporterName, type OtlpProtocol, type OtlpSignal } from "./node-exporters.js";
@@ -239,6 +241,8 @@ function startSdk(options: NodeTelemetryOptions, env: NodeJS.ProcessEnv, registe
       serviceName: nodeServiceName(options.serviceName, env),
       textMapPropagator: new ContextPropagator(),
       sampler: untrustedParentSampler(envSampler()),
+      // A junction root takes the ids that its caller planned (docs/CONTEXT-DESIGN.md, section 10)
+      idGenerator: plannedIdGenerator(new RandomIdGenerator()),
       // The aggregation of OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION:
       // the views replace the preference of each reader
       views: contextMetricViews(histogramAggregation(env), { serviceVersion: nodeServiceVersion(env, options.resourceAttributes ?? {}), contextAttributes }),
