@@ -63,6 +63,7 @@ SinkRoute: dist/model.d.ts#SinkRoute
 SpanEvent: dist/traces.d.ts#SpanEvent
 SpanLink: dist/traces.d.ts#SpanLink
 SpanRow: dist/traces.d.ts#SpanRow
+TAB_IDS: dist/model.d.ts#TAB_IDS
 TAIL_CAP: dist/tail.d.ts#TAIL_CAP
 TAIL_POLL_MS: dist/tail.d.ts#TAIL_POLL_MS
 TRACEQL_EXAMPLES: dist/traceql.d.ts#TRACEQL_EXAMPLES
@@ -191,11 +192,877 @@ type ThemeMode: dist/model.d.ts#ThemeMode
 type ViewLink: dist/link.d.ts#ViewLink
 mount: dist/mount.d.ts#mount
 
+## ./catalog (dist/catalog/index.d.ts): names
+
+SINK_EMIT_MESSAGE: dist/catalog/telemetry.d.ts#SINK_EMIT_MESSAGE
+SINK_FAULT_MESSAGE: dist/catalog/telemetry.d.ts#SINK_FAULT_MESSAGE
+SINK_LABELS: dist/catalog/props.d.ts#SINK_LABELS
+SINK_LOGS_RECORD: dist/catalog/records.d.ts#SINK_LOGS_RECORD
+SINK_METRICS_RECORD: dist/catalog/records.d.ts#SINK_METRICS_RECORD
+SINK_PROFILES_RECORD: dist/catalog/records.d.ts#SINK_PROFILES_RECORD
+SINK_PROP_MESSAGE: dist/catalog/telemetry.d.ts#SINK_PROP_MESSAGE
+SINK_PROP_NAMES: dist/catalog/props.d.ts#SINK_PROP_NAMES
+SINK_QUERY_MESSAGE: dist/catalog/telemetry.d.ts#SINK_QUERY_MESSAGE
+SINK_RECORDS: dist/catalog/records.d.ts#SINK_RECORDS
+SINK_RECORD_OF: dist/catalog/records.d.ts#SINK_RECORD_OF
+SINK_RENDER_ATTRIBUTES: dist/catalog/telemetry.d.ts#SINK_RENDER_ATTRIBUTES
+SINK_RENDER_METRICS: dist/catalog/telemetry.d.ts#SINK_RENDER_METRICS
+SINK_RENDER_SPAN: dist/catalog/telemetry.d.ts#SINK_RENDER_SPAN
+SINK_ROWS_MESSAGE: dist/catalog/telemetry.d.ts#SINK_ROWS_MESSAGE
+SINK_TRACES_RECORD: dist/catalog/records.d.ts#SINK_TRACES_RECORD
+SINK_VIEWS: dist/catalog/props.d.ts#SINK_VIEWS
+SINK_VIEW_SCOPE: dist/catalog/telemetry.d.ts#SINK_VIEW_SCOPE
+SinkAttributes: dist/catalog/telemetry.d.ts#SinkAttributes
+type SinkCommonProps: dist/catalog/props.d.ts#SinkCommonProps
+SinkCounter: dist/catalog/telemetry.d.ts#SinkCounter
+SinkHistogram: dist/catalog/telemetry.d.ts#SinkHistogram
+SinkLogger: dist/catalog/telemetry.d.ts#SinkLogger
+type SinkLogsProps: dist/catalog/props.d.ts#SinkLogsProps
+SinkMeter: dist/catalog/telemetry.d.ts#SinkMeter
+SinkMetricOptions: dist/catalog/telemetry.d.ts#SinkMetricOptions
+type SinkMetricsProps: dist/catalog/props.d.ts#SinkMetricsProps
+type SinkProfilesProps: dist/catalog/props.d.ts#SinkProfilesProps
+type SinkPropProblem: dist/catalog/props.d.ts#SinkPropProblem
+type SinkPropsOf: dist/catalog/props.d.ts#SinkPropsOf
+type SinkRecord: dist/catalog/records.d.ts#SinkRecord
+SinkRenderCause: dist/catalog/telemetry.d.ts#SinkRenderCause
+SinkSpan: dist/catalog/telemetry.d.ts#SinkSpan
+type SinkStart: dist/catalog/props.d.ts#SinkStart
+SinkTelemetry: dist/catalog/telemetry.d.ts#SinkTelemetry
+SinkTracer: dist/catalog/telemetry.d.ts#SinkTracer
+type SinkTracesProps: dist/catalog/props.d.ts#SinkTracesProps
+TAB_IDS: dist/model.d.ts#TAB_IDS
+TEXT_LINE: dist/catalog/text.d.ts#TEXT_LINE
+TEXT_ROUTES: dist/catalog/text.d.ts#TEXT_ROUTES
+TEXT_ROWS: dist/catalog/text.d.ts#TEXT_ROWS
+type TabId: dist/model.d.ts#TabId
+dataText: dist/catalog/text.d.ts#dataText
+labelOf: dist/catalog/props.d.ts#labelOf
+startOf: dist/catalog/props.d.ts#startOf
+unreadableRows: dist/catalog/text.d.ts#unreadableRows
+
+## ./catalog/mount (dist/catalog/mount.d.ts): names
+
+SinkMount: dist/catalog/mount.d.ts#SinkMount
+SinkMountInput: dist/catalog/mount.d.ts#SinkMountInput
+SinkMounted: dist/catalog/mount.d.ts#SinkMounted
+mountSinkLogs: dist/catalog/mount.d.ts#mountSinkLogs
+mountSinkMetrics: dist/catalog/mount.d.ts#mountSinkMetrics
+mountSinkProfiles: dist/catalog/mount.d.ts#mountSinkProfiles
+mountSinkTraces: dist/catalog/mount.d.ts#mountSinkTraces
+
 ## ./bundle: no declaration file for ./dist/bundle/otel-sink-ui.js
 
 file ./bundle: dist/bundle/otel-sink-ui.js
 
 ## Declarations
+
+### dist/catalog/mount.d.ts#SinkMount
+export type SinkMount<V extends TabId> = (element: HTMLElement, input: SinkMountInput<SinkPropsOf[V]>) => SinkMounted<SinkPropsOf[V]>;
+
+### dist/catalog/mount.d.ts#SinkMountInput
+export interface SinkMountInput<Props> {
+    readonly props?: Props | null | undefined;
+    readonly rows?: unknown;
+    readonly emit: (event: string, payload?: unknown) => void;
+    readonly theme: ThemeMode;
+    readonly logger?: SinkLogger | undefined;
+    readonly telemetry?: SinkTelemetry | undefined;
+    readonly query: SinkQuery;
+    readonly now?: (() => number) | undefined;
+}
+
+### dist/catalog/mount.d.ts#SinkMounted
+export interface SinkMounted<Props> {
+    update(rows: unknown, props?: Props | null): void;
+    destroy(): void;
+}
+
+### dist/catalog/mount.d.ts#mountSinkLogs
+export declare const mountSinkLogs: SinkMount<"logs">;
+
+### dist/catalog/mount.d.ts#mountSinkMetrics
+export declare const mountSinkMetrics: SinkMount<"metrics">;
+
+### dist/catalog/mount.d.ts#mountSinkProfiles
+export declare const mountSinkProfiles: SinkMount<"profiles">;
+
+### dist/catalog/mount.d.ts#mountSinkTraces
+export declare const mountSinkTraces: SinkMount<"traces">;
+
+### dist/catalog/props.d.ts#SINK_LABELS
+export declare const SINK_LABELS: {
+    readonly [V in TabId]: string;
+};
+
+### dist/catalog/props.d.ts#SINK_PROP_NAMES
+export declare const SINK_PROP_NAMES: {
+    readonly [V in TabId]: readonly (keyof SinkPropsOf[V] & string)[];
+};
+
+### dist/catalog/props.d.ts#SINK_VIEWS
+export declare const SINK_VIEWS: readonly TabId[];
+
+### dist/catalog/props.d.ts#SinkCommonProps
+export interface SinkCommonProps {
+    readonly label?: string | undefined;
+    readonly service?: string | undefined;
+    readonly range?: string | undefined;
+    readonly from?: number | undefined;
+    readonly to?: number | undefined;
+}
+
+### dist/catalog/props.d.ts#SinkLogsProps
+export interface SinkLogsProps extends SinkCommonProps {
+    readonly logql?: string | undefined;
+}
+
+### dist/catalog/props.d.ts#SinkMetricsProps
+export interface SinkMetricsProps extends SinkCommonProps {
+    readonly promql?: string | undefined;
+}
+
+### dist/catalog/props.d.ts#SinkProfilesProps
+export interface SinkProfilesProps extends SinkCommonProps {
+}
+
+### dist/catalog/props.d.ts#SinkPropProblem
+export interface SinkPropProblem {
+    readonly prop: string;
+    readonly reason: string;
+}
+
+### dist/catalog/props.d.ts#SinkPropsOf
+export interface SinkPropsOf {
+    readonly logs: SinkLogsProps;
+    readonly traces: SinkTracesProps;
+    readonly metrics: SinkMetricsProps;
+    readonly profiles: SinkProfilesProps;
+}
+
+### dist/catalog/props.d.ts#SinkStart
+export interface SinkStart {
+    readonly service?: string;
+    readonly range?: string;
+    readonly from?: number;
+    readonly to?: number;
+    readonly logql?: string;
+    readonly promql?: string;
+    readonly traceql?: string;
+    readonly saved?: SavedView;
+    readonly trace?: string;
+    readonly span?: string;
+}
+
+### dist/catalog/props.d.ts#SinkTracesProps
+export interface SinkTracesProps extends SinkCommonProps {
+    readonly traceql?: string | undefined;
+    readonly saved?: SavedView | undefined;
+    readonly trace?: string | undefined;
+    readonly span?: string | undefined;
+}
+
+### dist/catalog/props.d.ts#labelOf
+export declare const labelOf: (view: TabId, props: unknown) => string;
+
+### dist/catalog/props.d.ts#startOf
+export declare const startOf: (view: TabId, props: unknown) => {
+    readonly start: SinkStart;
+    readonly problems: readonly SinkPropProblem[];
+};
+
+### dist/catalog/records.d.ts#SINK_LOGS_RECORD
+export declare const SINK_LOGS_RECORD: {
+    readonly id: "sink.logs";
+    readonly version: "1.0.0";
+    readonly kind: "table";
+    readonly places: readonly ["page"];
+    readonly title: "Logs";
+    readonly hint: "The log records of one service in a time range, with the log volume by severity. A query in LogQL narrows them.";
+    readonly icon: readonly ["M4 6h16", "M4 10h12", "M4 14h16", "M4 18h9"];
+    readonly layer: "telemetry";
+    readonly order: 300;
+    readonly accepts: readonly [];
+    readonly props: {
+        readonly $schema: "https://json-schema.org/draft/2020-12/schema";
+        readonly type: "object";
+        readonly additionalProperties: false;
+        readonly properties: {
+            readonly label: {
+                readonly type: "string";
+                readonly minLength: 1;
+                readonly description: "The name of the view for a person who does not see it. It is also the title.";
+            };
+            readonly service: {
+                readonly type: "string";
+                readonly minLength: 1;
+                readonly description: "The service whose telemetry the view shows. The default is all services.";
+            };
+            readonly range: {
+                readonly enum: readonly ["15m", "1h", "6h", "24h", "7d"];
+                readonly description: "The time range, counted back from now. The default is 1h.";
+            };
+            readonly from: {
+                readonly type: "integer";
+                readonly minimum: 0;
+                readonly description: "The start of an absolute range, in milliseconds since the epoch. It needs `to`.";
+            };
+            readonly to: {
+                readonly type: "integer";
+                readonly minimum: 0;
+                readonly description: "The end of an absolute range, in milliseconds since the epoch. It needs `from`.";
+            };
+            readonly logql: {
+                readonly type: "string";
+                readonly minLength: 1;
+                readonly description: "The LogQL query. With it, the view opens in its LogQL mode and runs it.";
+            };
+        };
+        readonly dependentRequired: {
+            readonly from: readonly ["to"];
+            readonly to: readonly ["from"];
+        };
+    };
+    readonly actions: readonly [{
+        readonly event: "pick";
+        readonly payload: {
+            readonly type: "object";
+            readonly additionalProperties: false;
+            readonly required: readonly ["traceId", "spanId", "from", "to"];
+            readonly properties: {
+                readonly traceId: {
+                    readonly type: readonly ["string", "null"];
+                    readonly description: "The id of the picked trace, or null.";
+                };
+                readonly spanId: {
+                    readonly type: readonly ["string", "null"];
+                    readonly description: "The id of the picked span, or null.";
+                };
+                readonly from: {
+                    readonly type: readonly ["integer", "null"];
+                    readonly description: "The start of the picked time range, in milliseconds since the epoch, or null.";
+                };
+                readonly to: {
+                    readonly type: readonly ["integer", "null"];
+                    readonly description: "The end of the picked time range, in milliseconds since the epoch, or null.";
+                };
+            };
+        };
+        readonly says: "A person opened the trace or the span of a log record, or chose a time range, for example with a drag over the log volume.";
+    }];
+    readonly module: {
+        readonly href: "/shared/otel-sink-ui/otel-sink-ui.js";
+        readonly export: "mountSinkLogs";
+    };
+    readonly fits: readonly [{
+        readonly words: readonly ["log", "logs", "message", "messages", "logql"];
+        readonly weight: 3;
+    }, {
+        readonly words: readonly ["record", "records", "error", "errors", "warning", "output"];
+        readonly weight: 2;
+    }];
+    readonly preview: {
+        readonly props: {
+            readonly label: "The logs of the API";
+            readonly service: "api";
+            readonly range: "1h";
+        };
+    };
+    readonly tests: {
+        readonly fit: readonly [{
+            readonly props: {};
+        }, {
+            readonly props: {
+                readonly service: "api";
+                readonly range: "6h";
+                readonly logql: '{service="api"}';
+            };
+        }, {
+            readonly props: {
+                readonly from: 1700000000000;
+                readonly to: 1700003600000;
+            };
+        }];
+        readonly misfit: readonly [{
+            readonly props: {
+                readonly range: "2h";
+            };
+            readonly field: "/props/range";
+        }, {
+            readonly props: {
+                readonly service: "";
+            };
+            readonly field: "/props/service";
+        }, {
+            readonly props: {
+                readonly logql: "";
+            };
+            readonly field: "/props/logql";
+        }, {
+            readonly props: {
+                readonly from: -1;
+                readonly to: 5;
+            };
+            readonly field: "/props/from";
+        }, {
+            readonly props: {
+                readonly from: 1700000000000;
+            };
+            readonly field: "/props/to";
+        }, {
+            readonly props: {
+                readonly promql: "up";
+            };
+            readonly field: "/props/promql";
+        }, {
+            readonly props: {};
+            readonly rows: {
+                readonly rows: readonly [];
+            };
+            readonly field: "/rows";
+        }];
+    };
+};
+
+### dist/catalog/records.d.ts#SINK_METRICS_RECORD
+export declare const SINK_METRICS_RECORD: {
+    readonly id: "sink.metrics";
+    readonly version: "1.0.0";
+    readonly kind: "chart";
+    readonly places: readonly ["page"];
+    readonly title: "Metrics";
+    readonly hint: "The metrics of one service in a time range, as lines on one chart. A PromQL query picks the series.";
+    readonly icon: readonly ["M4 19V5", "M4 19h16", "M7 15l4-5 3 3 5-7"];
+    readonly layer: "telemetry";
+    readonly order: 320;
+    readonly accepts: readonly [];
+    readonly props: {
+        readonly $schema: "https://json-schema.org/draft/2020-12/schema";
+        readonly type: "object";
+        readonly additionalProperties: false;
+        readonly properties: {
+            readonly label: {
+                readonly type: "string";
+                readonly minLength: 1;
+                readonly description: "The name of the view for a person who does not see it. It is also the title.";
+            };
+            readonly service: {
+                readonly type: "string";
+                readonly minLength: 1;
+                readonly description: "The service whose telemetry the view shows. The default is all services.";
+            };
+            readonly range: {
+                readonly enum: readonly ["15m", "1h", "6h", "24h", "7d"];
+                readonly description: "The time range, counted back from now. The default is 1h.";
+            };
+            readonly from: {
+                readonly type: "integer";
+                readonly minimum: 0;
+                readonly description: "The start of an absolute range, in milliseconds since the epoch. It needs `to`.";
+            };
+            readonly to: {
+                readonly type: "integer";
+                readonly minimum: 0;
+                readonly description: "The end of an absolute range, in milliseconds since the epoch. It needs `from`.";
+            };
+            readonly promql: {
+                readonly type: "string";
+                readonly minLength: 1;
+                readonly description: "The PromQL query that the view runs first.";
+            };
+        };
+        readonly dependentRequired: {
+            readonly from: readonly ["to"];
+            readonly to: readonly ["from"];
+        };
+    };
+    readonly actions: readonly [{
+        readonly event: "pick";
+        readonly payload: {
+            readonly type: "object";
+            readonly additionalProperties: false;
+            readonly required: readonly ["traceId", "spanId", "from", "to"];
+            readonly properties: {
+                readonly traceId: {
+                    readonly type: readonly ["string", "null"];
+                    readonly description: "The id of the picked trace, or null.";
+                };
+                readonly spanId: {
+                    readonly type: readonly ["string", "null"];
+                    readonly description: "The id of the picked span, or null.";
+                };
+                readonly from: {
+                    readonly type: readonly ["integer", "null"];
+                    readonly description: "The start of the picked time range, in milliseconds since the epoch, or null.";
+                };
+                readonly to: {
+                    readonly type: readonly ["integer", "null"];
+                    readonly description: "The end of the picked time range, in milliseconds since the epoch, or null.";
+                };
+            };
+        };
+        readonly says: "A person chose a time range, for example with a drag over the chart.";
+    }];
+    readonly module: {
+        readonly href: "/shared/otel-sink-ui/otel-sink-ui.js";
+        readonly export: "mountSinkMetrics";
+    };
+    readonly fits: readonly [{
+        readonly words: readonly ["metric", "metrics", "promql", "series", "rate"];
+        readonly weight: 3;
+    }, {
+        readonly words: readonly ["memory", "cpu", "count", "gauge", "histogram", "eventloop"];
+        readonly weight: 2;
+    }];
+    readonly preview: {
+        readonly props: {
+            readonly label: "The event loop delay of the API";
+            readonly service: "api";
+            readonly promql: "max by (service) (nodejs_eventloop_delay_max)";
+        };
+    };
+    readonly tests: {
+        readonly fit: readonly [{
+            readonly props: {};
+        }, {
+            readonly props: {
+                readonly promql: "up";
+                readonly range: "15m";
+                readonly service: "api";
+            };
+        }];
+        readonly misfit: readonly [{
+            readonly props: {
+                readonly promql: "";
+            };
+            readonly field: "/props/promql";
+        }, {
+            readonly props: {
+                readonly range: "1d";
+            };
+            readonly field: "/props/range";
+        }, {
+            readonly props: {
+                readonly to: 5;
+            };
+            readonly field: "/props/from";
+        }, {
+            readonly props: {
+                readonly trace: "0af7651916cd43dd8448eb211c80319c";
+            };
+            readonly field: "/props/trace";
+        }];
+    };
+};
+
+### dist/catalog/records.d.ts#SINK_PROFILES_RECORD
+export declare const SINK_PROFILES_RECORD: {
+    readonly id: "sink.profiles";
+    readonly version: "1.0.0";
+    readonly kind: "chart";
+    readonly places: readonly ["page"];
+    readonly title: "Profiles";
+    readonly hint: "The flame graph of the CPU profiles of one service in a time range. The width of a function is its total time.";
+    readonly icon: readonly ["M4 19h16", "M5 15h14", "M8 11h8", "M10 7h4"];
+    readonly layer: "telemetry";
+    readonly order: 330;
+    readonly accepts: readonly [];
+    readonly props: {
+        readonly $schema: "https://json-schema.org/draft/2020-12/schema";
+        readonly type: "object";
+        readonly additionalProperties: false;
+        readonly properties: {
+            readonly label: {
+                readonly type: "string";
+                readonly minLength: 1;
+                readonly description: "The name of the view for a person who does not see it. It is also the title.";
+            };
+            readonly service: {
+                readonly type: "string";
+                readonly minLength: 1;
+                readonly description: "The service whose telemetry the view shows. The default is all services.";
+            };
+            readonly range: {
+                readonly enum: readonly ["15m", "1h", "6h", "24h", "7d"];
+                readonly description: "The time range, counted back from now. The default is 1h.";
+            };
+            readonly from: {
+                readonly type: "integer";
+                readonly minimum: 0;
+                readonly description: "The start of an absolute range, in milliseconds since the epoch. It needs `to`.";
+            };
+            readonly to: {
+                readonly type: "integer";
+                readonly minimum: 0;
+                readonly description: "The end of an absolute range, in milliseconds since the epoch. It needs `from`.";
+            };
+        };
+        readonly dependentRequired: {
+            readonly from: readonly ["to"];
+            readonly to: readonly ["from"];
+        };
+    };
+    readonly actions: readonly [{
+        readonly event: "pick";
+        readonly payload: {
+            readonly type: "object";
+            readonly additionalProperties: false;
+            readonly required: readonly ["traceId", "spanId", "from", "to"];
+            readonly properties: {
+                readonly traceId: {
+                    readonly type: readonly ["string", "null"];
+                    readonly description: "The id of the picked trace, or null.";
+                };
+                readonly spanId: {
+                    readonly type: readonly ["string", "null"];
+                    readonly description: "The id of the picked span, or null.";
+                };
+                readonly from: {
+                    readonly type: readonly ["integer", "null"];
+                    readonly description: "The start of the picked time range, in milliseconds since the epoch, or null.";
+                };
+                readonly to: {
+                    readonly type: readonly ["integer", "null"];
+                    readonly description: "The end of the picked time range, in milliseconds since the epoch, or null.";
+                };
+            };
+        };
+        readonly says: "A person chose a time range.";
+    }];
+    readonly module: {
+        readonly href: "/shared/otel-sink-ui/otel-sink-ui.js";
+        readonly export: "mountSinkProfiles";
+    };
+    readonly fits: readonly [{
+        readonly words: readonly ["profile", "profiles", "flame", "flamegraph", "hot"];
+        readonly weight: 3;
+    }, {
+        readonly words: readonly ["cpu", "function", "functions", "stack", "sample"];
+        readonly weight: 2;
+    }];
+    readonly preview: {
+        readonly props: {
+            readonly label: "The CPU of the API";
+            readonly service: "api";
+            readonly range: "1h";
+        };
+    };
+    readonly tests: {
+        readonly fit: readonly [{
+            readonly props: {};
+        }, {
+            readonly props: {
+                readonly service: "api";
+                readonly range: "24h";
+            };
+        }];
+        readonly misfit: readonly [{
+            readonly props: {
+                readonly range: "forever";
+            };
+            readonly field: "/props/range";
+        }, {
+            readonly props: {
+                readonly service: "";
+            };
+            readonly field: "/props/service";
+        }, {
+            readonly props: {
+                readonly promql: "up";
+            };
+            readonly field: "/props/promql";
+        }];
+    };
+};
+
+### dist/catalog/records.d.ts#SINK_RECORDS
+export declare const SINK_RECORDS: readonly SinkRecord[];
+
+### dist/catalog/records.d.ts#SINK_RECORD_OF
+export declare const SINK_RECORD_OF: {
+    readonly [V in TabId]: SinkRecord;
+};
+
+### dist/catalog/records.d.ts#SINK_TRACES_RECORD
+export declare const SINK_TRACES_RECORD: {
+    readonly id: "sink.traces";
+    readonly version: "1.0.0";
+    readonly kind: "diagram";
+    readonly places: readonly ["page"];
+    readonly title: "Traces";
+    readonly hint: "The traces of one service in a time range, and the waterfall of the spans of one trace. A query in TraceQL narrows them.";
+    readonly icon: readonly ["M4 5h10", "M7 10h12", "M7 15h6", "M10 20h9"];
+    readonly layer: "telemetry";
+    readonly order: 310;
+    readonly accepts: readonly [];
+    readonly props: {
+        readonly $schema: "https://json-schema.org/draft/2020-12/schema";
+        readonly type: "object";
+        readonly additionalProperties: false;
+        readonly properties: {
+            readonly label: {
+                readonly type: "string";
+                readonly minLength: 1;
+                readonly description: "The name of the view for a person who does not see it. It is also the title.";
+            };
+            readonly service: {
+                readonly type: "string";
+                readonly minLength: 1;
+                readonly description: "The service whose telemetry the view shows. The default is all services.";
+            };
+            readonly range: {
+                readonly enum: readonly ["15m", "1h", "6h", "24h", "7d"];
+                readonly description: "The time range, counted back from now. The default is 1h.";
+            };
+            readonly from: {
+                readonly type: "integer";
+                readonly minimum: 0;
+                readonly description: "The start of an absolute range, in milliseconds since the epoch. It needs `to`.";
+            };
+            readonly to: {
+                readonly type: "integer";
+                readonly minimum: 0;
+                readonly description: "The end of an absolute range, in milliseconds since the epoch. It needs `from`.";
+            };
+            readonly traceql: {
+                readonly type: "string";
+                readonly minLength: 1;
+                readonly description: "The TraceQL query. With it, the view opens the saved view TraceQL and runs it.";
+            };
+            readonly saved: {
+                readonly enum: readonly ["search", "traceql", "shape"];
+                readonly description: "The saved view: the search, the TraceQL view or the shape of the traces.";
+            };
+            readonly trace: {
+                readonly type: "string";
+                readonly pattern: "^[0-9a-fA-F]{32}$";
+                readonly description: "The trace that the view opens, with 32 hexadecimal digits. Another block can set it from its event pick.";
+            };
+            readonly span: {
+                readonly type: "string";
+                readonly pattern: "^[0-9a-fA-F]{16}$";
+                readonly description: "The span of that trace whose details are open, with 16 hexadecimal digits.";
+            };
+        };
+        readonly dependentRequired: {
+            readonly from: readonly ["to"];
+            readonly to: readonly ["from"];
+            readonly span: readonly ["trace"];
+        };
+    };
+    readonly actions: readonly [{
+        readonly event: "pick";
+        readonly payload: {
+            readonly type: "object";
+            readonly additionalProperties: false;
+            readonly required: readonly ["traceId", "spanId", "from", "to"];
+            readonly properties: {
+                readonly traceId: {
+                    readonly type: readonly ["string", "null"];
+                    readonly description: "The id of the picked trace, or null.";
+                };
+                readonly spanId: {
+                    readonly type: readonly ["string", "null"];
+                    readonly description: "The id of the picked span, or null.";
+                };
+                readonly from: {
+                    readonly type: readonly ["integer", "null"];
+                    readonly description: "The start of the picked time range, in milliseconds since the epoch, or null.";
+                };
+                readonly to: {
+                    readonly type: readonly ["integer", "null"];
+                    readonly description: "The end of the picked time range, in milliseconds since the epoch, or null.";
+                };
+            };
+        };
+        readonly says: "A person opened a trace or a span, or chose a time range.";
+    }];
+    readonly module: {
+        readonly href: "/shared/otel-sink-ui/otel-sink-ui.js";
+        readonly export: "mountSinkTraces";
+    };
+    readonly fits: readonly [{
+        readonly words: readonly ["trace", "traces", "span", "spans", "waterfall", "traceql"];
+        readonly weight: 3;
+    }, {
+        readonly words: readonly ["latency", "slow", "request", "requests", "duration", "distributed"];
+        readonly weight: 2;
+    }];
+    readonly preview: {
+        readonly props: {
+            readonly label: "The slow traces of the API";
+            readonly service: "api";
+            readonly range: "6h";
+        };
+    };
+    readonly tests: {
+        readonly fit: readonly [{
+            readonly props: {};
+        }, {
+            readonly props: {
+                readonly service: "api";
+                readonly saved: "traceql";
+                readonly traceql: "{ status = error }";
+            };
+        }, {
+            readonly props: {
+                readonly trace: "0af7651916cd43dd8448eb211c80319c";
+                readonly span: "b7ad6b7169203331";
+            };
+        }];
+        readonly misfit: readonly [{
+            readonly props: {
+                readonly saved: "list";
+            };
+            readonly field: "/props/saved";
+        }, {
+            readonly props: {
+                readonly trace: "abc";
+            };
+            readonly field: "/props/trace";
+        }, {
+            readonly props: {
+                readonly trace: "0af7651916cd43dd8448eb211c80319c";
+                readonly span: "xyz";
+            };
+            readonly field: "/props/span";
+        }, {
+            readonly props: {
+                readonly span: "b7ad6b7169203331";
+            };
+            readonly field: "/props/trace";
+        }, {
+            readonly props: {
+                readonly range: "30m";
+            };
+            readonly field: "/props/range";
+        }, {
+            readonly props: {
+                readonly logql: "{}";
+            };
+            readonly field: "/props/logql";
+        }];
+    };
+};
+
+### dist/catalog/records.d.ts#SinkRecord
+export type SinkRecord = typeof SINK_LOGS_RECORD | typeof SINK_TRACES_RECORD | typeof SINK_METRICS_RECORD | typeof SINK_PROFILES_RECORD;
+
+### dist/catalog/telemetry.d.ts#SINK_EMIT_MESSAGE
+export declare const SINK_EMIT_MESSAGE = "The host of the view threw on an event.";
+
+### dist/catalog/telemetry.d.ts#SINK_FAULT_MESSAGE
+export declare const SINK_FAULT_MESSAGE = "The view cannot draw.";
+
+### dist/catalog/telemetry.d.ts#SINK_PROP_MESSAGE
+export declare const SINK_PROP_MESSAGE = "The view does not use a prop.";
+
+### dist/catalog/telemetry.d.ts#SINK_QUERY_MESSAGE
+export declare const SINK_QUERY_MESSAGE = "A query of the view failed.";
+
+### dist/catalog/telemetry.d.ts#SINK_RENDER_ATTRIBUTES
+export declare const SINK_RENDER_ATTRIBUTES: {
+    readonly view: "otel_sink_ui.view";
+    readonly cause: "otel_sink_ui.render.cause";
+    readonly state: "otel_sink_ui.render.state";
+    readonly error: "error.type";
+    readonly route: "otel_sink_ui.route";
+    readonly unreadable: "otel_sink_ui.rows.unreadable";
+    readonly prop: "otel_sink_ui.prop";
+    readonly reason: "otel_sink_ui.reason";
+};
+
+### dist/catalog/telemetry.d.ts#SINK_RENDER_METRICS
+export declare const SINK_RENDER_METRICS: {
+    readonly renders: "otel_sink_ui.view.renders";
+    readonly duration: "otel_sink_ui.view.render.duration";
+};
+
+### dist/catalog/telemetry.d.ts#SINK_RENDER_SPAN
+export declare const SINK_RENDER_SPAN = "otel_sink_ui.view.render";
+
+### dist/catalog/telemetry.d.ts#SINK_ROWS_MESSAGE
+export declare const SINK_ROWS_MESSAGE = "The view cannot read some rows of an answer.";
+
+### dist/catalog/telemetry.d.ts#SINK_VIEW_SCOPE
+export declare const SINK_VIEW_SCOPE = "@mark1russell7/otel-sink-ui/catalog";
+
+### dist/catalog/telemetry.d.ts#SinkAttributes
+export type SinkAttributes = Readonly<Record<string, string | number>>;
+
+### dist/catalog/telemetry.d.ts#SinkCounter
+export interface SinkCounter {
+    add(value: number, attributes?: SinkAttributes): void;
+}
+
+### dist/catalog/telemetry.d.ts#SinkHistogram
+export interface SinkHistogram {
+    record(value: number, attributes?: SinkAttributes): void;
+}
+
+### dist/catalog/telemetry.d.ts#SinkLogger
+export interface SinkLogger {
+    warn(message: string, attributes: Readonly<Record<string, string>>): void;
+}
+
+### dist/catalog/telemetry.d.ts#SinkMeter
+export interface SinkMeter {
+    createCounter(name: string, options?: SinkMetricOptions): SinkCounter;
+    createHistogram(name: string, options?: SinkMetricOptions): SinkHistogram;
+}
+
+### dist/catalog/telemetry.d.ts#SinkMetricOptions
+export interface SinkMetricOptions {
+    readonly unit?: string;
+    readonly description?: string;
+    readonly advice?: {
+        readonly explicitBucketBoundaries?: number[];
+    };
+}
+
+### dist/catalog/telemetry.d.ts#SinkRenderCause
+export type SinkRenderCause = "create" | "update" | "theme";
+
+### dist/catalog/telemetry.d.ts#SinkSpan
+export interface SinkSpan {
+    setAttributes(attributes: SinkAttributes): unknown;
+    setStatus(status: {
+        readonly code: number;
+        readonly message?: string;
+    }): unknown;
+    recordException(exception: Error | string): unknown;
+    end(): void;
+}
+
+### dist/catalog/telemetry.d.ts#SinkTelemetry
+export interface SinkTelemetry {
+    readonly tracer?: SinkTracer | undefined;
+    readonly meter?: SinkMeter | undefined;
+}
+
+### dist/catalog/telemetry.d.ts#SinkTracer
+export interface SinkTracer {
+    startSpan(name: string, options?: {
+        readonly attributes?: SinkAttributes;
+    }): SinkSpan;
+}
+
+### dist/catalog/text.d.ts#TEXT_LINE
+export declare const TEXT_LINE = 240;
+
+### dist/catalog/text.d.ts#TEXT_ROUTES
+export declare const TEXT_ROUTES: {
+    readonly [V in TabId]: readonly SinkRoute[];
+};
+
+### dist/catalog/text.d.ts#TEXT_ROWS
+export declare const TEXT_ROWS = 20;
+
+### dist/catalog/text.d.ts#dataText
+export declare const dataText: (view: TabId, records: readonly QueryRecord[]) => readonly string[];
+
+### dist/catalog/text.d.ts#unreadableRows
+export declare const unreadableRows: (route: SinkRoute, answer: unknown) => number;
 
 ### dist/labels.d.ts#LABEL_LIMIT
 export declare const LABEL_LIMIT = 1000;
@@ -464,8 +1331,11 @@ export type SinkQuery = (route: SinkRoute, params: SinkParams) => Promise<unknow
 ### dist/model.d.ts#SinkRoute
 export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "traceql" | "flame" | "trace-shape/ratchet";
 
+### dist/model.d.ts#TAB_IDS
+export declare const TAB_IDS: readonly ["logs", "traces", "metrics", "profiles"];
+
 ### dist/model.d.ts#TabId
-export type TabId = "logs" | "traces" | "metrics" | "profiles";
+export type TabId = (typeof TAB_IDS)[number];
 
 ### dist/model.d.ts#ThemeMode
 export type ThemeMode = "light" | "dark";
