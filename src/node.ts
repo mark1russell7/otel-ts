@@ -38,11 +38,12 @@ import {
   AlwaysOnSampler,
   NoopSpanProcessor,
   ParentBasedSampler,
+  RandomIdGenerator,
   TraceIdRatioBasedSampler,
   type Sampler,
   type SpanExporter,
 } from "@opentelemetry/sdk-trace";
-import { ContextPropagator, claimContextRegistration } from "./context-propagator.js";
+import { ContextPropagator, claimContextRegistration, JUNCTION_IDS, type JunctionIdsSlot } from "./context-propagator.js";
 import { contextMetricViews } from "./context-processors.js";
 import { shareLoggerProvider, unshareLoggerProvider } from "./logs-api.js";
 import { histogramAggregation, nodeLogRecordProcessors, nodeSpanProcessors } from "./node-exporters.js";
@@ -239,6 +240,8 @@ function startSdk(options: NodeTelemetryOptions, env: NodeJS.ProcessEnv, registe
       serviceName: nodeServiceName(options.serviceName, env),
       textMapPropagator: new ContextPropagator(),
       sampler: untrustedParentSampler(envSampler()),
+      // A junction root takes the ids that its caller planned (docs/CONTEXT-DESIGN.md, section 10)
+      idGenerator: ((globalThis as JunctionIdsSlot)[JUNCTION_IDS] = new RandomIdGenerator()),
       // The aggregation of OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION:
       // the views replace the preference of each reader
       views: contextMetricViews(histogramAggregation(env), { serviceVersion: nodeServiceVersion(env, options.resourceAttributes ?? {}), contextAttributes }),

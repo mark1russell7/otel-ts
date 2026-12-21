@@ -161,6 +161,36 @@ The helpers of the entry `/spans`:
 
 The entry `/semconv` has the names of the conventions for HTTP, RPC, databases and messaging, with the values of `@opentelemetry/semantic-conventions` 1.45. Each library takes the names from it, not from a local copy. A test compares each value with that package.
 
+### 10. A junction
+
+A junction is a third shape, between a parent and a link. The work of the callee continues in its own trace, and the caller keeps a short record of the call in its trace.
+
+- The caller starts a **stub span**: a child of the active span, in the trace of the caller.
+- The callee starts a **root span** of a new trace for the remote work.
+- The stub has a **forward link** to the root, and the root has a **back link** to the stub. Thus each side finds the other side.
+
+Use a junction when one trace for the two sides is too large, or when the two sides must stay apart:
+
+- a run of hours: the trace of the caller stays short.
+- a call across a workspace boundary: each trace follows the access rule of its own side.
+- a fan-out to many children: the trace of the caller shows one stub for each child, not each child tree.
+- a separate sampling: the root samples as a new trace, so each side keeps its own sampling.
+
+Use a parent when the caller waits for short work of the same request. Use a link when the work has no single caller (a batch, a tick of a loop).
+
+The links go both ways by default. The caller plans the trace id and the span id of the root before the call. Thus the stub writes the forward link at its start, and the root writes the back link at its start. Neither side waits for the other side. The sink indexes each link in both directions, so a link that only one side wrote reads both ways too.
+
+The helpers of the entry `/spans`:
+
+- `runInJunction(name, fn, options)` starts the stub, plans the ids of the root, and gives `fn` the junction as data: `{ root, stub }`, two W3C `traceparent` values. The call sends the junction, or the queue stores it with the job.
+- `continueJunction(name, junction, fn, options)` starts the root with the planned ids and the back link. The option `trust` reads as in `incomingContext()`. With "trace" (the default), the root takes the planned ids, and the sampler of `/node` decides on a new random id. With "all", the sampler decides on the planned id. With "none", the root gets new ids and no back link.
+- `init()`, `/node` and `/node/context` put the id generator of their tracer provider in a global slot. `continueJunction` gives the planned ids to that generator for the one span start of the root. The junction code stays in `/spans`, so the registration of `/node/context` keeps only the slot, and each other span start does not change.
+- `plannedIdGenerator()` is the id generator that gives the planned ids to the root in a tracer provider that a program makes itself. The program gives it as the option `idGenerator`. With another id generator, the root gets new ids. Then the forward link names a trace with no spans, and the back link still joins the two traces.
+
+The stub has the attribute `junction.role` with the value `stub`, and the root has `junction.role` with the value `root`. Each junction link has the attribute `junction.link`, with the value `forward` or `back`. Thus the sink can tell a junction link from the link of a cause.
+
+The next parts are not in this repository yet: a policy as data that picks the shape at each call edge in `@procedures/client`, the stitched query of the sink, and the view that expands a stub in place.
+
 ## The decisions to make
 
 | ID | Question | Proposal | Who |
@@ -172,6 +202,7 @@ The entry `/semconv` has the names of the conventions for HTTP, RPC, databases a
 | D5 | Does `@procedures/client` keep its own W3C code and span records? | Its W3C code goes: the API propagator replaces it. `tracingInterceptor` and its `onSpan` records stay for the trace view of the site, and take their ids from the active OpenTelemetry span. | This role, with the owner of client |
 | D6 | What does `@procedures/client` do when no program registered an SDK? | **Decided on 2026-11-08 with the client role.** The API propagator then does nothing. So C8 is additive: with an SDK, the client uses the API propagator and the active span. With no SDK, it keeps its W3C code, now `@deprecated`. A later break removes that code only when the site and each private application register an SDK in a released version. | This role, with the owner of client |
 | D8 | When is a span a child, and when does it get a link? | **Decided on 2026-12-07 by this role.** A child when the caller waits, or the work is a part of the request. A link for a queue, a batch, a detached job, a tick of a loop and a retry in a new trace (section 9). | This role |
+| D9 | How does a junction join its two traces? | **Decided on 2026-12-21 by this role.** With links both ways. The caller plans the ids of the root, so each side writes its link at its start. The trust of the callee decides whether the sampler reads the planned trace id (section 10). | This role |
 
 ## What this design does not do
 

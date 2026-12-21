@@ -5,6 +5,10 @@
  * - `captureLink()` keeps the trace of the active span as a W3C `traceparent`, to store with a queued job.
  * - `runInLinkedSpan()` runs work in a new trace, with a link to each cause. The work is not a part of its cause:
  *   a job, a batch, a tick of a loop or a retry in a new trace.
+ * - `runInJunction()` and `continueJunction()` split a call edge in two traces: a stub span in the trace of the
+ *   caller, and a new root trace for the remote work, with links both ways.
+ * - `plannedIdGenerator()` lets a junction root take the ids that its caller planned, in a tracer provider that a
+ *   program makes itself.
  * - `tracedFetch()` runs a fetch in a CLIENT span with the HTTP names of the semantic conventions. It sends
  *   `traceparent` only to the hosts that it permits.
  *
@@ -39,6 +43,7 @@ import {
   HTTP_REQUEST_METHOD_VALUE_OTHER,
 } from "./semconv.js";
 import { runInSpan } from "./span-run.js";
+import type { IncomingTrust } from "./context.js";
 
 /** The name of the default tracer of this entry */
 const TRACER_NAME = "@mark1russell7/otel-ts";
@@ -162,6 +167,245 @@ export function runInLinkedSpan<T>(
     parent,
   );
   return runInSpan(span, parent, fn);
+}
+
+// Junctions
+
+/** The span attribute that tells the side of a junction: `stub` in the trace of the caller, `root` in the new trace */
+export const ATTR_JUNCTION_ROLE = "junction.role";
+
+/** The link attribute that tells the direction of a junction link: `forward` from the stub, `back` from the root */
+export const ATTR_JUNCTION_LINK = "junction.link";
+
+/**
+ * A junction as data, to send with the call or to store with the job: the stub span of the caller and the planned root
+ * of the new trace. It holds random ids only.
+ */
+export interface Junction {
+  /** The planned root span of the new trace, as a W3C `traceparent` with the flags `00`. The callee samples it. */
+  readonly root: string;
+  /** The stub span in the trace of the caller, as a W3C `traceparent`. It is not there when the stub has no valid span context. */
+  readonly stub?: string;
+}
+
+/** The options of `runInJunction` */
+export interface JunctionOptions {
+  /** The attributes of the stub span at its start. */
+  readonly attributes?: Attributes;
+  /** The kind of the stub span. Default: INTERNAL. A call uses CLIENT, and the start of a durable job uses PRODUCER. */
+  readonly kind?: SpanKind;
+  /** The tracer of the stub span. Default: the global tracer `@mark1russell7/otel-ts`. */
+  readonly tracer?: Tracer;
+}
+
+/** The options of `continueJunction` */
+export interface ContinueJunctionOptions {
+  /** The attributes of the root span at its start. */
+  readonly attributes?: Attributes;
+  /** The kind of the root span. Default: INTERNAL. A server uses SERVER, and a worker of a queue uses CONSUMER. */
+  readonly kind?: SpanKind;
+  /** The tracer of the root span. Default: the global tracer `@mark1russell7/otel-ts`. */
+  readonly tracer?: Tracer;
+  /**
+   * The trust in the caller that sent the junction, as in `incomingContext()` of `/context`. "all": the root takes the
+   * planned ids, and the sampler decides on the planned trace id. "trace" (the default): the root takes the planned
+   * ids, and the sampler of `/node` decides on a new random id, because the caller chose the planned id. "none": the
+   * root gets new ids and no back link.
+   */
+  readonly trust?: IncomingTrust;
+}
+
+/**
+ * The context key of a planned trace id of a caller that is not trusted. The sampler of `/node` reads it. Its
+ * description is the same in `node-sampler.ts`, so the two get the same key.
+ */
+const UNTRUSTED_PLAN = createContextKey("@mark1russell7/otel-ts/spans untrusted plan");
+
+// Planned ids
+
+/** The ids that the next span start takes, as an id generator reads them */
+interface PlannedIds {
+  traceId?: string | undefined;
+  spanId?: string | undefined;
+}
+
+/** The id generator of a tracer provider, as `@opentelemetry/sdk-trace` declares it */
+export interface SpanIdGenerator {
+  generateTraceId(): string;
+  generateSpanId(): string;
+}
+
+/**
+ * The global slot of the planned ids. A symbol of the registry gives the same slot to each copy of otel-ts. A span
+ * start is synchronous, so the slot is full only during one call of `startSpan`.
+ */
+const PLAN_SLOT = Symbol.for("@mark1russell7/otel-ts/spans planned ids");
+
+/**
+ * The global slot of the id generator of the registration (`init()`, `/node` and `/node/context`). Its description is
+ * the same in `context-propagator.ts`, so the two get the same slot.
+ */
+const JUNCTION_IDS = Symbol.for("@mark1russell7/otel-ts/spans id generator");
+
+/** The global object with the two slots */
+const slots = globalThis as { [PLAN_SLOT]?: PlannedIds | undefined; [JUNCTION_IDS]?: SpanIdGenerator | undefined };
+
+/** This function gives `bytes` random bytes as lower-case hex, never all zeros */
+function randomHex(bytes: number): string {
+  const values = new Uint8Array(bytes);
+  do crypto.getRandomValues(values);
+  while (values.every((value) => value === 0));
+  return Array.from(values, (value) => value.toString(16).padStart(2, "0")).join("");
+}
+
+/** The default base of `plannedIdGenerator`: random ids from Web Crypto */
+const RANDOM_IDS: SpanIdGenerator = { generateTraceId: () => randomHex(16), generateSpanId: () => randomHex(8) };
+
+/** This function gives the planned id of `key` one time and empties it, else the id of `next` */
+function takePlanned(key: keyof PlannedIds, next: () => string): string {
+  const plan = slots[PLAN_SLOT];
+  const planned = plan?.[key];
+  if (plan === undefined || planned === undefined) return next();
+  plan[key] = undefined;
+  return planned;
+}
+
+/**
+ * This function gives an id generator for a tracer provider. It gives the planned ids of a junction root to the span
+ * start of `continueJunction()`, and the ids of `base` to each other span. Each planned id goes to one span start only.
+ * The registrations of otel-ts (`init()`, `/node` and `/node/context`) do not need it: `continueJunction()` gives the
+ * planned ids to their id generator for the one span start of the root. A program that makes its own tracer provider
+ * gives it as the option `idGenerator`. With another id generator, a junction root gets new ids, and only its back
+ * link joins the two traces.
+ */
+export function plannedIdGenerator(base: SpanIdGenerator = RANDOM_IDS): SpanIdGenerator {
+  return {
+    generateTraceId: () => takePlanned("traceId", () => base.generateTraceId()),
+    generateSpanId: () => takePlanned("spanId", () => base.generateSpanId()),
+  };
+}
+
+/** The two methods of an id generator */
+const ID_METHODS = ["generateTraceId", "generateSpanId"] as const;
+
+/**
+ * This function runs `start` with `ids` in the slot of the planned ids. During `start`, the id generator of the
+ * registration also gives the planned ids. After `start`, the slot and the methods of that generator are as before.
+ */
+function withPlannedIds<T>(ids: PlannedIds, start: () => T): T {
+  const previous = slots[PLAN_SLOT];
+  slots[PLAN_SLOT] = { ...ids };
+  const generator = slots[JUNCTION_IDS];
+  const own = generator && ID_METHODS.map((method) => Object.getOwnPropertyDescriptor(generator, method));
+  if (generator) {
+    for (const method of ID_METHODS) {
+      const next = generator[method].bind(generator);
+      const key = method === "generateTraceId" ? "traceId" : "spanId";
+      Object.defineProperty(generator, method, { configurable: true, writable: true, value: () => takePlanned(key, next) });
+    }
+  }
+  try {
+    return start();
+  } finally {
+    if (generator && own) {
+      ID_METHODS.forEach((method, index) => {
+        const descriptor = own[index];
+        if (descriptor) Object.defineProperty(generator, method, descriptor);
+        else delete (generator as Partial<SpanIdGenerator>)[method];
+      });
+    }
+    slots[PLAN_SLOT] = previous;
+  }
+}
+
+/** The link of a junction, with its direction */
+function junctionLink(spanContext: SpanContext, direction: "forward" | "back"): Link {
+  return { context: spanContext, attributes: { [ATTR_JUNCTION_LINK]: direction } };
+}
+
+/**
+ * This function runs `fn` in a stub span: a short span in the trace of the caller for remote work that continues in a
+ * new trace. Use it for a call edge that is a junction (docs/CONTEXT-DESIGN.md, section 10). Examples are a run of
+ * hours, a call that crosses a workspace boundary and one child of a large fan-out.
+ *
+ * The function plans the ids of the new root before the call. The stub is a child of the active span, with a forward
+ * link to the planned root at its start. `fn` gets the junction as data, and sends it with the call or stores it with
+ * the job. The callee gives it to `continueJunction()`, and the root then writes the back link at its start.
+ *
+ * The stub ends when `fn` returns, or when the promise of `fn` settles. An error of `fn` sets the status of the stub to
+ * ERROR, and passes through.
+ *
+ * @example
+ * ```ts
+ * // The caller
+ * await runInJunction("start build", (junction) => queue.push({ id, payload, junction }), { kind: SpanKind.PRODUCER });
+ * // The worker
+ * await continueJunction("build", job.junction, () => build(job), { kind: SpanKind.CONSUMER });
+ * ```
+ */
+export function runInJunction<T>(name: string, fn: (junction: Junction) => T, options: JunctionOptions = {}): T {
+  const planned: SpanContext = { traceId: randomHex(16), spanId: randomHex(8), traceFlags: 0, isRemote: true };
+  const parent = context.active();
+  const tracer = options.tracer ?? trace.getTracer(TRACER_NAME);
+  const stub = tracer.startSpan(
+    name,
+    {
+      kind: options.kind ?? SpanKind.INTERNAL,
+      links: [junctionLink(planned, "forward")],
+      attributes: { ...options.attributes, [ATTR_JUNCTION_ROLE]: "stub" },
+    },
+    parent,
+  );
+  const stubContext = stub.spanContext();
+  const junction: Junction = {
+    root: formatTraceparent(planned),
+    ...(isSpanContextValid(stubContext) ? { stub: formatTraceparent(stubContext) } : {}),
+  };
+  return runInSpan(stub, parent, () => fn(junction));
+}
+
+/**
+ * This function runs `fn` in the root span of the new trace of a junction. The root takes the ids that the caller
+ * planned, when the tracer provider is of a registration of otel-ts or has `plannedIdGenerator()`. The root has a back
+ * link to the stub at its start. The
+ * root samples as a new trace, so each side of a junction keeps its own sampling.
+ *
+ * The context keys and the baggage of the active context stay. A junction that is undefined, or a planned root that is
+ * not valid, gives a root with new ids. A stub that is not valid gives no back link. Thus a job with no stored junction
+ * still runs.
+ *
+ * The span ends when `fn` returns, or when the promise of `fn` settles. An error of `fn` sets the status of the span to
+ * ERROR, and passes through.
+ */
+export function continueJunction<T>(
+  name: string,
+  junction: Junction | undefined | null,
+  fn: () => T,
+  options: ContinueJunctionOptions = {},
+): T {
+  const trust = options.trust ?? "trace";
+  if (trust !== "all" && trust !== "trace" && trust !== "none") {
+    throw new TypeError(`The trust "${String(trust)}" is not "all", "trace" or "none"`);
+  }
+  const planned = trust === "none" || !junction ? undefined : parseTraceparent(junction.root);
+  const stub = trust === "none" || !junction?.stub ? undefined : parseTraceparent(junction.stub);
+  const parent = context.active();
+  const tracer = options.tracer ?? trace.getTracer(TRACER_NAME);
+  // The sampler of /node decides on a new random id for a trace id that a caller that is not trusted chose
+  const startContext = planned && trust !== "all" ? parent.setValue(UNTRUSTED_PLAN, planned.traceId) : parent;
+  const start = () =>
+    tracer.startSpan(
+      name,
+      {
+        kind: options.kind ?? SpanKind.INTERNAL,
+        root: true,
+        links: stub ? [junctionLink(stub, "back")] : [],
+        attributes: { ...options.attributes, [ATTR_JUNCTION_ROLE]: "root" },
+      },
+      startContext,
+    );
+  const root = planned ? withPlannedIds({ traceId: planned.traceId, spanId: planned.spanId }, start) : start();
+  return runInSpan(root, parent, fn);
 }
 
 // Fetch

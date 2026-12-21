@@ -340,13 +340,22 @@ SEMCONV_VERSION: dist/semconv.d.ts#SEMCONV_VERSION
 
 ## ./spans (dist/spans.d.ts): names
 
+ATTR_JUNCTION_LINK: dist/spans.d.ts#ATTR_JUNCTION_LINK
+ATTR_JUNCTION_ROLE: dist/spans.d.ts#ATTR_JUNCTION_ROLE
+ContinueJunctionOptions: dist/spans.d.ts#ContinueJunctionOptions
+Junction: dist/spans.d.ts#Junction
+JunctionOptions: dist/spans.d.ts#JunctionOptions
 LinkSource: dist/spans.d.ts#LinkSource
 LinkedSpanOptions: dist/spans.d.ts#LinkedSpanOptions
 PropagateTo: dist/spans.d.ts#PropagateTo
+SpanIdGenerator: dist/spans.d.ts#SpanIdGenerator
 TracedFetchOptions: dist/spans.d.ts#TracedFetchOptions
 captureLink: dist/spans.d.ts#captureLink
+continueJunction: dist/spans.d.ts#continueJunction
 parseTraceparent: dist/spans.d.ts#parseTraceparent
+plannedIdGenerator: dist/spans.d.ts#plannedIdGenerator
 redactedUrl: dist/spans.d.ts#redactedUrl
+runInJunction: dist/spans.d.ts#runInJunction
 runInLinkedSpan: dist/spans.d.ts#runInLinkedSpan
 tracedFetch: dist/spans.d.ts#tracedFetch
 
@@ -1922,6 +1931,33 @@ export declare const SEMCONV_VERSION = "1.45.0";
 ### dist/session.d.ts#getOrCreateSessionId
 export declare function getOrCreateSessionId(ttlMs: number): string;
 
+### dist/spans.d.ts#ATTR_JUNCTION_LINK
+export declare const ATTR_JUNCTION_LINK = "junction.link";
+
+### dist/spans.d.ts#ATTR_JUNCTION_ROLE
+export declare const ATTR_JUNCTION_ROLE = "junction.role";
+
+### dist/spans.d.ts#ContinueJunctionOptions
+export interface ContinueJunctionOptions {
+    readonly attributes?: Attributes;
+    readonly kind?: SpanKind;
+    readonly tracer?: Tracer;
+    readonly trust?: IncomingTrust;
+}
+
+### dist/spans.d.ts#Junction
+export interface Junction {
+    readonly root: string;
+    readonly stub?: string;
+}
+
+### dist/spans.d.ts#JunctionOptions
+export interface JunctionOptions {
+    readonly attributes?: Attributes;
+    readonly kind?: SpanKind;
+    readonly tracer?: Tracer;
+}
+
 ### dist/spans.d.ts#LinkSource
 export type LinkSource = string | SpanContext | Link;
 
@@ -1936,6 +1972,12 @@ export interface LinkedSpanOptions {
 ### dist/spans.d.ts#PropagateTo
 export type PropagateTo = readonly (string | RegExp)[] | ((url: URL) => boolean);
 
+### dist/spans.d.ts#SpanIdGenerator
+export interface SpanIdGenerator {
+    generateTraceId(): string;
+    generateSpanId(): string;
+}
+
 ### dist/spans.d.ts#TracedFetchOptions
 export interface TracedFetchOptions {
     readonly attributes?: Attributes;
@@ -1947,11 +1989,20 @@ export interface TracedFetchOptions {
 ### dist/spans.d.ts#captureLink
 export declare function captureLink(from?: Context): string | undefined;
 
+### dist/spans.d.ts#continueJunction
+export declare function continueJunction<T>(name: string, junction: Junction | undefined | null, fn: () => T, options?: ContinueJunctionOptions): T;
+
 ### dist/spans.d.ts#parseTraceparent
 export declare function parseTraceparent(value: string): SpanContext | undefined;
 
+### dist/spans.d.ts#plannedIdGenerator
+export declare function plannedIdGenerator(base?: SpanIdGenerator): SpanIdGenerator;
+
 ### dist/spans.d.ts#redactedUrl
 export declare function redactedUrl(url: URL): string;
+
+### dist/spans.d.ts#runInJunction
+export declare function runInJunction<T>(name: string, fn: (junction: Junction) => T, options?: JunctionOptions): T;
 
 ### dist/spans.d.ts#runInLinkedSpan
 export declare function runInLinkedSpan<T>(name: string, causes: Iterable<LinkSource | undefined | null>, fn: () => T, options?: LinkedSpanOptions): T;

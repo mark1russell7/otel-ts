@@ -19,10 +19,10 @@ import {
   serviceInstanceIdDetector,
   type ResourceDetector,
 } from "@opentelemetry/resources";
-import { TracerProvider, type SpanProcessor } from "@opentelemetry/sdk-trace";
+import { RandomIdGenerator, TracerProvider, type SpanProcessor } from "@opentelemetry/sdk-trace";
 import { ATTR_SERVICE_NAME } from "@opentelemetry/semantic-conventions";
 import { createContextSpanProcessor, isContextSpanProcessor, withContextAttributes } from "./context-attributes.js";
-import { ContextPropagator, claimContextRegistration } from "./context-propagator.js";
+import { ContextPropagator, claimContextRegistration, JUNCTION_IDS, type JunctionIdsSlot } from "./context-propagator.js";
 import { shareLoggerProvider, unshareLoggerProvider } from "./logs-api.js";
 import type { NodeLoggerProvider, NodeLoggerProviderFactory } from "./node-logger.js";
 import type { NodeMeterProvider, NodeMeterProviderFactory } from "./node-meter.js";
@@ -112,7 +112,7 @@ export function registerNodeContext(caller: string, options: NodeContextRegistra
       .merge(detectResources({ detectors: nodeResourceDetectors(env, options.resourceAttributes ?? {}) }))
       .merge(resourceFromAttributes({ [ATTR_SERVICE_NAME]: nodeServiceName(options.serviceName, env) }));
     const contextAttributes = options.contextAttributes ?? true;
-    tracerProvider = new TracerProvider({ resource, spanProcessors: registrationSpanProcessors(options.spanProcessors ?? [], contextAttributes) });
+    tracerProvider = new TracerProvider({ resource, idGenerator: ((globalThis as JunctionIdsSlot)[JUNCTION_IDS] = new RandomIdGenerator()), spanProcessors: registrationSpanProcessors(options.spanProcessors ?? [], contextAttributes) });
     meterProvider = options.meterProvider?.(resource);
     const made = options.loggerProvider?.(resource);
     // A factory makes the provider with its processors, so the context keys go in before the record reaches them
