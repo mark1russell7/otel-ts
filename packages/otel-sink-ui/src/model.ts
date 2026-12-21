@@ -86,6 +86,9 @@ export const severityName = (severity: number | null): string => levelOf(severit
 /** The most rows that the logs view asks for. The sink answers at most 1000 rows. */
 export const LOG_LIMIT = 500;
 
+/** The rows of one page of the logs view. The view reads each page of the range, so this is the size of a page, not a cap. The sink answers at most 1000 rows. */
+export const LOG_PAGE_SIZE = 1000;
+
 /** The filters of the logs view */
 export interface LogFilter {
   readonly range: TimeRange;
@@ -242,9 +245,12 @@ export const readPage = <T>(answer: unknown, field: string, item: (value: unknow
 /** This function decodes the answer of the route `logs/page`: `{ logs, total, next }`. */
 export const readLogPage = (answer: unknown): Page<LogRow> => readPage(answer, "logs", readLog);
 
-/** This function reads a page of the logs route of a filter: the route `logs/page`, or the route `logs` for a query function with no pages. */
+/**
+ * This function reads a page of the logs route of a filter: the route `logs/page`, or the route `logs` for a query function with no pages.
+ * A page has `LOG_PAGE_SIZE` records when the filter gives no limit.
+ */
 export const queryLogPage = (query: SinkQuery, filter: LogFilter, cursor: string | undefined): Promise<Page<LogRow>> =>
-  queryPage(query, { route: "logs/page", field: "logs", fallback: "logs", readRows: readLogs, readRow: readLog, params: logParams(filter), cursor });
+  queryPage(query, { route: "logs/page", field: "logs", fallback: "logs", readRows: readLogs, readRow: readLog, params: logParams({ ...filter, limit: filter.limit ?? LOG_PAGE_SIZE }), cursor });
 
 /** This function adds the cursor of a page to the parameters of a query. No cursor gives the first page. */
 export const withCursor = (params: SinkParams, cursor: string | undefined): SinkParams => (cursor === undefined ? params : { ...params, cursor });

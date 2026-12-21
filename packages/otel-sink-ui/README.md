@@ -17,10 +17,14 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   Each record with a trace has a link to its trace. The body of a record opens its details: its trace id and
   span id (each opens the trace), its scope, its attributes and its resource. Each value that a LogQL label reads has
   the buttons "filter for" and "filter out". A button adds a label filter to the LogQL query, and runs it.
-- the pages of the logs view and of the trace search: the count of all the matches ("500 of 2,000 records"), and the
+- the pages of the logs view and of the trace search: the count of all the matches ("1,000 of 50,000 records"), and the
   button "Load older records" (or "Load older traces") under the list. It reads the next page from the routes
-  `logs/page` and `traces/page` of the sink, by the cursor of the page before. A query function with no page routes
-  gets the old routes `logs` and `traces`: the newest 500 records or 100 traces, with no count.
+  `logs/page` and `traces/page` of the sink, by the cursor of the page before. A page of the logs view has 1,000
+  records (`LOG_PAGE_SIZE`). A query function with no page routes gets the old routes `logs` and `traces`: the newest
+  1,000 records or 100 traces, with no count.
+- the virtual list of the logs view: the page has only the lines near the scroll place, so a range of 50,000 records
+  stays fast. The list is a scroll box. Near its end, it loads the next page with no click. After a failed load, only
+  the button tries again.
 - the display options of the logs view, above the list: "Newest first" or "Oldest first", "Wrap lines", "Show time"
   and "Dedup". With no line wrap, each body stays on one row, and a long body scrolls. Dedup shows the records with an
   equal body as one line with their count, also when they are not neighbors. The line shows the first of them in the

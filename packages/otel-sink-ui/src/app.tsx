@@ -11,7 +11,7 @@ import {
   barRange,
   countText,
   levelOf,
-  LOG_LIMIT,
+  LOG_PAGE_SIZE,
   logVolume,
   RANGE_PRESETS,
   rangeOf,
@@ -33,7 +33,7 @@ import { TAIL_CAP } from "./tail.ts";
 import { FilterValue, LinkButton, Pairs, ResourceBlock, type Pair } from "./details.tsx";
 import { attributeLabel, filterValue, resourceLabel, withLabelFilter, type LabelFilter } from "./log-filter.ts";
 import { LogqlView } from "./logql-view.tsx";
-import { DEFAULT_LOG_OPTIONS, logEntries, type LogOptions } from "./log-options.ts";
+import { DEFAULT_LOG_OPTIONS, logEntries, type LogEntry, type LogOptions } from "./log-options.ts";
 import { LogOptionsBar } from "./log-options-bar.tsx";
 import { Inspector } from "./inspector-view.tsx";
 import { queryLog } from "./inspector.ts";
@@ -45,6 +45,8 @@ import { TracesView } from "./traces-view.tsx";
 import { RangeControls } from "./range-controls.tsx";
 import { dragRange, shiftRange, zoomOut } from "./range.ts";
 import { ChartRangeContext, ChartZoom } from "./zoom.tsx";
+import { VirtualList } from "./virtual-list.tsx";
+import { ROW_ESTIMATE } from "./virtual.ts";
 
 /** The properties of the page */
 export interface AppProps {
@@ -194,8 +196,8 @@ const LogsView = (props: LogsProps): ReactNode => {
     setFilters((n) => n + 1);
   };
   const modeSwitch = <RadioButtonGroup aria-label="Query mode" options={[...LOG_MODES]} value={mode} onChange={setMode} size="sm" />;
-  const logList = (rows: readonly LogRow[], range: TimeRange = props.range): ReactNode => (
-    <LogRecords rows={rows} range={range} theme={props.theme} width={width} narrow={narrow} onTrace={props.onTrace} onFilter={addFilter} options={props.options} onOptions={props.onOptions} />
+  const logList = (rows: readonly LogRow[], range: TimeRange = props.range, more?: () => void): ReactNode => (
+    <LogRecords rows={rows} range={range} theme={props.theme} width={width} narrow={narrow} onTrace={props.onTrace} onFilter={addFilter} options={props.options} onOptions={props.onOptions} onMore={more} />
   );
   return (
     <div ref={ref} data-view="logs">
@@ -211,7 +213,8 @@ const LogsView = (props: LogsProps): ReactNode => {
 interface FilterProps extends LogsProps {
   readonly narrow: boolean;
   readonly modeSwitch: ReactNode;
-  readonly logList: (rows: readonly LogRow[], range?: TimeRange) => ReactNode;
+  /** This function gives the list of the records. The list calls `more` near its end, to load the next page. */
+  readonly logList: (rows: readonly LogRow[], range?: TimeRange, more?: () => void) => ReactNode;
 }
 
 /** The text of the count of the records of the live tail */
@@ -270,7 +273,7 @@ const FilterLogs = ({ query, range, service, theme, reload, fixed, narrow, modeS
             : load.state === "loading"
               ? "Loading…"
               : load.state === "done"
-                ? countText(rows.length, pages.total, "records", LOG_LIMIT)
+                ? countText(rows.length, pages.total, "records", LOG_PAGE_SIZE)
                 : ""}
         </span>
       </div>
@@ -281,11 +284,18 @@ const FilterLogs = ({ query, range, service, theme, reload, fixed, narrow, modeS
           Pick a longer range, another service or a lower severity.
         </EmptyState>
       ) : null}
-      {logList(rows, shown)}
+      {/* The list loads the next page near its end. After a failed load, only the button tries again. */}
+      {logList(rows, shown, tail.state === undefined && pages.older.state === "idle" ? pages.loadOlder : undefined)}
       {tail.state === undefined ? <OlderButton pages={pages} noun="records" /> : null}
     </>
   );
 };
+
+/** The height estimate of a line on a narrow screen, in px: the body has a second row */
+const NARROW_ROW_ESTIMATE = 52;
+
+/** The key object of a line: its record. A new page keeps the records of the pages before, so their heights stay. */
+const entryKey = (entry: LogEntry): object => entry.row;
 
 interface RecordsProps {
   readonly rows: readonly LogRow[];
@@ -298,13 +308,15 @@ interface RecordsProps {
   readonly onFilter: (filter: LabelFilter) => void;
   readonly options: LogOptions;
   readonly onOptions: (options: LogOptions) => void;
+  /** This function loads the next page of the records. The list calls it near its end. */
+  readonly onMore?: (() => void) | undefined;
 }
 
 /**
  * The log volume, the display options and the list of the records. The filter mode and the LogQL mode show their
  * records with it. The log volume counts each record, also with dedup.
  */
-const LogRecords = ({ rows, range, theme, width, narrow, onTrace, onFilter, options, onOptions }: RecordsProps): ReactNode => {
+const LogRecords = ({ rows, range, theme, width, narrow, onTrace, onFilter, options, onOptions, onMore }: RecordsProps): ReactNode => {
   const onRange = useContext(ChartRangeContext);
   const buckets = narrow ? 24 : 60;
   const frames = useMemo(() => volumeFrame(rows, range, theme, buckets), [rows, range, theme, buckets]);
@@ -339,11 +351,19 @@ const LogRecords = ({ rows, range, theme, width, narrow, onTrace, onFilter, opti
         </div>
       ) : null}
       {rows.length > 0 ? <LogOptionsBar options={options} onChange={onOptions} /> : null}
-      <ol style={{ listStyle: "none", margin: "12px 0 0", padding: 0, fontSize: theme.typography.bodySmall.fontSize }} aria-label="Log records">
-        {entries.map(({ row, count }, i) => (
-          <LogLine key={`${row.timeMs}-${i}`} row={row} count={count} options={options} theme={theme} narrow={narrow} onTrace={onTrace} onFilter={onFilter} />
-        ))}
-      </ol>
+      {/* A virtual list: the page has only the lines near the scroll place, also for 50,000 records. */}
+      <VirtualList
+        items={entries}
+        keyOf={entryKey}
+        label="Log records"
+        style={{ listStyle: "none", margin: "12px 0 0", padding: 0, fontSize: theme.typography.bodySmall.fontSize }}
+        estimate={narrow ? NARROW_ROW_ESTIMATE : ROW_ESTIMATE}
+        layout={`${width}-${String(narrow)}-${String(options.wrap)}-${String(options.time)}`}
+        onNearEnd={onMore}
+        render={({ row, count }, i) => (
+          <LogLine key={`${row.timeMs}-${i}`} row={row} count={count} position={i + 1} setSize={entries.length} options={options} theme={theme} narrow={narrow} onTrace={onTrace} onFilter={onFilter} />
+        )}
+      />
     </>
   );
 };
@@ -359,6 +379,9 @@ interface DetailsProps {
 interface LineProps extends DetailsProps {
   /** The count of the records that the line stands for. It is more than 1 only with dedup. */
   readonly count: number;
+  /** The place of the line in the list, from 1, and the count of the lines. A screen reader reads them, because the list renders only some lines. */
+  readonly position: number;
+  readonly setSize: number;
   readonly options: LogOptions;
 }
 
@@ -370,7 +393,7 @@ const lineColumns = (narrow: boolean, time: boolean): string =>
  * One line of the list: the time, the level, the service, the body and the link to its trace. The body is a button
  * that opens the details of the record. A line of more than one record shows their count before the body.
  */
-const LogLine = ({ row, count, options, theme, narrow, onTrace, onFilter }: LineProps): ReactNode => {
+const LogLine = ({ row, count, position, setSize, options, theme, narrow, onTrace, onFilter }: LineProps): ReactNode => {
   const [open, setOpen] = useState(false);
   const level = levelOf(row.severity)?.name ?? "UNSET";
   const bar = theme.visualization.getColorByName(LEVEL_COLORS[level] ?? "text");
@@ -379,6 +402,8 @@ const LogLine = ({ row, count, options, theme, narrow, onTrace, onFilter }: Line
   return (
     <li
       data-severity={level}
+      aria-posinset={position}
+      aria-setsize={setSize}
       style={{ ...grid, padding: "4px 8px", borderLeft: `3px solid ${bar}`, borderBottom: `1px solid ${colorsOf(theme).border}` }}
     >
       {options.time ? (

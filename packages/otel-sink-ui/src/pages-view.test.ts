@@ -105,10 +105,9 @@ const loadOlder = async (count: string, next: string): Promise<void> => {
 };
 
 describe("the pages of the views", () => {
-  it("shows 500 of 1,200 records, and loads the older records page by page", async () => {
+  it("shows 1,000 of 1,200 records, and loads the older records with the button", async () => {
     mount("logs");
-    await until(() => text("log-count") === "500 of 1,200 records");
-    await loadOlder("log-count", "1,000 of 1,200 records");
+    await until(() => text("log-count") === "1,000 of 1,200 records");
     await loadOlder("log-count", "1,200 records");
     expect(older()).toBeNull();
   });
