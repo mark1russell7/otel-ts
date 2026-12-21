@@ -156,6 +156,56 @@ The demo has no sink. Its sample answers only a small part of each query languag
 - TraceQL: span sets with conditions and `&&`, the operator `>` between span sets, and `select`. A test gives the sample
   spans to a real sink, and the two answers must be the same.
 
+## Links
+
+A value in the details of a log record or of a span can open a related page. The option `links` of `mount` has three
+kinds of links:
+
+- `data`: links on the values of some fields, for example `service`, `trace_id`, `span_id` or an attribute key. The
+  name `*` gives each field.
+- `panels`: links in the header of one view, for example a runbook of the logs view.
+- `page`: links in the header of the page, as the dashboard links of Grafana.
+
+```ts
+mount(element, {
+  query,
+  link: true,
+  variables: { env: "prod" },
+  links: {
+    data: [
+      { title: "PR ${__value.raw}", fields: ["pr"], url: "https://github.com/o/r/pull/${__value.raw}", newTab: true },
+      { title: "Logs of the trace", fields: ["trace_id"], explore: { tab: "logs", logql: '{trace_id="${__value.raw}"}' } },
+    ],
+    panels: [{ title: "Runbook", panel: "logs", url: "https://runbook.example/${env}" }],
+    page: [{ title: "Board", url: "https://grafana.example/d/abc", keepTime: true, keepVariables: true }],
+  },
+});
+```
+
+Each title, URL and query is a template. A template uses these variables:
+
+| Variable | Value |
+| --- | --- |
+| `${__value.raw}`, `${__value.text}` | the value of a data link |
+| `${__field.name}` | the name of the field of a data link |
+| `${__data.fields.<name>}` | a field of the row of the value, for example `${__data.fields.trace_id}` |
+| `${__from}`, `${__to}` | the time range in milliseconds. The formats `date`, `date:iso` and `date:seconds` change the text. |
+| `${__url_time_range}` | `from=<ms>&to=<ms>`, for the query of a URL |
+| `${service}`, `${tab}` | the service filter and the open tab of the page |
+| `${<name>}` | a variable of the option `variables` |
+
+In a URL, the page encodes each value for a URL. The format `raw` (`${__value.raw:raw}`) writes the value as it is. In a
+query, the page writes each value as it is. A template keeps the text of an unknown variable, so a mistake shows in
+the link. The page shows no link for a URL with a scheme other than `http`, `https` and `mailto`.
+
+A link with `explore` is an internal link. It opens a view of the page with a tab, a service and a query, and with the
+same time range. With `link: true`, its URL opens the same view in a new tab. An external link with `keepTime` gets the
+keys `from` and `to`, and with `keepVariables` it gets a key `var-<name>` for each variable.
+
+The page adds two data links on each service: the traces and the logs of that service. The option `defaults: false`
+removes them. The root entry has the functions of the links with no browser API: `resolveLink`, `linkText`,
+`exploreView`, `safeUrl`, `dataLinksOf`, `panelLinksOf`, `logFields` and `spanFields`.
+
 ## Use with a bundler
 
 ```ts

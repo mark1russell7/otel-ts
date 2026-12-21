@@ -9,6 +9,7 @@ import type { LinkOptions } from "./data-links.ts";
 import type { ViewLink } from "./link.ts";
 import type { SinkQuery } from "./model.ts";
 import { mount, type MountOptions } from "./mount.tsx";
+import { sampleQuery, sampleSpans } from "./sample.ts";
 
 const NOW = Date.UTC(2026, 11, 5, 15, 0, 0);
 const HOUR = 3_600_000;
@@ -138,5 +139,20 @@ describe("the links of the views", { timeout: 15_000 }, () => {
     act(() => unmount());
     const none = await mounted({ links: { defaults: false } });
     expect((await openDetails(none.root)).querySelector("[data-value-links]")).toBeNull();
+  });
+
+  it("shows the data links of the fields of a span, with the row of the span", async () => {
+    const root = sampleSpans(NOW, 0)[0]!;
+    const links: LinkOptions = {
+      data: [{ title: "Status ${__value.raw} of ${__data.fields.name}", fields: ["http.response.status_code"], url: "https://status.test/${__value.raw}?trace=${__data.fields.trace_id}" }],
+    };
+    const view = await mounted({ query: sampleQuery(NOW), links, tab: "traces", trace: root.traceId, span: root.spanId });
+    for (let i = 0; i < 20 && view.root.querySelector('[data-testid="span-details"]') === null; i++) await settle(50);
+    const details = view.root.querySelector<HTMLElement>('[data-testid="span-details"]')!;
+    expect(details, "the details of the span").not.toBeNull();
+    const [status] = anchors(details, '[data-value-links="http.response.status_code"]');
+    const code = String(root.attributes["http.response.status_code"]);
+    expect([status?.textContent, status?.getAttribute("href")]).toEqual([`Status ${code} of ${root.name}`, `https://status.test/${code}?trace=${root.traceId}`]);
+    expect(anchors(details, '[data-value-links="service"]').map((a) => a.textContent)).toEqual([`Traces of ${root.service}`, `Logs of ${root.service}`]);
   });
 });

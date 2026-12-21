@@ -6,6 +6,10 @@
 
 ## . (dist/index.d.ts): names
 
+DEFAULT_DATA_LINKS: dist/data-links.d.ts#DEFAULT_DATA_LINKS
+DataLink: dist/data-links.d.ts#DataLink
+ExploreTemplate: dist/data-links.d.ts#ExploreTemplate
+FillMode: dist/data-links.d.ts#FillMode
 LABEL_LIMIT: dist/labels.d.ts#LABEL_LIMIT
 LINK_CHECKS: dist/traces.d.ts#LINK_CHECKS
 LINK_KEYS: dist/link.d.ts#LINK_KEYS
@@ -13,7 +17,10 @@ LOGQL_EXAMPLES: dist/model.d.ts#LOGQL_EXAMPLES
 LOG_LIMIT: dist/model.d.ts#LOG_LIMIT
 LabelPick: dist/labels.d.ts#LabelPick
 LabelRow: dist/labels.d.ts#LabelRow
+LinkOptions: dist/data-links.d.ts#LinkOptions
+LinkScope: dist/data-links.d.ts#LinkScope
 LinkTarget: dist/traces.d.ts#LinkTarget
+LinkTemplate: dist/data-links.d.ts#LinkTemplate
 LinkedBy: dist/traces.d.ts#LinkedBy
 LogFilter: dist/model.d.ts#LogFilter
 LogRow: dist/model.d.ts#LogRow
@@ -29,6 +36,7 @@ OpenTrace: dist/traces.d.ts#OpenTrace
 PROMQL_EXAMPLES: dist/metrics.d.ts#PROMQL_EXAMPLES
 Page: dist/model.d.ts#Page
 PageRead: dist/model.d.ts#PageRead
+PanelLink: dist/data-links.d.ts#PanelLink
 PromqlFilter: dist/metrics.d.ts#PromqlFilter
 QueryExample: dist/model.d.ts#QueryExample
 QueryFilter: dist/model.d.ts#QueryFilter
@@ -37,6 +45,7 @@ RESOURCE_FIRST: dist/model.d.ts#RESOURCE_FIRST
 RESOURCE_FOLD: dist/model.d.ts#RESOURCE_FOLD
 RangePreset: dist/model.d.ts#RangePreset
 RangeProblem: dist/range.d.ts#RangeProblem
+ResolvedLink: dist/data-links.d.ts#ResolvedLink
 Resource: dist/model.d.ts#Resource
 SERIES_LIMIT: dist/metrics.d.ts#SERIES_LIMIT
 SERVICE_LABEL: dist/labels.d.ts#SERVICE_LABEL
@@ -93,9 +102,11 @@ attributeEntries: dist/model.d.ts#attributeEntries
 attributeText: dist/model.d.ts#attributeText
 barRange: dist/model.d.ts#barRange
 countText: dist/model.d.ts#countText
+dataLinksOf: dist/data-links.d.ts#dataLinksOf
 dragRange: dist/range.d.ts#dragRange
 durationText: dist/traces.d.ts#durationText
 eventPlace: dist/traces.d.ts#eventPlace
+exploreView: dist/data-links.d.ts#exploreView
 histogramQueries: dist/metrics.d.ts#histogramQueries
 instantText: dist/range.d.ts#instantText
 labelNameOf: dist/labels.d.ts#labelNameOf
@@ -104,7 +115,9 @@ labelSelector: dist/labels.d.ts#labelSelector
 levelOf: dist/model.d.ts#levelOf
 linkSearch: dist/link.d.ts#linkSearch
 linkTarget: dist/traces.d.ts#linkTarget
+linkText: dist/data-links.d.ts#linkText
 linkedTraces: dist/traces.d.ts#linkedTraces
+logFields: dist/data-links.d.ts#logFields
 logParams: dist/model.d.ts#logParams
 logVolume: dist/model.d.ts#logVolume
 logqlParams: dist/model.d.ts#logqlParams
@@ -115,6 +128,7 @@ metricOfQuery: dist/metrics.d.ts#metricOfQuery
 metricQuery: dist/metrics.d.ts#metricQuery
 metricSelector: dist/metrics.d.ts#metricSelector
 notAfter: dist/range.d.ts#notAfter
+panelLinksOf: dist/data-links.d.ts#panelLinksOf
 parseInstant: dist/range.d.ts#parseInstant
 personChoices: dist/traces.d.ts#personChoices
 personText: dist/traces.d.ts#personText
@@ -146,7 +160,9 @@ readTrace: dist/traces.d.ts#readTrace
 readTracePage: dist/traces.d.ts#readTracePage
 readTraceql: dist/traceql.d.ts#readTraceql
 readTraces: dist/traces.d.ts#readTraces
+resolveLink: dist/data-links.d.ts#resolveLink
 resourceEntries: dist/model.d.ts#resourceEntries
+safeUrl: dist/data-links.d.ts#safeUrl
 sampleLogs: dist/sample.d.ts#sampleLogs
 sampleQuery: dist/sample.d.ts#sampleQuery
 sampleServices: dist/sample.d.ts#sampleServices
@@ -165,6 +181,7 @@ shapeServices: dist/shape.d.ts#shapeServices
 shapeValueText: dist/shape.d.ts#shapeValueText
 shiftRange: dist/range.d.ts#shiftRange
 shortId: dist/traces.d.ts#shortId
+spanFields: dist/data-links.d.ts#spanFields
 spanPerson: dist/traces.d.ts#spanPerson
 spanSetText: dist/traceql.d.ts#spanSetText
 startTail: dist/tail.d.ts#startTail
@@ -173,6 +190,7 @@ tailParams: dist/tail.d.ts#tailParams
 traceParams: dist/traces.d.ts#traceParams
 traceqlCountText: dist/traceql.d.ts#traceqlCountText
 traceqlParams: dist/traceql.d.ts#traceqlParams
+urlWithKeys: dist/data-links.d.ts#urlWithKeys
 valueText: dist/model.d.ts#valueText
 waterfall: dist/traces.d.ts#waterfall
 withCursor: dist/model.d.ts#withCursor
@@ -182,7 +200,12 @@ zoomOut: dist/range.d.ts#zoomOut
 
 ## ./mount (dist/mount.d.ts): names
 
+type DataLink: dist/data-links.d.ts#DataLink
+type ExploreTemplate: dist/data-links.d.ts#ExploreTemplate
+type LinkOptions: dist/data-links.d.ts#LinkOptions
+type LinkTemplate: dist/data-links.d.ts#LinkTemplate
 MountOptions: dist/mount.d.ts#MountOptions
+type PanelLink: dist/data-links.d.ts#PanelLink
 type SinkParams: dist/model.d.ts#SinkParams
 type SinkQuery: dist/model.d.ts#SinkQuery
 type SinkRoute: dist/model.d.ts#SinkRoute
@@ -196,6 +219,97 @@ mount: dist/mount.d.ts#mount
 file ./bundle: dist/bundle/otel-sink-ui.js
 
 ## Declarations
+
+### dist/data-links.d.ts#DEFAULT_DATA_LINKS
+export declare const DEFAULT_DATA_LINKS: readonly DataLink[];
+
+### dist/data-links.d.ts#DataLink
+export interface DataLink extends LinkTemplate {
+    readonly fields: readonly string[];
+}
+
+### dist/data-links.d.ts#ExploreTemplate
+export interface ExploreTemplate {
+    readonly tab: TabId;
+    readonly service?: string | undefined;
+    readonly logql?: string | undefined;
+    readonly promql?: string | undefined;
+    readonly traceql?: string | undefined;
+    readonly saved?: SavedView | undefined;
+    readonly trace?: string | undefined;
+    readonly span?: string | undefined;
+}
+
+### dist/data-links.d.ts#FillMode
+export type FillMode = "raw" | "url";
+
+### dist/data-links.d.ts#LinkOptions
+export interface LinkOptions {
+    readonly data?: readonly DataLink[] | undefined;
+    readonly panels?: readonly PanelLink[] | undefined;
+    readonly page?: readonly LinkTemplate[] | undefined;
+    readonly defaults?: boolean | undefined;
+}
+
+### dist/data-links.d.ts#LinkScope
+export interface LinkScope {
+    readonly range: TimeRange;
+    readonly preset?: string | undefined;
+    readonly variables: Readonly<Record<string, string>>;
+    readonly field?: string | undefined;
+    readonly value?: string | undefined;
+    readonly row?: Readonly<Record<string, string>> | undefined;
+}
+
+### dist/data-links.d.ts#LinkTemplate
+export interface LinkTemplate {
+    readonly title: string;
+    readonly url?: string | undefined;
+    readonly explore?: ExploreTemplate | undefined;
+    readonly newTab?: boolean | undefined;
+    readonly keepTime?: boolean | undefined;
+    readonly keepVariables?: boolean | undefined;
+}
+
+### dist/data-links.d.ts#PanelLink
+export interface PanelLink extends LinkTemplate {
+    readonly panel: TabId;
+}
+
+### dist/data-links.d.ts#ResolvedLink
+export interface ResolvedLink {
+    readonly title: string;
+    readonly href: string;
+    readonly newTab: boolean;
+    readonly view?: ViewLink | undefined;
+}
+
+### dist/data-links.d.ts#dataLinksOf
+export declare const dataLinksOf: (options: LinkOptions | undefined, field: string) => readonly DataLink[];
+
+### dist/data-links.d.ts#exploreView
+export declare const exploreView: (explore: ExploreTemplate, scope: LinkScope) => ViewLink;
+
+### dist/data-links.d.ts#linkText
+export declare const linkText: (template: string, scope: LinkScope, mode: FillMode) => string;
+
+### dist/data-links.d.ts#logFields
+export declare const logFields: (row: LogRow) => Readonly<Record<string, string>>;
+
+### dist/data-links.d.ts#panelLinksOf
+export declare const panelLinksOf: (options: LinkOptions | undefined, tab: TabId) => readonly PanelLink[];
+
+### dist/data-links.d.ts#resolveLink
+export declare const resolveLink: (link: LinkTemplate, scope: LinkScope, search?: string) => ResolvedLink | undefined;
+
+### dist/data-links.d.ts#safeUrl
+export declare const safeUrl: (url: string) => string | undefined;
+
+### dist/data-links.d.ts#spanFields
+export declare const spanFields: (span: Pick<SpanRow, "traceId" | "spanId" | "parentId" | "service" | "name" | "startMs" | "durationMs" | "attributes" | "resource">) => Readonly<Record<string, string>>;
+
+### dist/data-links.d.ts#urlWithKeys
+export declare const urlWithKeys: (url: string, keys: readonly (readonly [string, string])[]) => string;
 
 ### dist/labels.d.ts#LABEL_LIMIT
 export declare const LABEL_LIMIT = 1000;
@@ -593,6 +707,8 @@ export interface MountOptions {
     readonly to?: number | undefined;
     readonly link?: boolean | undefined;
     readonly onLink?: ((link: ViewLink) => void) | undefined;
+    readonly links?: LinkOptions | undefined;
+    readonly variables?: Readonly<Record<string, string>> | undefined;
 }
 
 ### dist/mount.d.ts#mount
