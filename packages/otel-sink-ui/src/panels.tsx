@@ -10,6 +10,7 @@ import {
   FieldType,
   formattedValueToString,
   getValueFormat,
+  ThresholdsMode,
   toDataFrame,
   VizOrientation,
   type DisplayValue,
@@ -235,7 +236,7 @@ const BarGaugePanel = ({ panel, series, theme, width, height }: Omit<PanelDrawPr
               theme={theme}
               width={itemW}
               height={itemH}
-              field={{ min, max }}
+              field={{ min, max, thresholds: { mode: ThresholdsMode.Absolute, steps: [{ value: -Infinity, color: thresholds.length === 0 ? "blue" : "green" }, ...thresholds.map((t) => ({ value: t.value, color: LEVEL_COLOR[t.level] }))] } }}
               display={display}
               value={{ ...displayOf(panel, theme, one.value, one.name), percent: scaleShare(one.value ?? min, min, max) }}
               orientation={vertical ? VizOrientation.Vertical : VizOrientation.Horizontal}

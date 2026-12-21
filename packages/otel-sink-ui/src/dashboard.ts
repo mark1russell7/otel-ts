@@ -200,7 +200,8 @@ const byPlace = (a: DashboardItem, b: DashboardItem): number =>
 
 /**
  * This function puts panels on the grid with no overlap. It takes the panels in the order of their places. A panel that
- * covers a cell of a panel before it moves down to the first free row. The panels start at the row 0.
+ * covers a cell of a panel before it moves down to the first free row. The panels start at the row 0. The result is
+ * in the order of the new places, so a second place of the result changes nothing.
  */
 export const placePanels = (panels: readonly DashboardPanel[]): DashboardPanel[] => {
   if (panels.length === 0) return [];
@@ -215,7 +216,7 @@ export const placePanels = (panels: readonly DashboardPanel[]): DashboardPanel[]
     const y = Math.max(wanted, free);
     for (let c = x; c < x + w; c += 1) floor[c] = y + h;
     return y === panel.gridPos.y ? panel : { ...panel, gridPos: { ...panel.gridPos, y } };
-  });
+  }).sort(byPlace) as DashboardPanel[];
 };
 
 /** This function gives the height of placed panels, in units of the grid. */
