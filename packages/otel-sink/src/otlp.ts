@@ -10,7 +10,7 @@
  */
 
 import { canonicalJson, sha256Hex } from "@mark1russell7/rigor-generators";
-import type { AnyValue, KeyValue, LogsExport, MetricsExport, Nanos, OtlpResource, OtlpScope, OtlpSpan, TracesExport } from "@mark1russell7/otel-ts/otlp";
+import type { AnyValue, KeyValue, LogsExport, MetricsExport, Nanos, OtlpExemplar, OtlpResource, OtlpScope, OtlpSpan, TracesExport } from "@mark1russell7/otel-ts/otlp";
 
 // Each sender of OTLP JSON (the browser entry /page-health of otel-ts, a sender with no SDK) shares these types with the sink
 export type {
@@ -19,6 +19,7 @@ export type {
   LogsExport,
   MetricsExport,
   Nanos,
+  OtlpExemplar,
   OtlpHistogramPoint,
   OtlpLogRecord,
   OtlpMetric,
@@ -114,6 +115,11 @@ export interface PointRow extends RowContext {
   readonly histogram: string | null;
   /** The unit of the metric in the form of UCUM, for example `s`, `By` or `{request}`. A metric with no unit has none. */
   readonly unit?: string;
+  /**
+   * The exemplars with a trace id, as JSON text: a list of `{ timeNs, value, traceId, spanId, attributes }`, with the
+   * time in a string. Null for no such exemplar.
+   */
+  readonly exemplars?: string | null | undefined;
 }
 
 /** The service name of a resource without `service.name`, as in the SDK of OpenTelemetry */
@@ -278,6 +284,31 @@ export const logRows = (body: LogsExport): LogRow[] => {
   return rows;
 };
 
+/** The value of a number of OTLP JSON: a double or an integer, or null when it has none */
+const otlpNumber = (given: { readonly asDouble?: number; readonly asInt?: string | number }): number | null =>
+  given.asDouble ?? (given.asInt === undefined ? null : Number(given.asInt));
+
+/**
+ * The exemplars of a point as JSON text, or null when none has a trace id. An exemplar with no trace id names no span,
+ * thus the sink does not keep it.
+ */
+const exemplarsOf = (given: readonly OtlpExemplar[] | undefined): string | null => {
+  const kept = list(given, "exemplars").flatMap((exemplar) => {
+    const traceId = id(exemplar.traceId, "exemplars.traceId");
+    if (traceId === null) return [];
+    return [
+      {
+        timeNs: ns(exemplar.timeUnixNano, "exemplars.timeUnixNano").toString(),
+        value: otlpNumber(exemplar),
+        traceId,
+        spanId: id(exemplar.spanId, "exemplars.spanId"),
+        attributes: attributesOf(exemplar.filteredAttributes),
+      },
+    ];
+  });
+  return kept.length === 0 ? null : JSON.stringify(kept);
+};
+
 /** This function gives a row for each point of a sum, a gauge or a histogram of an export of metrics. */
 export const pointRows = (body: MetricsExport): PointRow[] => {
   const rows: PointRow[] = [];
@@ -294,9 +325,10 @@ export const pointRows = (body: MetricsExport): PointRow[] => {
             service,
             metric: metric.name,
             attributes: JSON.stringify(attributesOf(point.attributes)),
-            value: point.asDouble ?? (point.asInt === undefined ? null : Number(point.asInt)),
+            value: otlpNumber(point),
             histogram: null,
             ...unit,
+            exemplars: exemplarsOf(point.exemplars),
             resource,
             scope,
           });
@@ -309,6 +341,7 @@ export const pointRows = (body: MetricsExport): PointRow[] => {
             value: point.sum ?? null,
             histogram: JSON.stringify({ count: Number(point.count ?? 0), explicitBounds: point.explicitBounds ?? [], bucketCounts: (point.bucketCounts ?? []).map(Number) }),
             ...unit,
+            exemplars: exemplarsOf(point.exemplars),
             resource,
             scope,
           });

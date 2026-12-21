@@ -102,12 +102,27 @@ export interface TracesExport {
   }[];
 }
 
+/**
+ * A sample measurement of a metric point, in the JSON of OTLP. It names the span that was active at the measurement.
+ * A sender that records no exemplars, for example the OpenTelemetry SDK for JavaScript, gives none.
+ */
+export interface OtlpExemplar {
+  readonly timeUnixNano?: Nanos;
+  readonly asDouble?: number;
+  readonly asInt?: string | number;
+  readonly traceId?: string;
+  readonly spanId?: string;
+  /** The attributes of the measurement that are not on the point, for example an id of high cardinality */
+  readonly filteredAttributes?: readonly KeyValue[];
+}
+
 /** A point of a sum or a gauge, in the JSON of OTLP */
 export interface OtlpNumberPoint {
   readonly timeUnixNano?: Nanos;
   readonly attributes?: readonly KeyValue[];
   readonly asDouble?: number;
   readonly asInt?: string | number;
+  readonly exemplars?: readonly OtlpExemplar[];
 }
 
 /** A point of a histogram, in the JSON of OTLP */
@@ -118,6 +133,7 @@ export interface OtlpHistogramPoint {
   readonly sum?: number;
   readonly explicitBounds?: readonly number[];
   readonly bucketCounts?: readonly (string | number)[];
+  readonly exemplars?: readonly OtlpExemplar[];
 }
 
 /** A metric, in the JSON of OTLP: a sum, a gauge or a histogram */

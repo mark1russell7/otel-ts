@@ -28,6 +28,7 @@ ERROR_SEVERITY: dist/query.d.ts#ERROR_SEVERITY
 ErrorWindow: dist/query.d.ts#ErrorWindow
 EventRule: dist/retention.d.ts#EventRule
 EventWindow: dist/query.d.ts#EventWindow
+ExemplarView: dist/query.d.ts#ExemplarView
 FAST_BURN: dist/slo.d.ts#FAST_BURN
 FIRST_DELETE_ROWS: dist/store.d.ts#FIRST_DELETE_ROWS
 FLAME_ROOT: dist/profiles.d.ts#FLAME_ROOT
@@ -88,6 +89,7 @@ NameView: dist/query.d.ts#NameView
 NameWindow: dist/query.d.ts#NameWindow
 type Nanos: @mark1russell7/otel-ts/otlp#Nanos (external)
 Options: dist/index.d.ts#Options
+type OtlpExemplar: @mark1russell7/otel-ts/otlp#OtlpExemplar (external)
 type OtlpHistogramPoint: @mark1russell7/otel-ts/otlp#OtlpHistogramPoint (external)
 type OtlpLogRecord: @mark1russell7/otel-ts/otlp#OtlpLogRecord (external)
 type OtlpMetric: @mark1russell7/otel-ts/otlp#OtlpMetric (external)
@@ -487,6 +489,7 @@ export interface Link {
     readonly precision: "exact" | "window";
     readonly state: "live" | "missing";
     readonly reason: string | null;
+    readonly fallback?: "resource and time";
 }
 
 ### dist/links.d.ts#LinkKey
@@ -679,6 +682,7 @@ export interface PointRow extends RowContext {
     readonly value: number | null;
     readonly histogram: string | null;
     readonly unit?: string;
+    readonly exemplars?: string | null | undefined;
 }
 
 ### dist/otlp.d.ts#ResourceRow
@@ -931,6 +935,17 @@ export interface EventWindow extends Window {
     readonly distinct?: string | undefined;
 }
 
+### dist/query.d.ts#ExemplarView
+export interface ExemplarView {
+    readonly timeMs: number;
+    readonly value: number | null;
+    readonly traceId: string;
+    readonly spanId: string | null;
+    readonly attributes: {
+        readonly [key: string]: Value;
+    };
+}
+
 ### dist/query.d.ts#HistogramView
 export interface HistogramView {
     readonly count: number;
@@ -1010,6 +1025,7 @@ export interface PointView {
     };
     readonly value: number | null;
     readonly histogram: HistogramView | null;
+    readonly exemplars?: readonly ExemplarView[];
     readonly resource: ResourceView | null;
     readonly scope: ScopeView | null;
 }
