@@ -137,4 +137,26 @@ describe("startNodeContext", () => {
       await telemetry.shutdown();
     }
   });
+
+  it("gives the planned ids to the root start only, and leaves the id generator as before", () => {
+    started = startNodeContext({ env: {} });
+    const slot = globalThis as { [key: symbol]: object | undefined };
+    const ids = slot[Symbol.for("@mark1russell7/otel-ts/spans id generator")];
+    expect(ids).toBeDefined();
+    const before = Object.getOwnPropertyNames(ids);
+    const tracer = trace.getTracer("node-context-test");
+    const { planned, inner } = runInJunction("call", (junction) => {
+      const planned = parseTraceparent(junction.root)!;
+      // A root that fn starts in the junction root gets new ids
+      const inner = continueJunction("work", junction, () => tracer.startSpan("inner", { root: true }).spanContext());
+      return { planned, inner };
+    });
+    const after = tracer.startSpan("after", { root: true }).spanContext();
+    for (const span of [inner, after]) {
+      expect(span.traceId).not.toBe(planned.traceId);
+      expect(span.spanId).not.toBe(planned.spanId);
+      expect(span.traceId).toMatch(/^(?!0{32})[0-9a-f]{32}$/);
+    }
+    expect(Object.getOwnPropertyNames(ids)).toEqual(before);
+  });
 });

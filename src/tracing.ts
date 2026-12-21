@@ -7,8 +7,7 @@ import { LongTaskInstrumentation } from "@opentelemetry/instrumentation-long-tas
 import { registerInstrumentations } from "@opentelemetry/instrumentation";
 import type { ResolvedConfig } from "./types.js";
 import { hasDom } from "./env.js";
-import { ContextPropagator } from "./context-propagator.js";
-import { plannedIdGenerator } from "./junction-ids.js";
+import { ContextPropagator, JUNCTION_IDS, type JunctionIdsSlot } from "./context-propagator.js";
 import {
   createSessionContextSpanProcessor,
   createSessionSpanProcessor,
@@ -33,7 +32,7 @@ export function setupTracing(
   const provider = new TracerProvider({
     resource,
     // A junction root takes the ids that its caller planned (docs/CONTEXT-DESIGN.md, section 10)
-    idGenerator: plannedIdGenerator(new RandomIdGenerator()),
+    idGenerator: ((globalThis as JunctionIdsSlot)[JUNCTION_IDS] = new RandomIdGenerator()),
     spanProcessors: [
       // session.id and the context keys (docs/CONTEXT-DESIGN.md) in one processor, before the export.
       // With contextAttributes off, session.id only.

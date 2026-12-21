@@ -7,7 +7,8 @@
  *   a job, a batch, a tick of a loop or a retry in a new trace.
  * - `runInJunction()` and `continueJunction()` split a call edge in two traces: a stub span in the trace of the
  *   caller, and a new root trace for the remote work, with links both ways.
- * - `plannedIdGenerator()` lets a junction root take the ids that its caller planned.
+ * - `plannedIdGenerator()` lets a junction root take the ids that its caller planned, in a tracer provider that a
+ *   program makes itself.
  * - `tracedFetch()` runs a fetch in a CLIENT span with the HTTP names of the semantic conventions. It sends
  *   `traceparent` only to the hosts that it permits.
  *
@@ -43,9 +44,6 @@ import {
 } from "./semconv.js";
 import { runInSpan } from "./span-run.js";
 import type { IncomingTrust } from "./context.js";
-import { randomHex, withPlannedIds } from "./junction-ids.js";
-
-export { plannedIdGenerator, type SpanIdGenerator } from "./junction-ids.js";
 
 /** The name of the default tracer of this entry */
 const TRACER_NAME = "@mark1russell7/otel-ts";
@@ -223,6 +221,103 @@ export interface ContinueJunctionOptions {
  */
 const UNTRUSTED_PLAN = createContextKey("@mark1russell7/otel-ts/spans untrusted plan");
 
+// Planned ids
+
+/** The ids that the next span start takes, as an id generator reads them */
+interface PlannedIds {
+  traceId?: string | undefined;
+  spanId?: string | undefined;
+}
+
+/** The id generator of a tracer provider, as `@opentelemetry/sdk-trace` declares it */
+export interface SpanIdGenerator {
+  generateTraceId(): string;
+  generateSpanId(): string;
+}
+
+/**
+ * The global slot of the planned ids. A symbol of the registry gives the same slot to each copy of otel-ts. A span
+ * start is synchronous, so the slot is full only during one call of `startSpan`.
+ */
+const PLAN_SLOT = Symbol.for("@mark1russell7/otel-ts/spans planned ids");
+
+/**
+ * The global slot of the id generator of the registration (`init()`, `/node` and `/node/context`). Its description is
+ * the same in `context-propagator.ts`, so the two get the same slot.
+ */
+const JUNCTION_IDS = Symbol.for("@mark1russell7/otel-ts/spans id generator");
+
+/** The global object with the two slots */
+const slots = globalThis as { [PLAN_SLOT]?: PlannedIds | undefined; [JUNCTION_IDS]?: SpanIdGenerator | undefined };
+
+/** This function gives `bytes` random bytes as lower-case hex, never all zeros */
+function randomHex(bytes: number): string {
+  const values = new Uint8Array(bytes);
+  do crypto.getRandomValues(values);
+  while (values.every((value) => value === 0));
+  return Array.from(values, (value) => value.toString(16).padStart(2, "0")).join("");
+}
+
+/** The default base of `plannedIdGenerator`: random ids from Web Crypto */
+const RANDOM_IDS: SpanIdGenerator = { generateTraceId: () => randomHex(16), generateSpanId: () => randomHex(8) };
+
+/** This function gives the planned id of `key` one time and empties it, else the id of `next` */
+function takePlanned(key: keyof PlannedIds, next: () => string): string {
+  const plan = slots[PLAN_SLOT];
+  const planned = plan?.[key];
+  if (plan === undefined || planned === undefined) return next();
+  plan[key] = undefined;
+  return planned;
+}
+
+/**
+ * This function gives an id generator for a tracer provider. It gives the planned ids of a junction root to the span
+ * start of `continueJunction()`, and the ids of `base` to each other span. Each planned id goes to one span start only.
+ * The registrations of otel-ts (`init()`, `/node` and `/node/context`) do not need it: `continueJunction()` gives the
+ * planned ids to their id generator for the one span start of the root. A program that makes its own tracer provider
+ * gives it as the option `idGenerator`. With another id generator, a junction root gets new ids, and only its back
+ * link joins the two traces.
+ */
+export function plannedIdGenerator(base: SpanIdGenerator = RANDOM_IDS): SpanIdGenerator {
+  return {
+    generateTraceId: () => takePlanned("traceId", () => base.generateTraceId()),
+    generateSpanId: () => takePlanned("spanId", () => base.generateSpanId()),
+  };
+}
+
+/** The two methods of an id generator */
+const ID_METHODS = ["generateTraceId", "generateSpanId"] as const;
+
+/**
+ * This function runs `start` with `ids` in the slot of the planned ids. During `start`, the id generator of the
+ * registration also gives the planned ids. After `start`, the slot and the methods of that generator are as before.
+ */
+function withPlannedIds<T>(ids: PlannedIds, start: () => T): T {
+  const previous = slots[PLAN_SLOT];
+  slots[PLAN_SLOT] = { ...ids };
+  const generator = slots[JUNCTION_IDS];
+  const own = generator && ID_METHODS.map((method) => Object.getOwnPropertyDescriptor(generator, method));
+  if (generator) {
+    for (const method of ID_METHODS) {
+      const next = generator[method].bind(generator);
+      const key = method === "generateTraceId" ? "traceId" : "spanId";
+      Object.defineProperty(generator, method, { configurable: true, writable: true, value: () => takePlanned(key, next) });
+    }
+  }
+  try {
+    return start();
+  } finally {
+    if (generator && own) {
+      ID_METHODS.forEach((method, index) => {
+        const descriptor = own[index];
+        if (descriptor) Object.defineProperty(generator, method, descriptor);
+        else delete (generator as Partial<SpanIdGenerator>)[method];
+      });
+    }
+    slots[PLAN_SLOT] = previous;
+  }
+}
+
 /** The link of a junction, with its direction */
 function junctionLink(spanContext: SpanContext, direction: "forward" | "back"): Link {
   return { context: spanContext, attributes: { [ATTR_JUNCTION_LINK]: direction } };
@@ -271,7 +366,8 @@ export function runInJunction<T>(name: string, fn: (junction: Junction) => T, op
 
 /**
  * This function runs `fn` in the root span of the new trace of a junction. The root takes the ids that the caller
- * planned, when the tracer provider has `plannedIdGenerator()`, and it has a back link to the stub at its start. The
+ * planned, when the tracer provider is of a registration of otel-ts or has `plannedIdGenerator()`. The root has a back
+ * link to the stub at its start. The
  * root samples as a new trace, so each side of a junction keeps its own sampling.
  *
  * The context keys and the baggage of the active context stay. A junction that is undefined, or a planned root that is

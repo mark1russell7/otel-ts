@@ -183,7 +183,8 @@ The helpers of the entry `/spans`:
 
 - `runInJunction(name, fn, options)` starts the stub, plans the ids of the root, and gives `fn` the junction as data: `{ root, stub }`, two W3C `traceparent` values. The call sends the junction, or the queue stores it with the job.
 - `continueJunction(name, junction, fn, options)` starts the root with the planned ids and the back link. The option `trust` reads as in `incomingContext()`. With "trace" (the default), the root takes the planned ids, and the sampler of `/node` decides on a new random id. With "all", the sampler decides on the planned id. With "none", the root gets new ids and no back link.
-- `plannedIdGenerator()` is the id generator that gives the planned ids to the root. `init()`, `/node` and `/node/context` install it. A program that makes its own tracer provider gives it as the option `idGenerator`. With another id generator, the root gets new ids. Then the forward link names a trace with no spans, and the back link still joins the two traces.
+- `init()`, `/node` and `/node/context` put the id generator of their tracer provider in a global slot. `continueJunction` gives the planned ids to that generator for the one span start of the root. The junction code stays in `/spans`, so the registration of `/node/context` keeps only the slot, and each other span start does not change.
+- `plannedIdGenerator()` is the id generator that gives the planned ids to the root in a tracer provider that a program makes itself. The program gives it as the option `idGenerator`. With another id generator, the root gets new ids. Then the forward link names a trace with no spans, and the back link still joins the two traces.
 
 The stub has the attribute `junction.role` with the value `stub`, and the root has `junction.role` with the value `root`. Each junction link has the attribute `junction.link`, with the value `forward` or `back`. Thus the sink can tell a junction link from the link of a cause.
 

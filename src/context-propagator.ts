@@ -95,3 +95,12 @@ export function claimContextRegistration(caller: string): () => void {
 export function contextRegistrationOwner(): string | undefined {
   return (globalThis as { [OWNER]?: string })[OWNER];
 }
+
+/**
+ * The global slot of the id generator of a registration. `continueJunction` of `/spans` gives the planned ids of a
+ * junction root to it (docs/CONTEXT-DESIGN.md, section 10).
+ */
+export const JUNCTION_IDS = Symbol.for("@mark1russell7/otel-ts/spans id generator");
+
+/** The global object with the slot of the junction ids */
+export type JunctionIdsSlot = { [JUNCTION_IDS]?: object };
