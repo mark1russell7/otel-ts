@@ -6,6 +6,7 @@ import type { GrafanaTheme2 } from "@grafana/data";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { positionOf, problemOf, type Page, type TimeRange } from "./model.ts";
 import { startTail, type Tail, type TailOptions, type TailState } from "./tail.ts";
+import { startDraw, type PanelDraw } from "./telemetry.ts";
 
 /**
  * The colors that the views read from a theme. The theme types of @grafana/data 13.3.2 come from its zod schemas.
@@ -52,21 +53,49 @@ export type Load<T> =
   /** `position` is the position of the problem in a LogQL, PromQL or TraceQL query, when the answer gives it. */
   | { readonly state: "failed"; readonly problem: string; readonly position: number | undefined };
 
-/** This hook starts a query again when one of its keys changes. A late answer of an older run is dropped. */
-export const useLoad = <T>(run: () => Promise<T>, keys: readonly unknown[]): Load<T> => {
+/**
+ * This hook starts a query again when one of its keys changes. A late answer of an older run is dropped. Each run is
+ * the span `draw <panel>`: its queries are children of it, and it ends after React commits the data or the problem.
+ */
+export const useLoad = <T>(run: () => Promise<T>, keys: readonly unknown[], panel: string): Load<T> => {
   const [load, setLoad] = useState<Load<T>>({ state: "loading" });
+  // The draw of the load that waits for its commit
+  const settled = useRef<{ readonly load: Load<T>; readonly draw: PanelDraw } | undefined>(undefined);
   useEffect(() => {
     let live = true;
+    const draw = startDraw(panel);
     setLoad({ state: "loading" });
-    run().then(
-      (data) => live && setLoad({ state: "done", data }),
-      (error: unknown) => live && setLoad({ state: "failed", problem: problemOf(error), position: positionOf(error) }),
+    const settle = (next: Load<T>): void => {
+      settled.current = { load: next, draw };
+      setLoad(next);
+    };
+    draw.run(run).then(
+      (data) => {
+        if (live) settle({ state: "done", data });
+        else draw.drop();
+      },
+      (error: unknown) => {
+        if (!live) {
+          draw.drop();
+          return;
+        }
+        draw.fail(error);
+        settle({ state: "failed", problem: problemOf(error), position: positionOf(error) });
+      },
     );
     return () => {
       live = false;
+      // A draw whose answer did not come yet, or did not draw yet, is dropped. A drawn draw is ended already.
+      draw.drop();
     };
     // The keys are the inputs of `run`.
   }, keys);
+  useEffect(() => {
+    const open = settled.current;
+    if (open?.load !== load) return;
+    settled.current = undefined;
+    open.draw.end();
+  }, [load]);
   return load;
 };
 
@@ -97,9 +126,10 @@ interface Older<T> {
 /**
  * This hook loads the first page of a list again when one of its keys changes, and gives the next pages on request.
  * `run` gives the page after a cursor, or the first page with no cursor. An answer for an old first page is dropped.
+ * Each load is a span `draw <panel>`. The load of an older page has `otel_sink_ui.page` `older`.
  */
-export const usePages = <T>(run: (cursor: string | undefined) => Promise<Page<T>>, keys: readonly unknown[]): Pages<T> => {
-  const load = useLoad(() => run(undefined), keys);
+export const usePages = <T>(run: (cursor: string | undefined) => Promise<Page<T>>, keys: readonly unknown[], panel: string): Pages<T> => {
+  const load = useLoad(() => run(undefined), keys, panel);
   const [state, setState] = useState<Older<T> | undefined>(undefined);
   const first = load.state === "done" ? load.data : undefined;
   const older = state !== undefined && state.of === first ? state : undefined;
@@ -112,9 +142,17 @@ export const usePages = <T>(run: (cursor: string | undefined) => Promise<Page<T>
     const of = first;
     const rows = older?.rows ?? [];
     setState({ of, rows, next, older: { state: "loading" } });
-    run(next).then(
-      (page) => setState((now) => (now?.of !== of ? now : { of, rows: [...now.rows, ...page.rows], next: page.next, older: { state: "idle" } })),
-      (error: unknown) => setState((now) => (now?.of !== of ? now : { ...now, older: { state: "failed", problem: problemOf(error) } })),
+    const draw = startDraw(panel, { page: "older" });
+    draw.run(() => run(next)).then(
+      (page) => {
+        setState((now) => (now?.of !== of ? now : { of, rows: [...now.rows, ...page.rows], next: page.next, older: { state: "idle" } }));
+        draw.end();
+      },
+      (error: unknown) => {
+        draw.fail(error);
+        setState((now) => (now?.of !== of ? now : { ...now, older: { state: "failed", problem: problemOf(error) } }));
+        draw.end();
+      },
     );
   };
   return {

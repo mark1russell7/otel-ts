@@ -35,7 +35,7 @@ interface ShapeViewProps {
 
 /** The saved view of the shape: the record of the daily checks, the services with a loss first */
 export const ShapeView = ({ query, theme, reload, now, narrow }: ShapeViewProps): ReactNode => {
-  const load = useLoad(async () => readShapeRecord(await query("trace-shape/ratchet", {})), [query, reload]);
+  const load = useLoad(async () => readShapeRecord(await query("trace-shape/ratchet", {})), [query, reload], "trace shape");
   const c = colorsOf(theme);
   if (load.state === "loading") return <p style={{ color: c.muted }}>Loading…</p>;
   if (load.state === "failed") {

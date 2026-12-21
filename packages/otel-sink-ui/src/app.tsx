@@ -37,6 +37,7 @@ import { DEFAULT_LOG_OPTIONS, logEntries, type LogOptions } from "./log-options.
 import { LogOptionsBar } from "./log-options-bar.tsx";
 import { Inspector } from "./inspector-view.tsx";
 import { queryLog } from "./inspector.ts";
+import { ATTR_TAB, openTraceAction, tracedQuery, userAction } from "./telemetry.ts";
 import { ProfilesView } from "./profiles-view.tsx";
 import { MetricsView } from "./metrics-view.tsx";
 import { linkSearch, type ViewLink } from "./link.ts";
@@ -229,6 +230,7 @@ const FilterLogs = ({ query, range, service, theme, reload, fixed, narrow, modeS
   const pages = usePages(
     (cursor) => queryLogPage(query, { range, service, severity: severity === 0 ? undefined : severity }, cursor),
     [query, range.fromMs, range.toMs, service, severity, reload],
+    "log list",
   );
   const load = pages.load;
   const loaded = pages.rows;
@@ -491,8 +493,8 @@ const BOX_SIZING = [
 export const App = (props: AppProps): ReactNode => {
   const { query: pageQuery, mode: initialMode = "dark", now = Date.now, tab: initialTab, trace, saved, span, logql, promql, traceql, onLink } = props;
   // Each view reads through this log, so the inspector has the queries from before it opens. The panel alone reads the
-  // records: a new record does not draw the page again.
-  const log = useMemo(() => queryLog(pageQuery), [pageQuery]);
+  // records: a new record does not draw the page again. Each query has its span, and the query of the page runs in it.
+  const log = useMemo(() => queryLog(tracedQuery(pageQuery)), [pageQuery]);
   const query = log.query;
   const [inspect, setInspect] = useState(false);
   const [mode, setMode] = useState<ThemeMode>(initialMode);
@@ -530,7 +532,7 @@ export const App = (props: AppProps): ReactNode => {
     },
     [now],
   );
-  const services = useLoad(async () => readServices(await query("services", serviceParams(range))), [query, range.fromMs, range.toMs]);
+  const services = useLoad(async () => readServices(await query("services", serviceParams(range))), [query, range.fromMs, range.toMs], "services");
   const serviceOptions = [{ label: "All services", value: "" }, ...(services.state === "done" ? services.data.map((s) => ({ label: s.service, value: s.service })) : [])];
   const link: ViewLink = {
     tab,
@@ -551,6 +553,7 @@ export const App = (props: AppProps): ReactNode => {
     onLink?.(link);
   }, [onLink, search]);
   const openTrace = (id: string, spanId?: string): void => {
+    openTraceAction("log", id, spanId);
     setTarget({ traceId: id, span: spanId });
     setTab("traces");
   };
@@ -602,7 +605,14 @@ export const App = (props: AppProps): ReactNode => {
             onZoomOut={() => setAbsolute(zoomOut(range, now()))}
             onAbsolute={setAbsolute}
           />
-          <Button size="sm" variant="secondary" onClick={() => setReload((n) => n + 1)}>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              userAction("reload");
+              setReload((n) => n + 1);
+            }}
+          >
             Reload
           </Button>
           <Button size="sm" variant={inspect ? "primary" : "secondary"} aria-pressed={inspect} onClick={() => setInspect(!inspect)}>
@@ -620,7 +630,11 @@ export const App = (props: AppProps): ReactNode => {
         <ChartRangeContext.Provider value={onChartRange}>
         <TabsBar>
           {TABS.map((t) => (
-            <Tab key={t.id} label={t.label} active={tab === t.id} onChangeTab={() => setTab(t.id)} />
+            <Tab key={t.id} label={t.label} active={tab === t.id} onChangeTab={() => {
+                userAction("change tab", { [ATTR_TAB]: t.id });
+                setTab(t.id);
+              }}
+            />
           ))}
         </TabsBar>
         {inspect ? <Inspector log={log} theme={theme} /> : null}
