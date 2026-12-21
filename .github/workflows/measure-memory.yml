@@ -64,14 +64,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@07b6c23e2b9df1b144b41e230bf37f70a1f86c2c # main
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # One exact version for each job: the runner images of 2026-12 have 26.13.1 or 26.15.0 for "26", and the
           # limits of the gates came from 26.13.1. A new version is a change of the engine: set the limits again.
           node-version: 26.13.1
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: mark1russell7/template/.github/actions/pnpm-install@07b6c23e2b9df1b144b41e230bf37f70a1f86c2c # main
       - run: pnpm build
       - name: Measure the memory of each entry
         env:
@@ -97,14 +97,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@07b6c23e2b9df1b144b41e230bf37f70a1f86c2c # main
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # One exact version for each job: the runner images of 2026-12 have 26.13.1 or 26.15.0 for "26", and the
           # limits of the gates came from 26.13.1. A new version is a change of the engine: set the limits again.
           node-version: 26.13.1
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: mark1russell7/template/.github/actions/pnpm-install@07b6c23e2b9df1b144b41e230bf37f70a1f86c2c # main
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: measure-memory-${{ github.run_id }}-${{ github.run_attempt }}-*
@@ -146,12 +146,16 @@ jobs:
           # The stamp got node@26.13.1 on 2026-12-18: the five jobs of run 47742214244 ran on Node.js 26.13.1. The jobs
           # on 26.15.0 of a newer runner image read about 20 KB more heap (run 50194984444), so the read names the
           # version of Node.js of its jobs. The limits did not change.
+          # The stamp got rigor-bench 0.3.23#22cb99572c21 on 2026-12-21: the five jobs of run 50721996820 read it. On
+          # that engine the worst heap of the context case is 1912272, 16 bytes over the old limit, so one job had no
+          # outcome. The new heap limit is runLimit() over the 5 jobs of run 50721996820, the worst value plus the
+          # range. The other three limits stay: that run is within them.
           MEMORY_RSS_LIMIT: "5402624"
           MEMORY_RSS_AA: "485376"
-          MEMORY_HEAP_LIMIT: "1912256"
+          MEMORY_HEAP_LIMIT: "1913032"
           MEMORY_HEAP_AA: "960"
           MEMORY_ENGINES: >-
-            @mark1russell7/rigor-bench@0.3.23#61816d3ed91f
+            @mark1russell7/rigor-bench@0.3.23#22cb99572c21
             @mark1russell7/text@0.0.30#b0c28db10abd
             @opentelemetry/api@1.10.0#5c6e6fc938fb
             @opentelemetry/context-async-hooks@3.1.2#82b3b896921a

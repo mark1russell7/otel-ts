@@ -115,6 +115,7 @@ describe("serviceCommand", () => {
   });
 
   it("refuses an unknown action or option, and writes the usage", async () => {
+    // test-ports: "--port 1" is data for the refusal of an unknown option. Nothing binds it.
     for (const args of [[], ["reload"], ["start", "--env-file", ENV], ["install", "--port", "1"], ["restart", "--port", "1"]]) {
       const host = windows();
       const out = capture();
