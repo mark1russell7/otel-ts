@@ -289,11 +289,43 @@ const otlpNumber = (given: { readonly asDouble?: number; readonly asInt?: string
   given.asDouble ?? (given.asInt === undefined ? null : Number(given.asInt));
 
 /**
+ * The most exemplars of one metric point that the sink keeps. A histogram of the SDK has one exemplar for each bucket at
+ * most, and the default buckets are 16.
+ */
+export const MAX_POINT_EXEMPLARS: number = 16;
+
+/** One exemplar of a point, as the column `exemplars` holds it */
+interface StoredExemplar {
+  readonly timeNs: string;
+  readonly value: number | null;
+  readonly traceId: string;
+  readonly spanId: string | null;
+  readonly attributes: ReturnType<typeof attributesOf>;
+}
+
+/**
+ * This function gives at most `MAX_POINT_EXEMPLARS` exemplars of a point, in the order of the export. With more, it
+ * keeps an even spread over the order of the values, then of the times. Thus it keeps the smallest value and the
+ * largest value, and the link from a point to its trace follows the same exemplar.
+ */
+const spreadOf = (exemplars: readonly StoredExemplar[]): readonly StoredExemplar[] => {
+  if (exemplars.length <= MAX_POINT_EXEMPLARS) return exemplars;
+  const rank = (exemplar: StoredExemplar): number => exemplar.value ?? Number.NEGATIVE_INFINITY;
+  const time = (exemplar: StoredExemplar): bigint => BigInt(exemplar.timeNs);
+  const order = exemplars
+    .map((exemplar, index) => ({ exemplar, index }))
+    .sort((a, b) => rank(a.exemplar) - rank(b.exemplar) || (time(a.exemplar) < time(b.exemplar) ? -1 : time(a.exemplar) > time(b.exemplar) ? 1 : 0) || a.index - b.index);
+  const last = order.length - 1;
+  const chosen = new Set(Array.from({ length: MAX_POINT_EXEMPLARS }, (_, step) => order[Math.round((step * last) / (MAX_POINT_EXEMPLARS - 1))]?.index ?? 0));
+  return exemplars.filter((_, index) => chosen.has(index));
+};
+
+/**
  * The exemplars of a point as JSON text, or null when none has a trace id. An exemplar with no trace id names no span,
- * thus the sink does not keep it.
+ * thus the sink does not keep it. The sink keeps `MAX_POINT_EXEMPLARS` exemplars of each point at most (`spreadOf`).
  */
 const exemplarsOf = (given: readonly OtlpExemplar[] | undefined): string | null => {
-  const kept = list(given, "exemplars").flatMap((exemplar) => {
+  const kept = list(given, "exemplars").flatMap((exemplar): StoredExemplar[] => {
     const traceId = id(exemplar.traceId, "exemplars.traceId");
     if (traceId === null) return [];
     return [
@@ -306,7 +338,7 @@ const exemplarsOf = (given: readonly OtlpExemplar[] | undefined): string | null 
       },
     ];
   });
-  return kept.length === 0 ? null : JSON.stringify(kept);
+  return kept.length === 0 ? null : JSON.stringify(spreadOf(kept));
 };
 
 /** This function gives a row for each point of a sum, a gauge or a histogram of an export of metrics. */

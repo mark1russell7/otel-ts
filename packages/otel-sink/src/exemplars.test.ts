@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { freePort, metrics, nanos, spanId, traceId, traces } from "./fixtures.test-util.ts";
 import { declare } from "./index.ts";
 import { LINKS, linkTarget, type Link } from "./links.ts";
-import { OtlpShapeError, pointRows, type OtlpExemplar } from "./otlp.ts";
+import { MAX_POINT_EXEMPLARS, OtlpShapeError, pointRows, type OtlpExemplar } from "./otlp.ts";
 import { points, type ExemplarView, type PointView, type SpanView, type TraceDetail } from "./query.ts";
 import { openStore } from "./store.ts";
 
@@ -99,6 +99,29 @@ describe("the exemplars of a point", () => {
       plain.insert({ points: pointRows(metrics(NOW)) });
       expect(store.sizes().points.bytes - plain.sizes().points.bytes).toBe(Buffer.byteLength(rows[1]?.exemplars ?? ""));
       plain.close();
+    } finally {
+      store.close();
+    }
+  });
+
+  it("keeps at most the cap of exemplars of a point: an even spread of the values, with the smallest and the largest", () => {
+    const store = openStore(":memory:");
+    try {
+      // 100 exemplars with the values 0 to 99, in an order that is not the order of the values
+      const given = Array.from({ length: 100 }, (_, index) => exemplar(index + 1, (index * 37) % 100, NOW - index));
+      store.insert({ points: pointRows(metrics(NOW, given)) });
+      const [point] = points(store.db, { name: "duration", sinceMs: 0, limit: 10 });
+      const values = (point?.exemplars ?? []).map((each) => each.value as number);
+      expect(values).toHaveLength(MAX_POINT_EXEMPLARS);
+      expect(values.toSorted((a, b) => a - b)).toEqual(Array.from({ length: MAX_POINT_EXEMPLARS }, (_, step) => Math.round((step * 99) / (MAX_POINT_EXEMPLARS - 1))));
+      // The kept exemplars stay in the order of the export.
+      const order = (value: number): number => given.findIndex((each) => each.asDouble === value);
+      expect(values.map(order)).toEqual(values.map(order).toSorted((a, b) => a - b));
+      // The link follows the exemplar of the largest value, as with each exemplar.
+      expect(linkTarget(toTraces, point as PointView)).toBe(`/api/trace?id=${traceId(given.findIndex((each) => each.asDouble === 99) + 1)}`);
+      // A point with the cap of exemplars or fewer keeps each of them.
+      const few = pointRows(metrics(NOW, given.slice(0, MAX_POINT_EXEMPLARS)));
+      expect(JSON.parse(few[1]?.exemplars ?? "[]")).toHaveLength(MAX_POINT_EXEMPLARS);
     } finally {
       store.close();
     }
