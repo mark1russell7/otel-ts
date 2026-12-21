@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.1
+
+### Patch Changes
+
+- ccce8c9: A logger of `diagnostics()` of the entry `/log` follows the global logger provider. Each record goes to the provider of that moment. Before, the logger kept the first provider that it used. Thus the records after a second provider went to the stopped one. PATCH: a bug fix with no change of the API.
+- 380383d: The entry `/page-health` has the new export `toOtlpSpans`. It gives the body of an OTLP/HTTP JSON export of traces (`POST /v1/traces`) for the spans that a page made with no SDK, and it keeps only the attributes of an allow-list. The entry also has the types `PageSpan` and `PageSpanOptions` and the constant `PAGE_SPAN_MAX_VALUE_CHARS`. PATCH: a new feature before 1.0.0.
+
 ## 0.17.0
 
 ### Minor Changes

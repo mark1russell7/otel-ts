@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.20
+
+### Patch Changes
+
+- 0f1b9b0: The sink answers the query APIs of Loki, Prometheus and Tempo. Thus a Grafana server with no change reads the sink as three data sources in Explore. The new routes run the LogQL, PromQL and TraceQL subsets of the sink and give the documented shapes of each API. A trace by its id is protobuf with `Accept: application/protobuf`. The root entry has the new exports `grafana`, `GRAFANA_ROUTES` and `labelNameOf`. CI starts a Grafana server in Docker and reads one log, one series and one trace through it. PATCH: a new feature before 1.0.0.
+- 1ec4b02: The route `GET /api/names` has the new signal `labels`. `?of=labels` gives the attribute keys of the log records and the events of the window. `?of=labels&label=<key>` gives the values of one key, as the text that a LogQL matcher compares. The key `service` gives the services. Each row has its count, its newest time and its services. The root entry has the new exports `labelsQuery` and `SERVICE_LABEL`. PATCH: a new feature before 1.0.0.
+- 23d80b1: The new routes `GET /api/logs/page` and `GET /api/traces/page` give one page of the logs or of the trace search, the count of all the matches (`total`) and the cursor of the next page (`next`). A page starts at the time and the row of the last record of the page before (keyset, not offset). Thus each record of the window comes on one page only, also when new records arrive. The root entry has the new exports `logPage`, `tracePage`, `logPageWindowProblems`, `tracePageWindowProblems`, `logFilter`, `traceFilter` and the types `LogPage`, `TracePage`, `PageWindow`, `LogPageWindow` and `TracePageWindow`. PATCH: a new feature before 1.0.0.
+- 69d9e2d: The shape of the traces counts the links of each service. `GET /api/trace-shape` and `traceShape` give `linked` (the spans with one or more links) and `danglingLinks` (the links to a span that is not in the store). `TRACE_SHAPE_FLOOR_MEASURES` has the new counts `linked.count` and `dangling_links.count`. The new export `traceShapeGains(shape, floors)` gives each value that is better than its floor, so a gate on a fixture can fail until its floor gets a gain. The CI gate on real traces now has a job with a link to its request in each trace pair. PATCH: a new feature before 1.0.0.
+- Updated dependencies [ccce8c9]
+- Updated dependencies [380383d]
+  - @mark1russell7/otel-ts@0.17.1
+
 ## 0.4.19
 
 ### Patch Changes

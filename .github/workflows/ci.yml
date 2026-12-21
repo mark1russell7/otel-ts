@@ -116,8 +116,9 @@ jobs:
       - uses: open-telemetry/weaver/.github/actions/setup-weaver@b53b64a67a6e6f452046471ccfc117d8f6db416b # v0.29.0
         with:
           version: v0.29.0
+      # Some errors give an empty report in the format of GitHub, thus a failed check runs again in text
       - name: Check the registry
-        run: weaver registry check -r semconv/model --diagnostic-format gh_workflow_command
+        run: weaver registry check -r semconv/model --diagnostic-format gh_workflow_command || { weaver registry check -r semconv/model --diagnostic-format ansi; exit 1; }
       - name: Check the samples against the registry
         run: |
           for samples in semconv/samples/*.json; do

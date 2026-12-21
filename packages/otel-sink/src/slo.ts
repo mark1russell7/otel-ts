@@ -12,7 +12,7 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { readTransaction } from "@mark1russell7/sqlite";
-import { ALL_LOGS } from "./tables.ts";
+import { ALL_LOGS, jsonPathOf } from "./tables.ts";
 import { eventRuleOf, type RetentionRules } from "./retention.ts";
 
 /** The indicator of the flips of one check: each event gives the state of the check from its time */
@@ -135,8 +135,8 @@ export const measureStates = (records: readonly Flip[], startMs: number, endMs: 
 
 /** The flips of the largest window, and the last record before it */
 const flipsOf = (db: DatabaseSync, slo: Slo, indicator: FlipIndicator, startMs: number): { before: Flip | undefined; flips: Flip[] } => {
-  const subject = `$."${indicator.subject.key}"`;
-  const state = `$."${indicator.state.key}"`;
+  const subject = jsonPathOf(indicator.subject.key);
+  const state = jsonPathOf(indicator.state.key);
   const where = "event_name = ? AND service = ? AND json_extract(attributes, ?) = ?";
   const params = [indicator.event, slo.service, subject, indicator.subject.value];
   const startNs = BigInt(Math.floor(startMs)) * 1_000_000n;

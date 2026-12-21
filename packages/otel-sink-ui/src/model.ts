@@ -316,20 +316,36 @@ export interface VolumeBucket {
 
 const emptyCounts = (): Record<SeverityLevel["name"] | "UNSET", number> => ({ TRACE: 0, DEBUG: 0, INFO: 0, WARN: 0, ERROR: 0, FATAL: 0, UNSET: 0 });
 
+/** The equal buckets of a range: their count, their width and the bucket of a time of the range */
+const bucketsOf = (range: TimeRange, buckets: number): { readonly n: number; readonly width: number; readonly at: (timeMs: number) => number | undefined } => {
+  const n = Math.max(1, Math.floor(buckets));
+  const width = Math.max(1, (range.toMs - range.fromMs) / n);
+  return { n, width, at: (timeMs) => (timeMs < range.fromMs || timeMs > range.toMs ? undefined : Math.min(n - 1, Math.floor((timeMs - range.fromMs) / width))) };
+};
+
 /**
  * This function gives the log volume: `buckets` equal buckets over the range, each with the count of the records of
  * each level. A record outside the range is not counted.
  */
 export const logVolume = (rows: readonly LogRow[], range: TimeRange, buckets: number): VolumeBucket[] => {
-  const n = Math.max(1, Math.floor(buckets));
-  const width = Math.max(1, (range.toMs - range.fromMs) / n);
+  const { n, width, at } = bucketsOf(range, buckets);
   const out = Array.from({ length: n }, (_, i) => ({ startMs: range.fromMs + i * width, counts: emptyCounts() }));
   for (const row of rows) {
-    if (row.timeMs < range.fromMs || row.timeMs > range.toMs) continue;
-    const bucket = out[Math.min(n - 1, Math.floor((row.timeMs - range.fromMs) / width))];
+    const bucket = out[at(row.timeMs) ?? -1];
     if (bucket !== undefined) bucket.counts[levelOf(row.severity)?.name ?? "UNSET"] += 1;
   }
   return out;
+};
+
+/**
+ * This function gives the range of the bar of the log volume at a time: the bucket of `logVolume` that holds the time. A
+ * bucket with no record has no bar, so it gives `undefined`, as a time out of the range does.
+ */
+export const barRange = (rows: readonly LogRow[], range: TimeRange, buckets: number, timeMs: number): TimeRange | undefined => {
+  const { n, width, at } = bucketsOf(range, buckets);
+  const index = at(timeMs);
+  if (index === undefined || !rows.some((row) => at(row.timeMs) === index)) return undefined;
+  return { fromMs: range.fromMs + index * width, toMs: index === n - 1 ? range.toMs : Math.min(range.toMs, range.fromMs + (index + 1) * width) };
 };
 
 /** This function gives the problem text of a failed query: the `problems` of a 400 answer, or the text of the error. */

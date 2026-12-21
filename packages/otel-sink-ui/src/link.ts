@@ -4,6 +4,7 @@
  * no React and no browser API, so the tests run it in Node.js.
  */
 import { RANGE_PRESETS, type SavedView, type TabId } from "./model.ts";
+import { MIN_RANGE_MS } from "./range.ts";
 
 /** The view of the page that a link holds. An absent field takes the default of the page. */
 export interface ViewLink {
@@ -12,6 +13,10 @@ export interface ViewLink {
   readonly service?: string | undefined;
   /** The id of a preset of `RANGE_PRESETS`, for example `6h` */
   readonly range?: string | undefined;
+  /** The start of an absolute range, in milliseconds since the epoch. A link holds it only with `to`, and then it has no `range`. */
+  readonly from?: number | undefined;
+  /** The end of an absolute range, in milliseconds since the epoch. It is at least `MIN_RANGE_MS` after `from`. */
+  readonly to?: number | undefined;
   /** The saved view of the traces tab */
   readonly saved?: SavedView | undefined;
   /** The LogQL query of the logs view. When it is given, the logs view opens in its LogQL mode. */
@@ -27,19 +32,29 @@ export interface ViewLink {
 }
 
 /** The keys of a link in the search part of a URL, in the order of a written link */
-export const LINK_KEYS: readonly (keyof ViewLink)[] = ["tab", "service", "range", "saved", "logql", "promql", "traceql", "trace", "span"];
+export const LINK_KEYS: readonly (keyof ViewLink)[] = ["tab", "service", "range", "from", "to", "saved", "logql", "promql", "traceql", "trace", "span"];
 
 const TABS: readonly TabId[] = ["logs", "traces", "metrics", "profiles"];
 const SAVED_VIEWS: readonly SavedView[] = ["search", "traceql", "shape"];
 const TRACE_ID = /^[0-9a-f]{32}$/i;
 const SPAN_ID = /^[0-9a-f]{16}$/i;
 
+const MS = /^\d{1,15}$/;
+
+/** This function gives the absolute range of a link, or no range when `from` and `to` are not both valid. */
+const absoluteOf = (from: string | number | null | undefined, to: string | number | null | undefined): { from?: number; to?: number } => {
+  const a = typeof from === "number" ? from : from !== null && from !== undefined && MS.test(from) ? Number(from) : Number.NaN;
+  const b = typeof to === "number" ? to : to !== null && to !== undefined && MS.test(to) ? Number(to) : Number.NaN;
+  return Number.isSafeInteger(a) && Number.isSafeInteger(b) && a >= 0 && b - a >= MIN_RANGE_MS ? { from: a, to: b } : {};
+};
+
 const oneOf = <T extends string>(values: readonly T[], text: string | null): T | undefined => values.find((v) => v === text);
 
 /**
  * This function reads a link from the search part of a URL, with or without its `?`. It keeps only the valid fields:
  * a known tab, saved view and range preset, a non-empty service, trace ids of 32 and span ids of 16 hexadecimal
- * digits. It ignores the other keys of the search.
+ * digits. It keeps `from` and `to` only as a pair of times in milliseconds with `from` before `to`, and then it drops
+ * `range`. It ignores the other keys of the search.
  */
 export const readLink = (search: string): ViewLink => {
   const params = new URLSearchParams(search);
@@ -48,10 +63,12 @@ export const readLink = (search: string): ViewLink => {
   const span = params.get("span");
   const hasTrace = trace !== null && TRACE_ID.test(trace);
   const service = text("service");
+  const absolute = absoluteOf(params.get("from"), params.get("to"));
   const fields: ViewLink = {
     tab: oneOf(TABS, params.get("tab")),
     service: service === "" ? undefined : service,
-    range: RANGE_PRESETS.find((p) => p.id === params.get("range"))?.id,
+    range: absolute.from === undefined ? RANGE_PRESETS.find((p) => p.id === params.get("range"))?.id : undefined,
+    ...absolute,
     saved: oneOf(SAVED_VIEWS, params.get("saved")),
     logql: text("logql"),
     promql: text("promql"),
@@ -62,12 +79,17 @@ export const readLink = (search: string): ViewLink => {
   return Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)) as ViewLink;
 };
 
-/** This function writes a link as the search part of a URL, with no `?`. It writes each given field in the order of `LINK_KEYS`. */
+/**
+ * This function writes a link as the search part of a URL, with no `?`. It writes each given field in the order of
+ * `LINK_KEYS`. A valid absolute range takes the place of `range`. It writes `from` and `to` only as a valid pair.
+ */
 export const linkSearch = (link: ViewLink): string => {
   const params = new URLSearchParams();
+  const absolute = absoluteOf(link.from, link.to);
+  const fields: ViewLink = { ...link, from: absolute.from, to: absolute.to, range: absolute.from === undefined ? link.range : undefined };
   for (const key of LINK_KEYS) {
-    const value = link[key];
-    if (value !== undefined && !(key === "service" && value === "") && !(key === "span" && link.trace === undefined)) params.set(key, value);
+    const value = fields[key];
+    if (value !== undefined && !(key === "service" && value === "") && !(key === "span" && link.trace === undefined)) params.set(key, String(value));
   }
   return params.toString();
 };

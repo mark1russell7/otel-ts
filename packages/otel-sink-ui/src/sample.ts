@@ -315,7 +315,7 @@ const searchTraces = (nowMs: number, traces: readonly TraceRow[], params: SinkPa
 };
 
 /** The part of LogQL that the sample answers. A sink answers a larger part. */
-const SAMPLE_SUBSET = "The demo has no sink. Its sample answers only a stream selector, line filters and count_over_time with sum by (service)";
+const SAMPLE_SUBSET = "The demo has no sink. Its sample answers only a stream selector, line filters, label filters and count_over_time with sum by (service)";
 
 /** The parts of a query that the sample runs */
 interface SamplePlan {
@@ -323,6 +323,8 @@ interface SamplePlan {
   readonly selector: (record: LogRow) => boolean;
   /** The tests of the body of a record, from the line filters */
   readonly lines: readonly ((body: string) => boolean)[];
+  /** The tests of a record, from the label filters */
+  readonly labels: readonly ((record: LogRow) => boolean)[];
   /** The range of count_over_time and the labels of its series, or null for a log query */
   readonly metric: { readonly rangeMs: number; readonly byService: boolean } | null;
 }
@@ -349,8 +351,18 @@ const samplePlan = (query: string): SamplePlan => {
   } while (take(/,/) !== undefined);
   need(/\}/, "}");
   const lines: ((body: string) => boolean)[] = [];
-  for (let filter = take(/\|=|!=|\|~|!~/); filter !== undefined; filter = take(/\|=|!=|\|~|!~/)) {
+  const labels: ((record: LogRow) => boolean)[] = [];
+  // A line filter, or the `|` of a label filter: a label name and a matcher come after it. Other stages stay out.
+  const stage = /\|=|!=|\|~|!~|\|(?=\s*[A-Za-z_][A-Za-z0-9_]*\s*(?:=~|!~|!=|=(?!=)))/;
+  for (let filter = take(stage); filter !== undefined; filter = take(stage)) {
     const lineOp = filter[0];
+    if (lineOp === "|") {
+      // A label filter: a label of the record, an operator and a quoted value
+      const label = need(/[A-Za-z_][A-Za-z0-9_]*/, "a label filter such as code_function=\"handler0\"")[0];
+      const test = matcher();
+      labels.push((record) => test(sampleLabel(record, label)));
+      continue;
+    }
     const textAt = at();
     const text = quoted();
     const linePattern = lineOp.endsWith("~") ? regex(text, false, textAt) : undefined;
@@ -362,8 +374,8 @@ const samplePlan = (query: string): SamplePlan => {
     need(/\)/, ")");
     if (sum) need(/\)/, ")");
   }
-  if (at() < query.length) throw refusal(metric ? "the end of the query" : "a line filter |=, !=, |~ or !~", at());
-  return { selector: (record) => matchers.every((m) => m(record)), lines, metric: metric ? { rangeMs, byService } : null };
+  if (at() < query.length) throw refusal(metric ? "the end of the query" : "a line filter |=, !=, |~ or !~, or a label filter", at());
+  return { selector: (record) => matchers.every((m) => m(record)), lines, labels, metric: metric ? { rangeMs, byService } : null };
 };
 
 /**
@@ -406,7 +418,7 @@ const sampleLabels = (nowMs: number, logs: readonly LogRow[], params: SinkParams
 
 /**
  * The route `logql` of the sample. It answers only a small part of LogQL from the sample log records. The part is a
- * stream selector, line filters, and `count_over_time` with `sum` or `sum by (service)`. It refuses each other query with a
+ * stream selector, line filters, label filters with `=`, `!=`, `=~` or `!~`, and `count_over_time` with `sum` or `sum by (service)`. It refuses each other query with a
  * 400 answer, as a sink does. The text of the refusal says that the demo has no sink.
  */
 const sampleLogql = (nowMs: number, logs: readonly LogRow[], params: SinkParams): unknown => {
@@ -415,7 +427,7 @@ const sampleLogql = (nowMs: number, logs: readonly LogRow[], params: SinkParams)
   const plan = samplePlan(query);
   const window = sampleWindow(nowMs, params);
   const { since, until, limit, service } = window;
-  const match = (r: LogRow): boolean => (service === undefined || r.service === service) && plan.selector(r) && plan.lines.every((line) => line(r.body));
+  const match = (r: LogRow): boolean => (service === undefined || r.service === service) && plan.selector(r) && plan.lines.every((line) => line(r.body)) && plan.labels.every((label) => label(r));
   if (plan.metric === null) return { kind: "logs", records: logs.filter((r) => r.timeMs >= since && r.timeMs <= until && match(r)).slice(0, limit) };
   const { rangeMs, byService } = plan.metric;
   const matched = logs.filter(match);
