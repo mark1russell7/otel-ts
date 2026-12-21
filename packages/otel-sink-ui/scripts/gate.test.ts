@@ -82,6 +82,17 @@ describe("readGate", () => {
     expect(readGate(frame(FIT, [], tabs), "x", 390, "profiles").problems.slice(0, 2)).toEqual(["x: the flame graph shows no function", "x: the flame graph did not render"]);
   });
 
+  it("counts the edges of the service graph, and fails a graph with no edge or no service", () => {
+    const tabs = 'role="tab" role="tab" role="tab" role="tab"';
+    const drawn = `${tabs} <g data-node="a" transform="x"> <g data-node="b" transform="x"> <g data-edge="a>b"> <tr data-row="a>b" style="x">`;
+    expect(readGate(frame(FIT, [], drawn), "service-graph-390-dark", 390, "service-graph")).toMatchObject({ records: 1, charts: 1, problems: [] });
+    expect(readGate(frame(FIT, [], tabs), "x", 390, "service-graph").problems.slice(0, 3)).toEqual([
+      "x: the service graph shows no edge in its table",
+      "x: the service graph draws no edge",
+      "x: the service graph draws no service",
+    ]);
+  });
+
   it("counts the series of a LogQL metric query, and the mark and problem of a refused LogQL query", () => {
     const tabs = 'role="tab" role="tab" role="tab" role="tab"';
     const series = readGate(frame(FIT, [], `${tabs} class="u-over" <li data-series="a" style="x"> <li data-series="b" style="x">`), "logql-390-dark", 390, "logql");
@@ -98,7 +109,8 @@ describe("readGate", () => {
 
   it("counts the series of the metrics view, and the mark and problem of a refused PromQL query", () => {
     const view = 'role="tab" role="tab" role="tab" role="tab" data-view="metrics" data-testid="metric-picker"';
-    const series = readGate(frame(FIT, [], `${view} class="u-over" <li data-series="a" style="x"> <li data-series="b" style="x">`), "metrics-390-dark", 390, "metrics");
+    const legend = 'data-testid="series-unit" <span data-series-stats="">';
+    const series = readGate(frame(FIT, [], `${view} ${legend} class="u-over" <li data-series="a" style="x"> <li data-series="b" style="x">`), "metrics-390-dark", 390, "metrics");
     expect(series).toMatchObject({ records: 2, charts: 1, problems: [] });
     const problem = readGate(frame(FIT, [], `${view} data-testid="promql-problem" <mark style="x">o</mark>`), "promql-problem-390-dark", 390, "promql-problem");
     expect(problem).toMatchObject({ records: 1, charts: 1, problems: [] });
@@ -111,6 +123,8 @@ describe("readGate", () => {
       "x: the metrics chart did not render",
       "x: the metrics view did not render",
       "x: the metrics view shows no metric picker",
+      "x: the series of a picked metric show no unit",
+      "x: the legend shows no smallest, largest and last values",
     ]);
     expect(readGate(frame(FIT, [], `${tabs} data-view="metrics" data-testid="metric-picker"`), "x", 390, "promql-problem").problems).toEqual([
       "x: the PromQL problem has no mark at its position",
@@ -154,6 +168,16 @@ describe("readGate", () => {
       "x: the URL of the page does not hold traceql={ status = error }",
       "x: the URL of the page does not hold saved=traceql",
     ]);
+  });
+
+  it("passes a split view with two panes at 1280 and one pane at 390, and fails each other count of panes", () => {
+    const left = 'role="tab" role="tab" role="tab" role="tab" class="u-over" <li data-severity=1> data-pane="left"';
+    const both = `${left} data-pane="right" <li data-series="a" style="x">`;
+    const wide = { ...FIT, viewport: 1280, client: 1280, page: 1280 };
+    expect(readGate(frame(wide, [], both), "x", 1280, "split").problems).toEqual([]);
+    expect(readGate(frame(FIT, [], left), "x", 390, "split").problems).toEqual([]);
+    expect(readGate(frame(wide, [], left), "x", 1280, "split").problems).toEqual(["x: the right pane shows no metric series"]);
+    expect(readGate(frame(FIT, [], both), "x", 390, "split").problems).toEqual(["x: a screen of 390 px shows two panes"]);
   });
 
   it("fails a demo that did not render, and a page with no report", () => {

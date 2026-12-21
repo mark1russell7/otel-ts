@@ -1,37 +1,58 @@
 import { seedOf } from "@mark1russell7/rigor-generators";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { linkSearch, readLink, withLink, type ViewLink } from "./link.ts";
+import { linkSearch, readLink, withLink, type PaneLink, type ViewLink } from "./link.ts";
 import { RANGE_PRESETS } from "./model.ts";
 import { REFRESH_INTERVALS } from "./refresh.ts";
 import { firstSaved, firstTab } from "./start.ts";
 
 const hex = (length: number): fc.Arbitrary<string> => fc.string({ unit: fc.constantFrom(..."0123456789abcdefABCDEF"), minLength: length, maxLength: length });
 
-/** Any valid link: each field is absent or valid, and a span comes only with a trace */
-const anyLink: fc.Arbitrary<ViewLink> = fc
+const given = <T extends object>(fields: object): T => Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)) as T;
+
+/** Any valid pane of a link: each field is absent or valid, and a span comes only with a trace */
+const anyPane: fc.Arbitrary<PaneLink> = fc
   .record(
     {
       tab: fc.constantFrom("logs", "traces", "metrics", "profiles"),
       service: fc.string({ minLength: 1 }),
-      range: fc.constantFrom(...RANGE_PRESETS.map((p) => p.id)),
-      refresh: fc.constantFrom(...REFRESH_INTERVALS.filter((i) => i.ms > 0).map((i) => i.id)),
-      zone: fc.constantFrom("utc", "Europe/Berlin", "America/New_York", "Asia/Kolkata"),
-      saved: fc.constantFrom("search", "traceql", "shape"),
+      saved: fc.constantFrom("search", "traceql", "shape", "service-graph"),
       // A query text can hold each sign of a URL: & = ? # % + and spaces.
       logql: fc.string({ unit: fc.oneof(fc.constantFrom(..."&=?#%+ {}|\"'~"), fc.string({ unit: "grapheme", minLength: 1, maxLength: 1 })) }),
       promql: fc.string(),
       traceql: fc.string({ unit: "grapheme" }),
       trace: hex(32),
       span: hex(16),
-      // An absolute range: a start and a width of at least one second. It takes the place of the preset.
-      absolute: fc.tuple(fc.integer({ min: 0, max: 4_000_000_000_000 }), fc.integer({ min: 1000, max: 400 * 86_400_000 })),
     },
     { requiredKeys: [] },
   )
-  .map(({ absolute, ...link }) => (absolute === undefined ? link : { ...link, range: undefined, from: absolute[0], to: absolute[0] + absolute[1] }))
   .map((link) => (link.trace === undefined ? { ...link, span: undefined } : link))
-  .map((link) => Object.fromEntries(Object.entries(link).filter(([, v]) => v !== undefined)) as ViewLink);
+  .map((link) => given<PaneLink>(link));
+
+/** An absolute range: a start and a width of at least one second. It takes the place of the preset. */
+const anyAbsolute = fc.tuple(fc.integer({ min: 0, max: 4_000_000_000_000 }), fc.integer({ min: 1000, max: 400 * 86_400_000 }));
+
+/** The refresh and the zone of a link: each is absent or valid. The panes share them. */
+const anyShared = fc.record(
+  {
+    refresh: fc.constantFrom(...REFRESH_INTERVALS.filter((i) => i.ms > 0).map((i) => i.id)),
+    zone: fc.constantFrom("utc", "Europe/Berlin", "America/New_York", "Asia/Kolkata"),
+  },
+  { requiredKeys: [] },
+);
+
+/** Any valid link: a left pane, a preset, an absolute range or none, a refresh and a zone, and a right pane or none. The panes share the range, the refresh and the zone. */
+const anyLink: fc.Arbitrary<ViewLink> = fc
+  .tuple(
+    anyPane,
+    fc.option(fc.constantFrom(...RANGE_PRESETS.map((p) => p.id)), { nil: undefined }),
+    fc.option(anyAbsolute, { nil: undefined }),
+    anyShared,
+    fc.option(anyPane, { nil: undefined }),
+  )
+  .map(([pane, range, absolute, shared, split]) =>
+    given<ViewLink>(absolute === undefined ? { ...pane, range, ...shared, split } : { ...pane, from: absolute[0], to: absolute[0] + absolute[1], ...shared, split }),
+  );
 
 describe("the shareable link", () => {
   it("gives the same view back from the link of each view", () => {
@@ -61,6 +82,17 @@ describe("the shareable link", () => {
     expect(link).toBe("tab=traces&service=checkout&range=6h&traceql=%7B+status+%3D+error+%7D&trace=5eed00005eed00005eed00005eed0000&span=00000000abc00001");
     expect(withLink("", {})).toBe("");
     expect(withLink("?tab=logs&mode=light", {})).toBe("?mode=light");
+  });
+
+  it("holds the right pane of a split view in one key, with the rules of the left pane", () => {
+    const link = linkSearch({ tab: "logs", range: "6h", split: { tab: "metrics", promql: "up" } });
+    expect(link).toBe("tab=logs&range=6h&split=tab%3Dmetrics%26promql%3Dup");
+    expect(readLink(link)).toStrictEqual({ tab: "logs", range: "6h", split: { tab: "metrics", promql: "up" } });
+    // The panes share the range, and a right pane has no right pane.
+    expect(readLink(`split=${encodeURIComponent("range=7d&tab=alerts&trace=xyz&split=tab%3Dlogs")}`)).toStrictEqual({ split: {} });
+    // An absolute range is a part of the page, not of a pane.
+    expect(readLink(`from=5000&to=9000&split=${encodeURIComponent("from=1000&to=8000&tab=logs")}`)).toStrictEqual({ from: 5000, to: 9000, split: { tab: "logs" } });
+    expect(withLink(`?${link}`, { tab: "logs" })).toBe("?tab=logs");
   });
 
   it("drops the fields that are not valid, and the keys of other uses", () => {

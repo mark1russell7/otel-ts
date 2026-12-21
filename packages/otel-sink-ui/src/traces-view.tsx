@@ -3,8 +3,8 @@
  * A person menu shows when the traces carry persons (`enduser.id`): it keeps the traces of one person, for example the errors of one reader.
  * One trace shows as a waterfall of its spans, with a mark at each event of a span. A span opens its details: its times,
  * its attributes, its resource, its events, its links and its log records. A link opens the trace that it names, and the
- * trace view lists the spans of other traces that link to it. The saved view "TraceQL" shows the traces of a query, and
- * the saved view "Shape" shows the daily checks of the shape.
+ * trace view lists the spans of other traces that link to it. The saved view "TraceQL" shows the traces of a query,
+ * the saved view "Shape" shows the daily checks of the shape, and the saved view "Service graph" shows the calls between the services.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
 import { Alert, Badge, type BadgeColor, Button, Combobox, EmptyState, Input, RadioButtonGroup, Tooltip } from "@grafana/ui";
@@ -32,8 +32,13 @@ import {
 } from "./traces.ts";
 import { attributeEntries, countText, scopeText, severityName, type LogRow, type SavedView, type SinkQuery, type TimeRange } from "./model.ts";
 import { DetailHeading, LinkTo, Pairs, ResourceBlock, type Pair } from "./details.tsx";
+import { spanFields } from "./data-links.ts";
+import { WithLinks } from "./data-links-view.tsx";
 import { colorsOf, useTimeText, useLoad, usePages, useWidth } from "./shared.ts";
 import { OlderButton } from "./older-button.tsx";
+import { DownloadButtons } from "./download-buttons.tsx";
+import { spanTable, traceTable } from "./download.ts";
+import { ServiceGraphPanel } from "./service-graph-view.tsx";
 import { ShapeView } from "./shape-view.tsx";
 import { TraceqlView } from "./traceql-view.tsx";
 
@@ -78,6 +83,7 @@ const SAVED_VIEWS: { readonly label: string; readonly value: SavedView }[] = [
   { label: "Search", value: "search" },
   { label: "TraceQL", value: "traceql" },
   { label: "Shape", value: "shape" },
+  { label: "Service graph", value: "service-graph" },
 ];
 
 /** The traces view: the search, or the open trace */
@@ -94,7 +100,9 @@ const TraceSearch = (props: TracesProps): ReactNode => {
       <div style={{ marginTop: 12 }}>
         <RadioButtonGroup aria-label="Saved view" options={SAVED_VIEWS} value={saved} onChange={props.onSaved} size="sm" />
       </div>
-      {saved === "shape" ? (
+      {saved === "service-graph" ? (
+        <ServiceGraphPanel query={props.query} range={props.range} service={props.service} theme={theme} reload={props.reload} narrow={narrow} />
+      ) : saved === "shape" ? (
         <ShapeView query={props.query} theme={theme} reload={props.reload} now={props.now ?? Date.now} narrow={narrow} />
       ) : saved === "traceql" ? (
         <TraceqlView
@@ -170,6 +178,7 @@ const TraceList = ({ query, range, service, theme, reload, onTrace, narrow }: Tr
           Pick a longer range, another service or fewer filters.
         </EmptyState>
       ) : null}
+      {rows.length > 0 ? <DownloadButtons name="traces" table={() => traceTable(rows)} json={() => rows} /> : null}
       <TraceRows rows={rows} theme={theme} narrow={narrow} onTrace={onTrace} />
       <OlderButton pages={pages} noun="traces" />
     </div>
@@ -315,6 +324,7 @@ const TraceDetailView = ({ query, theme, reload, traceId, onTrace, span: firstSp
           Its spans can be older than the retention of the store, or not yet exported.
         </EmptyState>
       ) : null}
+      {load.state === "done" && spans.length > 0 ? <DownloadButtons name="trace" table={() => spanTable(spans)} json={() => load.data} /> : null}
       {spans.length > 0 ? (
         <div role="tree" aria-label="Span waterfall" style={{ fontSize: theme.typography.bodySmall.fontSize }}>
           <Ruler durationMs={fall.durationMs} theme={theme} narrow={narrow} />
@@ -500,21 +510,29 @@ const LIST: CSSProperties = { listStyle: "none", margin: 0, padding: 0, display:
 const SpanDetails = ({ span, offsetMs, theme, narrow, logs, here, stored, onFollow }: DetailsProps): ReactNode => {
   const at = useTimeText();
   const c = colorsOf(theme);
+  const fields = spanFields(span);
+  /** The value of a field with its data links under it */
+  const linked = (field: string, value: string): ReactNode => (
+    <WithLinks field={field} value={value} row={fields} theme={theme}>
+      {value}
+    </WithLinks>
+  );
   const facts: Pair[] = [
-    ["Service", span.service],
+    ["Service", linked("service", span.service)],
     ["Kind", span.kind === null ? "?" : (SPAN_KINDS[span.kind] ?? String(span.kind))],
     ["Status", span.status === SPAN_STATUS.error ? "error" : span.status === SPAN_STATUS.ok ? "ok" : "unset"],
     ...(span.statusMessage === null || span.statusMessage === "" ? [] : [["Status message", span.statusMessage] as const]),
     ["Start", `${at(span.startMs)} (+${durationText(offsetMs)})`],
     ["Duration", durationText(span.durationMs)],
-    ["Span id", span.spanId],
-    ["Parent id", span.parentId ?? "none"],
+    ["Trace id", linked("trace_id", span.traceId)],
+    ["Span id", linked("span_id", span.spanId)],
+    ["Parent id", span.parentId === null ? "none" : linked("parent_id", span.parentId)],
     ...(span.scope === null ? [] : [["Scope", scopeText(span.scope)] as const]),
   ];
   return (
     <div data-testid="span-details" style={{ padding: "8px 8px 12px", display: "grid", gap: 8 }}>
-      <Pairs pairs={[...facts, ...attributeEntries(span.attributes)]} theme={theme} narrow={narrow} />
-      <ResourceBlock resource={span.resource} theme={theme} narrow={narrow} />
+      <Pairs pairs={[...facts, ...attributeEntries(span.attributes).map(([key, text]): Pair => [key, linked(key, text)])]} theme={theme} narrow={narrow} />
+      <ResourceBlock resource={span.resource} theme={theme} narrow={narrow} renderValue={linked} />
       {span.events.length > 0 ? (
         <section data-testid="span-events" style={{ display: "grid", gap: 4 }}>
           <DetailHeading theme={theme}>Events ({span.events.length})</DetailHeading>

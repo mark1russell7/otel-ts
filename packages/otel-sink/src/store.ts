@@ -134,6 +134,14 @@ export const MIGRATIONS: readonly Migration[] = [
   // window (`at_ms`). The retention rules do not apply: the check keeps the newest runs (`SHAPE_RECORD_KEEP`).
   `CREATE TABLE shape_runs (at_ms INTEGER NOT NULL, service TEXT NOT NULL, measure TEXT NOT NULL, value REAL NOT NULL,
      PRIMARY KEY (at_ms, service, measure)) WITHOUT ROWID;`,
+  // The unit of each metric point, in the form of UCUM. The rows from before this step have no unit (null).
+  "ALTER TABLE points ADD COLUMN unit TEXT;",
+  // The exemplars of each metric point, as JSON text. The rows from before this step have none (null).
+  "ALTER TABLE points ADD COLUMN exemplars TEXT;",
+  // The index on the trace also holds the span id. The read of one span by its trace and its id is then one step of
+  // the index, not a read of each span of the trace. The service graph reads the parent of each call in this way. The
+  // index keeps its name, so the count of the indexes of a row stays the same.
+  "DROP INDEX spans_trace; CREATE INDEX spans_trace ON spans (trace_id, span_id);",
 ];
 
 /** The key of the size of the events of a rule in the table `sizes`: `event:` and the pattern of the rule */
@@ -441,6 +449,7 @@ const textBytes = (text: string | null): number => (text === null ? 0 : Buffer.b
  * The size that the store counts for a row: the bytes of its text, 8 bytes for each number, and 32 bytes for the row.
  * A row counts 8 bytes for the id of its resource and 8 for the id of its scope, not the bytes of the resource. The
  * table `resources` keeps each resource once. A span also counts its status message, its events and its links.
+ * A metric point also counts its exemplars.
  */
 export const ROW_OVERHEAD = 32;
 const contextBytes = (row: RowContext): number => (row.resource == null ? 0 : 8) + (row.scope == null ? 0 : 8);
@@ -470,7 +479,7 @@ const logBytes = (row: LogRow): number =>
   textBytes(row.eventName) +
   contextBytes(row);
 const pointBytes = (row: PointRow): number =>
-  ROW_OVERHEAD + 8 * 2 + textBytes(row.service) + textBytes(row.metric) + textBytes(row.attributes) + textBytes(row.histogram) + contextBytes(row);
+  ROW_OVERHEAD + 8 * 2 + textBytes(row.service) + textBytes(row.metric) + textBytes(row.attributes) + textBytes(row.histogram) + textBytes(row.unit ?? null) + textBytes(row.exemplars ?? null) + contextBytes(row);
 /**
  * A sample counts the bytes of its stack, as if the store kept a copy of the stack for each sample. The table `stacks`
  * keeps each stack once, so the count is an upper bound of the bytes on disk, and the hard limit holds.
@@ -526,7 +535,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
   const insertLog = db.prepare(`INSERT INTO logs (${LOG_FIELDS}, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const insertEvent = db.prepare(`INSERT INTO events (${LOG_FIELDS}, rule, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const insertPoint = db.prepare(
-    "INSERT INTO points (time_ns, service, metric, attributes, value, histogram, resource_id, scope_id, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO points (time_ns, service, metric, attributes, value, histogram, unit, exemplars, resource_id, scope_id, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   );
   const insertProfile = db.prepare(
     `INSERT INTO profiles (profile_id, service, time_ns, duration_ns, sample_type, sample_unit, period, resource_id, scope_id, bytes)
@@ -928,7 +937,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
           }
           for (const r of rows.points ?? []) {
             const [resourceId, scopeId] = ids(r);
-            insertPoint.run(r.timeNs, r.service, r.metric, r.attributes, r.value, r.histogram, resourceId, scopeId, pointBytes(r));
+            insertPoint.run(r.timeNs, r.service, r.metric, r.attributes, r.value, r.histogram, r.unit ?? null, r.exemplars ?? null, resourceId, scopeId, pointBytes(r));
           }
           // The ids of the stacks of one insert stay in `stackIds`, so each stack costs one lookup for each insert
           const stackIds = new Map<string, number>();

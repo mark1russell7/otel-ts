@@ -218,6 +218,7 @@ KeyValue: dist/otlp-json.d.ts#KeyValue
 LogsExport: dist/otlp-json.d.ts#LogsExport
 MetricsExport: dist/otlp-json.d.ts#MetricsExport
 Nanos: dist/otlp-json.d.ts#Nanos
+OtlpExemplar: dist/otlp-json.d.ts#OtlpExemplar
 OtlpHistogramPoint: dist/otlp-json.d.ts#OtlpHistogramPoint
 OtlpKeyValueAndUnit: dist/otlp-json.d.ts#OtlpKeyValueAndUnit
 OtlpLogRecord: dist/otlp-json.d.ts#OtlpLogRecord
@@ -1053,6 +1054,16 @@ export interface MetricsExport {
 ### dist/otlp-json.d.ts#Nanos
 export type Nanos = string | number | undefined;
 
+### dist/otlp-json.d.ts#OtlpExemplar
+export interface OtlpExemplar {
+    readonly timeUnixNano?: Nanos;
+    readonly asDouble?: number;
+    readonly asInt?: string | number;
+    readonly traceId?: string;
+    readonly spanId?: string;
+    readonly filteredAttributes?: readonly KeyValue[];
+}
+
 ### dist/otlp-json.d.ts#OtlpHistogramPoint
 export interface OtlpHistogramPoint {
     readonly timeUnixNano?: Nanos;
@@ -1061,6 +1072,7 @@ export interface OtlpHistogramPoint {
     readonly sum?: number;
     readonly explicitBounds?: readonly number[];
     readonly bucketCounts?: readonly (string | number)[];
+    readonly exemplars?: readonly OtlpExemplar[];
 }
 
 ### dist/otlp-json.d.ts#OtlpKeyValueAndUnit
@@ -1107,6 +1119,7 @@ export interface OtlpNumberPoint {
     readonly attributes?: readonly KeyValue[];
     readonly asDouble?: number;
     readonly asInt?: string | number;
+    readonly exemplars?: readonly OtlpExemplar[];
 }
 
 ### dist/otlp-json.d.ts#OtlpProfile

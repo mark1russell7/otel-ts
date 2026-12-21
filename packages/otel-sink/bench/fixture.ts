@@ -136,7 +136,10 @@ export interface StatementPlan {
   readonly statement: string;
   /** The detail of each step of the plan, for example `SEARCH spans USING INDEX spans_trace (trace_id=?)` */
   readonly steps: readonly string[];
-  /** The steps that read each row of a table or of an index: a `SCAN`, not a `SEARCH` */
+  /**
+   * The steps that read each row of a table or of an index of the store: a `SCAN`, not a `SEARCH`. A scan of a table
+   * that the statement makes (a `MATERIALIZE` step or a subquery) reads only the rows of the statement, so it is not here.
+   */
   readonly scans: readonly string[];
 }
 
@@ -146,5 +149,8 @@ export function statementPlan(db: DatabaseSync, statement: string, sql: string, 
     .prepare(`EXPLAIN QUERY PLAN ${sql}`)
     .all(...(params as never[]))
     .map((row) => String(row["detail"]));
-  return { statement, steps, scans: steps.filter((step) => step.startsWith("SCAN ")) };
+  const made = new Set(steps.flatMap((step) => (step.startsWith("MATERIALIZE ") ? [step.slice("MATERIALIZE ".length)] : [])));
+  const target = (step: string): string => step.slice("SCAN ".length).split(" ")[0] ?? "";
+  const scans = steps.filter((step) => step.startsWith("SCAN ") && !step.startsWith("SCAN (subquery-") && !made.has(target(step)));
+  return { statement, steps, scans };
 }

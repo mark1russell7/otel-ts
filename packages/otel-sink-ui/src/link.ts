@@ -1,7 +1,7 @@
 /**
- * The shareable link of the page: the tab, the service, the time range, the saved view, the query texts and the open
- * trace as the search part of a URL. The page writes its view into the link, and opens the same view from it. It has
- * no React and no browser API, so the tests run it in Node.js.
+ * The shareable link of the page: the tab, the service, the time range, the saved view, the query texts, the open
+ * trace and the right pane of a split view as the search part of a URL. The page writes its view into the link, and
+ * opens the same view from it. It has no React and no browser API, so the tests run it in Node.js.
  */
 import { RANGE_PRESETS, type SavedView, type TabId } from "./model.ts";
 import { CALENDAR_RANGES, MIN_RANGE_MS } from "./range.ts";
@@ -35,13 +35,18 @@ export interface ViewLink {
   readonly trace?: string | undefined;
   /** The span of the open trace whose details are open: 16 hexadecimal digits. A span with no trace is not a part of a link. */
   readonly span?: string | undefined;
+  /** The right pane of a split view. When it is given, the page opens two panes, and the other fields are the left pane. */
+  readonly split?: PaneLink | undefined;
 }
 
+/** The view of one pane of a split view: each field of a link but the time range, the refresh and the zone, which the two panes share */
+export type PaneLink = Omit<ViewLink, "range" | "from" | "to" | "refresh" | "zone" | "split">;
+
 /** The keys of a link in the search part of a URL, in the order of a written link */
-export const LINK_KEYS: readonly (keyof ViewLink)[] = ["tab", "service", "range", "from", "to", "refresh", "zone", "saved", "logql", "promql", "traceql", "trace", "span"];
+export const LINK_KEYS: readonly (keyof ViewLink)[] = ["tab", "service", "range", "from", "to", "refresh", "zone", "saved", "logql", "promql", "traceql", "trace", "span", "split"];
 
 const TABS: readonly TabId[] = ["logs", "traces", "metrics", "profiles"];
-const SAVED_VIEWS: readonly SavedView[] = ["search", "traceql", "shape"];
+const SAVED_VIEWS: readonly SavedView[] = ["search", "traceql", "shape", "service-graph"];
 const TRACE_ID = /^[0-9a-f]{32}$/i;
 const SPAN_ID = /^[0-9a-f]{16}$/i;
 
@@ -60,35 +65,47 @@ const zoneOf = (text: string | null | undefined): string | undefined =>
 
 const oneOf = <T extends string>(values: readonly T[], text: string | null): T | undefined => values.find((v) => v === text);
 
-/**
- * This function reads a link from the search part of a URL, with or without its `?`. It keeps only the valid fields:
- * a known tab, saved view and range preset or calendar range, a non-empty service, trace ids of 32 and span ids of 16 hexadecimal
- * digits. It keeps `from` and `to` only as a pair of times in milliseconds with `from` before `to`, and then it drops
- * `range`. It ignores the other keys of the search.
- */
-export const readLink = (search: string): ViewLink => {
-  const params = new URLSearchParams(search);
+/** This function gives the fields of an object that have a value. */
+const given = <T extends object>(fields: T): T => Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)) as T;
+
+/** This function reads the valid fields of one pane from the keys of a search. */
+const readPane = (params: URLSearchParams): PaneLink => {
   const text = (key: string): string | undefined => params.get(key) ?? undefined;
   const trace = params.get("trace");
   const span = params.get("span");
   const hasTrace = trace !== null && TRACE_ID.test(trace);
   const service = text("service");
-  const absolute = absoluteOf(params.get("from"), params.get("to"));
-  const fields: ViewLink = {
+  return given<PaneLink>({
     tab: oneOf(TABS, params.get("tab")),
     service: service === "" ? undefined : service,
-    range: absolute.from === undefined ? [...RANGE_PRESETS, ...CALENDAR_RANGES].find((p) => p.id === params.get("range"))?.id : undefined,
-    ...absolute,
-    refresh: REFRESH_INTERVALS.find((i) => i.ms > 0 && i.id === params.get("refresh"))?.id,
-    zone: zoneOf(params.get("zone")),
     saved: oneOf(SAVED_VIEWS, params.get("saved")),
     logql: text("logql"),
     promql: text("promql"),
     traceql: text("traceql"),
     trace: hasTrace ? trace : undefined,
     span: hasTrace && span !== null && SPAN_ID.test(span) ? span : undefined,
-  };
-  return Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)) as ViewLink;
+  });
+};
+
+/**
+ * This function reads a link from the search part of a URL, with or without its `?`. It keeps only the valid fields:
+ * a known tab, saved view and range preset or calendar range, a non-empty service, trace ids of 32 and span ids of 16
+ * hexadecimal digits. It keeps `from` and `to` only as a pair of times in milliseconds with `from` before `to`, and then
+ * it drops `range`. The key `split` holds the search of the right pane, with the same rules and no time range, refresh
+ * or zone. It ignores the other keys of the search.
+ */
+export const readLink = (search: string): ViewLink => {
+  const params = new URLSearchParams(search);
+  const absolute = absoluteOf(params.get("from"), params.get("to"));
+  const split = params.get("split");
+  return given<ViewLink>({
+    ...readPane(params),
+    range: absolute.from === undefined ? [...RANGE_PRESETS, ...CALENDAR_RANGES].find((p) => p.id === params.get("range"))?.id : undefined,
+    ...absolute,
+    refresh: REFRESH_INTERVALS.find((i) => i.ms > 0 && i.id === params.get("refresh"))?.id,
+    zone: zoneOf(params.get("zone")),
+    split: split === null ? undefined : readPane(new URLSearchParams(split)),
+  });
 };
 
 /**
@@ -107,7 +124,8 @@ export const linkSearch = (link: ViewLink): string => {
     zone: zoneOf(link.zone),
   };
   for (const key of LINK_KEYS) {
-    const value = fields[key];
+    // The right pane is a search of its own, as the value of one key.
+    const value = key === "split" ? link.split && linkSearch(link.split) : fields[key];
     if (value !== undefined && !(key === "service" && value === "") && !(key === "span" && link.trace === undefined)) params.set(key, String(value));
   }
   return params.toString();

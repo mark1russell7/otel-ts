@@ -42,6 +42,7 @@ import { profileRows, type ProfilesExport } from "./profile-otlp.ts";
 import { flame, flameWindowProblems, profiles, type FlameWindow } from "./profiles.ts";
 import { GRAFANA_ROUTES, QUERY_ROUTES } from "./routes.ts";
 import { grafanaAnswer, grafanaRouteOf, type GrafanaReply } from "./grafana.ts";
+import { serviceGraph, serviceGraphWindowProblems } from "./service-graph.ts";
 import { traceShape } from "./shape.ts";
 import { shapeRecord } from "./shape-check.ts";
 import type { Rows, Store } from "./store.ts";
@@ -364,6 +365,7 @@ const problemsOf = (route: (typeof QUERY_ROUTES)[number], url: string | undefine
   if (route === "GET /api/promql") return promqlWindowProblems(promqlWindowOf(url, nowMs), nowMs);
   if (route === "GET /api/traceql") return traceqlWindowProblems(traceqlWindowOf(url, nowMs));
   if (route === "GET /api/flame") return flameWindowProblems(flameWindowOf(url, nowMs));
+  if (route === "GET /api/service-graph") return serviceGraphWindowProblems(window, nowMs);
   return windowProblems(window);
 };
 
@@ -494,6 +496,8 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   http.mount(query("GET /api/trace-shape", (window) => traceShape(store().db, window), now));
   // The ratchet of each measure of the shape over the record of the daily checks, and its losses
   http.mount(query("GET /api/trace-shape/ratchet", () => shapeRecord(store().db), now));
+  // The service graph: the calls between the services, with the rate, the errors and the p95 of each edge
+  http.mount(query("GET /api/service-graph", (window, _req, nowMs) => serviceGraph(store().db, window, nowMs), now));
   // A LogQL query: log records, or series on a step. Each query compiles to one SQLite query.
   http.mount(query("GET /api/logql", (window, req, nowMs) => logql(store().db, { ...logqlWindowOf(req.url, 0), ...window }, nowMs), now));
   // A PromQL query: series on a step, or one point of each series at a time. Each query compiles to one SQLite query.

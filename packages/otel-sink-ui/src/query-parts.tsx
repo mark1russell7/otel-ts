@@ -1,16 +1,19 @@
 /**
  * The parts that the two query views share: the LogQL mode of the logs view and the metrics view. They are the query
  * box with its example queries, the problem of a refused query with a mark at its position, and the chart of the
- * series with the list of their labels.
+ * series with the list of their labels, their smallest, largest and last values, and their unit.
  */
 import { applyFieldOverrides, dateTime, FieldColorModeId, FieldType, toDataFrame, type DataFrame, type GrafanaTheme2 } from "@grafana/data";
 import { GraphDrawStyle, LegendDisplayMode, VisibilityMode } from "@grafana/schema";
 import { Button, EmptyState, Input, TimeSeries } from "@grafana/ui";
 import { useContext, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { seriesTable, valueText, type QueryExample, type SeriesResult, type SeriesRow, type TimeRange } from "./model.ts";
+import { seriesStats, seriesTable, type QueryExample, type SeriesResult, type SeriesRow, type TimeRange } from "./model.ts";
 import { colorsOf, ZoneContext } from "./shared.ts";
+import { DownloadButtons } from "./download-buttons.tsx";
+import { seriesDownloadTable } from "./download.ts";
 import { durationText } from "./traces.ts";
 import { ChartZoom } from "./zoom.tsx";
+import { grafanaUnit, unitValueText } from "./units.ts";
 
 /** This function gives the name of a series from its labels, in the form of the query language of a view. */
 export type SeriesNamer = (labels: Readonly<Record<string, string>>) => string;
@@ -248,14 +251,22 @@ interface SeriesProps {
   readonly name: SeriesNamer;
   /** The test id of the chart with its list */
   readonly testId: string;
+  /** The unit of the values in the form of UCUM, for example `s` or `By`, when the view knows it */
+  readonly unit?: string | undefined;
   /** More help under the text of an answer with no series */
   readonly children?: ReactNode;
 }
 
-/** The series of a query: one chart, and the list of the series with their labels, colors, last and largest values */
-export const SeriesChart = ({ series, range, theme, width, narrow, name, testId, children }: SeriesProps): ReactNode => {
+/**
+ * The series of a query: one chart, and the list of the series as its legend. Each series shows its color, its labels,
+ * and its smallest, largest and last values. With a unit, the axis and each value show it.
+ */
+export const SeriesChart = ({ series, range, theme, width, narrow, name, testId, unit, children }: SeriesProps): ReactNode => {
   const zone = useContext(ZoneContext);
-  const frames = useMemo(() => seriesFrames(series, theme, name, LINE_STYLE, undefined, zone), [series, theme, name, zone]);
+  const frames = useMemo(
+    () => seriesFrames(series, theme, name, LINE_STYLE, unit === undefined ? undefined : grafanaUnit(unit), zone),
+    [series, theme, name, unit, zone],
+  );
   const c = colorsOf(theme);
   if (series.length === 0) {
     return (
@@ -281,11 +292,15 @@ export const SeriesChart = ({ series, range, theme, width, narrow, name, testId,
           {(config) => <ChartZoom config={config} />}
         </TimeSeries>
       ) : null}
+      <DownloadButtons name="series" table={() => seriesDownloadTable(series, name)} json={() => series} />
+      {unit === undefined ? null : (
+        <p data-testid="series-unit" style={{ margin: "8px 0 0", color: c.muted, fontSize: theme.typography.bodySmall.fontSize }}>
+          Unit: <code style={{ fontFamily: theme.typography.fontFamilyMonospace }}>{unit}</code>
+        </p>
+      )}
       <ul aria-label="Series" style={{ listStyle: "none", margin: "8px 0 0", padding: 0, fontSize: theme.typography.bodySmall.fontSize }}>
         {series.map((s, i) => {
-          const values = s.points.map((p) => p.value);
-          const largest = values.length === 0 ? 0 : Math.max(...values);
-          const last = values.at(-1);
+          const stats = seriesStats(s.points);
           return (
             <li
               key={name(s.labels)}
@@ -296,8 +311,10 @@ export const SeriesChart = ({ series, range, theme, width, narrow, name, testId,
                 <span aria-hidden="true" style={{ width: 12, height: 3, borderRadius: 1, flex: "0 0 auto", background: theme.visualization.getColorByName(colorOf(i)) }} />
                 <span style={{ fontFamily: theme.typography.fontFamilyMonospace, overflowWrap: "anywhere", minWidth: 0 }}>{name(s.labels)}</span>
               </span>
-              <span style={{ color: c.muted, fontFamily: theme.typography.fontFamilyMonospace }}>
-                last {last === undefined ? "none" : valueText(last)} · max {valueText(largest)}
+              <span data-series-stats="" style={{ color: c.muted, fontFamily: theme.typography.fontFamilyMonospace }}>
+                {stats === undefined
+                  ? "no points"
+                  : `min ${unitValueText(stats.min, unit)} · max ${unitValueText(stats.max, unit)} · last ${unitValueText(stats.last, unit)}`}
               </span>
             </li>
           );

@@ -72,7 +72,7 @@ if (gzip > GZIP_LIMIT) {
 // shareable link of the view, and the demo keeps the URL current: ?tab=logs|traces|metrics|profiles, ?service=<name>,
 // ?range=15m|1h|6h|24h|7d, ?trace=<trace id> and ?span=<span id> to open one trace and the details of one of its spans,
 // ?logql=<query> to run one LogQL query in the logs view, ?promql=<query> to open the metrics view and run one PromQL
-// query, ?traceql=<query> to open the saved view "TraceQL" and run one TraceQL query, ?saved=search|traceql|shape.
+// query, ?traceql=<query> to open the saved view "TraceQL" and run one TraceQL query, ?saved=search|traceql|shape|service-graph.
 writeFileSync(
   join(out, "demo.html"),
   `<!doctype html>

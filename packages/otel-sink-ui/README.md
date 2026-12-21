@@ -20,6 +20,11 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   each view reads its data again, as the button Reload does. A preset range then moves to the new time, so a panel
   shows the new records. An absolute range keeps its times. A hidden tab skips the refresh, and reads again at once when it shows again. A tick that comes while a load runs is skipped, so slow loads do not pile up. The logs view also has the
   live tail. The timer runs on a clock of `@mark1russell7/algebra/clock`, and a test gives it a fake clock.
+- the downloads: the buttons CSV and JSON save the rows of a view as a file, with no query. They are on the log
+  records, the chart series, the trace search, one trace, the TraceQL results, the flame graph and the shape checks. The
+  files of a list of pages have the rows that the view loaded. The CSV file is RFC 4180 with a byte order mark, and
+  its times are in UTC. A text that starts with `=`, `+`, `-`, `@`, a tab or a line break gets a `'` first, so a
+  spreadsheet does not run it as a formula. The JSON file has each value as the view has it.
 - the logs view: a filter by least severity, the log volume by severity as stacked bars, and the records with the newest
   first. A click on a bar sets the time range of the page to the bucket of that bar, and a preset leaves that range.
   A bar of less than 1 s gives no range.
@@ -62,9 +67,15 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   its limit and its state: gain, hold, loss or too few runs. A measure of a service that stopped its traces shows as quiet,
   with its count of runs with no reading. A quiet measure is a loss. The services with a loss come first. The view shows the age
   of the newest check, and marks it stale after 25 hours and 5 minutes.
+- the saved view "Service graph" of the traces view: the service graph of the time range from the route `service-graph` of the
+  sink. Each service is a box with its count of spans and errors. Each call from one service to another is an arrow.
+  The width of an arrow follows its count of calls, and an arrow with errors is red. A table gives the rate, the error
+  share, the p50 and the p95 of each edge. The service picker keeps the edges of one service.
 - the metrics view: a picker of the metric names of the sink, and one query box for its route `promql`, with example
   queries. The names come from the route `names`. A picked metric fills the box with the query of its largest value
-  by service, and runs it. The series show as lines on one chart, with the labels of each series. The time range and the
+  by service, and runs it. The series show as lines on one chart. The legend shows the labels of each series, and its
+  smallest, largest and last values. The query of a picked metric shows the unit of the metric on the axis and on each
+  value, for example `1.50 MiB` for the unit `By`. The unit needs an otel-sink later than 0.4.17. The time range and the
   service of the frame apply to the query. The view shows the problem of a refused query, and marks its position in
   the query.
 - the profiles view: the flame graph of the CPU profiles of the time range and the service, from the route `flame`. The
@@ -135,7 +146,7 @@ The bundle needs no `unsafe-eval` in the content security policy of the page. Th
 shows the views on sample data: `?mode=light`, `?tab=traces` and `?now=<ms>` change it. `?trace=<trace id>` opens one
 trace, and `?span=<span id>` opens the details of one of its spans. `?logql=<query>` sends one LogQL query from the logs
 view. `?promql=<query>` opens the metrics view and sends one PromQL query. `?saved=shape` opens the saved view "Shape"
-of the traces, and `?saved=traceql` opens the saved view "TraceQL". `?traceql=<query>` opens the saved view "TraceQL" and
+of the traces, `?saved=service-graph` opens the saved view "Service graph", and `?saved=traceql` opens the saved view "TraceQL". `?traceql=<query>` opens the saved view "TraceQL" and
 sends one TraceQL query. The options `trace`, `span`, `logql`, `promql`, `traceql` and `saved` of `mount` do the same.
 With `promql` and no `tab`, the page opens the Metrics tab. With `saved` or `traceql` and no `tab`, the page opens the
 Traces tab.
@@ -344,11 +355,24 @@ Each call of the store gets a third argument: `{ traceparent, operation }`. Send
 the store and the page join one trace. A failed call shows as a record with the operation, the problem and the trace id.
 The option `onFailure` gets each record.
 
+## Split view
+
+On a page of 800 px or more, the button Split opens a second pane at the right, with a copy of the view. Each pane has
+its own tab, service, queries and open trace. The two panes share the time range, Reload and the theme. The button Close
+of a pane keeps the other pane.
+
+A page of less than 800 px, for example on a phone, shows only the left pane and no button Split. It keeps the right pane
+in the link, so a wider screen shows both panes.
+
+The option `split` of `mount` opens the right pane: `{ tab: "metrics", promql: "up" }`. The other options are the left
+pane.
+
 ## Shareable link
 
 The URL of the demo is a shareable link of the view. `?service=<name>` and `?range=5m|15m|30m|1h|3h|6h|12h|24h|2d|7d|30d` set the service and
 the time range. `?refresh=5s|10s|30s|1m|5m|15m|30m|1h|2h|1d` sets the auto refresh, and `?zone=utc` or `?zone=Europe/Berlin` sets the time zone. `?from=<ms>&to=<ms>` sets an absolute range in milliseconds since the epoch, in place of the preset. After each change of the view, the demo writes the tab, the service, the range, the saved view, the
-query texts and the open trace into the URL. A person who opens that URL gets the same view.
+query texts and the open trace into the URL. A person who opens that URL gets the same view. In a split view, the key
+`split` holds the right pane as a search of its own.
 
 A page sets the option `link: true` of `mount` to get the same link. The views then read their first view from the URL,
 before the other options. They write each change into the URL with `history.replaceState`, and they keep the other keys
@@ -368,6 +392,64 @@ The demo has no sink. Its sample answers only a small part of each query languag
   result, with `by (labels)`. The sample metrics are four metrics of the Node.js runtime, from three services.
 - TraceQL: span sets with conditions and `&&`, the operator `>` between span sets, and `select`. A test gives the sample
   spans to a real sink, and the two answers must be the same.
+
+## Links
+
+A value in the details of a log record or of a span can open a related page. The option `links` of `mount` has three
+kinds of links:
+
+- `data`: links on the values of some fields, for example `service`, `trace_id`, `span_id` or an attribute key. The
+  name `*` gives each field.
+- `panels`: links in the header of one view, for example a runbook of the logs view.
+- `page`: links in the header of the page, as the dashboard links of Grafana.
+
+```ts
+mount(element, {
+  query,
+  link: true,
+  variables: { env: "prod" },
+  links: {
+    data: [
+      { title: "PR ${__value.raw}", fields: ["pr"], url: "https://github.com/o/r/pull/${__value.raw}", newTab: true },
+      { title: "Logs of the trace", fields: ["trace_id"], explore: { tab: "logs", logql: '{trace_id="${__value.raw}"}' } },
+    ],
+    panels: [{ title: "Runbook", panel: "logs", url: "https://runbook.example/${env}" }],
+    page: [{ title: "Board", url: "https://grafana.example/d/abc", keepTime: true, keepVariables: true }],
+  },
+});
+```
+
+Each title, URL and query is a template. A template uses these variables:
+
+| Variable | Value |
+| --- | --- |
+| `${__value.raw}`, `${__value.text}` | the value of a data link |
+| `${__field.name}` | the name of the field of a data link |
+| `${__data.fields.<name>}` | a field of the row of the value, for example `${__data.fields.trace_id}` |
+| `${__from}`, `${__to}` | the time range in milliseconds. The formats `date`, `date:iso` and `date:seconds` change the text. |
+| `${__url_time_range}` | `from=<ms>&to=<ms>`, for the query of a URL |
+| `${service}`, `${tab}` | the service filter and the open tab of the pane of the link |
+| `${<name>}` | a variable of the option `variables` |
+
+In a URL, the page encodes each value for a URL. The format `raw` (`${__value.raw:raw}`) writes the value as it is. In a
+query, the page writes each value as it is. A template keeps the text of an unknown variable, so a mistake shows in
+the link. The page shows no link for a URL with a scheme other than `http`, `https` and `mailto`. An absolute `http` or `https` URL must parse, and `safeUrl` gives its `URL.href`, as `safeUrl` of the sink does.
+
+A link with `explore` is an internal link. It opens a view of the page with a tab, a service and a query, and with the
+same time range. In a split view, an internal link opens in the pane that has the link, and the other pane stays. A page
+link of the header opens in the left pane. With `link: true`, its URL opens the same view in a new tab. An external link with `keepTime` gets the
+keys `from` and `to`, and with `keepVariables` it gets a key `var-<name>` for each variable.
+
+The page adds two data links on each service: the traces and the logs of that service. The option `defaults: false`
+removes them. The root entry has the functions of the links with no browser API: `resolveLink`, `linkText`,
+`exploreView`, `safeUrl`, `dataLinksOf`, `panelLinksOf`, `logFields` and `spanFields`.
+
+`linkText` is the one filler of the templates of the views. A link of one value gives only the value, with no time
+range and no variables:
+
+```ts
+const href = safeUrl(linkText("https://shop.example/orders/${__value.raw}", { value: "7" }, "url"));
+```
 
 ## Use with a bundler
 
@@ -406,6 +488,7 @@ page has the policy of a site page. The CI fails in these conditions:
 - a panel of the sample dashboard does not draw, or fails. The dashboard opens in a taller screen, so the screenshot
   shows each panel type.
 - the page is wider than its screen, or a form control is wider than its box.
+- a split view does not show two panes at 1280 px, or shows two panes at 390 px.
 - the page asks for a file that the bundle does not have.
 - the page makes a request to another origin.
 - the policy refuses a script.

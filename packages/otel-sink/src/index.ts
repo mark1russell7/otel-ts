@@ -25,6 +25,7 @@ export {
   type LogsExport,
   type MetricsExport,
   type Nanos,
+  type OtlpExemplar,
   type OtlpHistogramPoint,
   type OtlpLogRecord,
   type OtlpMetric,
@@ -54,6 +55,7 @@ export * from "./traceql.ts";
 export * from "./retention.ts";
 export * from "./slo.ts";
 export * from "./shape.ts";
+export * from "./service-graph.ts";
 export * from "./shape-ratchet.ts";
 export * from "./shape-check.ts";
 export * from "./shape-floor.ts";

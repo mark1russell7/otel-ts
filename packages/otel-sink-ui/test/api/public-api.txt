@@ -76,6 +76,16 @@ JsonSchema: dist/panel-types.d.ts#JsonSchema
 BROWSER_ZONE: dist/time-zone.d.ts#BROWSER_ZONE
 CALENDAR_RANGES: dist/range.d.ts#CALENDAR_RANGES
 CalendarRange: dist/range.d.ts#CalendarRange
+DEFAULT_DATA_LINKS: dist/data-links.d.ts#DEFAULT_DATA_LINKS
+DataLink: dist/data-links.d.ts#DataLink
+ExploreTemplate: dist/data-links.d.ts#ExploreTemplate
+FillMode: dist/data-links.d.ts#FillMode
+GRAPH_BOX: dist/service-graph.d.ts#GRAPH_BOX
+GRAPH_EDGE_LIMIT: dist/service-graph.d.ts#GRAPH_EDGE_LIMIT
+GRAPH_MAX_RANGE_MS: dist/service-graph.d.ts#GRAPH_MAX_RANGE_MS
+GraphEdge: dist/service-graph.d.ts#GraphEdge
+GraphLayout: dist/service-graph.d.ts#GraphLayout
+GraphNode: dist/service-graph.d.ts#GraphNode
 LABEL_LIMIT: dist/labels.d.ts#LABEL_LIMIT
 LANG_TITLES: dist/panel-query.d.ts#LANG_TITLES
 LABEL_NAME: dist/variables.d.ts#LABEL_NAME
@@ -95,7 +105,10 @@ LegendOptions: dist/field-options.d.ts#LegendOptions
 Level: dist/panel-types.d.ts#Level
 LibraryPanel: dist/dashboard-manage.d.ts#LibraryPanel
 LibraryPanelRef: dist/dashboard.d.ts#LibraryPanelRef
+LinkOptions: dist/data-links.d.ts#LinkOptions
+LinkScope: dist/data-links.d.ts#LinkScope
 LinkTarget: dist/traces.d.ts#LinkTarget
+LinkTemplate: dist/data-links.d.ts#LinkTemplate
 LinkedBy: dist/traces.d.ts#LinkedBy
 LogFilter: dist/model.d.ts#LogFilter
 LogRow: dist/model.d.ts#LogRow
@@ -140,6 +153,9 @@ PanelTypeId: dist/panel-types.d.ts#PanelTypeId
 PanelUnit: dist/field-options.d.ts#PanelUnit
 Playlist: dist/dashboard-manage.d.ts#Playlist
 PlaylistItem: dist/dashboard-manage.d.ts#PlaylistItem
+PaneLink: dist/link.d.ts#PaneLink
+PanelLink: dist/data-links.d.ts#PanelLink
+PlacedNode: dist/service-graph.d.ts#PlacedNode
 PromqlFilter: dist/metrics.d.ts#PromqlFilter
 QUERY_LANGS: dist/panel-query.d.ts#QUERY_LANGS
 QUERY_SNIPPETS: dist/panel-query.d.ts#QUERY_SNIPPETS
@@ -165,6 +181,7 @@ Refresh: dist/dashboard.d.ts#Refresh
 RefreshOptions: dist/dashboard.d.ts#RefreshOptions
 RefreshInterval: dist/refresh.d.ts#RefreshInterval
 RefreshOptions: dist/refresh.d.ts#RefreshOptions
+ResolvedLink: dist/data-links.d.ts#ResolvedLink
 Resource: dist/model.d.ts#Resource
 SERIES_LIMIT: dist/metrics.d.ts#SERIES_LIMIT
 SERVICE_LABEL: dist/labels.d.ts#SERVICE_LABEL
@@ -180,7 +197,9 @@ Scope: dist/model.d.ts#Scope
 SeriesPoint: dist/model.d.ts#SeriesPoint
 SeriesResult: dist/model.d.ts#SeriesResult
 SeriesRow: dist/model.d.ts#SeriesRow
+SeriesStats: dist/model.d.ts#SeriesStats
 SeriesTable: dist/model.d.ts#SeriesTable
+ServiceGraphView: dist/service-graph.d.ts#ServiceGraphView
 ServiceRow: dist/model.d.ts#ServiceRow
 SeverityLevel: dist/model.d.ts#SeverityLevel
 ShapeAge: dist/shape.d.ts#ShapeAge
@@ -220,6 +239,7 @@ TailMerge: dist/tail.d.ts#TailMerge
 TailOptions: dist/tail.d.ts#TailOptions
 TailState: dist/tail.d.ts#TailState
 TailTimers: dist/tail.d.ts#TailTimers
+TemplateScope: dist/data-links.d.ts#TemplateScope
 ThemeMode: dist/model.d.ts#ThemeMode
 Threshold: dist/panel-data.d.ts#Threshold
 ThresholdStep: dist/field-options.d.ts#ThresholdStep
@@ -331,6 +351,16 @@ folderPath: dist/dashboard-manage.d.ts#folderPath
 fromGrafana: dist/dashboard-grafana.d.ts#fromGrafana
 gridPosOf: dist/dashboard.d.ts#gridPosOf
 groupCards: dist/dashboard-manage.d.ts#groupCards
+dataLinksOf: dist/data-links.d.ts#dataLinksOf
+dragRange: dist/range.d.ts#dragRange
+durationText: dist/traces.d.ts#durationText
+edgeMiddle: dist/service-graph.d.ts#edgeMiddle
+edgePath: dist/service-graph.d.ts#edgePath
+errorShareText: dist/service-graph.d.ts#errorShareText
+eventPlace: dist/traces.d.ts#eventPlace
+exploreView: dist/data-links.d.ts#exploreView
+graphLayout: dist/service-graph.d.ts#graphLayout
+graphRangeClipped: dist/service-graph.d.ts#graphRangeClipped
 histogramQueries: dist/metrics.d.ts#histogramQueries
 initialState: dist/variables.d.ts#initialState
 inlineOf: dist/panel-data.d.ts#inlineOf
@@ -353,8 +383,10 @@ libraryUses: dist/dashboard-manage.d.ts#libraryUses
 linkLibrary: dist/dashboard-manage.d.ts#linkLibrary
 linkSearch: dist/link.d.ts#linkSearch
 linkTarget: dist/traces.d.ts#linkTarget
+linkText: dist/data-links.d.ts#linkText
 linkedTraces: dist/traces.d.ts#linkedTraces
 loadOrder: dist/variables.d.ts#loadOrder
+logFields: dist/data-links.d.ts#logFields
 logParams: dist/model.d.ts#logParams
 logVolume: dist/model.d.ts#logVolume
 logqlParams: dist/model.d.ts#logqlParams
@@ -386,6 +418,7 @@ panelType: dist/panel-types.d.ts#panelType
 panelUnit: dist/field-options.d.ts#panelUnit
 paramsOfValue: dist/variables.d.ts#paramsOfValue
 offsetText: dist/time-zone.d.ts#offsetText
+panelLinksOf: dist/data-links.d.ts#panelLinksOf
 parseInstant: dist/range.d.ts#parseInstant
 parseZoned: dist/time-zone.d.ts#parseZoned
 personChoices: dist/traces.d.ts#personChoices
@@ -408,6 +441,7 @@ readDashboard: dist/dashboard.d.ts#readDashboard
 readFieldOptions: dist/field-options.d.ts#readFieldOptions
 readDashboardResult: dist/dashboard-versions.d.ts#readDashboardResult
 readFolder: dist/dashboard-manage.d.ts#readFolder
+rateText: dist/service-graph.d.ts#rateText
 readLabelRows: dist/labels.d.ts#readLabelRows
 readLink: dist/link.d.ts#readLink
 readLogPage: dist/model.d.ts#readLogPage
@@ -425,6 +459,7 @@ readPromql: dist/metrics.d.ts#readPromql
 readResource: dist/model.d.ts#readResource
 readScope: dist/model.d.ts#readScope
 readSeries: dist/model.d.ts#readSeries
+readServiceGraph: dist/service-graph.d.ts#readServiceGraph
 readServices: dist/model.d.ts#readServices
 readShapeRecord: dist/shape.d.ts#readShapeRecord
 readThresholds: dist/field-options.d.ts#readThresholds
@@ -455,8 +490,12 @@ rowCount: dist/transformations.d.ts#rowCount
 runsOf: dist/panel-data.d.ts#runsOf
 safeHref: dist/panel-data.d.ts#safeHref
 sampleDashboard: dist/sample-dashboard.d.ts#sampleDashboard
+resolveLink: dist/data-links.d.ts#resolveLink
+resourceEntries: dist/model.d.ts#resourceEntries
+safeUrl: dist/data-links.d.ts#safeUrl
 sampleLogs: dist/sample.d.ts#sampleLogs
 sampleQuery: dist/sample.d.ts#sampleQuery
+sampleServiceGraph: dist/sample.d.ts#sampleServiceGraph
 sampleServices: dist/sample.d.ts#sampleServices
 sampleShapeRecord: dist/sample.d.ts#sampleShapeRecord
 sampleSpans: dist/sample.d.ts#sampleSpans
@@ -467,9 +506,11 @@ searchCards: dist/dashboard-manage.d.ts#searchCards
 sectionsOf: dist/dashboard.d.ts#sectionsOf
 selectedEntries: dist/traceql.d.ts#selectedEntries
 seriesName: dist/model.d.ts#seriesName
+seriesStats: dist/model.d.ts#seriesStats
 seriesTable: dist/model.d.ts#seriesTable
 seriesToFrames: dist/transformations.d.ts#seriesToFrames
 serviceOf: dist/variables.d.ts#serviceOf
+serviceGraphParams: dist/service-graph.d.ts#serviceGraphParams
 serviceParams: dist/model.d.ts#serviceParams
 setDefaults: dist/panel-edit.d.ts#setDefaults
 setOption: dist/panel-edit.d.ts#setOption
@@ -485,6 +526,7 @@ shortId: dist/traces.d.ts#shortId
 slicesOf: dist/panel-data.d.ts#slicesOf
 snapshotExpired: dist/dashboard-manage.d.ts#snapshotExpired
 snapshotQuery: dist/dashboard-manage.d.ts#snapshotQuery
+spanFields: dist/data-links.d.ts#spanFields
 spanPerson: dist/traces.d.ts#spanPerson
 spanSetText: dist/traceql.d.ts#spanSetText
 startRefresh: dist/dashboard.d.ts#startRefresh
@@ -514,6 +556,8 @@ unlinkLibrary: dist/dashboard-manage.d.ts#unlinkLibrary
 updatePanel: dist/dashboard.d.ts#updatePanel
 valueNamesOf: dist/panel-data.d.ts#valueNamesOf
 valueOfParams: dist/variables.d.ts#valueOfParams
+unitOfQuery: dist/metrics.d.ts#unitOfQuery
+urlWithKeys: dist/data-links.d.ts#urlWithKeys
 valueText: dist/model.d.ts#valueText
 variableFailure: dist/dashboard.d.ts#variableFailure
 variableProblems: dist/variables.d.ts#variableProblems
@@ -535,7 +579,13 @@ zoomOut: dist/range.d.ts#zoomOut
 
 ## ./mount (dist/mount.d.ts): names
 
+type DataLink: dist/data-links.d.ts#DataLink
+type ExploreTemplate: dist/data-links.d.ts#ExploreTemplate
+type LinkOptions: dist/data-links.d.ts#LinkOptions
+type LinkTemplate: dist/data-links.d.ts#LinkTemplate
 MountOptions: dist/mount.d.ts#MountOptions
+type PaneLink: dist/link.d.ts#PaneLink
+type PanelLink: dist/data-links.d.ts#PanelLink
 type SinkParams: dist/model.d.ts#SinkParams
 type SinkQuery: dist/model.d.ts#SinkQuery
 type SinkRoute: dist/model.d.ts#SinkRoute
@@ -1459,6 +1509,102 @@ export declare const tooltipOrder: <T extends {
 }>(rows: readonly T[], sort: TooltipOptions["sort"]) => T[];
 ### dist/dashboards.d.ts#mountManager
 export declare const mountManager: (element: Element, options: ManagerMountOptions) => (() => void);
+### dist/data-links.d.ts#DEFAULT_DATA_LINKS
+export declare const DEFAULT_DATA_LINKS: readonly DataLink[];
+
+### dist/data-links.d.ts#DataLink
+export interface DataLink extends LinkTemplate {
+    readonly fields: readonly string[];
+}
+
+### dist/data-links.d.ts#ExploreTemplate
+export interface ExploreTemplate {
+    readonly tab: TabId;
+    readonly service?: string | undefined;
+    readonly logql?: string | undefined;
+    readonly promql?: string | undefined;
+    readonly traceql?: string | undefined;
+    readonly saved?: SavedView | undefined;
+    readonly trace?: string | undefined;
+    readonly span?: string | undefined;
+}
+
+### dist/data-links.d.ts#FillMode
+export type FillMode = "raw" | "url";
+
+### dist/data-links.d.ts#LinkOptions
+export interface LinkOptions {
+    readonly data?: readonly DataLink[] | undefined;
+    readonly panels?: readonly PanelLink[] | undefined;
+    readonly page?: readonly LinkTemplate[] | undefined;
+    readonly defaults?: boolean | undefined;
+}
+
+### dist/data-links.d.ts#LinkScope
+export interface LinkScope extends TemplateScope {
+    readonly range: TimeRange;
+    readonly preset?: string | undefined;
+    readonly variables: Readonly<Record<string, string>>;
+}
+
+### dist/data-links.d.ts#LinkTemplate
+export interface LinkTemplate {
+    readonly title: string;
+    readonly url?: string | undefined;
+    readonly explore?: ExploreTemplate | undefined;
+    readonly newTab?: boolean | undefined;
+    readonly keepTime?: boolean | undefined;
+    readonly keepVariables?: boolean | undefined;
+}
+
+### dist/data-links.d.ts#PanelLink
+export interface PanelLink extends LinkTemplate {
+    readonly panel: TabId;
+}
+
+### dist/data-links.d.ts#ResolvedLink
+export interface ResolvedLink {
+    readonly title: string;
+    readonly href: string;
+    readonly newTab: boolean;
+    readonly view?: ViewLink | undefined;
+}
+
+### dist/data-links.d.ts#TemplateScope
+export interface TemplateScope {
+    readonly range?: TimeRange | undefined;
+    readonly variables?: Readonly<Record<string, string>> | undefined;
+    readonly field?: string | undefined;
+    readonly value?: string | undefined;
+    readonly row?: Readonly<Record<string, string>> | undefined;
+}
+
+### dist/data-links.d.ts#dataLinksOf
+export declare const dataLinksOf: (options: LinkOptions | undefined, field: string) => readonly DataLink[];
+
+### dist/data-links.d.ts#exploreView
+export declare const exploreView: (explore: ExploreTemplate, scope: LinkScope) => ViewLink;
+
+### dist/data-links.d.ts#linkText
+export declare const linkText: (template: string, scope: TemplateScope, mode: FillMode) => string;
+
+### dist/data-links.d.ts#logFields
+export declare const logFields: (row: LogRow) => Readonly<Record<string, string>>;
+
+### dist/data-links.d.ts#panelLinksOf
+export declare const panelLinksOf: (options: LinkOptions | undefined, tab: TabId) => readonly PanelLink[];
+
+### dist/data-links.d.ts#resolveLink
+export declare const resolveLink: (link: LinkTemplate, scope: LinkScope, search?: string) => ResolvedLink | undefined;
+
+### dist/data-links.d.ts#safeUrl
+export declare const safeUrl: (url: string) => string | undefined;
+
+### dist/data-links.d.ts#spanFields
+export declare const spanFields: (span: Pick<SpanRow, "traceId" | "spanId" | "parentId" | "service" | "name" | "startMs" | "durationMs" | "attributes" | "resource">) => Readonly<Record<string, string>>;
+
+### dist/data-links.d.ts#urlWithKeys
+export declare const urlWithKeys: (url: string, keys: readonly (readonly [string, string])[]) => string;
 
 ### dist/labels.d.ts#LABEL_LIMIT
 export declare const LABEL_LIMIT = 1000;
@@ -1493,6 +1639,9 @@ export declare const withSelector: (query: string, selector: string) => string;
 ### dist/link.d.ts#LINK_KEYS
 export declare const LINK_KEYS: readonly (keyof ViewLink)[];
 
+### dist/link.d.ts#PaneLink
+export type PaneLink = Omit<ViewLink, "range" | "from" | "to" | "split">;
+
 ### dist/link.d.ts#ViewLink
 export interface ViewLink {
     readonly tab?: TabId | undefined;
@@ -1508,6 +1657,7 @@ export interface ViewLink {
     readonly traceql?: string | undefined;
     readonly trace?: string | undefined;
     readonly span?: string | undefined;
+    readonly split?: PaneLink | undefined;
 }
 
 ### dist/link.d.ts#linkSearch
@@ -1528,6 +1678,7 @@ export interface MetricName {
     readonly count: number;
     readonly lastMs: number;
     readonly services: readonly string[];
+    readonly unit?: string;
 }
 
 ### dist/metrics.d.ts#PROMQL_EXAMPLES
@@ -1568,6 +1719,9 @@ export declare const readMetricNames: (answer: unknown) => readonly MetricName[]
 
 ### dist/metrics.d.ts#readPromql
 export declare const readPromql: (answer: unknown) => SeriesResult | undefined;
+
+### dist/metrics.d.ts#unitOfQuery
+export declare const unitOfQuery: (names: readonly MetricName[], query: string) => string | undefined;
 
 ### dist/model.d.ts#LOGQL_EXAMPLES
 export declare const LOGQL_EXAMPLES: readonly LogqlExample[];
@@ -1676,7 +1830,7 @@ export type Resource = Readonly<Record<string, unknown>>;
 export declare const SEVERITY_LEVELS: readonly SeverityLevel[];
 
 ### dist/model.d.ts#SavedView
-export type SavedView = "search" | "traceql" | "shape";
+export type SavedView = "search" | "traceql" | "shape" | "service-graph";
 
 ### dist/model.d.ts#Scope
 export interface Scope {
@@ -1702,6 +1856,13 @@ export interface SeriesResult {
 export interface SeriesRow {
     readonly labels: Readonly<Record<string, string>>;
     readonly points: readonly SeriesPoint[];
+}
+
+### dist/model.d.ts#SeriesStats
+export interface SeriesStats {
+    readonly min: number;
+    readonly max: number;
+    readonly last: number;
 }
 
 ### dist/model.d.ts#SeriesTable
@@ -2032,6 +2193,8 @@ export declare const thresholdsOf: (options: unknown) => Threshold[];
 
 ### dist/panel-data.d.ts#valueNamesOf
 export declare const valueNamesOf: (options: unknown) => ValueName[];
+### dist/model.d.ts#SinkRoute
+export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "traceql" | "flame" | "trace-shape/ratchet" | "service-graph";
 
 ### dist/panel-data.d.ts#xySeries
 export declare const xySeries: (series: readonly SeriesRow[]) => XySeries[];
@@ -2157,6 +2320,11 @@ export declare const PANEL_TYPES: readonly PanelType[];
 
 ### dist/panel-types.d.ts#PANEL_TYPE_IDS
 export declare const PANEL_TYPE_IDS: readonly ["timeseries", "barchart", "stat", "gauge", "bargauge", "table", "piechart", "state-timeline", "status-history", "heatmap", "histogram", "xychart", "nodeGraph", "logs", "traces", "flamegraph", "text"];
+### dist/model.d.ts#seriesStats
+export declare const seriesStats: (points: readonly SeriesPoint[]) => SeriesStats | undefined;
+
+### dist/model.d.ts#seriesTable
+export declare const seriesTable: (series: readonly SeriesRow[]) => SeriesTable;
 
 ### dist/panel-types.d.ts#PanelData
 export type PanelData = "series" | "logs" | "traces" | "flame" | "none";
@@ -2179,6 +2347,28 @@ export declare const REDUCERS: readonly ["last", "mean", "max", "min", "sum"];
 
 ### dist/panel-types.d.ts#Reducer
 export type Reducer = (typeof REDUCERS)[number];
+### dist/mount.d.ts#MountOptions
+export interface MountOptions {
+    readonly query: SinkQuery;
+    readonly mode?: ThemeMode | undefined;
+    readonly tab?: TabId | undefined;
+    readonly trace?: string | undefined;
+    readonly saved?: SavedView | undefined;
+    readonly span?: string | undefined;
+    readonly now?: (() => number) | undefined;
+    readonly logql?: string | undefined;
+    readonly promql?: string | undefined;
+    readonly traceql?: string | undefined;
+    readonly service?: string | undefined;
+    readonly range?: string | undefined;
+    readonly from?: number | undefined;
+    readonly to?: number | undefined;
+    readonly split?: PaneLink | undefined;
+    readonly link?: boolean | undefined;
+    readonly onLink?: ((link: ViewLink) => void) | undefined;
+    readonly links?: LinkOptions | undefined;
+    readonly variables?: Readonly<Record<string, string>> | undefined;
+}
 
 ### dist/panel-types.d.ts#isPanelType
 export declare const isPanelType: (value: unknown) => value is PanelTypeId;
@@ -2286,6 +2476,9 @@ export declare const sampleLogs: (nowMs: number) => LogRow[];
 ### dist/sample.d.ts#sampleQuery
 export declare const sampleQuery: (nowMs: number) => SinkQuery;
 
+### dist/sample.d.ts#sampleServiceGraph
+export declare const sampleServiceGraph: (params?: SinkParams) => unknown;
+
 ### dist/sample.d.ts#sampleServices
 export declare const sampleServices: () => ServiceRow[];
 
@@ -2297,6 +2490,90 @@ export declare const sampleSpans: (nowMs: number, k: number) => SpanRow[];
 
 ### dist/sample.d.ts#sampleTraces
 export declare const sampleTraces: (nowMs: number) => TraceRow[];
+
+### dist/service-graph.d.ts#GRAPH_BOX
+export declare const GRAPH_BOX: {
+    readonly width: 150;
+    readonly height: 48;
+    readonly columnGap: 90;
+    readonly rowGap: 28;
+    readonly margin: 16;
+};
+
+### dist/service-graph.d.ts#GRAPH_EDGE_LIMIT
+export declare const GRAPH_EDGE_LIMIT = 200;
+
+### dist/service-graph.d.ts#GRAPH_MAX_RANGE_MS
+export declare const GRAPH_MAX_RANGE_MS: number;
+
+### dist/service-graph.d.ts#GraphEdge
+export interface GraphEdge {
+    readonly client: string;
+    readonly server: string;
+    readonly calls: number;
+    readonly ratePerS: number;
+    readonly errors: number;
+    readonly errorShare: number;
+    readonly p50Ms: number;
+    readonly p95Ms: number;
+    readonly sampled: number;
+}
+
+### dist/service-graph.d.ts#GraphLayout
+export interface GraphLayout {
+    readonly nodes: readonly PlacedNode[];
+    readonly edges: readonly GraphEdge[];
+    readonly width: number;
+    readonly height: number;
+}
+
+### dist/service-graph.d.ts#GraphNode
+export interface GraphNode {
+    readonly service: string;
+    readonly spans: number;
+    readonly errors: number;
+}
+
+### dist/service-graph.d.ts#PlacedNode
+export interface PlacedNode extends GraphNode {
+    readonly x: number;
+    readonly y: number;
+    readonly column: number;
+}
+
+### dist/service-graph.d.ts#ServiceGraphView
+export interface ServiceGraphView {
+    readonly nodes: readonly GraphNode[];
+    readonly edges: readonly GraphEdge[];
+    readonly truncated: boolean;
+}
+
+### dist/service-graph.d.ts#edgeMiddle
+export declare const edgeMiddle: (from: PlacedNode, to: PlacedNode) => {
+    readonly x: number;
+    readonly y: number;
+};
+
+### dist/service-graph.d.ts#edgePath
+export declare const edgePath: (from: PlacedNode, to: PlacedNode) => string;
+
+### dist/service-graph.d.ts#errorShareText
+export declare const errorShareText: (share: number) => string;
+
+### dist/service-graph.d.ts#graphLayout
+export declare const graphLayout: (graph: ServiceGraphView) => GraphLayout;
+
+### dist/service-graph.d.ts#graphRangeClipped
+export declare const graphRangeClipped: (range: TimeRange) => boolean;
+
+### dist/service-graph.d.ts#rateText
+export declare const rateText: (ratePerS: number) => string;
+
+### dist/service-graph.d.ts#readServiceGraph
+export declare const readServiceGraph: (answer: unknown) => ServiceGraphView;
+
+### dist/service-graph.d.ts#serviceGraphParams
+export declare const serviceGraphParams: (range: TimeRange, service?: string) => SinkParams;
 
 ### dist/shape.d.ts#SHAPE_STALE_MS
 export declare const SHAPE_STALE_MS: number;
