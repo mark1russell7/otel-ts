@@ -421,7 +421,7 @@ export const panelAnswer = (type: PanelTypeId, request: PanelRequest | undefined
 export interface QueryCall {
   /** The W3C `traceparent` of the call. The query function sends it with the request, so the sink and the page join one trace. */
   readonly traceparent: string;
-  /** The id of the panel */
+  /** The id of the panel, or `$<name>` for the load of the options of a variable */
   readonly panel: string;
 }
 
@@ -495,6 +495,30 @@ export const panelFailure = (panel: DashboardPanel, request: PanelRequest, call:
     spanId: ids?.spanId ?? "",
     atMs,
   };
+};
+
+/** The record of a failed load of the options of a query variable. The bar of the variables shows it, and the page gets it through `onFailure`. */
+export interface VariableFailure {
+  readonly kind: "variable-failure";
+  /** The name of the variable */
+  readonly variable: string;
+  readonly route: SinkRoute;
+  /** The problem, in words */
+  readonly message: string;
+  /** The position of the problem in the query, when the answer gives it */
+  readonly position: number | undefined;
+  /** The trace id of the call, or the empty text for a `traceparent` of another form */
+  readonly traceId: string;
+  /** The span id of the call */
+  readonly spanId: string;
+  /** The time of the failure, in milliseconds since the epoch */
+  readonly atMs: number;
+}
+
+/** This function gives the record of a failed load of the options of a variable. */
+export const variableFailure = (variable: string, route: SinkRoute, call: QueryCall, error: unknown, atMs: number): VariableFailure => {
+  const ids = traceIdsOf(call.traceparent);
+  return { kind: "variable-failure", variable, route, message: problemOf(error), position: positionOf(error), traceId: ids?.traceId ?? "", spanId: ids?.spanId ?? "", atMs };
 };
 
 /** The inputs of the auto refresh */

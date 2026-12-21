@@ -7,7 +7,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { isRow, traceIdsOf, type Dashboard, type DashboardQuery, type PanelFailure, type QueryCall } from "./dashboard.ts";
+import { isRow, traceIdsOf, type Dashboard, type DashboardQuery, type PanelFailure, type QueryCall, type VariableFailure } from "./dashboard.ts";
 import { DashboardPage } from "./dashboards.tsx";
 import type { SinkParams, SinkRoute } from "./model.ts";
 import { PANEL_TYPE_IDS, type PanelTypeId } from "./panel-types.ts";
@@ -111,7 +111,7 @@ describe("the sample dashboard", () => {
 describe("a failed read", () => {
   it("shows the record of the failure with the trace of the call, and gives it to the page", async () => {
     const traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
-    const failures: PanelFailure[] = [];
+    const failures: (PanelFailure | VariableFailure)[] = [];
     const query: DashboardQuery = async () => {
       throw { problems: ["the query has a bad label"], position: 6 };
     };

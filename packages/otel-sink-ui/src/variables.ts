@@ -461,6 +461,8 @@ const formatList = (values: readonly string[], format: string | undefined, name:
     case "queryparam":
       return values.map((value) => `var-${name}=${encodeURIComponent(value)}`).join("&");
     default:
+      // No value matches each value, as All does, so a matcher =~"$name" keeps its form.
+      if (values.length === 0) return ".*";
       return values.length === 1 ? (values[0] ?? "") : `(${values.join("|")})`;
   }
 };
