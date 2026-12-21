@@ -113,6 +113,7 @@ LINK_PREFIX: dist/variables.d.ts#LINK_PREFIX
 LOGQL_EXAMPLES: dist/model.d.ts#LOGQL_EXAMPLES
 LOGQL_FUNCTIONS: dist/panel-query.d.ts#LOGQL_FUNCTIONS
 LOG_LIMIT: dist/model.d.ts#LOG_LIMIT
+LOG_PAGE_SIZE: dist/model.d.ts#LOG_PAGE_SIZE
 LabelPick: dist/labels.d.ts#LabelPick
 LabelRow: dist/labels.d.ts#LabelRow
 LegendOptions: dist/field-options.d.ts#LegendOptions
@@ -1980,6 +1981,9 @@ export declare const LOGQL_EXAMPLES: readonly LogqlExample[];
 
 ### dist/model.d.ts#LOG_LIMIT
 export declare const LOG_LIMIT = 500;
+
+### dist/model.d.ts#LOG_PAGE_SIZE
+export declare const LOG_PAGE_SIZE = 1000;
 
 ### dist/model.d.ts#LogFilter
 export interface LogFilter {

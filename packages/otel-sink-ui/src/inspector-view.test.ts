@@ -71,7 +71,7 @@ describe("the query inspector", () => {
     await until(() => valueOf("Query", "Route") === "logs/page");
     expect(valueOf("Params", "since")).toBe(String(NOW - 3_600_000));
     expect(valueOf("Params", "until")).toBe(String(NOW));
-    expect(valueOf("Params", "limit")).toBe("500");
+    expect(valueOf("Params", "limit")).toBe("1000");
     expect(valueOf("Query", "Took")).toMatch(/^[\d.]+ (µs|ms|s)$/);
     expect(valueOf("Query", "Answered at")).toMatch(/^\d{2}:\d{2}:\d{2}\.\d{3}$/);
     const answer = answers.get("logs/page") as { readonly logs: readonly unknown[] };

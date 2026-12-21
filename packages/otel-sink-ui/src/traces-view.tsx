@@ -41,6 +41,7 @@ import { spanTable, traceTable } from "./download.ts";
 import { ServiceGraphPanel } from "./service-graph-view.tsx";
 import { spanLogsLink, spanSignalLink, traceLogsLink } from "./correlations.ts";
 import type { ViewLink } from "./link.ts";
+import { VirtualList } from "./virtual-list.tsx";
 import { ShapeView } from "./shape-view.tsx";
 import { TraceqlView } from "./traceql-view.tsx";
 
@@ -183,7 +184,8 @@ const TraceList = ({ query, range, service, theme, reload, onTrace, narrow }: Tr
         </EmptyState>
       ) : null}
       {rows.length > 0 ? <DownloadButtons name="traces" table={() => traceTable(rows)} json={() => rows} /> : null}
-      <TraceRows rows={rows} theme={theme} narrow={narrow} onTrace={onTrace} />
+      {/* The list loads the next page near its end. After a failed load, only the button tries again. */}
+      <TraceRows rows={rows} theme={theme} narrow={narrow} onTrace={onTrace} onMore={pages.older.state === "idle" ? pages.loadOlder : undefined} />
       <OlderButton pages={pages} noun="traces" />
     </div>
   );
@@ -196,20 +198,39 @@ interface TraceRowsProps<R extends TraceRow> {
   readonly onTrace: (traceId: string) => void;
   /** This function gives the part under the line of a trace, for example its matched spans */
   readonly below?: ((row: R) => ReactNode) | undefined;
+  /** This function loads the next page of the traces. The list calls it near its end. */
+  readonly onMore?: (() => void) | undefined;
 }
 
-/** The list of traces of the search and of a TraceQL query. The bars of the durations have one scale. */
-const TraceRows = <R extends TraceRow>({ rows, theme, narrow, onTrace, below }: TraceRowsProps<R>): ReactNode => {
+/** The height estimate of a trace line before its first render, in px: the row of 20 px, its padding and its border. A narrow line has a second row. */
+const TRACE_ROW_ESTIMATE = 33;
+const NARROW_TRACE_ROW_ESTIMATE = 56;
+
+/** The key object of a line: its row. A new page keeps the rows of the pages before, so their heights stay. */
+const rowKey = (row: TraceRow): object => row;
+
+/**
+ * The list of traces of the search and of a TraceQL query. The bars of the durations have one scale. The list is a
+ * virtual list: the page has only the lines near the scroll place, so many pages of traces stay fast.
+ */
+const TraceRows = <R extends TraceRow>({ rows, theme, narrow, onTrace, below, onMore }: TraceRowsProps<R>): ReactNode => {
   const longest = Math.max(1, ...rows.map((r) => r.durationMs));
   const colors = useMemo(() => serviceColors(rows.flatMap((r) => r.services), theme), [rows, theme]);
   return (
-    <ol style={{ listStyle: "none", margin: 0, padding: 0, fontSize: theme.typography.bodySmall.fontSize }} aria-label="Traces">
-      {rows.map((row) => (
-        <TraceLine key={row.traceId} row={row} longest={longest} theme={theme} narrow={narrow} color={colors.get(row.service) ?? colorsOf(theme).muted} onOpen={() => onTrace(row.traceId)}>
+    <VirtualList
+      items={rows}
+      keyOf={rowKey}
+      label="Traces"
+      style={{ listStyle: "none", margin: 0, padding: 0, fontSize: theme.typography.bodySmall.fontSize }}
+      estimate={narrow ? NARROW_TRACE_ROW_ESTIMATE : TRACE_ROW_ESTIMATE}
+      layout={narrow}
+      onNearEnd={onMore}
+      render={(row, i) => (
+        <TraceLine key={row.traceId} row={row} position={i + 1} setSize={rows.length} longest={longest} theme={theme} narrow={narrow} color={colors.get(row.service) ?? colorsOf(theme).muted} onOpen={() => onTrace(row.traceId)}>
           {below?.(row)}
         </TraceLine>
-      ))}
-    </ol>
+      )}
+    />
   );
 };
 
@@ -220,6 +241,9 @@ interface TraceLineProps {
   readonly narrow: boolean;
   readonly color: string;
   readonly onOpen: () => void;
+  /** The place of the line in the list, from 1, and the count of the lines. A screen reader reads them, because the list renders only some lines. */
+  readonly position: number;
+  readonly setSize: number;
   /** The part under the line */
   readonly children?: ReactNode;
 }
@@ -232,7 +256,7 @@ const ROW_LINE = "20px";
 const BADGE: CSSProperties = { lineHeight: "16px" };
 
 /** One trace of the search: the time, the root span, a bar of its duration and its counts */
-const TraceLine = ({ row, longest, theme, narrow, color, onOpen, children }: TraceLineProps): ReactNode => {
+const TraceLine = ({ row, position, setSize, longest, theme, narrow, color, onOpen, children }: TraceLineProps): ReactNode => {
   const at = useTimeText();
   const c = colorsOf(theme);
   const failed = row.failed > 0;
@@ -240,7 +264,7 @@ const TraceLine = ({ row, longest, theme, narrow, color, onOpen, children }: Tra
     ? { display: "grid", gridTemplateColumns: "auto 1fr auto", gap: "2px 8px", alignItems: "center" }
     : { display: "grid", gridTemplateColumns: "110px 120px minmax(0, 1fr) 200px 150px", gap: 12, alignItems: "center" };
   return (
-    <li style={{ borderBottom: `1px solid ${c.border}` }} data-trace={row.traceId} data-failed={failed ? "" : undefined}>
+    <li aria-posinset={position} aria-setsize={setSize} style={{ borderBottom: `1px solid ${c.border}` }} data-trace={row.traceId} data-failed={failed ? "" : undefined}>
       <button
         type="button"
         onClick={onOpen}

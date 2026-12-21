@@ -3,8 +3,8 @@
  * each record of a store of 2,000 records through pages, with no gap and no repeat, and the total of each page.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { logParams, readLogPage, withCursor, type Page, type SinkParams, type SinkQuery, type SinkRoute } from "../src/model.ts";
-import { readTracePage, traceParams } from "../src/traces.ts";
+import { LOG_PAGE_SIZE, logParams, queryLogPage, readLogPage, withCursor, type LogRow, type Page, type SinkParams, type SinkQuery, type SinkRoute } from "../src/model.ts";
+import { readTracePage, TRACE_LIMIT, traceParams, type TraceRow } from "../src/traces.ts";
 import { logPageWindowOf, tracePageWindowOf } from "../../otel-sink/src/api.ts";
 import { logRows, spanRows, type LogsExport, type TracesExport } from "../../otel-sink/src/otlp.ts";
 import { logPage, tracePage } from "../../otel-sink/src/pages.ts";
@@ -110,5 +110,63 @@ describe("the pages of a sink in the views", () => {
     expect(rows.length).toBe(700);
     expect(new Set(rows.map((row) => row.traceId)).size).toBe(700);
     expect(new Set(totals)).toEqual(new Set([700]));
+  });
+  it("keeps each record at a page boundary that cuts a group of records with the same time", async () => {
+    const store = openStore(":memory:");
+    stores.push(store);
+    // 7 records share each time and a page has 1,000, so the end of each page is inside a group (1,000 = 142 * 7 + 6).
+    const count = 2500;
+    const records = Array.from({ length: count }, (_, i) => ({ timeUnixNano: nanos(NOW - Math.floor(i / 7) * 1000), severityNumber: 9, body: { stringValue: `record ${i}` } }));
+    const resource = { attributes: [{ key: "service.name", value: { stringValue: "api" } }] };
+    store.insert({ logs: logRows({ resourceLogs: [{ resource, scopeLogs: [{ logRecords: records }] }] }) });
+    const query = sinkQueryOf(store);
+    const pages: Page<LogRow>[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await queryLogPage(query, { range }, cursor);
+      pages.push(page);
+      cursor = page.next ?? undefined;
+    } while (cursor !== undefined && pages.length < 10);
+    expect(pages.map((page) => page.rows.length)).toEqual([LOG_PAGE_SIZE, LOG_PAGE_SIZE, count - 2 * LOG_PAGE_SIZE]);
+    expect(pages.map((page) => page.total)).toEqual([count, count, count]);
+    // The last record of a page has the time of the first record of the next page: the cursor cut a group.
+    expect(pages[0]?.rows.at(-1)?.timeMs).toBe(pages[1]?.rows[0]?.timeMs);
+    expect(pages[1]?.rows.at(-1)?.timeMs).toBe(pages[2]?.rows[0]?.timeMs);
+    const bodies = pages.flatMap((page) => page.rows.map((row) => row.body));
+    expect(bodies.length).toBe(count);
+    expect(new Set(bodies).size).toBe(count);
+    expect(pages.at(-1)?.next).toBeNull();
+  });
+
+  it("keeps each trace at a page boundary that cuts a group of traces with the same start", async () => {
+    const store = openStore(":memory:");
+    stores.push(store);
+    // 3 traces start at the same time and a page has 100, so the end of each page is inside a group (100 = 33 * 3 + 1).
+    const count = 250;
+    const spans = Array.from({ length: count }, (_, i) => ({
+      traceId: hex(i + 1, 32),
+      spanId: hex(i + 1, 16),
+      name: "GET /",
+      kind: 2,
+      startTimeUnixNano: nanos(NOW - Math.floor(i / 3) * 1000),
+      endTimeUnixNano: nanos(NOW - Math.floor(i / 3) * 1000 + 5),
+      attributes: [],
+      status: { code: 0 },
+    }));
+    const resource = { attributes: [{ key: "service.name", value: { stringValue: "api" } }] };
+    store.insert({ spans: spanRows({ resourceSpans: [{ resource, scopeSpans: [{ spans }] }] }) });
+    const query = sinkQueryOf(store);
+    const pages: Page<TraceRow>[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = readTracePage(await query("traces/page", withCursor(traceParams({ range, service: "" }), cursor)));
+      pages.push(page);
+      cursor = page.next ?? undefined;
+    } while (cursor !== undefined && pages.length < 10);
+    expect(pages.map((page) => page.rows.length)).toEqual([TRACE_LIMIT, TRACE_LIMIT, count - 2 * TRACE_LIMIT]);
+    expect(pages.map((page) => page.total)).toEqual([count, count, count]);
+    expect(pages[0]?.rows.at(-1)?.startMs).toBe(pages[1]?.rows[0]?.startMs);
+    const ids = pages.flatMap((page) => page.rows.map((row) => row.traceId));
+    expect(new Set(ids).size).toBe(count);
   });
 });

@@ -88,6 +88,7 @@ const until = async <T>(find: () => T | null | undefined): Promise<T> => {
 };
 
 const text = (testId: string): string => document.querySelector(`[data-testid="${testId}"]`)?.textContent ?? "";
+const traceLines = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('ol[aria-label="Traces"] > li')];
 const older = (): HTMLElement | null => document.querySelector<HTMLElement>('[data-testid="load-older"]');
 
 const mount = (tab: "logs" | "traces"): void => {
@@ -105,10 +106,9 @@ const loadOlder = async (count: string, next: string): Promise<void> => {
 };
 
 describe("the pages of the views", () => {
-  it("shows 500 of 1,200 records, and loads the older records page by page", async () => {
+  it("shows 1,000 of 1,200 records, and loads the older records with the button", async () => {
     mount("logs");
-    await until(() => text("log-count") === "500 of 1,200 records");
-    await loadOlder("log-count", "1,000 of 1,200 records");
+    await until(() => text("log-count") === "1,000 of 1,200 records");
     await loadOlder("log-count", "1,200 records");
     expect(older()).toBeNull();
   });
@@ -119,7 +119,26 @@ describe("the pages of the views", () => {
     await loadOlder("trace-count", "200 of 250 traces");
     await loadOlder("trace-count", "250 traces");
     expect(older()).toBeNull();
-    // The list has a row for each trace of the store: each trace has 1 span.
-    expect((document.body.textContent ?? "").match(/1 spans/g)?.length).toBe(250);
+    // The list has a place for each trace of the store, but it renders only the lines near the scroll place.
+    const rendered = traceLines();
+    expect(rendered.at(0)?.getAttribute("aria-posinset")).toBe("1");
+    expect(rendered.at(0)?.getAttribute("aria-setsize")).toBe("250");
+    expect(rendered.length).toBeGreaterThan(0);
+    expect(rendered.length).toBeLessThan(250);
+  });
+
+  it("loads the next page of traces when the list scrolls near its end, with no click", async () => {
+    mount("traces");
+    await until(() => text("trace-count") === "100 of 250 traces");
+    const box = await until(() => document.querySelector<HTMLElement>('[data-testid="virtual-list"]'));
+    await act(async () => {
+      box.scrollTop = 1_000_000;
+      box.dispatchEvent(new Event("scroll"));
+    });
+    await until(() => text("trace-count") !== "100 of 250 traces" && !text("trace-count").startsWith("Loading"));
+    // The list keeps loading while it stays near its end, and it stops after the last page.
+    await until(() => text("trace-count") === "250 traces");
+    expect(older()).toBeNull();
+    expect(traceLines().at(-1)?.getAttribute("aria-setsize")).toBe("250");
   });
 });
