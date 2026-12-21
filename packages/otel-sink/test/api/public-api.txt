@@ -65,6 +65,7 @@ ERROR_SEVERITY: dist/query.d.ts#ERROR_SEVERITY
 ErrorWindow: dist/query.d.ts#ErrorWindow
 EventRule: dist/retention.d.ts#EventRule
 EventWindow: dist/query.d.ts#EventWindow
+ExemplarSeries: dist/promql.d.ts#ExemplarSeries
 ExemplarView: dist/query.d.ts#ExemplarView
 FAST_BURN: dist/slo.d.ts#FAST_BURN
 FIRST_DELETE_ROWS: dist/store.d.ts#FIRST_DELETE_ROWS
@@ -119,6 +120,7 @@ MAX_COVERAGE_KEYS: dist/coverage.d.ts#MAX_COVERAGE_KEYS
 MAX_COVERAGE_KEY_LENGTH: dist/coverage.d.ts#MAX_COVERAGE_KEY_LENGTH
 MAX_ENDUSER: dist/query.d.ts#MAX_ENDUSER
 MAX_KINDS: dist/annotations.d.ts#MAX_KINDS
+MAX_EXEMPLARS: dist/promql.d.ts#MAX_EXEMPLARS
 MAX_LIMIT: dist/query.d.ts#MAX_LIMIT
 MAX_NAMES: dist/annotations.d.ts#MAX_NAMES
 MAX_NOTES: dist/annotations.d.ts#MAX_NOTES
@@ -174,6 +176,7 @@ ProfileView: dist/profiles.d.ts#ProfileView
 type ProfilesExport: @mark1russell7/otel-ts/otlp#ProfilesExport (external)
 PromqlAnswer: dist/promql.d.ts#PromqlAnswer
 PromqlError: dist/promql.d.ts#PromqlError
+PromqlExemplars: dist/promql.d.ts#PromqlExemplars
 PromqlPlan: dist/promql.d.ts#PromqlPlan
 PromqlWindow: dist/promql.d.ts#PromqlWindow
 PruneLimits: dist/store.d.ts#PruneLimits
@@ -367,6 +370,7 @@ profileRows: dist/profile-otlp.d.ts#profileRows
 profileRuleOf: dist/retention.d.ts#profileRuleOf
 profiles: dist/profiles.d.ts#profiles
 promql: dist/promql.d.ts#promql
+promqlExemplars: dist/promql.d.ts#promqlExemplars
 promqlSql: dist/promql.d.ts#promqlSql
 promqlWindowOf: dist/api.d.ts#promqlWindowOf
 promqlWindowProblems: dist/promql.d.ts#promqlWindowProblems
@@ -1522,6 +1526,17 @@ export declare const flameWindowProblems: (window: FlameWindow) => string[];
 ### dist/profiles.d.ts#profiles
 export declare const profiles: (db: DatabaseSync, window: Window) => ProfileView[];
 
+### dist/promql.d.ts#ExemplarSeries
+export interface ExemplarSeries {
+    readonly labels: {
+        readonly [name: string]: string;
+    };
+    readonly exemplars: readonly ExemplarView[];
+}
+
+### dist/promql.d.ts#MAX_EXEMPLARS
+export declare const MAX_EXEMPLARS = 10000;
+
 ### dist/promql.d.ts#PROMQL_LOOKBACK_MS
 export declare const PROMQL_LOOKBACK_MS = 300000;
 
@@ -1532,6 +1547,13 @@ export type PromqlAnswer = LogqlSeries;
 export declare class PromqlError extends Error {
     readonly position: number;
     constructor(message: string, position: number);
+}
+
+### dist/promql.d.ts#PromqlExemplars
+export interface PromqlExemplars {
+    readonly kind: "exemplars";
+    readonly series: readonly ExemplarSeries[];
+    readonly truncated: boolean;
 }
 
 ### dist/promql.d.ts#PromqlPlan
@@ -1552,6 +1574,9 @@ export declare const compilePromql: (query: string) => PromqlPlan;
 
 ### dist/promql.d.ts#promql
 export declare const promql: (db: DatabaseSync, window: PromqlWindow, nowMs: number) => PromqlAnswer;
+
+### dist/promql.d.ts#promqlExemplars
+export declare const promqlExemplars: (db: DatabaseSync, window: PromqlWindow, nowMs: number) => PromqlExemplars;
 
 ### dist/promql.d.ts#promqlSql
 export declare const promqlSql: (plan: PromqlPlan, window: PromqlWindow, nowMs: number, stepMs: number) => SqlPart;
@@ -1900,7 +1925,7 @@ export declare const ANNOTATION_ROUTES: readonly ["GET /api/annotations", "POST 
 export declare const GRAFANA_ROUTES: readonly ["GET /loki/api/v1/query_range", "GET /loki/api/v1/query", "GET /loki/api/v1/labels", "GET /loki/api/v1/label/{name}/values", "GET /api/v1/query", "POST /api/v1/query", "GET /api/v1/query_range", "POST /api/v1/query_range", "GET /api/v1/labels", "POST /api/v1/labels", "GET /api/v1/label/{name}/values", "GET /api/v1/series", "POST /api/v1/series", "GET /api/v1/metadata", "GET /api/v1/query_exemplars", "POST /api/v1/query_exemplars", "GET /api/v1/status/buildinfo", "GET /api/echo", "GET /api/status/buildinfo", "GET /api/traces/{id}", "GET /api/v2/traces/{id}", "GET /api/search", "GET /api/search/tags", "GET /api/v2/search/tags", "GET /api/search/tag/{name}/values", "GET /api/v2/search/tag/{name}/values"];
 
 ### dist/routes.d.ts#QUERY_ROUTES
-export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/logs/page", "GET /api/traces/page", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/traceql", "GET /api/coverage", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/service-graph", "GET /api/profiles", "GET /api/flame", "GET /api/health"];
+export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/logs/page", "GET /api/traces/page", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/exemplars", "GET /api/traceql", "GET /api/coverage", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/service-graph", "GET /api/profiles", "GET /api/flame", "GET /api/health"];
 
 ### dist/service-graph.d.ts#MAX_SERVICE_GRAPH_MS
 export declare const MAX_SERVICE_GRAPH_MS: number;

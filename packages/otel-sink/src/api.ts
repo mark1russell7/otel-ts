@@ -37,7 +37,7 @@ import { LINKS } from "./links.ts";
 import { budget, type Slo } from "./slo.ts";
 import type { AlertEngine } from "./alerting.ts";
 import { logql, LogqlError, logqlWindowProblems, type LogqlWindow } from "./logql.ts";
-import { promql, PromqlError, promqlWindowProblems, type PromqlWindow } from "./promql.ts";
+import { promql, PromqlError, promqlExemplars, promqlWindowProblems, type PromqlWindow } from "./promql.ts";
 import { traceql, TraceqlError, traceqlWindowProblems, type TraceqlWindow } from "./traceql.ts";
 import { profileRows, type ProfilesExport } from "./profile-otlp.ts";
 import { flame, flameWindowProblems, profiles, type FlameWindow } from "./profiles.ts";
@@ -411,7 +411,7 @@ const problemsOf = (route: (typeof QUERY_ROUTES)[number], url: string | undefine
   if (route === "GET /api/names") return nameWindowProblems(nameWindowOf(url, nowMs));
   if (route === "GET /api/coverage") return coverageWindowProblems(coverageWindowOf(url, nowMs));
   if (route === "GET /api/logql") return logqlWindowProblems(logqlWindowOf(url, nowMs), nowMs);
-  if (route === "GET /api/promql") return promqlWindowProblems(promqlWindowOf(url, nowMs), nowMs);
+  if (route === "GET /api/promql" || route === "GET /api/exemplars") return promqlWindowProblems(promqlWindowOf(url, nowMs), nowMs);
   if (route === "GET /api/traceql") return traceqlWindowProblems(traceqlWindowOf(url, nowMs));
   if (route === "GET /api/flame") return flameWindowProblems(flameWindowOf(url, nowMs));
   if (route === "GET /api/service-graph") return serviceGraphWindowProblems(window, nowMs);
@@ -650,6 +650,8 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   http.mount(query("GET /api/logql", (window, req, nowMs) => logql(store().db, { ...logqlWindowOf(req.url, 0), ...window }, nowMs), now));
   // A PromQL query: series on a step, or one point of each series at a time. Each query compiles to one SQLite query.
   http.mount(query("GET /api/promql", (window, req, nowMs) => promql(store().db, { ...promqlWindowOf(req.url, 0), ...window }, nowMs), now));
+  // The exemplars of the series of a PromQL query: each one names the trace of a sample measurement, for a mark on a chart.
+  http.mount(query("GET /api/exemplars", (window, req, nowMs) => promqlExemplars(store().db, { ...promqlWindowOf(req.url, 0), ...window }, nowMs), now));
   http.mount(query("GET /api/traceql", (window, req) => traceql(store().db, { ...traceqlWindowOf(req.url, 0), ...window }), now));
   // The profiles of a window, and the flame graph of their samples
   http.mount(query("GET /api/profiles", (window) => profiles(store().db, window), now));

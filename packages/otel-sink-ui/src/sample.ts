@@ -8,7 +8,7 @@
 import { NOTE_KIND } from "./chart-events.ts";
 import { attributeText, type LogRow, type Resource, type Scope, type SeriesRow, type ServiceRow, type SinkParams, type SinkQuery, type SinkRoute } from "./model.ts";
 import { sampleAlertEvents, sampleAlerts } from "./sample-alerts.ts";
-import { sampleMetricNames, samplePromql, sampleSeries } from "./sample-metrics.ts";
+import { sampleExemplars, sampleMetricNames, samplePromql, sampleSeries } from "./sample-metrics.ts";
 import { sampleFlame } from "./sample-profiles.ts";
 import { numberParam, SAMPLE_SERVICES, sampleWindow, scannerOf, seriesAnswer, traceRowOf, type SampleProblem } from "./sample-parts.ts";
 import { sampleTraceql } from "./sample-traceql.ts";
@@ -89,6 +89,12 @@ const traceIdOf = (k: number): string => hex(0x5eed0000 + k, 32);
 
 /** The span id of span `n` of sample trace `k` */
 const spanIdOf = (k: number, n: number): string => hex(0xabc00000 + k * 16 + n, 16);
+
+/** This function gives the trace and the root span of the sample request nearest to a time: one starts each 18 seconds. */
+const sampleRequestAt = (nowMs: number, timeMs: number): { readonly traceId: string; readonly spanId: string } => {
+  const k = Math.min(TRACES - 1, Math.max(0, Math.round((nowMs - 400 - timeMs) / 18_000)));
+  return { traceId: traceIdOf(k), spanId: spanIdOf(k, 0) };
+};
 
 /** The scope of each span of a sample trace, by its number: HTTP for the servers, a database and a cache client */
 const SPAN_SCOPES: readonly Scope[] = [
@@ -266,6 +272,7 @@ export const sampleServiceGraph = (params: SinkParams = {}): unknown => {
  * and the values of the sample log records. The route `flame` answers one fixed flame graph.
  * The route `trace-shape/ratchet` answers a record of daily checks with one loss and one quiet measure.
  * The route `service-graph` answers a graph of five services with errors on one edge.
+ * The route `exemplars` answers exemplars of the sample metrics, and each one names the root span of a sample trace.
  * The routes `logs/page` and `traces/page` answer pages with a total and a cursor, as the sink does.
  * The route `chart-events` answers a deploy with a region, a CI run with a link, a restart, an alert and a note.
  * A route with no sample data answers an empty array.
@@ -277,6 +284,7 @@ export const sampleQuery = (nowMs: number): SinkQuery => {
   return async (route: SinkRoute, params: SinkParams): Promise<unknown> => {
     if (route === "names") return params["of"] === "labels" ? sampleLabels(nowMs, logs, params) : sampleMetricNames(nowMs, metrics, params);
     if (route === "promql") return samplePromql(nowMs, metrics, params);
+    if (route === "exemplars") return sampleExemplars(nowMs, metrics, params, (timeMs) => sampleRequestAt(nowMs, timeMs));
     if (route === "services") return sampleServices();
     if (route === "traces") return searchTraces(nowMs, traces, params).slice(0, numberParam(params, "limit") ?? 100);
     if (route === "traces/page") return samplePage(searchTraces(nowMs, traces, params), "traces", params);

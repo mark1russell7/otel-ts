@@ -19,6 +19,10 @@ datasources:
     url: http://127.0.0.1:4318
     jsonData:
       httpMethod: POST
+      # A mark of an exemplar on a chart opens its trace in the traces data source.
+      exemplarTraceIdDestinations:
+        - name: trace_id
+          datasourceUid: sink-tempo
   - name: Sink traces
     uid: sink-tempo
     type: tempo

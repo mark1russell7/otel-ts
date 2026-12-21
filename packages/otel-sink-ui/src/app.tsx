@@ -683,6 +683,11 @@ const Pane = ({ pane, query, range, theme, reload, now, fixed, setPanes, links, 
     openTraceAction("log", trace, span);
     change({ trace, span, tab: "traces" });
   };
+  // The mark of an exemplar on the metrics chart opens its trace and its span.
+  const openExemplar = (trace: string, span?: string): void => {
+    openTraceAction("exemplar", trace, span);
+    change({ trace, span, tab: "traces" });
+  };
   // Each internal link increments it: the views of this pane start again with the queries of the link.
   const [jump, setJump] = useState(0);
   // The links of this pane: an internal link and a link between the signals open their view in this pane, and the other pane stays.
@@ -748,7 +753,7 @@ const Pane = ({ pane, query, range, theme, reload, now, fixed, setPanes, links, 
           onOpen={paneLinks.open}
         />
       ) : null}
-      {tab === "metrics" ? <MetricsView key={jump} query={query} range={range} service={service} theme={theme} reload={reload} first={pane.promql} onRun={onPromql} onOpen={paneLinks.open} /> : null}
+      {tab === "metrics" ? <MetricsView key={jump} query={query} range={range} service={service} theme={theme} reload={reload} first={pane.promql} onRun={onPromql} onOpen={paneLinks.open} onTrace={openExemplar} /> : null}
       {tab === "profiles" ? <ProfilesView query={query} range={range} service={service} theme={theme} reload={reload} /> : null}
       {tab === "alerts" ? <AlertsView query={query} range={range} theme={theme} reload={reload} now={now} /> : null}
     </ChartEventsContext.Provider>
