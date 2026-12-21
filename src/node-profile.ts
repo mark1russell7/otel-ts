@@ -1,21 +1,23 @@
 /**
- * The entry `@mark1russell7/otel-ts/node/profile`: CPU profiles of a Node program, sent as OTLP profiles.
+ * The entry `@mark1russell7/otel-ts/node/profile`: CPU and heap profiles of a Node program, sent as OTLP profiles.
  *
- * The collector uses the Profiler of `node:inspector` in the process: no native package and no second process. By
- * default it captures 10 s in each minute, with a sample each 10 ms. It sends each capture as the JSON of OTLP
- * profiles (opentelemetry-proto 1.12.0) to `/v1development/profiles` of `OTEL_EXPORTER_OTLP_ENDPOINT`.
+ * The collector uses the Profiler and the HeapProfiler of `node:inspector` in the process: no native package and no
+ * second process. By default it captures 10 s in each minute, with a CPU sample each 10 ms. With the option `heap`, it
+ * also samples the allocations of the same window, one sample for each 512 KiB. It sends each capture as the JSON of
+ * OTLP profiles (opentelemetry-proto 1.12.0) to `/v1development/profiles` of `OTEL_EXPORTER_OTLP_ENDPOINT`.
  *
  * ```ts no-run
  * import { startNodeProfiles } from "@mark1russell7/otel-ts/node/profile";
  *
- * const profiles = startNodeProfiles({ serviceName: "my-service" });
+ * const profiles = startNodeProfiles({ serviceName: "my-service", heap: true });
  * // The work of the program, then:
  * await profiles?.stop();
  * ```
  *
  * The OpenTelemetry profiles signal is in development. A later version of the format can change, so the converter
- * of the format is one module (`cpu-profile.ts`). The collector links no sample to a span: a reader links the
- * samples to the spans of the service by the time of each sample.
+ * of each kind of profile is one module (`cpu-profile.ts`, `heap-profile.ts`). The collector links no sample to a
+ * span: a reader links the samples to the spans of the service by the time of each CPU sample, and by the window of
+ * a heap profile.
  *
  * The entry loads `@opentelemetry/api` and the modules of Node only.
  *
@@ -24,10 +26,13 @@
 import { Session } from "node:inspector/promises";
 import { diag } from "@opentelemetry/api";
 import { cpuProfileToOtlp, type CpuProfile } from "./cpu-profile.js";
+import { heapProfileToOtlp, type HeapProfile, type HeapProfileKind } from "./heap-profile.js";
 import type { KeyValue, ProfilesExport } from "./otlp-json.js";
 
 export { cpuProfileToOtlp } from "./cpu-profile.js";
 export type { CpuProfile, CpuProfileCallFrame, CpuProfileNode, CpuProfileOptions } from "./cpu-profile.js";
+export { HEAP_SAMPLE_TYPES, HEAP_SAMPLE_UNIT, heapProfileToOtlp } from "./heap-profile.js";
+export type { HeapProfile, HeapProfileKind, HeapProfileNode, HeapProfileOptions, HeapProfileSample, V8CallFrame } from "./heap-profile.js";
 
 /** The default length of a capture: 10 s */
 export const DEFAULT_PROFILE_WINDOW_MS = 10_000;
@@ -37,6 +42,9 @@ export const DEFAULT_PROFILE_EVERY_MS = 60_000;
 
 /** The default sampling interval: 10 ms, in microseconds */
 export const DEFAULT_PROFILE_INTERVAL_US = 10_000;
+
+/** The default sampling interval of a heap profile: one sample for each 512 KiB of allocations, in bytes */
+export const DEFAULT_HEAP_INTERVAL_BYTES = 524_288;
 
 /** The path of the profiles signal of OTLP/HTTP, while the signal is in development */
 export const PROFILES_PATH = "/v1development/profiles";
@@ -104,6 +112,62 @@ export async function captureCpuProfile(options: CpuCaptureOptions): Promise<Cpu
   }
 }
 
+/** The options of `captureHeapProfile()` */
+export interface HeapCaptureOptions {
+  /** The length of the capture, in milliseconds */
+  durationMs: number;
+  /** The sampling interval, in bytes. Default: `DEFAULT_HEAP_INTERVAL_BYTES`. */
+  intervalBytes?: number;
+  /**
+   * The kind of the bytes. `alloc` keeps the objects that the garbage collector frees during the capture, so the profile
+   * has all the allocations of the window. `inuse` keeps only the objects that are alive at the end. Default: `alloc`.
+   */
+  kind?: HeapProfileKind;
+  /** A signal that ends the capture early. The capture then gives the samples up to the abort. */
+  signal?: AbortSignal;
+  /** Let the process exit during the capture. Default: false. The loop of `startNodeProfiles()` sets it. */
+  unref?: boolean;
+}
+
+/** A sampling heap profile of V8 and the facts that the converter needs */
+export interface HeapCapture {
+  readonly profile: HeapProfile;
+  /** The time of the start of the capture, in milliseconds since the epoch */
+  readonly startTimeMs: number;
+  /** The length of the capture, in milliseconds */
+  readonly durationMs: number;
+  /** The sampling interval of the capture, in bytes */
+  readonly intervalBytes: number;
+  readonly kind: HeapProfileKind;
+}
+
+/**
+ * Capture a sampling heap profile of this process for `durationMs` ms with the HeapProfiler of `node:inspector`. Each
+ * capture has its own inspector session, and the session ends after the capture, also after an error.
+ */
+export async function captureHeapProfile(options: HeapCaptureOptions): Promise<HeapCapture> {
+  const intervalBytes = options.intervalBytes ?? DEFAULT_HEAP_INTERVAL_BYTES;
+  const kind = options.kind ?? "alloc";
+  const collected = kind === "alloc";
+  const session = new Session();
+  session.connect();
+  try {
+    await session.post("HeapProfiler.enable");
+    const startTimeMs = performance.timeOrigin + performance.now();
+    await session.post("HeapProfiler.startSampling", {
+      samplingInterval: intervalBytes,
+      includeObjectsCollectedByMajorGC: collected,
+      includeObjectsCollectedByMinorGC: collected,
+    });
+    await wait(options.durationMs, options.signal, options.unref ?? false);
+    const { profile } = await session.post("HeapProfiler.stopSampling");
+    const durationMs = performance.timeOrigin + performance.now() - startTimeMs;
+    return { profile: profile satisfies HeapProfile, startTimeMs, durationMs, intervalBytes, kind };
+  } finally {
+    session.disconnect();
+  }
+}
+
 /** The URL of the profiles signal: `OTEL_EXPORTER_OTLP_PROFILES_ENDPOINT`, else `OTEL_EXPORTER_OTLP_ENDPOINT` and the path of the signal */
 export function profilesEndpoint(env: NodeJS.ProcessEnv = process.env): string | undefined {
   const own = env["OTEL_EXPORTER_OTLP_PROFILES_ENDPOINT"];
@@ -158,6 +222,13 @@ export interface NodeProfilesOptions {
   everyMs?: number;
   /** The sampling interval, in microseconds. Default: `DEFAULT_PROFILE_INTERVAL_US`. */
   intervalUs?: number;
+  /** Capture CPU profiles. Default: true. */
+  cpu?: boolean;
+  /**
+   * Capture heap profiles in the same windows as the CPU profiles: `true`, or the sampling interval in bytes and the
+   * kind of the bytes. Default: false.
+   */
+  heap?: boolean | { readonly intervalBytes?: number; readonly kind?: HeapProfileKind };
   /** The environment of the endpoint, of the headers and of the service name. Default: `process.env`. */
   env?: NodeJS.ProcessEnv;
   /** Send each body. With it, the collector sends to it, also with no endpoint. Default: `postProfiles()` to `profilesEndpoint()`. */
@@ -166,7 +237,7 @@ export interface NodeProfilesOptions {
   onError?: (error: unknown) => void;
 }
 
-/** A running collector of CPU profiles */
+/** A running collector of CPU and heap profiles */
 export interface NodeProfiles {
   /** Stop the collector. A capture in progress ends at once, and its samples are sent before the promise resolves. */
   stop(): Promise<void>;
@@ -188,9 +259,10 @@ function resourceAttributes(serviceName: string, extra: Readonly<Record<string, 
 }
 
 /**
- * Start a collector of CPU profiles. It captures `windowMs` ms at the start of each `everyMs` ms, and it sends each
- * capture as OTLP profiles. With no endpoint and no `send`, or with `OTEL_PROFILES_EXPORTER=none`, it starts nothing and gives
- * `undefined`. The timers of the collector let the process exit.
+ * Start a collector of CPU profiles, and of heap profiles with the option `heap`. It captures `windowMs` ms at the
+ * start of each `everyMs` ms, and it sends each capture as OTLP profiles: one body for the CPU and one body for the
+ * heap. With no endpoint and no `send`, with `OTEL_PROFILES_EXPORTER=none`, or with no kind of profile, it starts nothing
+ * and gives `undefined`. The timers of the collector let the process exit.
  */
 export function startNodeProfiles(options: NodeProfilesOptions = {}): NodeProfiles | undefined {
   const env = options.env ?? process.env;
@@ -198,11 +270,14 @@ export function startNodeProfiles(options: NodeProfilesOptions = {}): NodeProfil
   const endpoint = profilesEndpoint(env);
   const send = options.send ?? (endpoint === undefined ? undefined : (body: ProfilesExport) => postProfiles(body, endpoint, profilesHeaders(env)));
   if (send === undefined) return undefined;
+  const cpu = options.cpu ?? true;
+  const heap = options.heap === true ? {} : options.heap === false || options.heap === undefined ? undefined : options.heap;
+  if (!cpu && heap === undefined) return undefined;
 
   const windowMs = options.windowMs ?? DEFAULT_PROFILE_WINDOW_MS;
   const everyMs = Math.max(options.everyMs ?? DEFAULT_PROFILE_EVERY_MS, windowMs);
   const intervalUs = options.intervalUs ?? DEFAULT_PROFILE_INTERVAL_US;
-  const onError = options.onError ?? ((error: unknown) => diag.warn("otel-ts: a CPU profile was not sent", error));
+  const onError = options.onError ?? ((error: unknown) => diag.warn("otel-ts: a profile was not sent", error));
   const resource = resourceAttributes(options.serviceName ?? env["OTEL_SERVICE_NAME"] ?? "unknown_service:node", options.resource ?? {});
   const scope = { name: "@mark1russell7/otel-ts/node/profile" };
 
@@ -212,12 +287,17 @@ export function startNodeProfiles(options: NodeProfilesOptions = {}): NodeProfil
 
   const cycle = async (): Promise<void> => {
     const started = Date.now();
-    try {
+    const cpuCycle = async (): Promise<void> => {
       const capture = await captureCpuProfile({ durationMs: windowMs, intervalUs, signal: stopping.signal, unref: true });
       await send(cpuProfileToOtlp(capture.profile, { startTimeMs: capture.startTimeMs, intervalUs: capture.intervalUs, resource, scope }));
-    } catch (error) {
-      onError(error);
-    }
+    };
+    const heapCycle = async (): Promise<void> => {
+      const capture = await captureHeapProfile({ durationMs: windowMs, ...heap, signal: stopping.signal, unref: true });
+      await send(heapProfileToOtlp(capture.profile, { ...capture, resource, scope }));
+    };
+    // The two captures share the window. An error of one capture does not stop the other.
+    const cycles = [...(cpu ? [cpuCycle] : []), ...(heap === undefined ? [] : [heapCycle])];
+    await Promise.all(cycles.map((each) => each().catch(onError)));
     if (stopping.signal.aborted) return;
     timer = setTimeout(run, Math.max(0, everyMs - (Date.now() - started)));
     timer.unref();
