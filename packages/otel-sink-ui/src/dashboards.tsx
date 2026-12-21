@@ -2,13 +2,15 @@
  * The mount of a dashboard into an element of any page. The page gives one query function and the dashboard as data.
  * The panels read all their data through the query function, so they make no request of their own. The time range is
  * an input: a preset id or an absolute range. The time picker, the zone and the refresh choices of the views of the
- * page frame are not part of this entry. In the edit mode, the button "Edit" of a panel opens the panel editor.
+ * page frame are not part of this entry. In the edit mode, the button "Edit" of a panel opens the panel editor. The
+ * variables of the dashboard (the list `templating.list` of the JSON model of Grafana) show in a bar over the panels,
+ * and their values go into the link as `var-<name>` keys.
  */
 import { createTheme } from "@grafana/data";
 import { Alert, ThemeContext } from "@grafana/ui";
 import { StrictMode, useMemo, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { readDashboard, type Dashboard, type DashboardQuery, type PanelFailure } from "./dashboard.ts";
+import { readDashboard, type Dashboard, type DashboardQuery, type PanelFailure, type VariableFailure } from "./dashboard.ts";
 import { DashboardView } from "./dashboard-view.tsx";
 import { rangeOf, type ThemeMode, type TimeRange } from "./model.ts";
 import { BOX_SIZING, colorsOf } from "./shared.ts";
@@ -27,8 +29,12 @@ export interface DashboardMountOptions {
   readonly now?: (() => number) | undefined;
   /** This function gives the `traceparent` of each call, for example a child of the trace of the page. The default is a new trace for each call. */
   readonly traceparent?: (() => string) | undefined;
-  /** This function gets the record of each failed read of a panel, for example to log it with its trace. */
-  readonly onFailure?: ((failure: PanelFailure) => void) | undefined;
+  /** This function gets the record of each failed read of a panel and of each failed load of the options of a variable, for example to log it with its trace. */
+  readonly onFailure?: ((failure: PanelFailure | VariableFailure) => void) | undefined;
+  /** The search part of the link of the page, for example `location.search`. The dashboard reads the `var-<name>` keys of the values of the variables from it. */
+  readonly search?: string | undefined;
+  /** This function gets the search part of the link with the `var-<name>` key of each value, after each change, for example to write it with `history.replaceState`. Each other key stays. */
+  readonly onSearch?: ((search: string) => void) | undefined;
   /** This function gets the dashboard after each change: a fold of a row, or a new type of a panel. */
   readonly onChange?: ((dashboard: Dashboard) => void) | undefined;
   /** True opens the dashboard in the edit mode */
@@ -74,6 +80,8 @@ export const DashboardPage = (props: DashboardPageProps): ReactNode => {
           traceparent={props.traceparent}
           onFailure={props.onFailure}
           onChange={props.onChange}
+          search={props.search}
+          onSearch={props.onSearch}
           now={props.now}
           editing={props.editing}
         />
@@ -93,6 +101,7 @@ export const mount = (element: Element, options: DashboardMountOptions): (() => 
   return () => root.unmount();
 };
 
-export type { Dashboard, DashboardItem, DashboardPanel, DashboardQuery, DashboardRow, PanelFailure, QueryCall } from "./dashboard.ts";
+export type { Dashboard, DashboardItem, DashboardPanel, DashboardQuery, DashboardRow, PanelFailure, QueryCall, VariableFailure } from "./dashboard.ts";
+export type { AdhocFilter, DashboardVariable, VariableKind, VariableValue } from "./variables.ts";
 export type { PanelTypeId } from "./panel-types.ts";
 export type { ThemeMode, TimeRange } from "./model.ts";

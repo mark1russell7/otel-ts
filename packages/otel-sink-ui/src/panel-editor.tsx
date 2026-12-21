@@ -35,6 +35,10 @@ import { checkQuery, LANG_TITLES, QUERY_SNIPPETS, type QueryLang } from "./panel
 import { PANEL_TYPES, panelType, type PanelTypeId } from "./panel-types.ts";
 import { colorsOf, useWidth } from "./shared.ts";
 import { CALC_TITLES, FIELD_CALCS, NEW_TRANSFORM, TRANSFORM_IDS, TRANSFORM_TITLES, type FieldCalc, type Transformation } from "./transformations.ts";
+import { fillTitle, type AdhocFilter, type FillValues } from "./variables.ts";
+
+/** The ad hoc filters of a preview with none */
+const NO_FILTERS: readonly AdhocFilter[] = [];
 
 /** The parts of the editor */
 export const EDITOR_TABS = [
@@ -60,7 +64,10 @@ export interface PanelEditorProps {
   readonly panel: DashboardPanel;
   readonly query: DashboardQuery;
   readonly range: TimeRange;
-  readonly variables: Readonly<Record<string, string>>;
+  /** The values of the variables of the dashboard */
+  readonly variables: FillValues;
+  /** The ad hoc filters of the dashboard. The default is none. */
+  readonly filters?: readonly AdhocFilter[] | undefined;
   readonly theme: GrafanaTheme2;
   readonly traceparent: () => string;
   readonly now: () => number;
@@ -121,6 +128,8 @@ export const PanelEditor = (props: PanelEditorProps): ReactNode => {
             query={props.query}
             range={props.range}
             variables={props.variables}
+            filters={props.filters ?? NO_FILTERS}
+            title={fillTitle(draft.title, props.variables)}
             theme={theme}
             width={width}
             height={panelHeightPx(narrow ? 7 : PREVIEW_UNITS)}

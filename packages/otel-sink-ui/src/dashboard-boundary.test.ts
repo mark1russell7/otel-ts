@@ -6,7 +6,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { DashboardQuery, PanelFailure } from "./dashboard.ts";
+import type { DashboardQuery, PanelFailure, VariableFailure } from "./dashboard.ts";
 import { DashboardPage } from "./dashboards.tsx";
 import { sampleQuery } from "./sample.ts";
 import { stubLayout } from "../test/dom-stubs.ts";
@@ -61,7 +61,7 @@ describe("a draw that throws", () => {
     const container = document.createElement("div");
     document.body.append(container);
     const root: Root = createRoot(container);
-    act(() => root.render(createElement(DashboardPage, { query, dashboard, traceparent: () => traceparent, onFailure: (f: PanelFailure) => failures.push(f), now: () => NOW })));
+    act(() => root.render(createElement(DashboardPage, { query, dashboard, traceparent: () => traceparent, onFailure: (f: PanelFailure | VariableFailure) => (f.kind === "panel-failure" ? failures.push(f) : undefined), now: () => NOW })));
     try {
       const shown = await until(() => document.querySelector<HTMLElement>('[data-panel="broken"] [data-testid="panel-failure"]'), "the failure of the draw");
       expect(shown.dataset["stage"]).toBe("draw");

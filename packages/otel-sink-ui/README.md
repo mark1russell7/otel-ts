@@ -172,8 +172,8 @@ or Bad.
 
 The parts of a dashboard:
 
-- A query names a variable as `$name` or `${name}`. The variable `service` is also the service of the traces and of the
-  flame graph.
+- A query names a variable as `$name`, `${name}`, `${name:format}` or `[[name]]`. The variable `service` is also the
+  service of the traces and of the flame graph. The next part tells about the variables.
 - The button on the title of a row folds the row. A folded row keeps its panels in its field `panels`.
 - The edit mode (the button Edit, or the option `editing`) adds a picker of the type and a button "Edit" to each panel.
   A new type keeps the query, the place, the field config, the transformations and each option that the new type has.
@@ -232,6 +232,58 @@ a new trace. A failed read shows as a record with the problem, the route and the
 
 The auto refresh (`refreshMs`) does not refresh while a panel loads. It pauses while the page is hidden, and it
 refreshes at once when the page shows again.
+
+### Variables
+
+The variables of a dashboard are in the list `templating.list`, as in the JSON model of Grafana. A bar over the panels
+shows a picker for each variable.
+
+```js
+const dashboard = {
+  title: "Services",
+  templating: { list: [
+    { name: "env", type: "custom", query: "prod,dev" },
+    { name: "service", type: "query", query: 'label_values(up{env="$env"}, service)', multi: true, includeAll: true },
+    { name: "step", type: "interval", query: "1m,5m,1h", auto: true },
+    { name: "filters", type: "adhoc" },
+  ] },
+  panels: [
+    { id: "calls", type: "stat", title: "Calls of $service", gridPos: { x: 0, y: 0, w: 6, h: 4 }, repeat: "service",
+      query: { lang: "promql", text: 'sum(rate(http_requests_total{service=~"$service"}[$step]))' } },
+  ],
+};
+
+const unmount = mount(element, { query, dashboard, search: location.search, onSearch: (search) => history.replaceState(null, "", `?${search}`) });
+```
+
+- The kinds are `query`, `custom`, `constant`, `interval`, `textbox` and `adhoc`. A constant has no picker.
+- A query variable runs a PromQL or LogQL query through the query function, and its options are the values of one
+  label. The query `label_values(<selector>, <label>)` works as in Grafana. The field `regex` keeps only the matching
+  values, `sort` puts them in order, and `refresh: 2` loads them again at each change of the time range.
+- A query of a variable can name other variables. Each variable loads after the variables that it names. A pick loads
+  each dependent variable again. The reader skips the variables of a loop of names, and it tells the problem.
+- `multi: true` takes many values, and `includeAll: true` adds All. All gives `allValue`, or each option.
+- The formats of `${name:format}` are the formats of Grafana: `regex` (the default of a list, `(a|b)`), `pipe`, `csv`,
+  `raw`, `text`, `glob`, `json`, `doublequote`, `singlequote` and `queryparam`.
+- A value has only letters, digits and the characters `_ . : / @ -`. A query never gets another value, so a value
+  cannot change the form of a query. A dot in a value matches each character in a regular expression.
+- The built-in values of the time range are `$__range`, `$__range_s`, `$__range_ms`, `$__interval`, `$__interval_ms`,
+  `$__rate_interval`, `$__from` and `$__to`. An interval variable with `auto` takes the time range over `auto_count`.
+- The ad hoc filters go into each selector with braces of each PromQL and LogQL query of the panels. Write `up{}` for a
+  metric name with no braces. The filters do not go into the queries of the variables.
+- A panel with `repeat` shows one copy for each value of its variable: side by side (`repeatDirection: "h"`, at most
+  `maxPerRow`, default 4) or one under the other (`"v"`). A row with `repeat` shows one copy of the row and of its
+  panels for each value.
+- The option `search` gives the search part of the link of the page. The dashboard reads the `var-<name>` keys from it,
+  as Grafana does: one key for each value, `$__all` for All, and `key|op|value` for each ad hoc filter. `onSearch` gets
+  the new search part after each change, with each other key of the link.
+- The options of a query variable load before the panels. Each load is a call of the query function with its own
+  `traceparent`, and the field `panel` of the call is `$<name>`. A failed load shows in the bar, and `onFailure` gets a
+  record of the kind `variable-failure` with the trace id of the call.
+- The time range is an input. A change of the range loads the variables with `refresh: 2` again.
+
+The root entry has the model of the variables with no React: `readVariables`, `fillVariables`, `applyFilters`,
+`resolveVariables`, `readVariableLink`, `writeVariableLink` and `expandRepeats`.
 
 The demo page `dist/bundle/dashboard.html` shows the sample dashboard (`sampleDashboard`) with one panel of each type:
 `?mode=light`, `?range=6h` and `?edit=1` change it. The bench case of the draw of 12 panels runs with

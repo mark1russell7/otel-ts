@@ -16,6 +16,7 @@ import { flameParams, readFlame, type FlameGraph } from "./profiles.ts";
 import { readTraceql, traceqlParams } from "./traceql.ts";
 import { readTraces, traceParams, type TraceRow } from "./traces.ts";
 import { framesToSeries, readTransformations, seriesToFrames, transformFrames, type PanelFrame, type Transformation } from "./transformations.ts";
+import { applyFilters, builtinValues, fillVariables, readVariables, serviceOf, VARIABLE_NAME, type AdhocFilter, type DashboardVariable, type FillValues } from "./variables.ts";
 
 /** The count of the columns of the grid */
 export const GRID_COLUMNS = 24;
@@ -36,7 +37,7 @@ export interface GridPos {
 
 export type { QueryLang } from "./panel-query.ts";
 
-/** The query of a panel. A query names a variable as `$name` or `${name}`. */
+/** The query of a panel. A query names a variable as `$name`, `${name}`, `${name:format}` or `[[name]]`. */
 export interface PanelQuery {
   readonly lang: QueryLang;
   readonly text: string;
@@ -57,6 +58,16 @@ export interface DashboardPanel {
   readonly fieldConfig?: FieldConfig | undefined;
   /** The transformations of the data of the panel, in order */
   readonly transformations?: readonly Transformation[] | undefined;
+  /** The name of the variable of the repeat: the panel repeats for each value of the variable. */
+  readonly repeat?: string | undefined;
+  /** The direction of the repeat: `h` puts the copies side by side, and `v` puts each copy under the one before it. The default is `h`. */
+  readonly repeatDirection?: "h" | "v" | undefined;
+  /** The most copies side by side in the direction `h`. The default is 4. */
+  readonly maxPerRow?: number | undefined;
+  /** The value of each variable of the repeat of a copy. It replaces the value of the dashboard in the query and the title of the copy. */
+  readonly scopedVars?: Readonly<Record<string, string>> | undefined;
+  /** The id of the panel of a copy. Only a copy of a repeat has it. */
+  readonly repeatOf?: string | undefined;
 }
 
 /** A row of a dashboard: a title over the panels under it, up to the next row. A folded row keeps its panels in `panels`. */
@@ -69,6 +80,12 @@ export interface DashboardRow {
   readonly collapsed: boolean;
   /** The panels of a folded row. An open row has none: its panels are in the list of the dashboard. */
   readonly panels: readonly DashboardPanel[];
+  /** The name of the variable of the repeat: the row and its panels repeat for each value of the variable. */
+  readonly repeat?: string | undefined;
+  /** The value of the variable of the repeat of a copy */
+  readonly scopedVars?: Readonly<Record<string, string>> | undefined;
+  /** The id of the row of a copy. Only a copy of a repeat has it. */
+  readonly repeatOf?: string | undefined;
 }
 
 /** A panel or a row */
@@ -79,8 +96,10 @@ export interface Dashboard {
   readonly title: string;
   /** The panels and the rows */
   readonly panels: readonly DashboardItem[];
-  /** The values of the variables. A query reads `service` as `$service`. */
+  /** Fixed values of names. A query reads `service` as `$service`. A variable of `templating` with the same name replaces the fixed value. */
   readonly variables: Readonly<Record<string, string>>;
+  /** The variables, from the list `templating.list` of the JSON model of Grafana. A reader gives an empty list for a dashboard with none. */
+  readonly templating?: readonly DashboardVariable[] | undefined;
   /** The time between two refreshes of the panels, in milliseconds, or 0 for no auto refresh */
   readonly refreshMs: number;
 }
@@ -114,6 +133,19 @@ const readQuery = (value: unknown): PanelQuery | undefined => {
   return (lang === "promql" || lang === "logql" || lang === "traceql") && text !== undefined ? { lang, text } : undefined;
 };
 
+/** This function reads the repeat of a panel or a row: the name of its variable, and for a panel its direction and its most copies side by side. */
+const readRepeat = (value: unknown): Pick<DashboardPanel, "repeat" | "repeatDirection" | "maxPerRow"> => {
+  const repeat = textOf(value, "repeat");
+  if (repeat === undefined || !VARIABLE_NAME.test(repeat)) return {};
+  const direction = textOf(value, "repeatDirection");
+  const most = numberOf(value, "maxPerRow");
+  return {
+    repeat,
+    ...(direction === "h" || direction === "v" ? { repeatDirection: direction } : {}),
+    ...(most === undefined ? {} : { maxPerRow: clampInt(most, 1, GRID_COLUMNS, 4) }),
+  };
+};
+
 /** This function reads one panel, or gives the problem of the value. It adds the problem of each skipped transformation to `problems`. */
 const readPanel = (value: unknown, index: number, problems: string[]): DashboardPanel | string => {
   const type = fieldOf(value, "type");
@@ -137,7 +169,14 @@ const readPanel = (value: unknown, index: number, problems: string[]): Dashboard
     options,
     ...(rawConfig === undefined ? {} : { fieldConfig: fieldConfigOf({ options: {}, fieldConfig: rawConfig }) }),
     ...(transforms.transformations.length === 0 ? {} : { transformations: transforms.transformations }),
+    ...readRepeat(value),
   };
+};
+
+/** This function reads the repeat of a row: only the name of its variable. */
+const rowRepeat = (value: unknown): Pick<DashboardRow, "repeat"> => {
+  const { repeat } = readRepeat(value);
+  return repeat === undefined ? {} : { repeat };
 };
 
 /** This function reads one row, or gives the problem of the value. */
@@ -157,6 +196,7 @@ const readRow = (value: unknown, index: number, problems: string[]): DashboardRo
     y: clampInt(numberOf(value, "y") ?? numberOf(fieldOf(value, "gridPos"), "y"), 0, 100_000, 0),
     collapsed: booleanOf(value, "collapsed") ?? false,
     panels,
+    ...rowRepeat(value),
   };
 };
 
@@ -189,8 +229,19 @@ export const readDashboard = (value: unknown): DashboardRead => {
     return [unique(panel)];
   });
   const variables = Object.fromEntries(Object.entries(recordOf(value, "variables") ?? {}).flatMap(([name, text]) => (typeof text === "string" ? [[name, text] as const] : [])));
+  const templating = readVariables(value);
+  problems.push(...templating.problems);
+  // A repeat by a name that the dashboard does not have is not a repeat: the panel or the row shows one time.
+  const known = new Set([...Object.keys(variables), ...templating.variables.map((variable) => variable.name)]);
+  const checked = <T extends DashboardItem>(item: T): T => {
+    if (item.repeat === undefined || known.has(item.repeat)) return item;
+    problems.push(`${isRow(item) ? "row" : "panel"} ${item.id} repeats by the variable ${item.repeat}, which the dashboard does not have`);
+    const { repeat: _repeat, ...rest } = item;
+    return rest as T;
+  };
+  const withRepeats = panels.map((item) => (isRow(item) ? checked({ ...item, panels: item.panels.map(checked) }) : checked(item)));
   return {
-    dashboard: { title: textOf(value, "title") ?? "Dashboard", panels, variables, refreshMs: clampInt(numberOf(value, "refreshMs"), 0, 86_400_000, 0) },
+    dashboard: { title: textOf(value, "title") ?? "Dashboard", panels: withRepeats, variables, templating: templating.variables, refreshMs: clampInt(numberOf(value, "refreshMs"), 0, 86_400_000, 0) },
     problems,
   };
 };
@@ -233,7 +284,7 @@ export const placePanels = (panels: readonly DashboardPanel[]): DashboardPanel[]
 };
 
 /** This function gives the height of placed panels, in units of the grid. */
-const heightOf = (panels: readonly DashboardPanel[]): number => Math.max(0, ...panels.map((p) => p.gridPos.y + p.gridPos.h));
+export const heightOf = (panels: readonly DashboardPanel[]): number => Math.max(0, ...panels.map((p) => p.gridPos.y + p.gridPos.h));
 
 /**
  * This function gives the parts of a dashboard, from the top: the panels before the first row, then each row with its
@@ -306,15 +357,8 @@ export const changeType = (panel: DashboardPanel, type: PanelTypeId): DashboardP
   return { ...(keeps ? panel : rest), type, options: { ...record.defaults, ...kept } };
 };
 
-/** A variable in a query: `$name` or `${name}` */
-const VARIABLE = /\$\{(\w+)\}|\$(\w+)/g;
-
-/** This function puts the value of each variable into a text. A name with no value stays as it is. */
-export const withVariables = (text: string, variables: Readonly<Record<string, string>>): string =>
-  text.replace(VARIABLE, (whole, braced: string | undefined, plain: string | undefined) => {
-    const name = braced ?? plain ?? "";
-    return Object.hasOwn(variables, name) ? (variables[name] ?? "") : whole;
-  });
+/** This function puts the value of each variable into a text. A name with no value stays as it is. It is `fillVariables` of the variables. */
+export const withVariables: (text: string, variables: FillValues) => string = fillVariables;
 
 /** The request of a panel to the query function: the route and its params */
 export interface PanelRequest {
@@ -327,11 +371,14 @@ const optionText = (panel: DashboardPanel, name: string): string | undefined => 
 
 /**
  * This function gives the request of a panel, or undefined for a panel with no data to read. The variable `service`
- * is the service of the traces and of the flame graph. A series panel needs a query.
+ * is the service of the traces and of the flame graph. A series panel needs a query. The query gets the values of the
+ * variables, the built-in values of the time range (`$__range`, `$__interval` and the rest), the values of the repeat
+ * of a copy, and the ad hoc filters.
  */
-export const panelRequest = (panel: DashboardPanel, range: TimeRange, variables: Readonly<Record<string, string>>): PanelRequest | undefined => {
+export const panelRequest = (panel: DashboardPanel, range: TimeRange, values: FillValues, filters: readonly AdhocFilter[] = []): PanelRequest | undefined => {
   const { data } = panelType(panel.type);
-  const service = variables["service"] ?? "";
+  const variables: FillValues = { ...builtinValues(range), ...values, ...(panel.scopedVars ?? {}) };
+  const service = serviceOf(variables);
   if (data === "traces" && panel.query?.lang === "traceql" && panel.query.text.trim() !== "") {
     return {
       route: "traceql",
@@ -353,7 +400,7 @@ export const panelRequest = (panel: DashboardPanel, range: TimeRange, variables:
   }
   if (data === "flame") return { route: "flame", params: flameParams(range, service) };
   if (data === "none" || panel.query === undefined || panel.query.lang === "traceql" || panel.query.text.trim() === "") return undefined;
-  const query = withVariables(panel.query.text, variables);
+  const query = applyFilters(withVariables(panel.query.text, variables), filters);
   if (panel.query.lang === "promql") return { route: "promql", params: promqlParams({ range, query }) };
   return { route: "logql", params: logqlParams({ range, query, limit: data === "logs" ? (optionNumber(panel, "limit") ?? 100) : undefined }) };
 };
@@ -399,7 +446,7 @@ export const panelAnswer = (type: PanelTypeId, request: PanelRequest | undefined
 export interface QueryCall {
   /** The W3C `traceparent` of the call. The query function sends it with the request, so the sink and the page join one trace. */
   readonly traceparent: string;
-  /** The id of the panel */
+  /** The id of the panel, or `$<name>` for the load of the options of a variable */
   readonly panel: string;
 }
 
@@ -487,6 +534,30 @@ export const panelFailure = (
     spanId: ids?.spanId ?? "",
     atMs,
   };
+};
+
+/** The record of a failed load of the options of a query variable. The bar of the variables shows it, and the page gets it through `onFailure`. */
+export interface VariableFailure {
+  readonly kind: "variable-failure";
+  /** The name of the variable */
+  readonly variable: string;
+  readonly route: SinkRoute;
+  /** The problem, in words */
+  readonly message: string;
+  /** The position of the problem in the query, when the answer gives it */
+  readonly position: number | undefined;
+  /** The trace id of the call, or the empty text for a `traceparent` of another form */
+  readonly traceId: string;
+  /** The span id of the call */
+  readonly spanId: string;
+  /** The time of the failure, in milliseconds since the epoch */
+  readonly atMs: number;
+}
+
+/** This function gives the record of a failed load of the options of a variable. */
+export const variableFailure = (variable: string, route: SinkRoute, call: QueryCall, error: unknown, atMs: number): VariableFailure => {
+  const ids = traceIdsOf(call.traceparent);
+  return { kind: "variable-failure", variable, route, message: problemOf(error), position: positionOf(error), traceId: ids?.traceId ?? "", spanId: ids?.spanId ?? "", atMs };
 };
 
 /** The inputs of the auto refresh */

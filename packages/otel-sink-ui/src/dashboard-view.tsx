@@ -19,7 +19,6 @@ import {
   panelAnswer,
   panelFailure,
   panelRequest,
-  sectionsOf,
   startRefresh,
   toggleRow,
   updatePanel,
@@ -29,13 +28,20 @@ import {
   type PanelAnswer,
   type PanelFailure,
   type QueryCall,
+  type VariableFailure,
 } from "./dashboard.ts";
 import type { TimeRange } from "./model.ts";
 import { PANEL_TYPES, panelType, type PanelTypeId } from "./panel-types.ts";
 import { PanelEditor } from "./panel-editor.tsx";
 import { PanelDraw } from "./panels.tsx";
+import { expandRepeats } from "./repeat.ts";
 import { colorsOf, useWidth } from "./shared.ts";
 import { durationText } from "./traces.ts";
+import { useVariableState, VariableBar } from "./variable-bar.tsx";
+import { adhocFilters, fillTitle, fillValuesOf, repeatValuesOf, type AdhocFilter, type DashboardVariable, type FillValues } from "./variables.ts";
+
+/** The variables of a dashboard with none */
+const NO_VARIABLES: readonly DashboardVariable[] = [];
 
 /** The space between two panels, in pixels */
 export const GRID_GAP_PX = 8;
@@ -51,8 +57,12 @@ export interface DashboardViewProps {
   readonly theme: GrafanaTheme2;
   /** This function gives the `traceparent` of each call. The default is a new root trace context for each call. */
   readonly traceparent?: (() => string) | undefined;
-  /** This function gets the record of each failed read of a panel. */
-  readonly onFailure?: ((failure: PanelFailure) => void) | undefined;
+  /** This function gets the record of each failed read of a panel, and of each failed load of the options of a variable. */
+  readonly onFailure?: ((failure: PanelFailure | VariableFailure) => void) | undefined;
+  /** The search part of the link of the page. The dashboard reads the `var-<name>` keys of the values of the variables from it. */
+  readonly search?: string | undefined;
+  /** This function gets the search part of the link with the `var-<name>` key of each value of each variable, after each change. Each other key stays. */
+  readonly onSearch?: ((search: string) => void) | undefined;
   /** This function gets the dashboard after each change: a fold of a row, or a change in the edit mode. */
   readonly onChange?: ((dashboard: Dashboard) => void) | undefined;
   /** The clock of the auto refresh. The default is the monotonic clock of the platform. */
@@ -117,9 +127,32 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
       globalThis.document?.removeEventListener("visibilitychange", onVisible);
     };
   }, [dashboard.refreshMs, clock]);
-  const sections = useMemo(() => sectionsOf(dashboard), [dashboard]);
   const traceparent = props.traceparent ?? newTraceparent;
   const now = props.now ?? Date.now;
+  const templating = dashboard.templating ?? NO_VARIABLES;
+  const variables = useVariableState({ variables: templating, range, query, search: props.search, onSearch: props.onSearch, traceparent, now, onFailure });
+  const { applied } = variables;
+  const fill = useMemo((): FillValues => ({ ...dashboard.variables, ...fillValuesOf(templating, applied, range) }), [dashboard.variables, templating, applied, range]);
+  const filters = useMemo(() => adhocFilters(templating, applied.values), [templating, applied]);
+  const titles = useMemo((): FillValues => ({ ...dashboard.variables, ...applied.values }), [dashboard.variables, applied]);
+  /** The copies of repeated rows whose fold differs from the fold of their source row */
+  const [flipped, setFlipped] = useState<ReadonlySet<string>>(() => new Set());
+  const sections = useMemo(
+    () =>
+      expandRepeats(dashboard, (name) => repeatValuesOf(applied.values[name] ?? dashboard.variables[name], applied.options[name] ?? [])).map((section) =>
+        section.row?.repeatOf !== undefined && flipped.has(section.row.id) ? { ...section, row: { ...section.row, collapsed: !section.row.collapsed } } : section,
+      ),
+    [dashboard, applied, flipped],
+  );
+  const toggle = (row: { readonly id: string; readonly repeatOf?: string | undefined }): void => {
+    if (row.repeatOf === undefined) change(toggleRow(dashboard, row.id));
+    else
+      setFlipped((old) => {
+        const next = new Set(old);
+        if (!next.delete(row.id)) next.add(row.id);
+        return next;
+      });
+  };
   const column = (width - (GRID_COLUMNS - 1) * GRID_GAP_PX) / GRID_COLUMNS;
   const panelWidth = (w: number): number => (narrow ? width : Math.floor(w * column + (w - 1) * GRID_GAP_PX));
   const edited = open === undefined ? undefined : allPanels(dashboard).find((panel) => panel.id === open);
@@ -129,7 +162,8 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
         panel={edited}
         query={query}
         range={range}
-        variables={dashboard.variables}
+        variables={fill}
+        filters={filters}
         theme={theme}
         traceparent={traceparent}
         now={now}
@@ -157,14 +191,19 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
           {editing ? "Done" : "Edit"}
         </Button>
       </div>
-      {width <= 0
-        ? null
-        : sections.map((section) => (
-            <section key={section.row?.id ?? "top"} data-section={section.row?.id ?? "top"} aria-label={section.row?.title || dashboard.title}>
-              {section.row === undefined ? null : (
-                <RowTitle title={section.row.title} collapsed={section.row.collapsed} count={section.panels.length} theme={theme} onToggle={() => change(toggleRow(dashboard, section.row?.id ?? ""))} />
-              )}
-              {section.row?.collapsed === true ? null : (
+      <VariableBar variables={templating} state={variables.state} loading={variables.loading} failures={variables.failures} theme={theme} onPick={variables.pick} />
+      {width <= 0 ? null : !variables.ready ? (
+        <span data-testid="variables-loading" style={{ color: c.muted }}>
+          Loading the options of the variables
+        </span>
+      ) : (
+        sections.map((section) => {
+          const row = section.row;
+          const rowTitle = row === undefined ? "" : fillTitle(row.title, { ...titles, ...(row.scopedVars ?? {}) });
+          return (
+            <section key={row?.id ?? "top"} data-section={row?.id ?? "top"} aria-label={rowTitle || dashboard.title}>
+              {row === undefined ? null : <RowTitle title={rowTitle} collapsed={row.collapsed} count={section.panels.length} theme={theme} onToggle={() => toggle(row)} />}
+              {row?.collapsed === true ? null : (
                 <div
                   style={
                     narrow
@@ -181,7 +220,9 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
                         panel={panel}
                         query={query}
                         range={range}
-                        variables={dashboard.variables}
+                        variables={fill}
+                        filters={filters}
+                        title={fillTitle(panel.title, { ...titles, ...(panel.scopedVars ?? {}) })}
                         theme={theme}
                         width={panelWidth(panel.gridPos.w)}
                         height={panelHeightPx(panel.gridPos.h)}
@@ -191,15 +232,17 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
                         now={now}
                         onLoading={onLoading}
                         onFailure={onFailure}
-                        onType={(type) => change(updatePanel(dashboard, panel.id, (one) => changeType(one, type)))}
-                        onEdit={() => setOpen(panel.id)}
+                        onType={(type) => change(updatePanel(dashboard, panel.repeatOf ?? panel.id, (one) => changeType(one, type)))}
+                        onEdit={() => setOpen(panel.repeatOf ?? panel.id)}
                       />
                     </div>
                   ))}
                 </div>
               )}
             </section>
-          ))}
+          );
+        })
+      )}
     </div>
   );
 };
@@ -226,7 +269,12 @@ export interface PanelBoxProps {
   readonly panel: DashboardPanel;
   readonly query: DashboardQuery;
   readonly range: TimeRange;
-  readonly variables: Readonly<Record<string, string>>;
+  /** The value of each variable for the query, with the built-in values of the time range */
+  readonly variables: FillValues;
+  /** The ad hoc filters of the dashboard */
+  readonly filters: readonly AdhocFilter[];
+  /** The title, with the values of the variables */
+  readonly title: string;
   readonly theme: GrafanaTheme2;
   readonly width: number;
   readonly height: number;
@@ -242,8 +290,8 @@ export interface PanelBoxProps {
 }
 
 /** One panel: its chrome, its load and its draw. The panel editor draws its preview with it. */
-export const PanelBox = ({ panel, query, range, variables, theme, width, height, reload, editing, traceparent, now, onLoading, onFailure, onType, onEdit }: PanelBoxProps): ReactNode => {
-  const request = useMemo(() => panelRequest(panel, range, variables), [panel, range, variables]);
+export const PanelBox = ({ panel, query, range, variables, filters, title, theme, width, height, reload, editing, traceparent, now, onLoading, onFailure, onType, onEdit }: PanelBoxProps): ReactNode => {
+  const request = useMemo(() => panelRequest(panel, range, variables, filters), [panel, range, variables, filters]);
   const key = JSON.stringify(request ?? null);
   const [load, setLoad] = useState<PanelLoad>({ state: "loading" });
   // The call of the last read. A draw failure names its trace.
@@ -285,7 +333,7 @@ export const PanelBox = ({ panel, query, range, variables, theme, width, height,
       <PanelChrome
         width={width}
         height={height}
-        title={panel.title}
+        title={title}
         {...(panel.description === undefined ? {} : { description: panel.description })}
         loadingState={loadingState}
         {...(load.state === "failed" ? { statusMessage: load.failure.message } : {})}
