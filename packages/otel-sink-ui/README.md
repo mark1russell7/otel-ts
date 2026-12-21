@@ -11,6 +11,11 @@ The views have the page frame, the logs view, the traces view, the metrics view 
 - the time range: the presets from 15m to 7d, a move back or forward by half the range, a zoom out to two times the
   range, and a form of an absolute range from one time to another. A drag over the log volume or a series chart sets
   the range to the dragged times. A double click on a chart zooms out.
+- the downloads: the buttons CSV and JSON save the rows of a view as a file, with no query. They are on the log
+  records, the chart series, the trace search, one trace, the TraceQL results, the flame graph and the shape checks. The
+  files of a list of pages have the rows that the view loaded. The CSV file is RFC 4180 with a byte order mark, and
+  its times are in UTC. A text that starts with `=`, `+`, `-`, `@`, a tab or a line break gets a `'` first, so a
+  spreadsheet does not run it as a formula. The JSON file has each value as the view has it.
 - the logs view: a filter by least severity, the log volume by severity as stacked bars, and the records with the newest
   first. A click on a bar sets the time range of the page to the bucket of that bar, and a preset leaves that range.
   A bar of less than 1 s gives no range.

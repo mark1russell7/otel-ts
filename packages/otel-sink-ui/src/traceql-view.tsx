@@ -7,6 +7,8 @@
 import type { GrafanaTheme2 } from "@grafana/data";
 import { Alert, Badge, type BadgeColor, EmptyState } from "@grafana/ui";
 import type { CSSProperties, ReactNode } from "react";
+import { DownloadButtons } from "./download-buttons.tsx";
+import { traceqlTable } from "./download.ts";
 import type { SinkQuery, TimeRange } from "./model.ts";
 import { QueryBox, useQueryBox } from "./query-parts.tsx";
 import { colorsOf, useLoad } from "./shared.ts";
@@ -69,7 +71,10 @@ export const TraceqlView = ({ query, range, service, theme, reload, narrow, firs
           Pick a longer range, or change the query.
         </EmptyState>
       ) : (
-        traceList(result.traces, (row) => <SpanSet row={row} theme={theme} onOpen={(spanId) => onTrace(row.traceId, spanId)} />)
+        <>
+          <DownloadButtons name="traceql" table={() => traceqlTable(result.traces)} json={() => result.traces} />
+          {traceList(result.traces, (row) => <SpanSet row={row} theme={theme} onOpen={(spanId) => onTrace(row.traceId, spanId)} />)}
+        </>
       )}
     </div>
   );

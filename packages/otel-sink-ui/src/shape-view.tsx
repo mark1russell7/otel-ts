@@ -5,6 +5,8 @@
 import type { GrafanaTheme2 } from "@grafana/data";
 import { Alert, Badge, type BadgeColor, EmptyState } from "@grafana/ui";
 import type { CSSProperties, ReactNode } from "react";
+import { DownloadButtons } from "./download-buttons.tsx";
+import { shapeTable } from "./download.ts";
 import type { SinkQuery } from "./model.ts";
 import { colorsOf, useLoad } from "./shared.ts";
 import { readShapeRecord, shapeAge, shapeLosses, shapeServices, shapeValueText, type ShapeState, type ShapeVerdict } from "./shape.ts";
@@ -61,6 +63,7 @@ export const ShapeView = ({ query, theme, reload, now, narrow }: ShapeViewProps)
           The sink checks the shape of the traces of each day. The first check comes 5 minutes after the first full day.
         </EmptyState>
       ) : null}
+      {record.verdicts.length > 0 ? <DownloadButtons name="shape" table={() => shapeTable(record.verdicts)} json={() => record} /> : null}
       {shapeServices(record.verdicts).map((group) => (
         <div key={group.service} data-service={group.service} style={{ margin: "12px 0" }}>
           <h4 style={{ display: "flex", gap: 8, alignItems: "center", margin: "0 0 4px" }}>

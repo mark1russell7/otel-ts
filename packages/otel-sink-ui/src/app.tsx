@@ -29,6 +29,8 @@ import {
 } from "./model.ts";
 import { colorsOf, timeText, useLoad, usePages, useTail, useWidth } from "./shared.ts";
 import { OlderButton } from "./older-button.tsx";
+import { DownloadButtons } from "./download-buttons.tsx";
+import { logTable } from "./download.ts";
 import { TAIL_CAP } from "./tail.ts";
 import { FilterValue, LinkButton, Pairs, ResourceBlock, type Pair } from "./details.tsx";
 import { attributeLabel, filterValue, resourceLabel, withLabelFilter, type LabelFilter } from "./log-filter.ts";
@@ -341,6 +343,7 @@ const LogRecords = ({ rows, range, theme, width, narrow, onTrace, onFilter, opti
         </div>
       ) : null}
       {rows.length > 0 ? <LogOptionsBar options={options} onChange={onOptions} /> : null}
+      {rows.length > 0 ? <DownloadButtons name="logs" table={() => logTable(rows)} json={() => rows} /> : null}
       <ol style={{ listStyle: "none", margin: "12px 0 0", padding: 0, fontSize: theme.typography.bodySmall.fontSize }} aria-label="Log records">
         {entries.map(({ row, count }, i) => (
           <LogLine key={`${row.timeMs}-${i}`} row={row} count={count} options={options} theme={theme} narrow={narrow} onTrace={onTrace} onFilter={onFilter} />

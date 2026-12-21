@@ -6,6 +6,8 @@
 import type { GrafanaTheme2 } from "@grafana/data";
 import { Alert, Button, EmptyState } from "@grafana/ui";
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
+import { DownloadButtons } from "./download-buttons.tsx";
+import { flameTable } from "./download.ts";
 import type { SinkQuery, TimeRange } from "./model.ts";
 import { flameLayout, flameParams, flameValueText, frameHue, readFlame, shareText, type FlameGraph, type FlameRect } from "./profiles.ts";
 import { colorsOf, useLoad, useWidth } from "./shared.ts";
@@ -80,6 +82,7 @@ export const ProfilesView = ({ query, range, service, theme, reload }: ProfilesP
           </EmptyState>
         </div>
       ) : null}
+      {graph !== null && graph.root.total > 0 ? <DownloadButtons name="profile" table={() => flameTable(graph)} json={() => graph} /> : null}
       {graph !== null && graph.root.total > 0 ? (
         <div role="tree" aria-label="Flame graph" style={{ position: "relative", height: rows * ROW, marginTop: 8, overflow: "hidden" }}>
           {rects.map((rect) => (
