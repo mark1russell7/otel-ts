@@ -73,7 +73,8 @@ export interface NodeContext {
 
 /**
  * Register the context of a Node service that exports nothing. A second call before the `shutdown()` of the
- * first is an error. It adds no listener for a signal: the service calls `shutdown()` at its stop.
+ * first is an error. A call over an SDK outside otel-ts is an error too, so its stop does not turn off that SDK.
+ * It adds no listener for a signal: the service calls `shutdown()` at its stop.
  */
 export function startNodeContext(options: NodeContextOptions = {}): NodeContext {
   const registration = registerNodeContext("startNodeContext()", options);
