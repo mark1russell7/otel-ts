@@ -42,7 +42,7 @@ import { profileRows, type ProfilesExport } from "./profile-otlp.ts";
 import { flame, flameWindowProblems, profiles, type FlameWindow } from "./profiles.ts";
 import { GRAFANA_ROUTES, QUERY_ROUTES } from "./routes.ts";
 import { grafanaAnswer, grafanaRouteOf, type GrafanaReply } from "./grafana.ts";
-import { serviceGraph } from "./service-graph.ts";
+import { serviceGraph, serviceGraphWindowProblems } from "./service-graph.ts";
 import { traceShape } from "./shape.ts";
 import { shapeRecord } from "./shape-check.ts";
 import type { Rows, Store } from "./store.ts";
@@ -365,6 +365,7 @@ const problemsOf = (route: (typeof QUERY_ROUTES)[number], url: string | undefine
   if (route === "GET /api/promql") return promqlWindowProblems(promqlWindowOf(url, nowMs), nowMs);
   if (route === "GET /api/traceql") return traceqlWindowProblems(traceqlWindowOf(url, nowMs));
   if (route === "GET /api/flame") return flameWindowProblems(flameWindowOf(url, nowMs));
+  if (route === "GET /api/service-graph") return serviceGraphWindowProblems(window, nowMs);
   return windowProblems(window);
 };
 

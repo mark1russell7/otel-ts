@@ -101,7 +101,7 @@ The person of a record is the attribute `enduser.id` of the record, or else of i
 | `GET /api/coverage` | For each service and each signal: the count and the share of the records that carry each context key. Refer to [Coverage of the context keys](#coverage-of-the-context-keys). |
 | `GET /api/trace-shape` | For each service: the spans of each trace, the spans whose parent is not in the store, the traces across services, the spans with the semantic conventions, the strings with the shape of a token and the links of the spans. Refer to [The shape of the traces](#the-shape-of-the-traces). |
 | `GET /api/trace-shape/ratchet` | The ratchet of each measure of the shape over the record of the daily checks, and the losses. Refer to [The daily check of the shape](#the-daily-check-of-the-shape). |
-| `GET /api/service-graph` | The calls between the services: `{ sinceMs, untilMs, nodes, edges }`. Each edge goes from the service of a parent span to the service of a child span. It has `calls`, `ratePerS`, `errors`, `errorShare`, `p50Ms` and `p95Ms`. Refer to [The service graph](#the-service-graph). |
+| `GET /api/service-graph` | The calls between the services: `{ sinceMs, untilMs, nodes, edges, truncated }`. Each edge goes from the service of a parent span to the service of a child span. It has `calls`, `ratePerS`, `errors`, `errorShare`, `p50Ms`, `p95Ms` and `sampled`. The window is 24 hours at most. Refer to [The service graph](#the-service-graph). |
 
 The search of the traces and the query of the names read the rows of the window from the time index. Thus their time depends on the rows of the window, not on the rows of the store:
 
@@ -398,13 +398,14 @@ The sink checks the shape of its traces each day and keeps a record of each chec
 
 ## The service graph
 
-`GET /api/service-graph` gives the calls between the services of a window. The view "Graph" of the traces tab in `@mark1russell7/otel-sink-ui` shows it.
+`GET /api/service-graph` gives the calls between the services of a window. The view "Service graph" of the traces tab in `@mark1russell7/otel-sink-ui` shows it.
 
 - **The edges.** An edge goes from the service of a parent span (the client) to the service of its child span (the server), when the two services are different. A span whose parent is not in the store makes no edge.
-- **The window.** A call counts when its child span starts in the window. `ratePerS` divides the calls by the duration of the window: from `since` to `until`, or to the time of the query.
+- **The window.** A call counts when its child span starts in the window. `ratePerS` divides the calls by the duration of the window: from `since` to `until`, or to the time of the query. The route answers 400 to a window longer than 24 hours (`MAX_SERVICE_GRAPH_MS`).
 - **The errors.** A call fails when the child span or the parent span has the status error, as in the service graph of Tempo.
-- **The durations.** `p50Ms` and `p95Ms` are linear quantiles of the durations of the child spans.
-- **The filters.** With `service`, the graph has only the edges to and from that service. `limit` is the most edges, the most calls first.
+- **The durations.** `p50Ms` and `p95Ms` are linear quantiles of the durations of the child spans. They come from the newest 1000 calls of the edge (`SERVICE_GRAPH_SAMPLE`), and `sampled` gives the count of these calls.
+- **The filters.** With `service`, the graph has only the edges to and from that service. `limit` is the most edges, the most calls first. `truncated` is true when the window has more edges.
+- **The cost.** SQLite counts the calls and the errors of each edge. Thus the memory of a query grows with the edges and the samples, not with the spans of the window.
 - **As a library.** `serviceGraph(db, window, nowMs)` gives the same answer.
 
 ## Retention
