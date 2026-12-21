@@ -68,20 +68,31 @@ export interface LinkOptions {
   readonly defaults?: boolean | undefined;
 }
 
-/** The values that fill a template */
-export interface LinkScope {
-  /** The time range of the page */
-  readonly range: TimeRange;
-  /** The id of the range preset when the range is a preset, for example `6h`. An absolute range has none. */
-  readonly preset?: string | undefined;
-  /** The variables. The page puts the service filter in `service` and the tab in `tab`. */
-  readonly variables: Readonly<Record<string, string>>;
+/**
+ * The values that fill a template with `linkText`. Each value is optional: a template keeps the text of a name with no
+ * value. A link of one value, for example a derived field of a log line, gives only `value`.
+ */
+export interface TemplateScope {
+  /** The time range of `${__from}`, `${__to}` and `${__url_time_range}` */
+  readonly range?: TimeRange | undefined;
+  /** The variables, by name */
+  readonly variables?: Readonly<Record<string, string>> | undefined;
   /** The name of the field of a data link */
   readonly field?: string | undefined;
   /** The text of the value of a data link */
   readonly value?: string | undefined;
   /** The fields of the row of the value, by name */
   readonly row?: Readonly<Record<string, string>> | undefined;
+}
+
+/** The values that fill the links of the page: a template scope with the time range and the variables of the page */
+export interface LinkScope extends TemplateScope {
+  /** The time range of the page */
+  readonly range: TimeRange;
+  /** The id of the range preset when the range is a preset, for example `6h`. An absolute range has none. */
+  readonly preset?: string | undefined;
+  /** The variables. The page puts the service filter in `service` and the tab in `tab`. */
+  readonly variables: Readonly<Record<string, string>>;
 }
 
 /** A link with its templates filled */
@@ -117,11 +128,12 @@ const dateText = (ms: number, format: string): string | undefined => {
 };
 
 /** This function gives the value of a variable name, or undefined for an unknown name. */
-const variableValue = (name: string, scope: LinkScope): string | undefined => {
+const variableValue = (name: string, scope: TemplateScope): string | undefined => {
   if (name === "__value.raw" || name === "__value.text") return scope.value;
   if (name === "__field.name") return scope.field;
   if (name.startsWith("__data.fields.")) return scope.row?.[name.slice("__data.fields.".length)];
-  return Object.hasOwn(scope.variables, name) ? scope.variables[name] : undefined;
+  const variables = scope.variables;
+  return variables !== undefined && Object.hasOwn(variables, name) ? variables[name] : undefined;
 };
 
 /**
@@ -130,12 +142,16 @@ const variableValue = (name: string, scope: LinkScope): string | undefined => {
  * `raw`, `percentencode`, `date`, `date:iso` and `date:seconds`. A value with no format is raw in the mode `raw`, and
  * percent-encoded in the mode `url`. `__url_time_range` gives `from=<ms>&to=<ms>`, never encoded. The function keeps
  * the text of an unknown name, of an unknown format and of a name with no value, so a mistake shows in the link.
+ * This function is the one filler of the templates of the views. Each link of a value uses it with `safeUrl`, for
+ * example `safeUrl(linkText(url, { value }, "url"))`, and does not replace the names itself.
  */
-export const linkText = (template: string, scope: LinkScope, mode: FillMode): string =>
+export const linkText = (template: string, scope: TemplateScope, mode: FillMode): string =>
   template.replace(VARIABLE, (whole, name: string, format: string | undefined) => {
-    if (name === "__url_time_range") return format === undefined ? `from=${scope.range.fromMs}&to=${scope.range.toMs}` : whole;
+    const { range } = scope;
+    if (name === "__url_time_range") return format === undefined && range !== undefined ? `from=${range.fromMs}&to=${range.toMs}` : whole;
     if (name === "__from" || name === "__to") {
-      const ms = name === "__from" ? scope.range.fromMs : scope.range.toMs;
+      if (range === undefined) return whole;
+      const ms = name === "__from" ? range.fromMs : range.toMs;
       if (format === undefined || format === "raw" || format === "percentencode") return String(ms);
       return dateText(ms, format) ?? whole;
     }

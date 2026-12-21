@@ -94,6 +94,7 @@ TailMerge: dist/tail.d.ts#TailMerge
 TailOptions: dist/tail.d.ts#TailOptions
 TailState: dist/tail.d.ts#TailState
 TailTimers: dist/tail.d.ts#TailTimers
+TemplateScope: dist/data-links.d.ts#TemplateScope
 ThemeMode: dist/model.d.ts#ThemeMode
 TimeRange: dist/model.d.ts#TimeRange
 TraceDetail: dist/traces.d.ts#TraceDetail
@@ -274,13 +275,10 @@ export interface LinkOptions {
 }
 
 ### dist/data-links.d.ts#LinkScope
-export interface LinkScope {
+export interface LinkScope extends TemplateScope {
     readonly range: TimeRange;
     readonly preset?: string | undefined;
     readonly variables: Readonly<Record<string, string>>;
-    readonly field?: string | undefined;
-    readonly value?: string | undefined;
-    readonly row?: Readonly<Record<string, string>> | undefined;
 }
 
 ### dist/data-links.d.ts#LinkTemplate
@@ -306,6 +304,15 @@ export interface ResolvedLink {
     readonly view?: ViewLink | undefined;
 }
 
+### dist/data-links.d.ts#TemplateScope
+export interface TemplateScope {
+    readonly range?: TimeRange | undefined;
+    readonly variables?: Readonly<Record<string, string>> | undefined;
+    readonly field?: string | undefined;
+    readonly value?: string | undefined;
+    readonly row?: Readonly<Record<string, string>> | undefined;
+}
+
 ### dist/data-links.d.ts#dataLinksOf
 export declare const dataLinksOf: (options: LinkOptions | undefined, field: string) => readonly DataLink[];
 
@@ -313,7 +320,7 @@ export declare const dataLinksOf: (options: LinkOptions | undefined, field: stri
 export declare const exploreView: (explore: ExploreTemplate, scope: LinkScope) => ViewLink;
 
 ### dist/data-links.d.ts#linkText
-export declare const linkText: (template: string, scope: LinkScope, mode: FillMode) => string;
+export declare const linkText: (template: string, scope: TemplateScope, mode: FillMode) => string;
 
 ### dist/data-links.d.ts#logFields
 export declare const logFields: (row: LogRow) => Readonly<Record<string, string>>;

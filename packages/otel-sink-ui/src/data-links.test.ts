@@ -61,6 +61,13 @@ describe("the templates of the links", () => {
     expect(linkText("${constructor} ${toString}", scope, "raw")).toBe("${constructor} ${toString}");
   });
 
+  it("fills a link of one value with no time range and no variables", () => {
+    expect(safeUrl(linkText("https://shop.test/orders/${__value.raw}", { value: "a b/7" }, "url"))).toBe("https://shop.test/orders/a%20b%2F7");
+    // A name with no value in the scope stays as text.
+    expect(linkText("${__from} ${__url_time_range} ${env} ${__value.raw}", { value: "x" }, "raw")).toBe("${__from} ${__url_time_range} ${env} x");
+    expect(safeUrl(linkText("${__value.raw}", { value: "javascript:alert(1)" }, "raw"))).toBeUndefined();
+  });
+
   it("writes each value once and as it is, in the mode raw", () => {
     fc.assert(
       fc.property(anyText, anyText, (prefix, value) => {
