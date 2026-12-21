@@ -1,9 +1,9 @@
 /**
  * The versions of a dashboard, with no React and no store. The change algebra of a dashboard has the form of the
- * `ChangeAlgebra` of the entry `/versions` of `@mark1russell7/coeval`: an empty dashboard, the diff of two dashboards,
- * the apply of changes, the reader and the words of each change. A host gives `dashboardAlgebra` to the replay of
- * coeval, which keeps the version documents. The view takes the list of the versions and the dashboard at a version as
- * inputs, and it shows the diff of two versions with these words.
+ * `ChangeAlgebra` of the entry `/versions` of `@mark1russell7/coeval`. It has an empty dashboard, the diff of two
+ * dashboards, the apply of changes, the reader and the words of each change. A host gives `dashboardAlgebra` to the
+ * replay of coeval, which keeps the version documents. The view takes the list of the versions and the dashboard at a
+ * version as inputs. It shows the diff of two versions with these words.
  */
 import { err, ok, type Result } from "@mark1russell7/optional";
 import { fieldOf, isRecord, numberOf, textOf } from "@mark1russell7/optional/read";
@@ -119,8 +119,8 @@ export const isDashboardChange = (value: unknown): value is DashboardChange => {
 /** This function gives the name of an item for a person: its kind and its title, or its id */
 const itemName = (item: DashboardItem | undefined, id: string): string => {
   const kind = item !== undefined && isRow(item) ? "row" : "panel";
-  const title = item?.title ?? "";
-  return title === "" ? `the ${kind} ${id}` : `the ${kind} "${title}"`;
+  const label = item === undefined || item.title === "" ? id : `"${item.title}"`;
+  return `the ${kind} ${label}`;
 };
 
 /** The fields of a panel, in the words of a person */

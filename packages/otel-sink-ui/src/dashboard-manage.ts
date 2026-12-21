@@ -405,7 +405,7 @@ export const readSnapshot = (value: unknown): Snapshot | undefined => {
 /** This function tells if a snapshot is past its end. */
 export const snapshotExpired = (snapshot: Pick<Snapshot, "expiresMs">, nowMs: number): boolean => snapshot.expiresMs !== undefined && snapshot.expiresMs <= nowMs;
 
-/** This function gives the query function of a snapshot: it gives the kept answer of each panel, and it fails for a panel with no answer. */
+/** This function gives the query function of a snapshot. It gives the kept answer of each panel. A panel with no answer fails. */
 export const snapshotQuery =
   (snapshot: Snapshot): DashboardQuery =>
   async (_route, _params, call) => {

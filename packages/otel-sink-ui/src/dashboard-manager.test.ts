@@ -11,7 +11,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { readDashboard, traceIdsOf, type DashboardQuery } from "./dashboard.ts";
 import { fromGrafana } from "./dashboard-grafana.ts";
 import type { DashboardFolder, LibraryPanel, Snapshot } from "./dashboard-manage.ts";
-import type { DashboardSave, DashboardStore, StoreCall, StoredDashboard, StoreFailure } from "./dashboard-manager.tsx";
+import type { DashboardSave, DashboardStore, StoreCall, StoredDashboard, StoreFailure } from "./dashboard-store.ts";
 import { DashboardManagerPage, type ManagerMountOptions } from "./dashboards.tsx";
 import type { SinkParams, SinkRoute } from "./model.ts";
 import { sampleDashboard } from "./sample-dashboard.ts";
@@ -185,10 +185,12 @@ const type = async (element: HTMLInputElement | HTMLTextAreaElement | null, valu
     element.dispatchEvent(new Event("input", { bubbles: true }));
   });
 };
+/** This function picks the option of a select with `value`. A select fires "change", not "input". */
 const choose = async (select: HTMLSelectElement | null, value: string): Promise<void> => {
-  if (select === null) throw new Error("No select.");
+  const option = [...(select?.options ?? [])].find((one) => one.value === value);
+  if (select === null || option === undefined) throw new Error(`No option "${value}" to pick.`);
   await act(async () => {
-    select.value = value;
+    option.selected = true;
     select.dispatchEvent(new Event("change", { bubbles: true }));
   });
 };

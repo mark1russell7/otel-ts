@@ -1,8 +1,8 @@
 /**
  * The import and the export of the JSON model of a Grafana dashboard, with no React and no I/O.
  *
- * - A dashboard and a Grafana dashboard have the same grid of 24 columns, the same panel type ids and the same rows,
- *   so a panel keeps its place, its type and its row.
+ * - A dashboard and a Grafana dashboard have the same grid of 24 columns, panel type ids and rows. Thus a panel keeps
+ *   its place, its type and its row.
  * - The query of a panel is the first query (`targets`) of a Prometheus or a Loki data source. The unit, the
  *   minimum, the maximum, the thresholds and the value names go to `fieldConfig.defaults`, as in Grafana.
  * - The variables are the `templating` list. The auto refresh is `refresh`, and the time range is `time`.
@@ -152,7 +152,10 @@ const nameOf = (panel: unknown, index: number): string => {
   return title === "" ? `Panel ${index + 1}` : `The panel "${title.slice(0, 80)}"`;
 };
 
-/** This function reads the thresholds of `fieldConfig.defaults`. The base step (with no value) is the level under the first step: a base step that is not OK imports as a step at the smallest value. */
+/**
+ * This function reads the thresholds of `fieldConfig.defaults`. The base step (with no value) is the level under the
+ * first step. A base step that is not OK imports as a step at the smallest value.
+ */
 const thresholdsOfGrafana = (defaults: unknown): { value: number; level: Level }[] | undefined => {
   const steps = readArray(fieldOf(fieldOf(defaults, "thresholds"), "steps"), (step) => step);
   if (steps === undefined || steps.length === 0) return undefined;

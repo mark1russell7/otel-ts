@@ -6,18 +6,32 @@
 
 ## . (dist/index.d.ts): names
 
+AnswerRecorder: dist/dashboard-manage.d.ts#AnswerRecorder
 Bin: dist/panel-data.d.ts#Bin
 CallGraph: dist/panel-data.d.ts#CallGraph
+CardGroup: dist/dashboard-manage.d.ts#CardGroup
 Cell: dist/panel-data.d.ts#Cell
+ChangeProblem: dist/dashboard-versions.d.ts#ChangeProblem
 Dashboard: dist/dashboard.d.ts#Dashboard
+DashboardAlgebra: dist/dashboard-versions.d.ts#DashboardAlgebra
+DashboardCard: dist/dashboard-manage.d.ts#DashboardCard
+DashboardChange: dist/dashboard-versions.d.ts#DashboardChange
+DashboardFolder: dist/dashboard-manage.d.ts#DashboardFolder
 DashboardItem: dist/dashboard.d.ts#DashboardItem
 DashboardPanel: dist/dashboard.d.ts#DashboardPanel
 DashboardQuery: dist/dashboard.d.ts#DashboardQuery
 DashboardRead: dist/dashboard.d.ts#DashboardRead
 DashboardRow: dist/dashboard.d.ts#DashboardRow
+DashboardSearch: dist/dashboard-manage.d.ts#DashboardSearch
 DashboardSection: dist/dashboard.d.ts#DashboardSection
+DashboardVersion: dist/dashboard-versions.d.ts#DashboardVersion
+GENERAL_FOLDER: dist/dashboard-manage.d.ts#GENERAL_FOLDER
+GRAFANA_SCHEMA_VERSION: dist/dashboard-grafana.d.ts#GRAFANA_SCHEMA_VERSION
+GRAFANA_TYPE_ALIASES: dist/dashboard-grafana.d.ts#GRAFANA_TYPE_ALIASES
 GRID_COLUMNS: dist/dashboard.d.ts#GRID_COLUMNS
 GRID_UNIT_PX: dist/dashboard.d.ts#GRID_UNIT_PX
+GrafanaExportOptions: dist/dashboard-grafana.d.ts#GrafanaExportOptions
+GrafanaImport: dist/dashboard-grafana.d.ts#GrafanaImport
 GridPos: dist/dashboard.d.ts#GridPos
 Inline: dist/panel-data.d.ts#Inline
 JsonSchema: dist/panel-types.d.ts#JsonSchema
@@ -31,6 +45,8 @@ LOG_LIMIT: dist/model.d.ts#LOG_LIMIT
 LabelPick: dist/labels.d.ts#LabelPick
 LabelRow: dist/labels.d.ts#LabelRow
 Level: dist/panel-types.d.ts#Level
+LibraryPanel: dist/dashboard-manage.d.ts#LibraryPanel
+LibraryPanelRef: dist/dashboard.d.ts#LibraryPanelRef
 LinkTarget: dist/traces.d.ts#LinkTarget
 LinkedBy: dist/traces.d.ts#LinkedBy
 LogFilter: dist/model.d.ts#LogFilter
@@ -49,6 +65,7 @@ OpenTrace: dist/traces.d.ts#OpenTrace
 PANELS_MAX: dist/dashboard.d.ts#PANELS_MAX
 PANEL_TYPES: dist/panel-types.d.ts#PANEL_TYPES
 PANEL_TYPE_IDS: dist/panel-types.d.ts#PANEL_TYPE_IDS
+PLAYLIST_MIN_MS: dist/dashboard-manage.d.ts#PLAYLIST_MIN_MS
 PROMQL_EXAMPLES: dist/metrics.d.ts#PROMQL_EXAMPLES
 Page: dist/model.d.ts#Page
 PageRead: dist/model.d.ts#PageRead
@@ -59,6 +76,8 @@ PanelQuery: dist/dashboard.d.ts#PanelQuery
 PanelRequest: dist/dashboard.d.ts#PanelRequest
 PanelType: dist/panel-types.d.ts#PanelType
 PanelTypeId: dist/panel-types.d.ts#PanelTypeId
+Playlist: dist/dashboard-manage.d.ts#Playlist
+PlaylistItem: dist/dashboard-manage.d.ts#PlaylistItem
 PromqlFilter: dist/metrics.d.ts#PromqlFilter
 QueryCall: dist/dashboard.d.ts#QueryCall
 QueryExample: dist/model.d.ts#QueryExample
@@ -79,6 +98,7 @@ SERVICE_LABEL: dist/labels.d.ts#SERVICE_LABEL
 SEVERITY_LEVELS: dist/model.d.ts#SEVERITY_LEVELS
 SHAPE_STALE_MS: dist/shape.d.ts#SHAPE_STALE_MS
 SLICES_MAX: dist/panel-data.d.ts#SLICES_MAX
+SNAPSHOT_DATA_MAX: dist/dashboard-manage.d.ts#SNAPSHOT_DATA_MAX
 SPAN_KINDS: dist/traces.d.ts#SPAN_KINDS
 SPAN_STATUS: dist/traces.d.ts#SPAN_STATUS
 SavedView: dist/model.d.ts#SavedView
@@ -98,16 +118,23 @@ SinkParams: dist/model.d.ts#SinkParams
 SinkQuery: dist/model.d.ts#SinkQuery
 SinkRoute: dist/model.d.ts#SinkRoute
 Slice: dist/panel-data.d.ts#Slice
+Snapshot: dist/dashboard-manage.d.ts#Snapshot
+SnapshotAnswer: dist/dashboard-manage.d.ts#SnapshotAnswer
+SnapshotInput: dist/dashboard-manage.d.ts#SnapshotInput
 SpanEvent: dist/traces.d.ts#SpanEvent
 SpanLink: dist/traces.d.ts#SpanLink
 SpanRow: dist/traces.d.ts#SpanRow
 StateRun: dist/panel-data.d.ts#StateRun
+TAGS_MAX: dist/dashboard-manage.d.ts#TAGS_MAX
+TAG_RULE: dist/dashboard-manage.d.ts#TAG_RULE
 TAIL_CAP: dist/tail.d.ts#TAIL_CAP
 TAIL_POLL_MS: dist/tail.d.ts#TAIL_POLL_MS
 TRACEQL_EXAMPLES: dist/traceql.d.ts#TRACEQL_EXAMPLES
 TRACEQL_SPANS: dist/traceql.d.ts#TRACEQL_SPANS
 TRACE_LIMIT: dist/traces.d.ts#TRACE_LIMIT
 TabId: dist/model.d.ts#TabId
+TagCount: dist/dashboard-manage.d.ts#TagCount
+TagsRead: dist/dashboard-manage.d.ts#TagsRead
 Tail: dist/tail.d.ts#Tail
 TailFilter: dist/tail.d.ts#TailFilter
 TailMerge: dist/tail.d.ts#TailMerge
@@ -134,35 +161,52 @@ XY_SERIES_MAX: dist/panel-data.d.ts#XY_SERIES_MAX
 XySeries: dist/panel-data.d.ts#XySeries
 absoluteRange: dist/range.d.ts#absoluteRange
 allPanels: dist/dashboard.d.ts#allPanels
+applyChanges: dist/dashboard-versions.d.ts#applyChanges
 attributeEntries: dist/model.d.ts#attributeEntries
 attributeText: dist/model.d.ts#attributeText
 barRange: dist/model.d.ts#barRange
 binsOf: dist/panel-data.d.ts#binsOf
 callGraphOf: dist/panel-data.d.ts#callGraphOf
 cellsOf: dist/panel-data.d.ts#cellsOf
+changeText: dist/dashboard-versions.d.ts#changeText
 changeType: dist/dashboard.d.ts#changeType
+cleanData: dist/dashboard-manage.d.ts#cleanData
 countText: dist/model.d.ts#countText
+dashboardAlgebra: dist/dashboard-versions.d.ts#dashboardAlgebra
 dashboardOfSections: dist/dashboard.d.ts#dashboardOfSections
+diffDashboards: dist/dashboard-versions.d.ts#diffDashboards
+diffWords: dist/dashboard-versions.d.ts#diffWords
 dragRange: dist/range.d.ts#dragRange
 durationText: dist/traces.d.ts#durationText
+emptyDashboard: dist/dashboard-versions.d.ts#emptyDashboard
 eventPlace: dist/traces.d.ts#eventPlace
+folderPath: dist/dashboard-manage.d.ts#folderPath
+fromGrafana: dist/dashboard-grafana.d.ts#fromGrafana
 gridPosOf: dist/dashboard.d.ts#gridPosOf
+groupCards: dist/dashboard-manage.d.ts#groupCards
 histogramQueries: dist/metrics.d.ts#histogramQueries
 inlineOf: dist/panel-data.d.ts#inlineOf
 instantText: dist/range.d.ts#instantText
+intervalMs: dist/dashboard-manage.d.ts#intervalMs
+intervalText: dist/dashboard-manage.d.ts#intervalText
+isDashboardChange: dist/dashboard-versions.d.ts#isDashboardChange
 isPanelType: dist/panel-types.d.ts#isPanelType
 isRow: dist/dashboard.d.ts#isRow
 labelNameOf: dist/labels.d.ts#labelNameOf
 labelParams: dist/labels.d.ts#labelParams
 labelSelector: dist/labels.d.ts#labelSelector
 levelOf: dist/model.d.ts#levelOf
+libraryUses: dist/dashboard-manage.d.ts#libraryUses
+linkLibrary: dist/dashboard-manage.d.ts#linkLibrary
 linkSearch: dist/link.d.ts#linkSearch
 linkTarget: dist/traces.d.ts#linkTarget
 linkedTraces: dist/traces.d.ts#linkedTraces
 logParams: dist/model.d.ts#logParams
 logVolume: dist/model.d.ts#logVolume
 logqlParams: dist/model.d.ts#logqlParams
+makeSnapshot: dist/dashboard-manage.d.ts#makeSnapshot
 markdownBlocks: dist/panel-data.d.ts#markdownBlocks
+matchesSearch: dist/dashboard-manage.d.ts#matchesSearch
 mergeTail: dist/tail.d.ts#mergeTail
 metricDetail: dist/metrics.d.ts#metricDetail
 metricNameParams: dist/metrics.d.ts#metricNameParams
@@ -170,6 +214,7 @@ metricOfQuery: dist/metrics.d.ts#metricOfQuery
 metricQuery: dist/metrics.d.ts#metricQuery
 metricSelector: dist/metrics.d.ts#metricSelector
 newTraceparent: dist/dashboard.d.ts#newTraceparent
+normalTags: dist/dashboard-manage.d.ts#normalTags
 notAfter: dist/range.d.ts#notAfter
 optionNames: dist/panel-types.d.ts#optionNames
 panelAnswer: dist/dashboard.d.ts#panelAnswer
@@ -181,16 +226,22 @@ parseInstant: dist/range.d.ts#parseInstant
 personChoices: dist/traces.d.ts#personChoices
 personText: dist/traces.d.ts#personText
 placePanels: dist/dashboard.d.ts#placePanels
+playlistOrder: dist/dashboard-manage.d.ts#playlistOrder
+playlistStepMs: dist/dashboard-manage.d.ts#playlistStepMs
 positionOf: dist/model.d.ts#positionOf
 problemOf: dist/model.d.ts#problemOf
 promqlParams: dist/metrics.d.ts#promqlParams
 promqlSeriesName: dist/metrics.d.ts#promqlSeriesName
 queryLogPage: dist/model.d.ts#queryLogPage
+queryOfGrafana: dist/dashboard-grafana.d.ts#queryOfGrafana
 queryPage: dist/model.d.ts#queryPage
 queryTracePage: dist/traces.d.ts#queryTracePage
 rangeOf: dist/model.d.ts#rangeOf
 rangeText: dist/range.d.ts#rangeText
+readCard: dist/dashboard-manage.d.ts#readCard
 readDashboard: dist/dashboard.d.ts#readDashboard
+readDashboardResult: dist/dashboard-versions.d.ts#readDashboardResult
+readFolder: dist/dashboard-manage.d.ts#readFolder
 readLabelRows: dist/labels.d.ts#readLabelRows
 readLink: dist/link.d.ts#readLink
 readLogPage: dist/model.d.ts#readLogPage
@@ -200,21 +251,28 @@ readLogqlSeries: dist/model.d.ts#readLogqlSeries
 readLogs: dist/model.d.ts#readLogs
 readMetricNames: dist/metrics.d.ts#readMetricNames
 readPage: dist/model.d.ts#readPage
+readPlaylist: dist/dashboard-manage.d.ts#readPlaylist
 readPromql: dist/metrics.d.ts#readPromql
 readResource: dist/model.d.ts#readResource
 readScope: dist/model.d.ts#readScope
 readSeries: dist/model.d.ts#readSeries
 readServices: dist/model.d.ts#readServices
 readShapeRecord: dist/shape.d.ts#readShapeRecord
+readSnapshot: dist/dashboard-manage.d.ts#readSnapshot
 readTrace: dist/traces.d.ts#readTrace
 readTracePage: dist/traces.d.ts#readTracePage
 readTraceql: dist/traceql.d.ts#readTraceql
 readTraces: dist/traces.d.ts#readTraces
+readVersion: dist/dashboard-versions.d.ts#readVersion
+recordAnswers: dist/dashboard-manage.d.ts#recordAnswers
 reduceSeries: dist/panel-data.d.ts#reduceSeries
 reducerOf: dist/panel-data.d.ts#reducerOf
+resolveLibrary: dist/dashboard-manage.d.ts#resolveLibrary
+resolvePanel: dist/dashboard-manage.d.ts#resolvePanel
 resourceEntries: dist/model.d.ts#resourceEntries
 runsOf: dist/panel-data.d.ts#runsOf
 safeHref: dist/panel-data.d.ts#safeHref
+sameJson: dist/dashboard-versions.d.ts#sameJson
 sampleDashboard: dist/sample-dashboard.d.ts#sampleDashboard
 sampleLogs: dist/sample.d.ts#sampleLogs
 sampleQuery: dist/sample.d.ts#sampleQuery
@@ -224,6 +282,7 @@ sampleSpans: dist/sample.d.ts#sampleSpans
 sampleTraces: dist/sample.d.ts#sampleTraces
 scaleShare: dist/panel-data.d.ts#scaleShare
 scopeText: dist/model.d.ts#scopeText
+searchCards: dist/dashboard-manage.d.ts#searchCards
 sectionsOf: dist/dashboard.d.ts#sectionsOf
 selectedEntries: dist/traceql.d.ts#selectedEntries
 seriesName: dist/model.d.ts#seriesName
@@ -237,24 +296,31 @@ shapeValueText: dist/shape.d.ts#shapeValueText
 shiftRange: dist/range.d.ts#shiftRange
 shortId: dist/traces.d.ts#shortId
 slicesOf: dist/panel-data.d.ts#slicesOf
+snapshotExpired: dist/dashboard-manage.d.ts#snapshotExpired
+snapshotQuery: dist/dashboard-manage.d.ts#snapshotQuery
 spanPerson: dist/traces.d.ts#spanPerson
 spanSetText: dist/traceql.d.ts#spanSetText
 startRefresh: dist/dashboard.d.ts#startRefresh
 startTail: dist/tail.d.ts#startTail
 stateOf: dist/panel-data.d.ts#stateOf
 stepOf: dist/panel-data.d.ts#stepOf
+tagCounts: dist/dashboard-manage.d.ts#tagCounts
 tailKey: dist/tail.d.ts#tailKey
 tailParams: dist/tail.d.ts#tailParams
 thresholdLevel: dist/panel-data.d.ts#thresholdLevel
 thresholdsOf: dist/panel-data.d.ts#thresholdsOf
+toGrafana: dist/dashboard-grafana.d.ts#toGrafana
+toLibraryPanel: dist/dashboard-manage.d.ts#toLibraryPanel
 toggleRow: dist/dashboard.d.ts#toggleRow
 traceIdsOf: dist/dashboard.d.ts#traceIdsOf
 traceParams: dist/traces.d.ts#traceParams
 traceqlCountText: dist/traceql.d.ts#traceqlCountText
 traceqlParams: dist/traceql.d.ts#traceqlParams
+unlinkLibrary: dist/dashboard-manage.d.ts#unlinkLibrary
 updatePanel: dist/dashboard.d.ts#updatePanel
 valueNamesOf: dist/panel-data.d.ts#valueNamesOf
 valueText: dist/model.d.ts#valueText
+versionList: dist/dashboard-versions.d.ts#versionList
 waterfall: dist/traces.d.ts#waterfall
 withCursor: dist/model.d.ts#withCursor
 withLink: dist/link.d.ts#withLink
@@ -277,25 +343,426 @@ mount: dist/mount.d.ts#mount
 ## ./dashboards (dist/dashboards.d.ts): names
 
 type Dashboard: dist/dashboard.d.ts#Dashboard
+type DashboardCard: dist/dashboard-manage.d.ts#DashboardCard
+type DashboardFolder: dist/dashboard-manage.d.ts#DashboardFolder
 type DashboardItem: dist/dashboard.d.ts#DashboardItem
+DashboardManagerPage: dist/dashboards.d.ts#DashboardManagerPage
 DashboardMountOptions: dist/dashboards.d.ts#DashboardMountOptions
 DashboardPage: dist/dashboards.d.ts#DashboardPage
 DashboardPageProps: dist/dashboards.d.ts#DashboardPageProps
 type DashboardPanel: dist/dashboard.d.ts#DashboardPanel
 type DashboardQuery: dist/dashboard.d.ts#DashboardQuery
 type DashboardRow: dist/dashboard.d.ts#DashboardRow
+type DashboardSave: dist/dashboard-store.d.ts#DashboardSave
+type DashboardStore: dist/dashboard-store.d.ts#DashboardStore
+type LibraryPanel: dist/dashboard-manage.d.ts#LibraryPanel
+ManagerMountOptions: dist/dashboards.d.ts#ManagerMountOptions
 type PanelFailure: dist/dashboard.d.ts#PanelFailure
 type PanelTypeId: dist/panel-types.d.ts#PanelTypeId
+type Playlist: dist/dashboard-manage.d.ts#Playlist
+type PlaylistItem: dist/dashboard-manage.d.ts#PlaylistItem
 type QueryCall: dist/dashboard.d.ts#QueryCall
+type Snapshot: dist/dashboard-manage.d.ts#Snapshot
+type SnapshotAnswer: dist/dashboard-manage.d.ts#SnapshotAnswer
+type StoreCall: dist/dashboard-store.d.ts#StoreCall
+type StoreFailure: dist/dashboard-store.d.ts#StoreFailure
+type StoreOperation: dist/dashboard-store.d.ts#StoreOperation
+type StoredDashboard: dist/dashboard-store.d.ts#StoredDashboard
 type ThemeMode: dist/model.d.ts#ThemeMode
 type TimeRange: dist/model.d.ts#TimeRange
 mount: dist/dashboards.d.ts#mount
+mountManager: dist/dashboards.d.ts#mountManager
+snapshotQuery: dist/dashboard-manage.d.ts#snapshotQuery
 
 ## ./bundle: no declaration file for ./dist/bundle/otel-sink-ui.js
 
 file ./bundle: dist/bundle/otel-sink-ui.js
 
 ## Declarations
+
+### dist/dashboard-grafana.d.ts#GRAFANA_SCHEMA_VERSION
+export declare const GRAFANA_SCHEMA_VERSION = 39;
+
+### dist/dashboard-grafana.d.ts#GRAFANA_TYPE_ALIASES
+export declare const GRAFANA_TYPE_ALIASES: Readonly<Record<string, PanelTypeId>>;
+
+### dist/dashboard-grafana.d.ts#GrafanaExportOptions
+export interface GrafanaExportOptions {
+    readonly uid?: string | undefined;
+    readonly tags?: readonly string[] | undefined;
+    readonly range?: string | undefined;
+    readonly version?: number | undefined;
+    readonly library?: readonly LibraryPanel[] | undefined;
+}
+
+### dist/dashboard-grafana.d.ts#GrafanaImport
+export interface GrafanaImport {
+    readonly dashboard: Dashboard;
+    readonly uid?: string | undefined;
+    readonly tags: readonly string[];
+    readonly range?: string | undefined;
+    readonly library: readonly LibraryPanel[];
+    readonly report: readonly string[];
+}
+
+### dist/dashboard-grafana.d.ts#fromGrafana
+export declare const fromGrafana: (data: unknown) => GrafanaImport | {
+    readonly problem: string;
+};
+
+### dist/dashboard-grafana.d.ts#queryOfGrafana
+export declare const queryOfGrafana: (query: string) => {
+    readonly text: string;
+    readonly changed: readonly string[];
+};
+
+### dist/dashboard-grafana.d.ts#toGrafana
+export declare const toGrafana: (dashboard: Dashboard, options?: GrafanaExportOptions) => Record<string, unknown>;
+
+### dist/dashboard-manage.d.ts#AnswerRecorder
+export interface AnswerRecorder {
+    readonly query: DashboardQuery;
+    readonly answers: () => Readonly<Record<string, SnapshotAnswer>>;
+}
+
+### dist/dashboard-manage.d.ts#CardGroup
+export interface CardGroup {
+    readonly id: string;
+    readonly title: string;
+    readonly cards: readonly DashboardCard[];
+}
+
+### dist/dashboard-manage.d.ts#DashboardCard
+export interface DashboardCard {
+    readonly uid: string;
+    readonly title: string;
+    readonly tags: readonly string[];
+    readonly folder?: string | undefined;
+    readonly starred: boolean;
+    readonly updatedMs?: number | undefined;
+}
+
+### dist/dashboard-manage.d.ts#DashboardFolder
+export interface DashboardFolder {
+    readonly uid: string;
+    readonly title: string;
+    readonly parent?: string | undefined;
+}
+
+### dist/dashboard-manage.d.ts#DashboardSearch
+export interface DashboardSearch {
+    readonly text?: string | undefined;
+    readonly tags?: readonly string[] | undefined;
+    readonly starred?: boolean | undefined;
+    readonly folder?: string | undefined;
+}
+
+### dist/dashboard-manage.d.ts#GENERAL_FOLDER
+export declare const GENERAL_FOLDER = "general";
+
+### dist/dashboard-manage.d.ts#LibraryPanel
+export interface LibraryPanel {
+    readonly uid: string;
+    readonly name: string;
+    readonly model: Omit<DashboardPanel, "id" | "gridPos" | "libraryPanel">;
+    readonly version: number;
+}
+
+### dist/dashboard-manage.d.ts#PLAYLIST_MIN_MS
+export declare const PLAYLIST_MIN_MS = 10000;
+
+### dist/dashboard-manage.d.ts#Playlist
+export interface Playlist {
+    readonly uid: string;
+    readonly name: string;
+    readonly interval: string;
+    readonly items: readonly PlaylistItem[];
+}
+
+### dist/dashboard-manage.d.ts#PlaylistItem
+export interface PlaylistItem {
+    readonly type: "dashboard_by_uid" | "dashboard_by_tag";
+    readonly value: string;
+}
+
+### dist/dashboard-manage.d.ts#SNAPSHOT_DATA_MAX
+export declare const SNAPSHOT_DATA_MAX: number;
+
+### dist/dashboard-manage.d.ts#Snapshot
+export interface Snapshot {
+    readonly dashboard: Dashboard;
+    readonly range: {
+        readonly fromMs: number;
+        readonly toMs: number;
+    };
+    readonly atMs: number;
+    readonly expiresMs?: number | undefined;
+    readonly answers: Readonly<Record<string, SnapshotAnswer>>;
+}
+
+### dist/dashboard-manage.d.ts#SnapshotAnswer
+export interface SnapshotAnswer {
+    readonly route: SinkRoute;
+    readonly params: SinkParams;
+    readonly answer: unknown;
+}
+
+### dist/dashboard-manage.d.ts#SnapshotInput
+export interface SnapshotInput {
+    readonly dashboard: Dashboard;
+    readonly range: {
+        readonly fromMs: number;
+        readonly toMs: number;
+    };
+    readonly answers: Readonly<Record<string, SnapshotAnswer>>;
+    readonly atMs: number;
+    readonly lifeMs?: number | undefined;
+}
+
+### dist/dashboard-manage.d.ts#TAGS_MAX
+export declare const TAGS_MAX = 20;
+
+### dist/dashboard-manage.d.ts#TAG_RULE
+export declare const TAG_RULE: RegExp;
+
+### dist/dashboard-manage.d.ts#TagCount
+export interface TagCount {
+    readonly tag: string;
+    readonly count: number;
+}
+
+### dist/dashboard-manage.d.ts#TagsRead
+export type TagsRead = {
+    readonly tags: readonly string[];
+} | {
+    readonly problem: string;
+};
+
+### dist/dashboard-manage.d.ts#cleanData
+export declare const cleanData: (value: unknown, depth?: number) => unknown;
+
+### dist/dashboard-manage.d.ts#folderPath
+export declare const folderPath: (uid: string | undefined, folders: readonly DashboardFolder[]) => DashboardFolder[];
+
+### dist/dashboard-manage.d.ts#groupCards
+export declare const groupCards: (cards: readonly DashboardCard[], folders: readonly DashboardFolder[]) => CardGroup[];
+
+### dist/dashboard-manage.d.ts#intervalMs
+export declare const intervalMs: (text: string) => number | undefined;
+
+### dist/dashboard-manage.d.ts#intervalText
+export declare const intervalText: (ms: number) => string;
+
+### dist/dashboard-manage.d.ts#libraryUses
+export declare const libraryUses: (dashboards: readonly Dashboard[]) => Map<string, number>;
+
+### dist/dashboard-manage.d.ts#linkLibrary
+export declare const linkLibrary: (panel: DashboardPanel, library: Pick<LibraryPanel, "uid" | "name">) => DashboardPanel;
+
+### dist/dashboard-manage.d.ts#makeSnapshot
+export declare const makeSnapshot: (input: SnapshotInput) => Snapshot | {
+    readonly problem: string;
+};
+
+### dist/dashboard-manage.d.ts#matchesSearch
+export declare const matchesSearch: (card: DashboardCard, search: DashboardSearch, folders?: readonly DashboardFolder[]) => boolean;
+
+### dist/dashboard-manage.d.ts#normalTags
+export declare const normalTags: (tags: readonly string[]) => TagsRead;
+
+### dist/dashboard-manage.d.ts#playlistOrder
+export declare const playlistOrder: (playlist: Playlist, cards: readonly DashboardCard[]) => string[];
+
+### dist/dashboard-manage.d.ts#playlistStepMs
+export declare const playlistStepMs: (playlist: Playlist) => number;
+
+### dist/dashboard-manage.d.ts#readCard
+export declare const readCard: (value: unknown) => DashboardCard | undefined;
+
+### dist/dashboard-manage.d.ts#readFolder
+export declare const readFolder: (value: unknown) => DashboardFolder | undefined;
+
+### dist/dashboard-manage.d.ts#readPlaylist
+export declare const readPlaylist: (value: unknown) => Playlist | undefined;
+
+### dist/dashboard-manage.d.ts#readSnapshot
+export declare const readSnapshot: (value: unknown) => Snapshot | undefined;
+
+### dist/dashboard-manage.d.ts#recordAnswers
+export declare const recordAnswers: (query: DashboardQuery) => AnswerRecorder;
+
+### dist/dashboard-manage.d.ts#resolveLibrary
+export declare const resolveLibrary: (dashboard: Dashboard, library: readonly LibraryPanel[]) => Dashboard;
+
+### dist/dashboard-manage.d.ts#resolvePanel
+export declare const resolvePanel: (panel: DashboardPanel, byUid: ReadonlyMap<string, LibraryPanel>) => DashboardPanel;
+
+### dist/dashboard-manage.d.ts#searchCards
+export declare const searchCards: (cards: readonly DashboardCard[], search: DashboardSearch, folders?: readonly DashboardFolder[]) => DashboardCard[];
+
+### dist/dashboard-manage.d.ts#snapshotExpired
+export declare const snapshotExpired: (snapshot: Pick<Snapshot, "expiresMs">, nowMs: number) => boolean;
+
+### dist/dashboard-manage.d.ts#snapshotQuery
+export declare const snapshotQuery: (snapshot: Snapshot) => DashboardQuery;
+
+### dist/dashboard-manage.d.ts#tagCounts
+export declare const tagCounts: (cards: readonly {
+    readonly tags: readonly string[];
+}[]) => TagCount[];
+
+### dist/dashboard-manage.d.ts#toLibraryPanel
+export declare const toLibraryPanel: (panel: DashboardPanel, uid: string, name: string, version?: number) => LibraryPanel;
+
+### dist/dashboard-manage.d.ts#unlinkLibrary
+export declare const unlinkLibrary: (panel: DashboardPanel) => DashboardPanel;
+
+### dist/dashboard-store.d.ts#DashboardSave
+export interface DashboardSave {
+    readonly uid?: string | undefined;
+    readonly dashboard: Dashboard;
+    readonly tags: readonly string[];
+    readonly folder?: string | undefined;
+    readonly version?: number | undefined;
+    readonly message?: string | undefined;
+    readonly restored?: number | undefined;
+}
+
+### dist/dashboard-store.d.ts#DashboardStore
+export interface DashboardStore {
+    readonly list: (call: StoreCall) => Promise<readonly unknown[]>;
+    readonly load: (uid: string, call: StoreCall) => Promise<StoredDashboard>;
+    readonly save: (save: DashboardSave, call: StoreCall) => Promise<{
+        readonly uid: string;
+        readonly version: number;
+    }>;
+    readonly folders?: ((call: StoreCall) => Promise<readonly unknown[]>) | undefined;
+    readonly saveFolder?: ((folder: {
+        readonly title: string;
+        readonly parent?: string | undefined;
+    }, call: StoreCall) => Promise<DashboardFolder>) | undefined;
+    readonly star?: ((uid: string, starred: boolean, call: StoreCall) => Promise<void>) | undefined;
+    readonly versions?: ((uid: string, call: StoreCall) => Promise<readonly unknown[]>) | undefined;
+    readonly version?: ((uid: string, version: number, call: StoreCall) => Promise<unknown>) | undefined;
+    readonly libraryPanels?: ((call: StoreCall) => Promise<readonly LibraryPanel[]>) | undefined;
+    readonly saveLibraryPanel?: ((panel: LibraryPanel, call: StoreCall) => Promise<void>) | undefined;
+    readonly playlists?: ((call: StoreCall) => Promise<readonly unknown[]>) | undefined;
+    readonly saveSnapshot?: ((snapshot: Snapshot, call: StoreCall) => Promise<{
+        readonly url: string;
+    }>) | undefined;
+}
+
+### dist/dashboard-store.d.ts#StoreCall
+export interface StoreCall {
+    readonly traceparent: string;
+    readonly operation: StoreOperation;
+}
+
+### dist/dashboard-store.d.ts#StoreFailure
+export interface StoreFailure {
+    readonly kind: "store-failure";
+    readonly operation: StoreOperation;
+    readonly message: string;
+    readonly traceId: string;
+    readonly spanId: string;
+    readonly atMs: number;
+}
+
+### dist/dashboard-store.d.ts#StoreOperation
+export type StoreOperation = "list" | "folders" | "saveFolder" | "load" | "save" | "star" | "versions" | "version" | "libraryPanels" | "saveLibraryPanel" | "playlists" | "saveSnapshot";
+
+### dist/dashboard-store.d.ts#StoredDashboard
+export interface StoredDashboard {
+    readonly uid: string;
+    readonly version: number;
+    readonly dashboard: unknown;
+    readonly tags?: readonly string[] | undefined;
+    readonly folder?: string | undefined;
+}
+
+### dist/dashboard-versions.d.ts#ChangeProblem
+export interface ChangeProblem {
+    readonly index: number;
+    readonly text: string;
+}
+
+### dist/dashboard-versions.d.ts#DashboardAlgebra
+export interface DashboardAlgebra {
+    readonly empty: () => Dashboard;
+    readonly diff: (before: Dashboard, after: Dashboard) => readonly DashboardChange[];
+    readonly apply: (doc: Dashboard, changes: readonly DashboardChange[]) => Result<Dashboard, readonly ChangeProblem[]>;
+    readonly read: (data: unknown) => Result<Dashboard, readonly ChangeProblem[]>;
+    readonly changeText: (change: DashboardChange, before: Dashboard) => string;
+    readonly problemText: (problem: ChangeProblem) => string;
+    readonly isChange: (value: unknown) => boolean;
+}
+
+### dist/dashboard-versions.d.ts#DashboardChange
+export type DashboardChange =
+{
+    readonly op: "title";
+    readonly value: string;
+}
+ | {
+    readonly op: "refresh";
+    readonly value: number;
+}
+ | {
+    readonly op: "variable";
+    readonly name: string;
+    readonly value?: string | undefined;
+}
+ | {
+    readonly op: "item";
+    readonly id: string;
+    readonly value?: DashboardItem | undefined;
+}
+ | {
+    readonly op: "order";
+    readonly ids: readonly string[];
+};
+
+### dist/dashboard-versions.d.ts#DashboardVersion
+export interface DashboardVersion {
+    readonly version: number;
+    readonly atMs: number;
+    readonly by: string;
+    readonly message?: string | undefined;
+    readonly restored?: number | undefined;
+}
+
+### dist/dashboard-versions.d.ts#applyChanges
+export declare const applyChanges: (doc: Dashboard, changes: readonly DashboardChange[]) => Result<Dashboard, readonly ChangeProblem[]>;
+
+### dist/dashboard-versions.d.ts#changeText
+export declare const changeText: (change: DashboardChange, before: Dashboard) => string;
+
+### dist/dashboard-versions.d.ts#dashboardAlgebra
+export declare const dashboardAlgebra: DashboardAlgebra;
+
+### dist/dashboard-versions.d.ts#diffDashboards
+export declare const diffDashboards: (before: Dashboard, after: Dashboard) => DashboardChange[];
+
+### dist/dashboard-versions.d.ts#diffWords
+export declare const diffWords: (before: Dashboard, after: Dashboard) => string[];
+
+### dist/dashboard-versions.d.ts#emptyDashboard
+export declare const emptyDashboard: () => Dashboard;
+
+### dist/dashboard-versions.d.ts#isDashboardChange
+export declare const isDashboardChange: (value: unknown) => value is DashboardChange;
+
+### dist/dashboard-versions.d.ts#readDashboardResult
+export declare const readDashboardResult: (data: unknown) => Result<Dashboard, readonly ChangeProblem[]>;
+
+### dist/dashboard-versions.d.ts#readVersion
+export declare const readVersion: (value: unknown) => DashboardVersion | undefined;
+
+### dist/dashboard-versions.d.ts#sameJson
+export declare const sameJson: (a: unknown, b: unknown) => boolean;
+
+### dist/dashboard-versions.d.ts#versionList
+export declare const versionList: (values: readonly unknown[]) => DashboardVersion[];
 
 ### dist/dashboard.d.ts#Dashboard
 export interface Dashboard {
@@ -317,6 +784,7 @@ export interface DashboardPanel {
     readonly gridPos: GridPos;
     readonly query?: PanelQuery | undefined;
     readonly options: Readonly<Record<string, unknown>>;
+    readonly libraryPanel?: LibraryPanelRef | undefined;
 }
 
 ### dist/dashboard.d.ts#DashboardQuery
@@ -357,6 +825,12 @@ export interface GridPos {
     readonly y: number;
     readonly w: number;
     readonly h: number;
+}
+
+### dist/dashboard.d.ts#LibraryPanelRef
+export interface LibraryPanelRef {
+    readonly uid: string;
+    readonly name: string;
 }
 
 ### dist/dashboard.d.ts#PANELS_MAX
@@ -488,6 +962,9 @@ export declare const updatePanel: (dashboard: Dashboard, id: string, change: (pa
 ### dist/dashboard.d.ts#withVariables
 export declare const withVariables: (text: string, variables: Readonly<Record<string, string>>) => string;
 
+### dist/dashboards.d.ts#DashboardManagerPage
+export declare const DashboardManagerPage: (props: ManagerMountOptions) => ReactNode;
+
 ### dist/dashboards.d.ts#DashboardMountOptions
 export interface DashboardMountOptions {
     readonly query: DashboardQuery;
@@ -499,6 +976,7 @@ export interface DashboardMountOptions {
     readonly onFailure?: ((failure: PanelFailure) => void) | undefined;
     readonly onChange?: ((dashboard: Dashboard) => void) | undefined;
     readonly editing?: boolean | undefined;
+    readonly kiosk?: boolean | undefined;
 }
 
 ### dist/dashboards.d.ts#DashboardPage
@@ -508,8 +986,24 @@ export declare const DashboardPage: (props: DashboardPageProps) => ReactNode;
 export interface DashboardPageProps extends DashboardMountOptions {
 }
 
+### dist/dashboards.d.ts#ManagerMountOptions
+export interface ManagerMountOptions {
+    readonly store: DashboardStore;
+    readonly query: DashboardQuery;
+    readonly mode?: ThemeMode | undefined;
+    readonly range?: string | TimeRange | undefined;
+    readonly open?: string | undefined;
+    readonly now?: (() => number) | undefined;
+    readonly traceparent?: (() => string) | undefined;
+    readonly onFailure?: ((failure: StoreFailure | PanelFailure) => void) | undefined;
+    readonly download?: ((name: string, text: string) => void) | undefined;
+}
+
 ### dist/dashboards.d.ts#mount
 export declare const mount: (element: Element, options: DashboardMountOptions) => (() => void);
+
+### dist/dashboards.d.ts#mountManager
+export declare const mountManager: (element: Element, options: ManagerMountOptions) => (() => void);
 
 ### dist/labels.d.ts#LABEL_LIMIT
 export declare const LABEL_LIMIT = 1000;

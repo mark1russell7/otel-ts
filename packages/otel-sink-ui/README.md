@@ -194,6 +194,52 @@ The demo page `dist/bundle/dashboard.html` shows the sample dashboard (`sampleDa
 `?mode=light`, `?range=6h` and `?edit=1` change it. The bench case of the draw of 12 panels runs with
 `vitest bench --run src/dashboard-draw.bench.ts`.
 
+### Many dashboards
+
+`mountManager` mounts the manager of many dashboards. The page gives a store adapter: the manager has no store of its
+own. Only `list`, `load` and `save` are necessary. The manager shows each other part only when the store has its
+function.
+
+```js
+import { mountManager } from "@mark1russell7/otel-sink-ui/dashboards";
+
+const store = {
+  list: (call) => api("dashboards.list", {}, call),
+  load: (uid, call) => api("dashboards.load", { uid }, call),
+  save: (save, call) => api("dashboards.save", save, call),
+  star: (uid, starred, call) => api("dashboards.star", { uid, starred }, call),
+  versions: (uid, call) => api("dashboards.versions", { uid }, call),
+  version: (uid, version, call) => api("dashboards.version", { uid, version }, call),
+  saveSnapshot: (snapshot, call) => api("dashboards.snapshot", snapshot, call),
+};
+
+const unmount = mountManager(element, { store, query, range: "6h" });
+```
+
+The parts of the manager:
+
+- The list has groups: Starred, each folder and General. The search finds a dashboard by the words of its title, its
+  tags and its folder. The tags, the folder and the star filter the list. A folder search finds the sub-folders too.
+- The import reads the JSON model of a Grafana dashboard, from a file or a pasted text. It keeps the grid, the panel
+  types, the rows and the first PromQL or LogQL query of each panel. It keeps the unit, the thresholds, the value
+  names, the variables, the auto refresh and the library panels of `__elements`. Its report tells each part that it
+  does not keep.
+- The export gives the same JSON model, with `__inputs` for the data sources of each kind, so the import of Grafana
+  asks for them. An export, then an import, gives the same dashboard.
+- The versions list each save. A compare shows the changes from an old version to the open dashboard, and a restore
+  saves the old version as a new version. The store keeps the versions. `dashboardAlgebra` of the root entry has the
+  form of the `ChangeAlgebra` of the entry `/versions` of `@mark1russell7/coeval`. Thus the store can replay them.
+- A panel with `libraryPanel: { uid, name }` gets its type, title, query and options from the library panel. It keeps
+  its own id and place.
+- A snapshot keeps the panels with the data that they show. The store keeps it and gives its link. A page draws a
+  snapshot with `mount(element, { query: snapshotQuery(snapshot), dashboard: snapshot.dashboard, range: snapshot.range })`.
+- The kiosk mode shows only the title and the panels, for a screen on a wall. The key Escape stops it. A playlist shows
+  its dashboards one after the other in the kiosk mode. An item of a playlist is a dashboard or a tag, as in Grafana.
+
+Each call of the store gets a third argument: `{ traceparent, operation }`. Send the `traceparent` with the request, so
+the store and the page join one trace. A failed call shows as a record with the operation, the problem and the trace id.
+The option `onFailure` gets each record.
+
 ## Shareable link
 
 The URL of the demo is a shareable link of the view. `?service=<name>` and `?range=15m|1h|6h|24h|7d` set the service and

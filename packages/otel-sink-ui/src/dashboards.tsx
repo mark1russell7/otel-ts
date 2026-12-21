@@ -2,16 +2,17 @@
  * The mount of a dashboard into an element of any page. The page gives one query function and the dashboard as data.
  * The panels read all their data through the query function, so they make no request of their own. The time range is
  * an input: a preset id or an absolute range. The time picker, the zone and the refresh choices of the views of the
- * page frame are not part of this entry. The mount of the manager of many dashboards takes a store adapter too: the
- * list, the search, the folders, the tags, the stars, the import and export of Grafana JSON, the versions, the
- * snapshots, the kiosk mode and the playlists. A snapshot draws with `snapshotQuery` as its query function.
+ * page frame are not part of this entry. The mount of the manager of many dashboards takes a store adapter too. The
+ * manager has the list, the search, the folders, the tags, the stars and the import and export of Grafana JSON. It has
+ * the versions, the snapshots, the kiosk mode and the playlists too. A snapshot draws with `snapshotQuery`.
  */
 import { createTheme } from "@grafana/data";
 import { Alert, ThemeContext } from "@grafana/ui";
 import { StrictMode, useMemo, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { readDashboard, type Dashboard, type DashboardQuery, type PanelFailure } from "./dashboard.ts";
-import { DashboardManager, type DashboardStore, type StoreFailure } from "./dashboard-manager.tsx";
+import { DashboardManager } from "./dashboard-manager.tsx";
+import type { DashboardStore, StoreFailure } from "./dashboard-store.ts";
 import { DashboardView } from "./dashboard-view.tsx";
 import { rangeOf, type ThemeMode, type TimeRange } from "./model.ts";
 import { BOX_SIZING, colorsOf } from "./shared.ts";
@@ -167,7 +168,7 @@ export const mountManager = (element: Element, options: ManagerMountOptions): ((
   return () => root.unmount();
 };
 
-export type { DashboardSave, DashboardStore, StoreCall, StoredDashboard, StoreFailure, StoreOperation } from "./dashboard-manager.tsx";
+export type { DashboardSave, DashboardStore, StoreCall, StoredDashboard, StoreFailure, StoreOperation } from "./dashboard-store.ts";
 export type { DashboardCard, DashboardFolder, LibraryPanel, Playlist, PlaylistItem, Snapshot, SnapshotAnswer } from "./dashboard-manage.ts";
 export { snapshotQuery } from "./dashboard-manage.ts";
 export type { Dashboard, DashboardItem, DashboardPanel, DashboardQuery, DashboardRow, PanelFailure, QueryCall } from "./dashboard.ts";

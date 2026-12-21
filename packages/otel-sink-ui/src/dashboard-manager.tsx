@@ -1,7 +1,7 @@
 /**
- * The manager of many dashboards: the list with a search, folders, tags and stars, the import of a Grafana file, and
- * each dashboard with its save, its export to Grafana JSON, its versions with a diff and a restore, its snapshot,
- * a kiosk mode and the playlists. A store adapter of the page keeps the dashboards: the manager has no store of its
+ * The manager of many dashboards. It has the list with a search, folders, tags and stars, and the import of a Grafana
+ * file. Each dashboard has its save, its export to Grafana JSON, its versions with a diff and a restore, its snapshot
+ * and a kiosk mode. The manager plays the playlists too. A store adapter of the page keeps the dashboards: the manager has no store of its
  * own. Each call of the store gets its own `traceparent`, and a failed call shows as a record with its trace.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
@@ -29,97 +29,13 @@ import {
   type DashboardFolder,
   type LibraryPanel,
   type Playlist,
-  type Snapshot,
   type SnapshotAnswer,
 } from "./dashboard-manage.ts";
 import { diffWords, versionList, type DashboardVersion } from "./dashboard-versions.ts";
 import { DashboardView } from "./dashboard-view.tsx";
+import type { DashboardStore, StoreCall, StoredDashboard, StoreFailure, StoreOperation } from "./dashboard-store.ts";
 import { problemOf, type TimeRange } from "./model.ts";
 import { colorsOf } from "./shared.ts";
-
-/** The operations of a store adapter */
-export type StoreOperation =
-  | "list"
-  | "folders"
-  | "saveFolder"
-  | "load"
-  | "save"
-  | "star"
-  | "versions"
-  | "version"
-  | "libraryPanels"
-  | "saveLibraryPanel"
-  | "playlists"
-  | "saveSnapshot";
-
-/** The facts of one call of the store: its trace context and its operation */
-export interface StoreCall {
-  /** The W3C `traceparent` of the call. The store sends it with its request, so the store and the page join one trace. */
-  readonly traceparent: string;
-  readonly operation: StoreOperation;
-}
-
-/** A dashboard as the store keeps it */
-export interface StoredDashboard {
-  readonly uid: string;
-  /** The version of the dashboard. A save names the version that it read. */
-  readonly version: number;
-  /** The dashboard, in the JSON form that `readDashboard` reads */
-  readonly dashboard: unknown;
-  readonly tags?: readonly string[] | undefined;
-  /** The uid of the folder, or undefined for the folder "General" */
-  readonly folder?: string | undefined;
-}
-
-/** The save of a dashboard */
-export interface DashboardSave {
-  /** The uid of the dashboard, or undefined for a new dashboard. A new dashboard from a Grafana file has the uid of the file. */
-  readonly uid?: string | undefined;
-  readonly dashboard: Dashboard;
-  readonly tags: readonly string[];
-  readonly folder?: string | undefined;
-  /** The version that the writer read, or undefined for a new dashboard. The store refuses a save of an old version. */
-  readonly version?: number | undefined;
-  /** The note of the save */
-  readonly message?: string | undefined;
-  /** The version that a restore takes back */
-  readonly restored?: number | undefined;
-}
-
-/**
- * The store adapter of the manager. The page gives it, for example as calls of its procedures. Only `list`, `load` and
- * `save` are necessary: the manager shows the other parts only when the store has their functions.
- */
-export interface DashboardStore {
-  /** The cards of the dashboards that the reader can see, as values that `readCard` reads */
-  readonly list: (call: StoreCall) => Promise<readonly unknown[]>;
-  readonly load: (uid: string, call: StoreCall) => Promise<StoredDashboard>;
-  readonly save: (save: DashboardSave, call: StoreCall) => Promise<{ readonly uid: string; readonly version: number }>;
-  /** The folders, as values that `readFolder` reads */
-  readonly folders?: ((call: StoreCall) => Promise<readonly unknown[]>) | undefined;
-  readonly saveFolder?: ((folder: { readonly title: string; readonly parent?: string | undefined }, call: StoreCall) => Promise<DashboardFolder>) | undefined;
-  readonly star?: ((uid: string, starred: boolean, call: StoreCall) => Promise<void>) | undefined;
-  /** The versions of a dashboard, as values that `readVersion` reads. The store keeps the versions, for example with the entry `/versions` of coeval and `dashboardAlgebra`. */
-  readonly versions?: ((uid: string, call: StoreCall) => Promise<readonly unknown[]>) | undefined;
-  /** The dashboard at a version, in the JSON form that `readDashboard` reads */
-  readonly version?: ((uid: string, version: number, call: StoreCall) => Promise<unknown>) | undefined;
-  readonly libraryPanels?: ((call: StoreCall) => Promise<readonly LibraryPanel[]>) | undefined;
-  readonly saveLibraryPanel?: ((panel: LibraryPanel, call: StoreCall) => Promise<void>) | undefined;
-  /** The playlists, as values that `readPlaylist` reads */
-  readonly playlists?: ((call: StoreCall) => Promise<readonly unknown[]>) | undefined;
-  /** This function keeps a snapshot and gives its link */
-  readonly saveSnapshot?: ((snapshot: Snapshot, call: StoreCall) => Promise<{ readonly url: string }>) | undefined;
-}
-
-/** The record of a failed call of the store, with the trace of the call */
-export interface StoreFailure {
-  readonly kind: "store-failure";
-  readonly operation: StoreOperation;
-  readonly message: string;
-  readonly traceId: string;
-  readonly spanId: string;
-  readonly atMs: number;
-}
 
 /** The lives of a snapshot that the manager offers, in milliseconds. 0 is no end. */
 export const SNAPSHOT_LIVES: readonly { readonly label: string; readonly ms: number }[] = [
@@ -742,7 +658,7 @@ const VersionsTool = (props: ScreenProps & { readonly uid: string; readonly stat
   );
 };
 
-/** The snapshot of a dashboard: the panels with the data that they show now, kept by the store, with a link */
+/** The snapshot of a dashboard: the panels with the data that they show at this time, kept by the store, with a link */
 const SnapshotTool = (props: ScreenProps & { readonly state: OpenState; readonly answers: () => Readonly<Record<string, SnapshotAnswer>> }): ReactNode => {
   const { store, run, state, range } = props;
   const [life, setLife] = useState(SNAPSHOT_LIVES[2]?.ms ?? 0);
@@ -762,7 +678,7 @@ const SnapshotTool = (props: ScreenProps & { readonly state: OpenState; readonly
   };
   return (
     <section aria-label="Snapshot" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-      <span>A snapshot keeps the panels with the data that they show now. Its link opens with no query.</span>
+      <span>A snapshot keeps the panels with the data that they show at this time. Its link opens with no query.</span>
       <select aria-label="The life of the snapshot" value={life} onChange={(event) => setLife(Number(event.currentTarget.value))} style={{ height: 32, padding: "0 8px", background: c.canvas, color: c.text, border: `1px solid ${c.border}`, borderRadius: 2 }}>
         {SNAPSHOT_LIVES.map((one) => (
           <option key={one.ms} value={one.ms}>
