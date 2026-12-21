@@ -1,5 +1,5 @@
 /**
- * The routes of the queries. Each one is idempotent.
+ * The routes of the queries. Each one is idempotent. After them: the routes that write what a person decides.
  * This module has no imports, so a build tool can read the list without the store and the server.
  * For example, the Vite config of the site counts the routes for its measures.
  */
@@ -28,6 +28,7 @@ export const QUERY_ROUTES = [
   "GET /api/trace-shape",
   "GET /api/trace-shape/ratchet",
   "GET /api/service-graph",
+  "GET /api/trace-shape/retired",
   "GET /api/profiles",
   "GET /api/flame",
   "GET /api/health",
@@ -79,3 +80,5 @@ export const ANNOTATION_ROUTES = [
   "PATCH /api/annotations/{id}",
   "DELETE /api/annotations/{id}",
 ] as const;
+/** The routes that write a decision of a person. No one is idempotent: each call has its own time. */
+export const WRITE_ROUTES = ["POST /api/trace-shape/retired"] as const;

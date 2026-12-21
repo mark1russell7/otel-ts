@@ -40,8 +40,9 @@ describe("the record of the shape checks", () => {
           quiet: false,
         },
       ],
+      retired: [],
     });
-    expect(readShapeRecord("not a record")).toEqual({ runs: 0, lastMs: null, verdicts: [] });
+    expect(readShapeRecord("not a record")).toEqual({ runs: 0, lastMs: null, verdicts: [], retired: [] });
   });
 
   it("gives the losses, and the services with a loss first", () => {
@@ -75,7 +76,7 @@ describe("the record of the shape checks", () => {
   });
 
   it("gives the age of the record, and stale from one day, the lag and one sleep of the worker", () => {
-    const record = { runs: 1, lastMs: NOW - 3 * HOUR, verdicts: [] };
+    const record = { runs: 1, lastMs: NOW - 3 * HOUR, verdicts: [], retired: [] };
     expect(shapeAge(record, NOW)).toEqual({ ms: 3 * HOUR, text: "3 h ago", stale: false });
     expect(shapeAge(record, NOW - 3 * HOUR + 5 * 60_000).text).toBe("5 min ago");
     expect(shapeAge(record, NOW - 3 * HOUR + SHAPE_STALE_MS - 1).stale).toBe(false);
@@ -86,6 +87,11 @@ describe("the record of the shape checks", () => {
 
   it("gives a share as a percent and a count as a number", () => {
     expect([shapeValueText(0.875, "1"), shapeValueText(6, "{span}"), shapeValueText(2.5, "{span}"), shapeValueText(null, "1")]).toEqual(["87.5%", "6", "2.50", "–"]);
+  });
+
+  it("reads the retired services, and skips a record with no service or no time", () => {
+    const one = { service: "mailer", atMs: NOW - HOUR, reason: "replaced" };
+    expect(readShapeRecord({ retired: [one, { service: "x" }, { atMs: 1 }] }).retired).toEqual([one]);
   });
 
   it("has a sample record with one loss and one quiet measure, three hours old", async () => {

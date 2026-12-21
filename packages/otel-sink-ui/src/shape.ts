@@ -34,6 +34,14 @@ export interface ShapeVerdict {
   readonly quiet: boolean;
 }
 
+/** A service that its owner retired: the gate of the shape skips it */
+export interface ShapeRetired {
+  readonly service: string;
+  /** The time of the retire, in milliseconds since the epoch */
+  readonly atMs: number;
+  readonly reason: string;
+}
+
 /** The record of the daily checks of the shape */
 export interface ShapeRecord {
   /** The count of the runs that the ratchet read */
@@ -41,6 +49,8 @@ export interface ShapeRecord {
   /** The end of the window of the newest run, in milliseconds since the epoch, or null when the record has no run */
   readonly lastMs: number | null;
   readonly verdicts: readonly ShapeVerdict[];
+  /** The services that are retired now */
+  readonly retired: readonly ShapeRetired[];
 }
 
 /**
@@ -76,14 +86,21 @@ const readVerdict = (value: unknown): ShapeVerdict | undefined => {
   };
 };
 
+const readRetired = (value: unknown): ShapeRetired | undefined => {
+  const service = textOf(value, "service");
+  const atMs = numberOf(value, "atMs");
+  return service === undefined || atMs === undefined ? undefined : { service, atMs, reason: textOf(value, "reason") ?? "" };
+};
+
 /**
  * This function decodes the answer of the route `trace-shape/ratchet`. It skips a verdict with no service, no measure,
- * no reading, no time or an unknown state. A sink before the daily check answers 404: the view then shows the problem.
+ * no reading, no time or an unknown state. A sink before the retire records gives no retired service. A sink before the daily check answers 404: the view then shows the problem.
  */
 export const readShapeRecord = (answer: unknown): ShapeRecord => ({
   runs: numberOf(answer, "runs") ?? 0,
   lastMs: numberOf(answer, "lastMs") ?? null,
   verdicts: arrayOf(answer, "verdicts", readVerdict) ?? [],
+  retired: arrayOf(answer, "retired", readRetired) ?? [],
 });
 
 /** The test of a verdict that fails the gate: the state `loss`, or a quiet measure */

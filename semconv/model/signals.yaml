@@ -336,6 +336,14 @@ groups:
     instrument: gauge
     unit: "{measure}"
 
+  - id: metric.otel_sink.shape.retired
+    type: metric
+    metric_name: otel_sink.shape.retired
+    stability: development
+    brief: The retired services of the record of the daily checks of the shape of the traces. The gate skips them.
+    instrument: gauge
+    unit: "{service}"
+
   - id: metric.otel_sink.shape.age
     type: metric
     metric_name: otel_sink.shape.age

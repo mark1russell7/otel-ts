@@ -193,7 +193,8 @@ const SHAPE_LAG_MS = 5 * 60 * 1000;
 /**
  * This function gives a sample answer of the route `trace-shape/ratchet`: 30 daily runs, the newest 3 hours before
  * `nowMs`. The service `checkout` holds each measure. The service `inventory` has a loss of its share of deep traces.
- * The service `gateway` stopped its traces 2 runs before, so its share of deep traces is quiet.
+ * The service `gateway` stopped its traces 2 runs before, so its share of deep traces is quiet. The service
+ * `mailer` is retired, so it has no verdict.
  */
 export const sampleShapeRecord = (nowMs: number): unknown => {
   const at = new Date(nowMs - 3 * 60 * 60 * 1000 - SHAPE_LAG_MS).toISOString();
@@ -228,6 +229,7 @@ export const sampleShapeRecord = (nowMs: number): unknown => {
       verdict("inventory", "secrets.count", "{string}", "lower", "hold", 0, 0, 0),
     ],
     losses: [quiet, loss],
+    retired: [{ service: "mailer", atMs: Date.parse(at) - 9 * 24 * 60 * 60 * 1000, reason: "replaced by the queue worker" }],
   };
 };
 

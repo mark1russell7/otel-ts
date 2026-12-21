@@ -6,6 +6,9 @@
  * Each check is one span `shape check` in a new trace: a tick of a loop is not a part of a request (the rule of a
  * parent and a link of otel-ts). The reads of the store are its child spans. A run with losses gives one WARN log
  * record for each loss. A failed check gives an ERROR log record with its error record, and its span fails.
+ *
+ * A retired service (`shape-retire.ts`) has no series in the ratchet. A run keeps its readings again only when a span
+ * of the service starts after the retire time. Thus the last spans from before the retire do not bring the service back.
  */
 import type { DatabaseSync } from "node:sqlite";
 import { diagnostics } from "@mark1russell7/otel-ts/log";
@@ -15,6 +18,8 @@ import { transaction } from "@mark1russell7/sqlite";
 import { trace } from "@opentelemetry/api";
 import { MAX_LIMIT } from "./query.ts";
 import { TRACE_SHAPE_MEASURES, type TraceShapeMeasure, type TraceShapeReading, traceShape, traceShapeReadings } from "./shape.ts";
+import { newestRetirements, type ShapeRetirement, shapeRetirements } from "./shape-retire.ts";
+import { nanosOf } from "./tables.ts";
 import { type TraceShapeRatchetOptions, type TraceShapeRun, type TraceShapeVerdict, traceShapeLosses, traceShapeRatchet } from "./shape-ratchet.ts";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -46,8 +51,8 @@ export interface ShapeCheckOptions {
   readonly runs?: number | undefined;
   /** The measures. The default is `TRACE_SHAPE_MEASURES`. */
   readonly measures?: readonly TraceShapeMeasure[] | undefined;
-  /** The options of the ratchet of each measure */
-  readonly ratchet?: TraceShapeRatchetOptions | undefined;
+  /** The options of the ratchet of each measure. The retire records come from the store. */
+  readonly ratchet?: Omit<TraceShapeRatchetOptions, "retired"> | undefined;
 }
 
 /** The state of the record of the checks: the ratchet of each measure of each service, and the losses */
@@ -59,6 +64,11 @@ export interface ShapeRecord {
   readonly verdicts: readonly TraceShapeVerdict[];
   /** The verdicts with the state `loss`. A gate fails when this list is not empty. */
   readonly losses: readonly TraceShapeVerdict[];
+  /**
+   * The services that are retired now, in the order of their names: the newest retire record of each service with no
+   * reading after its time in the runs that the ratchet read
+   */
+  readonly retired: readonly ShapeRetirement[];
 }
 
 /** The result of one check: its new run, or null when the newest run is too recent, and the state of the record */
@@ -100,8 +110,22 @@ export const shapeRuns = (db: DatabaseSync, limit: number = SHAPE_RECORD_RUNS): 
 /** This function gives the ratchet of each measure of each service over the newest runs of the record. It writes nothing. */
 export const shapeRecord = (db: DatabaseSync, options: ShapeCheckOptions = {}): ShapeRecord => {
   const runs = shapeRuns(db, options.runs ?? SHAPE_RECORD_RUNS);
-  const verdicts = traceShapeRatchet(runs, options.measures ?? TRACE_SHAPE_MEASURES, options.ratchet);
-  return { runs: runs.length, lastMs: lastShapeRun(db), verdicts, losses: traceShapeLosses(verdicts) };
+  const verdicts = traceShapeRatchet(runs, options.measures ?? TRACE_SHAPE_MEASURES, { ...options.ratchet, retired: shapeRetirements(db) });
+  const back = (record: ShapeRetirement): boolean =>
+    runs.some((run) => Date.parse(run.at) > record.atMs && run.readings.some((reading) => reading.service === record.service));
+  const retired = newestRetirements(db).filter((record) => !back(record));
+  return { runs: runs.length, lastMs: lastShapeRun(db), verdicts, losses: traceShapeLosses(verdicts), retired };
+};
+
+/** This function drops the readings of each retired service with no span from its retire time to the end of the window. */
+const withoutRetired = (db: DatabaseSync, readings: readonly TraceShapeReading[], untilMs: number): TraceShapeReading[] => {
+  const sent = db.prepare("SELECT 1 FROM spans WHERE service = ? AND start_ns >= ? AND start_ns < ? LIMIT 1");
+  const silent = new Set(
+    newestRetirements(db)
+      .filter((record) => sent.get(record.service, nanosOf(record.atMs), nanosOf(untilMs)) === undefined)
+      .map((record) => record.service),
+  );
+  return readings.filter(({ service }) => !silent.has(service));
 };
 
 /**
@@ -119,7 +143,7 @@ const checkOnce = (db: DatabaseSync, nowMs: number, options: ShapeCheckOptions):
   let run: TraceShapeRun | null = null;
   if (last === null || untilMs - last >= everyMs) {
     const shape = traceShape(db, { sinceMs: untilMs - windowMs, untilMs, limit: MAX_LIMIT });
-    const readings = traceShapeReadings(shape, options.measures ?? TRACE_SHAPE_MEASURES);
+    const readings = withoutRetired(db, traceShapeReadings(shape, options.measures ?? TRACE_SHAPE_MEASURES), untilMs);
     run = { at: new Date(untilMs).toISOString(), readings };
     const insert = db.prepare("INSERT INTO shape_runs (at_ms, service, measure, value) VALUES (?, ?, ?, ?)");
     transaction(db, () => {

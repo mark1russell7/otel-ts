@@ -105,6 +105,7 @@ The person of a record is the attribute `enduser.id` of the record, or else of i
 | `GET /api/trace-shape` | For each service: the spans of each trace, the spans whose parent is not in the store, the traces across services, the spans with the semantic conventions, the strings with the shape of a token and the links of the spans. Refer to [The shape of the traces](#the-shape-of-the-traces). |
 | `GET /api/trace-shape/ratchet` | The ratchet of each measure of the shape over the record of the daily checks, and the losses. Refer to [The daily check of the shape](#the-daily-check-of-the-shape). |
 | `GET /api/service-graph` | The calls between the services: `{ sinceMs, untilMs, nodes, edges, truncated }`. Each edge goes from the service of a parent span to the service of a child span. It has `calls`, `ratePerS`, `errors`, `errorShare`, `p50Ms`, `p95Ms` and `sampled`. The window is 24 hours at most. Refer to [The service graph](#the-service-graph). |
+| `GET /api/trace-shape/retired` | Each retire record, the newest first. Refer to [Retire a service](#retire-a-service). |
 
 The search of the traces and the query of the names read the rows of the window from the time index. Thus their time depends on the rows of the window, not on the rows of the store:
 
@@ -133,6 +134,7 @@ The search of the traces and the query of the names read the rows of the window 
 | `otel_sink.prune.holds` | The holds of the prunes for the worker of checkpoints, by the attribute `otel_sink.prune.hold.end`: `none`, `caught-up`, `rounds`, `limit` or `abort` |
 | `otel_sink.prune.hold.time` | The sum of the times of the holds of the prunes, in seconds |
 | `otel_sink.shape.losses` | The measures of the shape with the state `loss` in the record of the daily checks |
+| `otel_sink.shape.retired` | The retired services that the gate of the shape skips. Refer to [Retire a service](#retire-a-service). |
 | `otel_sink.shape.age` | The time from the end of the window of the newest daily check, in seconds. It has no value before the first check. |
 
 The attribute `signal` is `spans`, `logs`, `points` or `events`. The events have the attribute `rule` with the pattern of their rule. A failed read of the store adds 1 to `errors` and gives no readings of the store.
@@ -498,9 +500,26 @@ The sink checks the shape of its traces each day and keeps a record of each chec
 - **The worker.** The worker `shape-check` wakes each hour (`shapeCheckEverySeconds`, 3600 by default). It keeps a new run only when the window of the newest run ended 24 hours or more before. Thus a restart of the sink does not add a run.
 - **The window.** A run reads the 24 hours that ended 5 minutes before the run (`SHAPE_CHECK_WINDOW_MS` and `SHAPE_CHECK_LAG_MS`). The lag lets the senders export the parents of the last spans. The windows of two runs do not overlap.
 - **The record.** The table `shape_runs` keeps one row for each measure of each service of each run. The retention rules do not apply to it: a run deletes the runs older than the newest 400 (`SHAPE_RECORD_KEEP`). A window with no spans keeps no row.
-- **The losses.** `GET /api/trace-shape/ratchet` gives `{ runs, lastMs, verdicts, losses }` over the newest 90 runs (`SHAPE_RECORD_RUNS`). The callback `onShapeCheck` gets each new run with its losses, and the metric `otel_sink.shape.losses` counts them. The age of the newest run is the metric `otel_sink.shape.age`.
+- **The losses.** `GET /api/trace-shape/ratchet` gives `{ runs, lastMs, verdicts, losses, retired }` over the newest 90 runs (`SHAPE_RECORD_RUNS`). The callback `onShapeCheck` gets each new run with its losses, and the metric `otel_sink.shape.losses` counts them. The age of the newest run is the metric `otel_sink.shape.age`.
 - **The telemetry.** Each check is one span `shape check` (`SHAPE_CHECK_SPAN`) in a new trace, because a tick of a loop is not a part of a request. The reads of the store are its child spans. The span tells if the check kept a run, and it counts the readings, the runs and the losses (`SHAPE_CHECK_ATTRIBUTES`). A new run gives one WARN log record for each loss, with the service, the measure, the value, the state and the limit. A check with no new run gives no record, so the hourly wake does not repeat a loss. A failed check gives an ERROR log record with its error record, and its span fails.
 - **As a library.** `shapeCheck(db, nowMs)` does one check, `shapeRecord(db)` reads the state of the record, and `shapeRuns(db)` gives the runs from the oldest.
+
+### Retire a service
+
+A service that you stop on purpose sends no more traces, so each of its measures is quiet and the gate fails. Retire the service to tell the sink that the stop is on purpose.
+
+```sh
+curl -X POST http://127.0.0.1:4318/api/trace-shape/retired \
+  -H 'content-type: application/json' -d '{"service":"mailer","reason":"replaced by the queue"}'
+```
+
+- **The record.** The body has `service` (at most 255 characters) and `reason` (at most 1000 characters). The sink sets the time `atMs`, and it answers with the record. It keeps each record in the table `shape_retired`. The work is one span `otel_sink.shape.retire`.
+- **The gate.** The ratchet skips each series of the service with no reading after the retire time. The metric `otel_sink.shape.losses` does not count them.
+- **The return.** A span of the service that starts after the retire time brings the service back at the next check. The record of the old runs counts again. The silence of the retire is not a gap of the record.
+- **The time.** Stop the service first, then retire it. A span after the retire brings it back, so then retire it again.
+- **The list.** `GET /api/trace-shape/retired` gives each record. The field `retired` of the ratchet route gives the services that are retired now, and the view Shape shows them.
+- **The access.** The route takes only the content type `application/json`, so a web page of another origin cannot call it. As each route of the sink, it has no login.
+- **As a library.** `retireShapeService(db, { service, reason }, atMs)` adds a record, and `shapeRetirements(db)` lists them.
 
 ## The service graph
 

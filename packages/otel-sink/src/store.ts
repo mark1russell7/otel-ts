@@ -170,6 +170,9 @@ export const MIGRATIONS: readonly Migration[] = [
    CREATE TRIGGER samples_stack_delete AFTER DELETE ON samples BEGIN
      UPDATE stacks SET refs = refs - 1 WHERE id = OLD.stack_id;
      DELETE FROM stacks WHERE id = OLD.stack_id AND refs <= 0; END;`,
+  // The retired services of the shape record: one row for each retire. The retention rules do not apply.
+  `CREATE TABLE shape_retired (service TEXT NOT NULL, at_ms INTEGER NOT NULL, reason TEXT NOT NULL,
+     PRIMARY KEY (service, at_ms)) WITHOUT ROWID;`,
 ];
 
 /** The key of the size of the events of a rule in the table `sizes`: `event:` and the pattern of the rule */

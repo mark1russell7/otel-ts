@@ -10,7 +10,7 @@ import { type ShapeCheck, type ShapeCheckOptions, shapeCheck } from "./shape-che
 import { sloProblems, type Slo } from "./slo.ts";
 import { openStore, type Store } from "./store.ts";
 
-export { annotationApi, annotationRouteOf, annotationWindowOf, attachApi, coverageWindowOf, errorWindowOf, eventWindowOf, flameWindowOf, grafana, logqlWindowOf, nameWindowOf, pointWindowOf, promqlWindowOf, receiver, traceqlWindowOf, traceWindowOf, windowOf, ANNOTATION_ROUTES, GRAFANA_ROUTES, MAX_BODY_BYTES, QUERY_ROUTES, RECEIVER_ROUTES, type ApiOptions, type NoteAction, type NoteWriter, type SinkIdentity } from "./api.ts";
+export { annotationApi, annotationRouteOf, annotationWindowOf, attachApi, coverageWindowOf, errorWindowOf, eventWindowOf, flameWindowOf, grafana, logqlWindowOf, nameWindowOf, pointWindowOf, promqlWindowOf, receiver, traceqlWindowOf, traceWindowOf, windowOf, ANNOTATION_ROUTES, GRAFANA_ROUTES, MAX_BODY_BYTES, QUERY_ROUTES, RECEIVER_ROUTES, WRITE_ROUTES, type ApiOptions, type NoteAction, type NoteWriter, type SinkIdentity } from "./api.ts";
 export * from "./annotations.ts";
 export * from "./alerting.ts";
 export * from "./coverage.ts";
@@ -63,6 +63,16 @@ export * from "./shape.ts";
 export * from "./service-graph.ts";
 export * from "./shape-ratchet.ts";
 export * from "./shape-check.ts";
+// Not `newestRetirements`: it is a helper of the check.
+export {
+  MAX_RETIRE_REASON_LENGTH,
+  MAX_RETIRE_SERVICE_LENGTH,
+  retireShapeService,
+  shapeRetirementProblems,
+  shapeRetirements,
+  type ShapeRetirement,
+  type ShapeRetirementInput,
+} from "./shape-retire.ts";
 export * from "./shape-floor.ts";
 export * from "./store.ts";
 
