@@ -6,6 +6,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app.tsx";
 import { readLink, withLink, type PaneLink, type ViewLink } from "./link.ts";
+import type { DerivedField } from "./correlations.ts";
 import type { SavedView, SinkQuery, TabId, ThemeMode } from "./model.ts";
 import type { LinkOptions } from "./data-links.ts";
 
@@ -66,6 +67,12 @@ export interface MountOptions {
   readonly links?: LinkOptions | undefined;
   /** The variables of the link templates, for example `{ env: "prod" }`. The page adds `service` and `tab`, and they win. */
   readonly variables?: Readonly<Record<string, string>> | undefined;
+  /**
+   * The derived fields of the log records: each one turns a match of a regular expression in a body into a link to a
+   * trace or to an outside address. The default finds a trace id after `trace_id=` or `traceId:` in a body. An empty
+   * list turns them off.
+   */
+  readonly derivedFields?: readonly DerivedField[] | undefined;
 }
 
 /** This function puts the link of the view into the URL of the page, and keeps its path, its other keys and its hash. */
@@ -111,6 +118,7 @@ export const mount = (element: Element, options: MountOptions): (() => void) => 
         onLink={onLink}
         links={first.links}
         variables={first.variables}
+        derivedFields={first.derivedFields}
       />
     </StrictMode>,
   );
@@ -120,3 +128,4 @@ export const mount = (element: Element, options: MountOptions): (() => void) => 
 export type { SinkParams, SinkQuery, SinkRoute, TabId, ThemeMode } from "./model.ts";
 export type { PaneLink, ViewLink } from "./link.ts";
 export type { DataLink, ExploreTemplate, LinkOptions, LinkTemplate, PanelLink } from "./data-links.ts";
+export type { DerivedField } from "./correlations.ts";

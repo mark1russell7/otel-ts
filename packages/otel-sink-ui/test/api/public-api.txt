@@ -86,6 +86,15 @@ GRAPH_MAX_RANGE_MS: dist/service-graph.d.ts#GRAPH_MAX_RANGE_MS
 GraphEdge: dist/service-graph.d.ts#GraphEdge
 GraphLayout: dist/service-graph.d.ts#GraphLayout
 GraphNode: dist/service-graph.d.ts#GraphNode
+CORRELATIONS: dist/correlations.d.ts#CORRELATIONS
+CORRELATION_WINDOW_MS: dist/correlations.d.ts#CORRELATION_WINDOW_MS
+Correlation: dist/correlations.d.ts#Correlation
+CorrelationKey: dist/correlations.d.ts#CorrelationKey
+DEFAULT_DERIVED_FIELDS: dist/correlations.d.ts#DEFAULT_DERIVED_FIELDS
+DERIVED_LINK_LIMIT: dist/correlations.d.ts#DERIVED_LINK_LIMIT
+DERIVED_TEXT_LIMIT: dist/correlations.d.ts#DERIVED_TEXT_LIMIT
+DerivedField: dist/correlations.d.ts#DerivedField
+DerivedLink: dist/correlations.d.ts#DerivedLink
 LABEL_LIMIT: dist/labels.d.ts#LABEL_LIMIT
 LANG_TITLES: dist/panel-query.d.ts#LANG_TITLES
 LABEL_NAME: dist/variables.d.ts#LABEL_NAME
@@ -216,6 +225,7 @@ SnapshotAnswer: dist/dashboard-manage.d.ts#SnapshotAnswer
 SnapshotInput: dist/dashboard-manage.d.ts#SnapshotInput
 SpanEvent: dist/traces.d.ts#SpanEvent
 SpanLink: dist/traces.d.ts#SpanLink
+SpanPlace: dist/correlations.d.ts#SpanPlace
 SpanRow: dist/traces.d.ts#SpanRow
 SpecialMatch: dist/field-options.d.ts#SpecialMatch
 StateRun: dist/panel-data.d.ts#StateRun
@@ -248,6 +258,7 @@ TimeRange: dist/model.d.ts#TimeRange
 TooltipOptions: dist/field-options.d.ts#TooltipOptions
 TraceDetail: dist/traces.d.ts#TraceDetail
 TraceFilter: dist/traces.d.ts#TraceFilter
+TracePlace: dist/correlations.d.ts#TracePlace
 TraceRow: dist/traces.d.ts#TraceRow
 TraceqlFilter: dist/traceql.d.ts#TraceqlFilter
 TraceqlResult: dist/traceql.d.ts#TraceqlResult
@@ -352,6 +363,7 @@ fromGrafana: dist/dashboard-grafana.d.ts#fromGrafana
 gridPosOf: dist/dashboard.d.ts#gridPosOf
 groupCards: dist/dashboard-manage.d.ts#groupCards
 dataLinksOf: dist/data-links.d.ts#dataLinksOf
+derivedLinks: dist/correlations.d.ts#derivedLinks
 dragRange: dist/range.d.ts#dragRange
 durationText: dist/traces.d.ts#durationText
 edgeMiddle: dist/service-graph.d.ts#edgeMiddle
@@ -388,6 +400,7 @@ linkedTraces: dist/traces.d.ts#linkedTraces
 loadOrder: dist/variables.d.ts#loadOrder
 logFields: dist/data-links.d.ts#logFields
 logParams: dist/model.d.ts#logParams
+logSignalLink: dist/correlations.d.ts#logSignalLink
 logVolume: dist/model.d.ts#logVolume
 logqlParams: dist/model.d.ts#logqlParams
 mappingFor: dist/field-options.d.ts#mappingFor
@@ -491,6 +504,7 @@ runsOf: dist/panel-data.d.ts#runsOf
 safeHref: dist/panel-data.d.ts#safeHref
 sampleDashboard: dist/sample-dashboard.d.ts#sampleDashboard
 resolveLink: dist/data-links.d.ts#resolveLink
+recordTrace: dist/correlations.d.ts#recordTrace
 resourceEntries: dist/model.d.ts#resourceEntries
 safeUrl: dist/data-links.d.ts#safeUrl
 sampleLogs: dist/sample.d.ts#sampleLogs
@@ -505,8 +519,10 @@ scopeText: dist/model.d.ts#scopeText
 searchCards: dist/dashboard-manage.d.ts#searchCards
 sectionsOf: dist/dashboard.d.ts#sectionsOf
 selectedEntries: dist/traceql.d.ts#selectedEntries
+seriesLink: dist/correlations.d.ts#seriesLink
 seriesName: dist/model.d.ts#seriesName
 seriesStats: dist/model.d.ts#seriesStats
+seriesService: dist/correlations.d.ts#seriesService
 seriesTable: dist/model.d.ts#seriesTable
 seriesToFrames: dist/transformations.d.ts#seriesToFrames
 serviceOf: dist/variables.d.ts#serviceOf
@@ -531,6 +547,10 @@ spanPerson: dist/traces.d.ts#spanPerson
 spanSetText: dist/traceql.d.ts#spanSetText
 startRefresh: dist/dashboard.d.ts#startRefresh
 startRefresh: dist/refresh.d.ts#startRefresh
+spanLogsLink: dist/correlations.d.ts#spanLogsLink
+spanPerson: dist/traces.d.ts#spanPerson
+spanSetText: dist/traceql.d.ts#spanSetText
+spanSignalLink: dist/correlations.d.ts#spanSignalLink
 startTail: dist/tail.d.ts#startTail
 stateOf: dist/panel-data.d.ts#stateOf
 staticOptions: dist/variables.d.ts#staticOptions
@@ -547,6 +567,8 @@ toggleRow: dist/dashboard.d.ts#toggleRow
 tooltipOf: dist/field-options.d.ts#tooltipOf
 tooltipOrder: dist/field-options.d.ts#tooltipOrder
 traceIdsOf: dist/dashboard.d.ts#traceIdsOf
+traceLogsLink: dist/correlations.d.ts#traceLogsLink
+traceLogsQuery: dist/correlations.d.ts#traceLogsQuery
 traceParams: dist/traces.d.ts#traceParams
 traceqlCountText: dist/traceql.d.ts#traceqlCountText
 traceqlParams: dist/traceql.d.ts#traceqlParams
@@ -566,6 +588,7 @@ variableRequest: dist/variables.d.ts#variableRequest
 versionList: dist/dashboard-versions.d.ts#versionList
 waterfall: dist/traces.d.ts#waterfall
 weekdayOf: dist/time-zone.d.ts#weekdayOf
+windowOf: dist/correlations.d.ts#windowOf
 withCursor: dist/model.d.ts#withCursor
 withLink: dist/link.d.ts#withLink
 withSelector: dist/labels.d.ts#withSelector
@@ -583,6 +606,7 @@ type DataLink: dist/data-links.d.ts#DataLink
 type ExploreTemplate: dist/data-links.d.ts#ExploreTemplate
 type LinkOptions: dist/data-links.d.ts#LinkOptions
 type LinkTemplate: dist/data-links.d.ts#LinkTemplate
+type DerivedField: dist/correlations.d.ts#DerivedField
 MountOptions: dist/mount.d.ts#MountOptions
 type PaneLink: dist/link.d.ts#PaneLink
 type PanelLink: dist/data-links.d.ts#PanelLink
@@ -1606,6 +1630,98 @@ export declare const spanFields: (span: Pick<SpanRow, "traceId" | "spanId" | "pa
 ### dist/data-links.d.ts#urlWithKeys
 export declare const urlWithKeys: (url: string, keys: readonly (readonly [string, string])[]) => string;
 
+### dist/correlations.d.ts#CORRELATIONS
+export declare const CORRELATIONS: readonly Correlation[];
+
+### dist/correlations.d.ts#CORRELATION_WINDOW_MS
+export declare const CORRELATION_WINDOW_MS = 60000;
+
+### dist/correlations.d.ts#Correlation
+export interface Correlation {
+    readonly from: TabId;
+    readonly to: TabId;
+    readonly key: CorrelationKey;
+    readonly state: "works" | "missing";
+    readonly note: string;
+}
+
+### dist/correlations.d.ts#CorrelationKey
+export type CorrelationKey = "trace id" | "service and time" | "exemplar" | "span id on sample" | "derived field";
+
+### dist/correlations.d.ts#DEFAULT_DERIVED_FIELDS
+export declare const DEFAULT_DERIVED_FIELDS: readonly DerivedField[];
+
+### dist/correlations.d.ts#DERIVED_LINK_LIMIT
+export declare const DERIVED_LINK_LIMIT = 20;
+
+### dist/correlations.d.ts#DERIVED_TEXT_LIMIT
+export declare const DERIVED_TEXT_LIMIT = 10000;
+
+### dist/correlations.d.ts#DerivedField
+export interface DerivedField {
+    readonly name: string;
+    readonly pattern: string;
+    readonly trace?: boolean | undefined;
+    readonly url?: string | undefined;
+}
+
+### dist/correlations.d.ts#DerivedLink
+export interface DerivedLink {
+    readonly name: string;
+    readonly value: string;
+    readonly trace?: string;
+    readonly href?: string;
+}
+
+### dist/correlations.d.ts#SpanPlace
+export interface SpanPlace {
+    readonly traceId: string;
+    readonly spanId: string;
+    readonly service: string;
+    readonly startMs: number;
+    readonly durationMs: number;
+}
+
+### dist/correlations.d.ts#TracePlace
+export interface TracePlace {
+    readonly traceId: string;
+    readonly startMs: number;
+    readonly durationMs: number;
+}
+
+### dist/correlations.d.ts#derivedLinks
+export declare const derivedLinks: (text: string, fields?: readonly DerivedField[]) => readonly DerivedLink[];
+
+### dist/correlations.d.ts#logSignalLink
+export declare const logSignalLink: (row: Pick<LogRow, "service" | "timeMs">, tab: "metrics" | "profiles") => ViewLink;
+
+### dist/correlations.d.ts#recordTrace
+export declare const recordTrace: (row: Pick<LogRow, "traceId" | "body">, fields?: readonly DerivedField[]) => string | undefined;
+
+### dist/correlations.d.ts#seriesLink
+export declare const seriesLink: (series: SeriesRow, stepMs: number, pageService: string, tab: "traces" | "logs") => ViewLink | undefined;
+
+### dist/correlations.d.ts#seriesService
+export declare const seriesService: (labels: Readonly<Record<string, string>>, fallback?: string) => string;
+
+### dist/correlations.d.ts#spanLogsLink
+export declare const spanLogsLink: (span: SpanPlace) => ViewLink;
+
+### dist/correlations.d.ts#spanSignalLink
+export declare const spanSignalLink: (span: SpanPlace, tab: "metrics" | "profiles") => ViewLink;
+
+### dist/correlations.d.ts#traceLogsLink
+export declare const traceLogsLink: (trace: TracePlace) => ViewLink;
+
+### dist/correlations.d.ts#traceLogsQuery
+export declare const traceLogsQuery: (traceId: string, service?: string) => string;
+
+### dist/correlations.d.ts#windowOf
+export declare const windowOf: (fromMs: number, toMs: number, marginMs?: number) => {
+    readonly from: number;
+    readonly to: number;
+};
+
 ### dist/labels.d.ts#LABEL_LIMIT
 export declare const LABEL_LIMIT = 1000;
 
@@ -2368,6 +2484,7 @@ export interface MountOptions {
     readonly onLink?: ((link: ViewLink) => void) | undefined;
     readonly links?: LinkOptions | undefined;
     readonly variables?: Readonly<Record<string, string>> | undefined;
+    readonly derivedFields?: readonly DerivedField[] | undefined;
 }
 
 ### dist/panel-types.d.ts#isPanelType

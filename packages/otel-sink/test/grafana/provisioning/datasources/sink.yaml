@@ -29,4 +29,5 @@ datasources:
         datasourceUid: sink-loki
         filterByTraceID: false
         customQuery: true
-        query: '{service="$${__span.tags["service.name"]}"}'
+        # The logs of the span: its service and its trace id, in the time of the span
+        query: '{service="$${__span.tags["service.name"]}"} | trace_id="$${__span.traceId}"'

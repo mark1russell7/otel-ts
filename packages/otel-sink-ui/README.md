@@ -106,6 +106,54 @@ parts for such a record.
 
 The view of profiles (a flame graph) comes in a next version. Its tab says so.
 
+## Links between the signals
+
+One click goes from a record of one signal to the records of another signal. The page then shows the tab, the
+service and the absolute time range of the link.
+
+| From | To | Control | Key |
+| --- | --- | --- | --- |
+| a log record | its trace | "Trace" on the line, and the trace id and span id in the details | trace id |
+| a log record | its trace | "Trace" on a line with no trace id, and "Links" in the details | a derived field |
+| a trace | its logs | "Logs" next to the summary of the trace | trace id, each service |
+| a span | its logs | "Logs" in the details of the span | trace id, service and time |
+| a span | metrics, profiles | "Metrics" and "Profiles" in the details of the span | service and time |
+| a log record | metrics, profiles | "Metrics" and "Profiles" in the details of the record | service and time |
+| a series | traces, logs | "Traces" and "Logs" on the line of the series | service, near the largest value |
+| profiles | the other signals | the tabs | service and time range |
+
+A link by time adds 60 s before and after the record (`CORRELATION_WINDOW_MS`). A series adds its step when the step
+is longer. The service of a series is its label `service`, `service_name`, `service.name` or `job`, else the service
+of the page. The logs of a span use the LogQL query `{service="<service>"} | trace_id="<trace id>"`. This query needs an
+otel-sink that reads the label `trace_id` as the trace id of a record.
+
+These links do not work yet:
+
+- a metric point to its exact trace (an exemplar): the PromQL answer of the sink has no exemplars.
+- a span to its exact profile samples, and back: the profiles in the sink have no span id on a sample.
+
+The root entry has the map of the links (`CORRELATIONS`) and the functions that give each link as a `ViewLink`.
+
+### Derived fields
+
+A derived field turns a match of a regular expression in a log body into a link, as in the Loki data source of
+Grafana. The first group of the expression gives the value. The option `derivedFields` of `mount` sets the fields:
+
+```ts
+mount(element, {
+  query,
+  derivedFields: [
+    { name: "Trace", pattern: "traceID=(\\w{32})", trace: true },
+    { name: "Order", pattern: "order=(\\d+)", url: "https://shop.example/orders/${__value.raw}" },
+  ],
+});
+```
+
+A field with `trace: true` opens the trace of a value of 32 hexadecimal digits. A field with `url` opens the address in
+a new tab. The value goes into the address with the escapes of a URL part. Only an `http:` or `https:` address gives a
+link. The default field finds a trace id after `trace_id=`, `traceId:`, `trace.id` or `trace-id` in a body. An empty
+list turns the derived fields off.
+
 ## Use in a page with no bundler
 
 The entry `./bundle` is one ES module with React, @grafana/ui and the views (`dist/bundle/otel-sink-ui.js`).

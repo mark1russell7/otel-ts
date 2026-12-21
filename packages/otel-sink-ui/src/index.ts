@@ -17,6 +17,7 @@ export * from "./shape.ts";
 export * from "./service-graph.ts";
 export * from "./link.ts";
 export * from "./data-links.ts";
+export * from "./correlations.ts";
 export * from "./tail.ts";
 export * from "./range.ts";
 export * from "./refresh.ts";

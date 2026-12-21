@@ -255,13 +255,16 @@ interface SeriesProps {
   readonly unit?: string | undefined;
   /** More help under the text of an answer with no series */
   readonly children?: ReactNode;
+  /** The controls at the end of the line of a series, for example the links to its traces and its logs */
+  readonly actions?: ((series: SeriesRow) => ReactNode) | undefined;
 }
 
 /**
  * The series of a query: one chart, and the list of the series as its legend. Each series shows its color, its labels,
- * and its smallest, largest and last values. With a unit, the axis and each value show it.
+ * and its smallest, largest and last values. With a unit, the axis and each value show it. The `actions` of a series
+ * follow its values.
  */
-export const SeriesChart = ({ series, range, theme, width, narrow, name, testId, unit, children }: SeriesProps): ReactNode => {
+export const SeriesChart = ({ series, range, theme, width, narrow, name, testId, unit, children, actions }: SeriesProps): ReactNode => {
   const zone = useContext(ZoneContext);
   const frames = useMemo(
     () => seriesFrames(series, theme, name, LINE_STYLE, unit === undefined ? undefined : grafanaUnit(unit), zone),
@@ -316,6 +319,7 @@ export const SeriesChart = ({ series, range, theme, width, narrow, name, testId,
                   ? "no points"
                   : `min ${unitValueText(stats.min, unit)} · max ${unitValueText(stats.max, unit)} · last ${unitValueText(stats.last, unit)}`}
               </span>
+              {actions?.(s)}
             </li>
           );
         })}
