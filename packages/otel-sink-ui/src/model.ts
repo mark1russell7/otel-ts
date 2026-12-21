@@ -45,16 +45,25 @@ const MINUTE = 60_000;
 
 /** The presets of the time range picker, from the shortest */
 export const RANGE_PRESETS: readonly RangePreset[] = [
+  { id: "5m", label: "5m", ms: 5 * MINUTE },
   { id: "15m", label: "15m", ms: 15 * MINUTE },
+  { id: "30m", label: "30m", ms: 30 * MINUTE },
   { id: "1h", label: "1h", ms: 60 * MINUTE },
+  { id: "3h", label: "3h", ms: 180 * MINUTE },
   { id: "6h", label: "6h", ms: 360 * MINUTE },
+  { id: "12h", label: "12h", ms: 720 * MINUTE },
   { id: "24h", label: "24h", ms: 1440 * MINUTE },
+  { id: "2d", label: "2d", ms: 2880 * MINUTE },
   { id: "7d", label: "7d", ms: 10_080 * MINUTE },
+  { id: "30d", label: "30d", ms: 43_200 * MINUTE },
 ];
+
+/** The ids of the presets that the page shows as buttons. The other presets are in the list of quick ranges. */
+export const RANGE_BUTTONS: readonly string[] = ["15m", "1h", "6h", "24h", "7d"];
 
 /** This function gives the range of a preset that ends at `nowMs`. An unknown id gives the range of the last hour. */
 export const rangeOf = (presetId: string, nowMs: number): TimeRange => {
-  const preset = RANGE_PRESETS.find((p) => p.id === presetId) ?? RANGE_PRESETS[1];
+  const preset = RANGE_PRESETS.find((p) => p.id === presetId) ?? RANGE_PRESETS.find((p) => p.id === "1h");
   return { fromMs: nowMs - (preset?.ms ?? 60 * MINUTE), toMs: nowMs };
 };
 

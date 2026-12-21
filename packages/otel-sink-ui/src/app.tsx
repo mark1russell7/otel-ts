@@ -13,6 +13,7 @@ import {
   levelOf,
   LOG_LIMIT,
   logVolume,
+  RANGE_BUTTONS,
   RANGE_PRESETS,
   rangeOf,
   queryLogPage,
@@ -27,7 +28,7 @@ import {
   type TabId,
   type ThemeMode,
 } from "./model.ts";
-import { colorsOf, timeText, useLoad, usePages, useTail, useWidth } from "./shared.ts";
+import { colorsOf, useLoad, usePages, useTail, useTimeText, useWidth, ZoneContext } from "./shared.ts";
 import { OlderButton } from "./older-button.tsx";
 import { TAIL_CAP } from "./tail.ts";
 import { FilterValue, LinkButton, Pairs, ResourceBlock, type Pair } from "./details.tsx";
@@ -43,7 +44,11 @@ import { linkSearch, type ViewLink } from "./link.ts";
 import { firstSaved, firstTab } from "./start.ts";
 import { TracesView } from "./traces-view.tsx";
 import { RangeControls } from "./range-controls.tsx";
-import { dragRange, shiftRange, zoomOut } from "./range.ts";
+import { calendarRange, dragRange, shiftRange, zoomOut } from "./range.ts";
+import { refreshInterval, refreshMs, startRefresh } from "./refresh.ts";
+import { QuickRanges, RefreshPicker, ZonePicker } from "./time-pickers.tsx";
+import { BROWSER_ZONE, isZoneChoice, zonedClock, type ZoneChoice } from "./time-zone.ts";
+import { realClock, type Clock } from "@mark1russell7/algebra/clock";
 import { ChartRangeContext, ChartZoom } from "./zoom.tsx";
 
 /** The properties of the page */
@@ -73,6 +78,12 @@ export interface AppProps {
   readonly service?: string | undefined;
   /** The id of the first time range preset, for example `6h`. The default is `1h`. */
   readonly range?: string | undefined;
+  /** The id of the first auto refresh interval, for example `30s` (see `REFRESH_INTERVALS`). The default is `off`. */
+  readonly refresh?: string | undefined;
+  /** The first time zone: `browser`, `utc` or an IANA name such as `Europe/Berlin`. The default is `browser`. */
+  readonly zone?: string | undefined;
+  /** The clock that times the auto refresh. The default is `realClock` of `@mark1russell7/algebra/clock`. A test gives a fake clock. */
+  readonly clock?: Pick<Clock, "after"> | undefined;
   /** The start of the first absolute range, in milliseconds since the epoch. With `to`, it takes the place of `range`. */
   readonly from?: number | undefined;
   /** The end of the first absolute range, in milliseconds since the epoch */
@@ -120,7 +131,7 @@ const BADGE_COLORS: Readonly<Record<string, string>> = {
 const BAR_STYLE = { drawStyle: GraphDrawStyle.Bars, fillOpacity: 80, lineWidth: 1, barAlignment: 1, stacking: { mode: StackingMode.Normal, group: "A" } };
 
 /** The log volume as stacked bars: one series for each severity level that has records */
-const volumeFrame = (rows: readonly LogRow[], range: TimeRange, theme: GrafanaTheme2, buckets: number): DataFrame[] => {
+const volumeFrame = (rows: readonly LogRow[], range: TimeRange, theme: GrafanaTheme2, buckets: number, zone: string): DataFrame[] => {
   const volume = logVolume(rows, range, buckets);
   const levels = Object.keys(LEVEL_COLORS).filter((level) => volume.some((b) => (b.counts as Record<string, number>)[level] !== 0));
   const frame = toDataFrame({
@@ -140,7 +151,7 @@ const volumeFrame = (rows: readonly LogRow[], range: TimeRange, theme: GrafanaTh
     fieldConfig: { defaults: {}, overrides: [] },
     replaceVariables: (v: string) => v,
     theme,
-    timeZone: "browser",
+    timeZone: zone,
   });
 };
 
@@ -307,7 +318,8 @@ interface RecordsProps {
 const LogRecords = ({ rows, range, theme, width, narrow, onTrace, onFilter, options, onOptions }: RecordsProps): ReactNode => {
   const onRange = useContext(ChartRangeContext);
   const buckets = narrow ? 24 : 60;
-  const frames = useMemo(() => volumeFrame(rows, range, theme, buckets), [rows, range, theme, buckets]);
+  const zone = useContext(ZoneContext);
+  const frames = useMemo(() => volumeFrame(rows, range, theme, buckets, zone), [rows, range, theme, buckets, zone]);
   const entries = useMemo(() => logEntries(rows, options), [rows, options.order, options.dedup]);
   // The plot of the chart (`.u-over`) spans the range from its left edge to its right edge. So the place of a click in
   // it gives a time. A click on the legend or on an axis is not in the plot. uPlot stops the click that ends a drag.
@@ -331,7 +343,7 @@ const LogRecords = ({ rows, range, theme, width, narrow, onTrace, onFilter, opti
             width={width}
             height={narrow ? 120 : 150}
             timeRange={{ from: dateTime(range.fromMs), to: dateTime(range.toMs), raw: { from: dateTime(range.fromMs), to: dateTime(range.toMs) } }}
-            timeZone="browser"
+            timeZone={zone}
             legend={{ showLegend: !narrow, displayMode: LegendDisplayMode.List, placement: "right", calcs: [] }}
           >
             {(config) => <ChartZoom config={config} />}
@@ -371,6 +383,7 @@ const lineColumns = (narrow: boolean, time: boolean): string =>
  * that opens the details of the record. A line of more than one record shows their count before the body.
  */
 const LogLine = ({ row, count, options, theme, narrow, onTrace, onFilter }: LineProps): ReactNode => {
+  const at = useTimeText();
   const [open, setOpen] = useState(false);
   const level = levelOf(row.severity)?.name ?? "UNSET";
   const bar = theme.visualization.getColorByName(LEVEL_COLORS[level] ?? "text");
@@ -383,7 +396,7 @@ const LogLine = ({ row, count, options, theme, narrow, onTrace, onFilter }: Line
     >
       {options.time ? (
         <span data-time="" style={{ fontFamily: theme.typography.fontFamilyMonospace, color: colorsOf(theme).muted }}>
-          {timeText(row.timeMs)}
+          {at(row.timeMs)}
         </span>
       ) : null}
       <span>
@@ -433,13 +446,14 @@ const LogLine = ({ row, count, options, theme, narrow, onTrace, onFilter }: Line
  * "filter out".
  */
 const LogDetails = ({ row, theme, narrow, onTrace, onFilter }: DetailsProps): ReactNode => {
+  const at = useTimeText();
   const { traceId, spanId } = row;
   const keys = Object.keys(row.attributes);
   /** The value of a key with its filter buttons, when a label reads it. Else the text of the value. */
   const filtered = (name: string, text: string, label: string | undefined, value: string | undefined): ReactNode =>
     label === undefined || value === undefined ? text : <FilterValue text={text} name={name} filter={{ label, value }} onFilter={onFilter} />;
   const pairs: Pair[] = [
-    ["Time", timeText(row.timeMs)],
+    ["Time", at(row.timeMs)],
     ["Service", filtered("service", row.service, "service", row.service)],
     ["Severity", row.severity === null ? severityName(null) : `${severityName(row.severity)} (${row.severity})`],
     [
@@ -514,11 +528,36 @@ export const App = (props: AppProps): ReactNode => {
   );
   const [service, setService] = useState(props.service ?? "");
   const [reload, setReload] = useState(0);
+  const [zone, setZone] = useState<ZoneChoice>(() => (props.zone !== undefined && isZoneChoice(props.zone) ? props.zone : BROWSER_ZONE));
+  const [refresh, setRefresh] = useState(() => (refreshMs(props.refresh) > 0 ? (props.refresh ?? "off") : "off"));
+  // The auto refresh loads each view again at its interval, as the Reload button does. A preset range then moves to
+  // the new time. A hidden tab skips the refresh, and the next one comes at the next interval.
+  const refreshClock = props.clock ?? realClock;
+  useEffect(
+    () =>
+      startRefresh({
+        clock: refreshClock,
+        everyMs: refreshMs(refresh),
+        onRefresh: () => setReload((n) => n + 1),
+        active: () => globalThis.document?.visibilityState !== "hidden",
+      }),
+    [refresh, refreshClock],
+  );
   // The open trace and the span whose details it opens first. A link of a log record or of a span changes both.
   const [target, setTarget] = useState<{ readonly traceId: string | undefined; readonly span: string | undefined }>({ traceId: trace, span });
   // The range ends at the time of the last choice or reload, so the queries of one view read one range.
   const range = useMemo(() => absolute ?? rangeOf(preset, now()), [absolute, preset, reload, now]);
   const fixed = absolute !== undefined;
+  // The time of the last load of the views. It changes at each reload and each range change.
+  const loadedAt = useMemo(() => now(), [reload, range, now]);
+  const quickPick = (id: string): void => {
+    if (RANGE_PRESETS.some((p) => p.id === id)) {
+      pickPreset(id);
+      return;
+    }
+    const calendar = calendarRange(id, now(), zone);
+    if (calendar !== null) setAbsolute(calendar);
+  };
   const pickPreset = (id: string): void => {
     setPreset(id);
     setAbsolute(undefined);
@@ -538,6 +577,8 @@ export const App = (props: AppProps): ReactNode => {
     range: absolute === undefined ? preset : undefined,
     from: absolute?.fromMs,
     to: absolute?.toMs,
+    refresh: refresh === "off" ? undefined : refresh,
+    zone: zone === BROWSER_ZONE ? undefined : zone,
     saved: savedView,
     logql: logsQuery,
     promql: metricsQuery,
@@ -556,6 +597,7 @@ export const App = (props: AppProps): ReactNode => {
   };
   return (
     <ThemeContext.Provider value={theme}>
+      <ZoneContext.Provider value={zone}>
       {/* The styles of @grafana/ui assume the border-box sizing that the global styles of Grafana give. The views set
           it only inside their root, so they do not change the page that mounts them. */}
       <style>{BOX_SIZING}</style>
@@ -564,6 +606,8 @@ export const App = (props: AppProps): ReactNode => {
         data-mode={mode}
         data-tab={tab}
         data-range={absolute === undefined ? preset : "absolute"}
+        data-refresh={refresh}
+        data-zone={zone}
         data-service={service}
         style={{
           background: colorsOf(theme).canvas,
@@ -589,11 +633,12 @@ export const App = (props: AppProps): ReactNode => {
           </div>
           <RadioButtonGroup
             aria-label="Time range"
-            options={RANGE_PRESETS.map((p) => ({ label: p.label, value: p.id }))}
-            value={absolute === undefined ? preset : ""}
+            options={RANGE_PRESETS.filter((p) => RANGE_BUTTONS.includes(p.id)).map((p) => ({ label: p.label, value: p.id }))}
+            value={absolute === undefined && RANGE_BUTTONS.includes(preset) ? preset : ""}
             onChange={pickPreset}
             size="sm"
           />
+          <QuickRanges value={absolute === undefined && !RANGE_BUTTONS.includes(preset) ? preset : null} onPick={quickPick} />
           <RangeControls
             range={range}
             absolute={absolute !== undefined}
@@ -601,10 +646,18 @@ export const App = (props: AppProps): ReactNode => {
             onForward={() => setAbsolute(shiftRange(range, 1, now()))}
             onZoomOut={() => setAbsolute(zoomOut(range, now()))}
             onAbsolute={setAbsolute}
+            zone={zone}
           />
+          <ZonePicker zone={zone} nowMs={loadedAt} onZone={setZone} />
           <Button size="sm" variant="secondary" onClick={() => setReload((n) => n + 1)}>
             Reload
           </Button>
+          <RefreshPicker value={refresh} onChange={setRefresh} />
+          {refresh === "off" ? null : (
+            <span data-testid="refresh-status" style={{ color: colorsOf(theme).muted, fontSize: theme.typography.bodySmall.fontSize }}>
+              Every {refreshInterval(refresh)?.label ?? refresh} · updated {zonedClock(loadedAt, zone).slice(0, 8)}
+            </span>
+          )}
           <Button size="sm" variant={inspect ? "primary" : "secondary"} aria-pressed={inspect} onClick={() => setInspect(!inspect)}>
             Inspector
           </Button>
@@ -646,6 +699,7 @@ export const App = (props: AppProps): ReactNode => {
         {tab === "profiles" ? <ProfilesView query={query} range={range} service={service} theme={theme} reload={reload} /> : null}
         </ChartRangeContext.Provider>
       </div>
+      </ZoneContext.Provider>
     </ThemeContext.Provider>
   );
 };

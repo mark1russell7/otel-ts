@@ -6,9 +6,9 @@
 import { applyFieldOverrides, dateTime, FieldColorModeId, FieldType, toDataFrame, type DataFrame, type GrafanaTheme2 } from "@grafana/data";
 import { GraphDrawStyle, LegendDisplayMode, VisibilityMode } from "@grafana/schema";
 import { Button, EmptyState, Input, TimeSeries } from "@grafana/ui";
-import { useId, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useContext, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { seriesTable, valueText, type QueryExample, type SeriesResult, type SeriesRow, type TimeRange } from "./model.ts";
-import { colorsOf } from "./shared.ts";
+import { colorsOf, ZoneContext } from "./shared.ts";
 import { durationText } from "./traces.ts";
 import { ChartZoom } from "./zoom.tsx";
 
@@ -24,7 +24,7 @@ const colorOf = (i: number): string => SERIES_COLORS[i % SERIES_COLORS.length] ?
 const LINE_STYLE = { drawStyle: GraphDrawStyle.Line, lineWidth: 2, fillOpacity: 8, showPoints: VisibilityMode.Never, spanNulls: false };
 
 /** The frame of the chart: one time field and one number field for each series */
-const seriesFrames = (series: readonly SeriesRow[], theme: GrafanaTheme2, name: SeriesNamer): DataFrame[] => {
+const seriesFrames = (series: readonly SeriesRow[], theme: GrafanaTheme2, name: SeriesNamer, zone: string): DataFrame[] => {
   const table = seriesTable(series);
   const frame = toDataFrame({
     name: "series",
@@ -38,7 +38,7 @@ const seriesFrames = (series: readonly SeriesRow[], theme: GrafanaTheme2, name: 
       })),
     ],
   });
-  return applyFieldOverrides({ data: [frame], fieldConfig: { defaults: {}, overrides: [] }, replaceVariables: (v: string) => v, theme, timeZone: "browser" });
+  return applyFieldOverrides({ data: [frame], fieldConfig: { defaults: {}, overrides: [] }, replaceVariables: (v: string) => v, theme, timeZone: zone });
 };
 
 /** This function gives the text of the count of the series of an answer, with its step. */
@@ -247,7 +247,8 @@ interface SeriesProps {
 
 /** The series of a query: one chart, and the list of the series with their labels, colors, last and largest values */
 export const SeriesChart = ({ series, range, theme, width, narrow, name, testId, children }: SeriesProps): ReactNode => {
-  const frames = useMemo(() => seriesFrames(series, theme, name), [series, theme, name]);
+  const zone = useContext(ZoneContext);
+  const frames = useMemo(() => seriesFrames(series, theme, name, zone), [series, theme, name, zone]);
   const c = colorsOf(theme);
   if (series.length === 0) {
     return (
@@ -267,7 +268,7 @@ export const SeriesChart = ({ series, range, theme, width, narrow, name, testId,
           width={width}
           height={narrow ? 180 : 240}
           timeRange={{ from: dateTime(range.fromMs), to: dateTime(range.toMs), raw: { from: dateTime(range.fromMs), to: dateTime(range.toMs) } }}
-          timeZone="browser"
+          timeZone={zone}
           legend={{ showLegend: false, displayMode: LegendDisplayMode.List, placement: "bottom", calcs: [] }}
         >
           {(config) => <ChartZoom config={config} />}
