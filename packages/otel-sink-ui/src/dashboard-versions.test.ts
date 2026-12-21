@@ -7,7 +7,7 @@ import { seedOf } from "@mark1russell7/rigor-generators";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { readDashboard, toggleRow, type Dashboard } from "./dashboard.ts";
-import { applyChanges, changeText, dashboardAlgebra, diffDashboards, diffWords, isDashboardChange, sameJson, versionList, type DashboardChange } from "./dashboard-versions.ts";
+import { applyChanges, changeText, dashboardAlgebra, diffDashboards, diffWords, isDashboardChange, versionList, type DashboardChange } from "./dashboard-versions.ts";
 import { sampleDashboard } from "./sample-dashboard.ts";
 import { dashboardArb } from "../test/dashboard-arb.ts";
 
@@ -54,7 +54,8 @@ describe("the change algebra of a dashboard", () => {
         expect(diffDashboards(doc, json(doc))).toEqual([]);
         expect(applied(dashboardAlgebra.empty(), dashboardAlgebra.diff(dashboardAlgebra.empty(), doc))).toEqual(doc);
         const read = dashboardAlgebra.read(json(doc));
-        expect(isOk(read) && sameJson(read.value, doc)).toBe(true);
+        expect(isOk(read)).toBe(true);
+        if (isOk(read)) expect(read.value).toEqual(doc);
       }),
       { seed: seedOf("otel-sink-ui dashboard first version"), numRuns: 200 },
     );
@@ -83,6 +84,29 @@ describe("the change algebra of a dashboard", () => {
     expect(changeText({ op: "refresh", value: 0 }, doc)).toBe("The auto refresh is off.");
     expect(isDashboardChange({ op: "item" })).toBe(false);
     expect(isDashboardChange({ op: "drop" })).toBe(false);
+  });
+
+  it("refuses the new form of an item that the readers of a dashboard do not read as it is", () => {
+    const panel = { id: "p", type: "stat", title: "Busy", gridPos: { x: 0, y: 0, w: 6, h: 4 }, options: {} };
+    const row = { type: "row", id: "r", title: "Loop", y: 4, collapsed: true, panels: [{ ...panel, id: "q" }] };
+    const item = (value: unknown): unknown => ({ op: "item", id: "p", value });
+    expect(isDashboardChange(item(panel))).toBe(true);
+    expect(isDashboardChange(item({ ...panel, query: { lang: "promql", text: "" }, description: "", libraryPanel: { uid: "lib", name: "" } }))).toBe(true);
+    expect(isDashboardChange({ op: "item", id: "r", value: row })).toBe(true);
+    const { gridPos: _gridPos, ...noPlace } = panel;
+    expect(isDashboardChange(item(noPlace))).toBe(false);
+    expect(isDashboardChange(item({ ...panel, gridPos: { x: 20, y: 0, w: 6, h: 4 } }))).toBe(false);
+    expect(isDashboardChange(item({ ...panel, gridPos: { x: 0, y: 0, w: 6 } }))).toBe(false);
+    expect(isDashboardChange(item({ ...panel, type: "no-such-type" }))).toBe(false);
+    expect(isDashboardChange(item({ ...panel, options: "none" }))).toBe(false);
+    expect(isDashboardChange(item({ ...panel, query: { lang: "sql", text: "x" } }))).toBe(false);
+    expect(isDashboardChange(item({ ...panel, libraryPanel: { name: "x" } }))).toBe(false);
+    expect(isDashboardChange(item({ ...panel, id: "other" }))).toBe(false);
+    expect(isDashboardChange(item([panel]))).toBe(false);
+    expect(isDashboardChange({ op: "item", id: "r", value: { ...row, panels: [noPlace] } })).toBe(false);
+    expect(isDashboardChange({ op: "item", id: "r", value: { ...row, collapsed: "yes" } })).toBe(false);
+    const { y: _y, ...noRowPlace } = row;
+    expect(isDashboardChange({ op: "item", id: "r", value: noRowPlace })).toBe(false);
   });
 });
 

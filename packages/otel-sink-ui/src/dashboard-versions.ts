@@ -5,7 +5,7 @@
  * replay of coeval, which keeps the version documents. The view takes the list of the versions and the dashboard at a
  * version as inputs. It shows the diff of two versions with these words.
  */
-import { err, ok, type Result } from "@mark1russell7/optional";
+import { err, isOk, ok, type Result } from "@mark1russell7/optional";
 import { fieldOf, isRecord, numberOf, textOf } from "@mark1russell7/optional/read";
 import { isRow, readDashboard, type Dashboard, type DashboardItem } from "./dashboard.ts";
 
@@ -30,7 +30,7 @@ export interface ChangeProblem {
 }
 
 /** This function tells if two JSON values are equal: the same keys and the same values, in any order of the keys. */
-export const sameJson = (a: unknown, b: unknown): boolean => {
+const sameJson = (a: unknown, b: unknown): boolean => {
   if (a === b) return true;
   if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((one, i) => sameJson(one, b[i]));
   if (!isRecord(a) || !isRecord(b)) return false;
@@ -105,13 +105,57 @@ export const applyChanges = (doc: Dashboard, changes: readonly DashboardChange[]
   return ok(at);
 };
 
-/** This function tells if a value has the form of a change of a dashboard. */
+/** This function tells if a value is a link to a library panel: a uid and a name. */
+const isLibraryLink = (value: unknown): boolean => textOf(value, "uid") !== undefined && typeof fieldOf(value, "name") === "string";
+
+/** This function tells if a value is a query of a panel: a language and a text. */
+const isQueryForm = (value: unknown): boolean => ["promql", "logql"].includes(fieldOf(value, "lang") as string) && typeof fieldOf(value, "text") === "string";
+
+/** This function tells if a value is a panel, with the panel read of `read` from the readers of `readDashboard`. */
+const isPanelForm = (value: Readonly<Record<string, unknown>>, read: DashboardItem): boolean =>
+  !isRow(read) &&
+  typeof value["id"] === "string" &&
+  typeof value["title"] === "string" &&
+  // The reader puts a default place into a missing or bad `gridPos`, so such a place is not equal to its read.
+  sameJson(value["gridPos"], read.gridPos) &&
+  isRecord(value["options"]) &&
+  (value["description"] === undefined || typeof value["description"] === "string") &&
+  (value["query"] === undefined || isQueryForm(value["query"])) &&
+  (value["libraryPanel"] === undefined || isLibraryLink(value["libraryPanel"]));
+
+/**
+ * This function tells if a value is a panel or a row of a dashboard. The readers of `readDashboard` read it: a panel
+ * type out of the catalog, a missing place, a bad place or a bad field of a panel in a folded row fails.
+ */
+const isItemForm = (value: unknown): value is DashboardItem => {
+  if (!isRecord(value)) return false;
+  const read = readDashboard({ panels: [value] });
+  const item = read.dashboard.panels[0];
+  if (read.problems.length > 0 || item === undefined || read.dashboard.panels.length !== 1) return false;
+  if (!isRow(item)) return isPanelForm(value, item);
+  const panels = value["panels"];
+  return (
+    typeof value["id"] === "string" &&
+    typeof value["title"] === "string" &&
+    value["y"] === item.y &&
+    typeof value["collapsed"] === "boolean" &&
+    Array.isArray(panels) &&
+    panels.length === item.panels.length &&
+    panels.every((panel, i) => isRecord(panel) && item.panels[i] !== undefined && isPanelForm(panel, item.panels[i]))
+  );
+};
+
+/** This function tells if a value has the form of a change of a dashboard. The new form of an item passes the readers of `readDashboard`. */
 export const isDashboardChange = (value: unknown): value is DashboardChange => {
   const op = fieldOf(value, "op");
   if (op === "title") return typeof fieldOf(value, "value") === "string";
   if (op === "refresh") return numberOf(value, "value") !== undefined;
   if (op === "variable") return textOf(value, "name") !== undefined && ["string", "undefined"].includes(typeof fieldOf(value, "value"));
-  if (op === "item") return textOf(value, "id") !== undefined && (fieldOf(value, "value") === undefined || isRecord(fieldOf(value, "value")));
+  if (op === "item") {
+    const id = textOf(value, "id");
+    const item = fieldOf(value, "value");
+    return id !== undefined && (item === undefined || (isItemForm(item) && item.id === id));
+  }
   if (op === "order") return Array.isArray(fieldOf(value, "ids")) && (fieldOf(value, "ids") as unknown[]).every((id) => typeof id === "string");
   return false;
 };
@@ -168,7 +212,11 @@ export const readDashboardResult = (data: unknown): Result<Dashboard, readonly C
   return read.problems.length === 0 ? ok(read.dashboard) : err(read.problems.map((text) => ({ index: -1, text })));
 };
 
-/** The change algebra of a dashboard, in the form of the `ChangeAlgebra` of coeval */
+/**
+ * The change algebra of a dashboard, in the form of the `ChangeAlgebra` of coeval. This interface is a local copy:
+ * otel-sink-ui cannot depend on coeval now, because coeval depends on `@mark1russell7/otel-ts` through collections.
+ * The move to `ChangeAlgebra` is https://github.com/mark1russell7/otel-ts/issues/429.
+ */
 export interface DashboardAlgebra {
   readonly empty: () => Dashboard;
   readonly diff: (before: Dashboard, after: Dashboard) => readonly DashboardChange[];
@@ -193,16 +241,18 @@ export const dashboardAlgebra: DashboardAlgebra = {
   isChange: isDashboardChange,
 };
 
-/** This function gives the words of each change from `before` to `after`, for a person. */
+/**
+ * This function gives the words of each change from `before` to `after`, for a person. It is the `changeWords` of
+ * coeval on `dashboardAlgebra`: https://github.com/mark1russell7/otel-ts/issues/429 moves it there.
+ */
 export const diffWords = (before: Dashboard, after: Dashboard): string[] => {
-  const words: string[] = [];
   let at = before;
-  for (const change of diffDashboards(before, after)) {
-    words.push(changeText(change, at));
-    const next = applyOne(at, change);
-    if (typeof next !== "string") at = next;
-  }
-  return words;
+  return diffDashboards(before, after).map((change) => {
+    const words = dashboardAlgebra.changeText(change, at);
+    const next = dashboardAlgebra.apply(at, [change]);
+    if (isOk(next)) at = next.value;
+    return words;
+  });
 };
 
 /** One version of a dashboard in the list of versions. The store gives the list. */

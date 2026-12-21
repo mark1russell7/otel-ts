@@ -272,7 +272,6 @@ resolvePanel: dist/dashboard-manage.d.ts#resolvePanel
 resourceEntries: dist/model.d.ts#resourceEntries
 runsOf: dist/panel-data.d.ts#runsOf
 safeHref: dist/panel-data.d.ts#safeHref
-sameJson: dist/dashboard-versions.d.ts#sameJson
 sampleDashboard: dist/sample-dashboard.d.ts#sampleDashboard
 sampleLogs: dist/sample.d.ts#sampleLogs
 sampleQuery: dist/sample.d.ts#sampleQuery
@@ -757,9 +756,6 @@ export declare const readDashboardResult: (data: unknown) => Result<Dashboard, r
 
 ### dist/dashboard-versions.d.ts#readVersion
 export declare const readVersion: (value: unknown) => DashboardVersion | undefined;
-
-### dist/dashboard-versions.d.ts#sameJson
-export declare const sameJson: (a: unknown, b: unknown) => boolean;
 
 ### dist/dashboard-versions.d.ts#versionList
 export declare const versionList: (values: readonly unknown[]) => DashboardVersion[];
