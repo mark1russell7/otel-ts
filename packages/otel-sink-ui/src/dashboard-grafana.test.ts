@@ -101,7 +101,7 @@ describe("the import of a Grafana file", () => {
       description: "The largest delay",
       gridPos: { x: 0, y: 0, w: 12, h: 8 },
       query: { lang: "promql", text: 'max by (service) (nodejs_eventloop_delay_max{service="${service}"})' },
-      options: { unit: "s", fill: 10 },
+      options: { unit: "s", fill: 10, legend: { showLegend: true } },
     });
     expect(panels[1]?.options).toEqual({
       unit: "percentunit",

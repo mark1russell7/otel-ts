@@ -5,6 +5,8 @@
  *   its place, its type and its row.
  * - The query of a panel is the first query (`targets`) of a Prometheus or a Loki data source. The unit, the
  *   minimum, the maximum, the thresholds and the value names go to `fieldConfig.defaults`, as in Grafana.
+ * - A field config with overrides or with the field options of the panel editor, the transformations, the legend and
+ *   the tooltip import and export in the form of Grafana, as the panel editor keeps them.
  * - The variables are the `templating` list. The auto refresh is `refresh`, and the time range is `time`.
  * - A panel of a library panel imports its model from `__elements`, as in the export of Grafana for an other instance.
  * - The import gives a report: the words of each part that it does not keep.
@@ -52,6 +54,9 @@ const REDUCE_OF_CALC: Readonly<Record<string, string>> = { lastNotNull: "last", 
 
 /** The options that go to `fieldConfig.defaults`, not to `options` */
 const FIELD_OPTIONS = ["unit", "min", "max", "thresholds", "mappings"] as const;
+
+/** The field options of the panel editor that the options of the first dashboards do not have */
+const EDITOR_FIELD_OPTIONS = ["decimals", "displayName", "noValue"] as const;
 
 /** The options of each type that have another name or place in Grafana. The export and the import change them both ways. */
 interface OptionMap {
@@ -298,12 +303,16 @@ const panelOfGrafana = (value: Record<string, unknown>, index: number, elements:
     if (traceql !== undefined) notes.push(`${name} shows the traces of the service of the variable "service". Its TraceQL query keeps only the name, the duration and the error status.`);
   }
   const transformations = readArray(fieldOf(source, "transformations"), (one) => one) ?? [];
-  if (transformations.length > 0) notes.push(`${name} has ${transformations.length} transformations. They do not import.`);
   const overrides = readArray(fieldOf(fieldOf(source, "fieldConfig"), "overrides"), (one) => one) ?? [];
-  if (overrides.length > 0) notes.push(`${name} has ${overrides.length} field overrides. They do not import.`);
+  // A field config with overrides or with the field options of the panel editor imports whole, as the editor keeps it.
+  // Then the unit, the bounds, the thresholds and the value names stay in it, not in the options.
+  const wholeConfig = overrides.length > 0 || EDITOR_FIELD_OPTIONS.some((key) => defaults[key] !== undefined);
+  if (wholeConfig) for (const key of [...FIELD_OPTIONS, "fill"]) delete options[key];
+  // The legend and the tooltip of Grafana have the form that the panel editor keeps.
+  for (const key of ["legend", "tooltip"] as const) if (isRecord(grafanaOptions[key])) options[key] = grafanaOptions[key];
   const id = numberOf(value, "id");
   const description = textOf(source, "description");
-  const panel = readDashboard({
+  const read = readDashboard({
     panels: [
       {
         id: id === undefined ? textOf(value, "id") : String(id),
@@ -313,10 +322,14 @@ const panelOfGrafana = (value: Record<string, unknown>, index: number, elements:
         gridPos: fieldOf(value, "gridPos"),
         ...(query === undefined ? {} : { query }),
         options,
+        ...(wholeConfig ? { fieldConfig: fieldOf(source, "fieldConfig") } : {}),
+        ...(transformations.length === 0 ? {} : { transformations }),
         ...(linkUid === undefined ? {} : { libraryPanel: { uid: linkUid, name: textOf(link, "name") ?? "" } }),
       },
     ],
-  }).dashboard.panels[0] as DashboardPanel;
+  });
+  for (const problem of read.problems) notes.push(`${name}: ${problem}.`);
+  const panel = read.dashboard.panels[0] as DashboardPanel;
   return { panel: id === undefined && textOf(value, "id") === undefined ? { ...panel, id: `panel-${index + 1}` } : panel, notes };
 };
 
@@ -518,7 +531,9 @@ const panelToGrafana = (panel: DashboardPanel, id: number): Record<string, unkno
     else if (record.data === "flame") out["targets"] = [{ refId: "A", datasource: source, profileTypeId: "process_cpu:cpu:nanoseconds:cpu:nanoseconds", labelSelector: '{service_name="${service}"}', queryType: "profile" }];
     else if (panel.query !== undefined) out["targets"] = [{ refId: "A", datasource: source, expr: panel.query.text, ...(record.data === "logs" && typeof panel.options["limit"] === "number" ? { maxLines: panel.options["limit"] } : {}) }];
   }
-  if (record.data !== "none" && record.data !== "logs") out["fieldConfig"] = { defaults, overrides: [] };
+  if (panel.fieldConfig !== undefined) out["fieldConfig"] = { defaults: { ...defaults, ...panel.fieldConfig.defaults }, overrides: panel.fieldConfig.overrides };
+  else if (record.data !== "none" && record.data !== "logs") out["fieldConfig"] = { defaults, overrides: [] };
+  if (panel.transformations !== undefined && panel.transformations.length > 0) out["transformations"] = panel.transformations;
   out["options"] = options;
   if (panel.libraryPanel !== undefined) out["libraryPanel"] = { uid: panel.libraryPanel.uid, name: panel.libraryPanel.name };
   return out;
