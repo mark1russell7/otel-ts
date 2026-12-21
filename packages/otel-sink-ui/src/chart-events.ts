@@ -4,8 +4,10 @@
  * the notes in the shape of the annotations API of Grafana. It has no React and no browser API, so the tests run it in
  * Node.js.
  */
+import { joinUrlPath } from "@mark1russell7/files/url-path";
 import { arrayOf, isRecord, numberOf, readText, textOf } from "@mark1russell7/optional/read";
 import type { SinkParams, TimeRange } from "./model.ts";
+import { BROWSER_ZONE, parseZoned, zonedText, type ZoneChoice } from "./time-zone.ts";
 
 /** The most events that a chart asks for. The sink answers at most 1000 rows. */
 export const CHART_EVENT_LIMIT = 500;
@@ -25,7 +27,7 @@ export interface ChartEvent {
   readonly text: string;
   readonly tags: readonly string[];
   readonly service: string | null;
-  /** The link of the event: an `http` or `https` URL, or null */
+  /** The link of the event, or null. The sink gives only an `http` or `https` URL. */
   readonly url: string | null;
   readonly traceId: string | null;
   /** The person who wrote the note, or null */
@@ -66,17 +68,6 @@ export const chartEventParams = (filter: ChartEventFilter): SinkParams => ({
   ...(filter.names === undefined || filter.names.length === 0 ? {} : { name: filter.names.join(",") }),
 });
 
-/** This function gives an `http` or `https` URL, or null. A link of another scheme, for example `javascript:`, is no link. */
-export const safeLink = (value: unknown): string | null => {
-  if (typeof value !== "string") return null;
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
-  } catch {
-    return null;
-  }
-};
-
 const nullableText = (value: unknown, key: string): string | null => textOf(value, key) ?? null;
 
 const readEvent = (value: unknown): ChartEvent | undefined => {
@@ -93,8 +84,8 @@ const readEvent = (value: unknown): ChartEvent | undefined => {
     text: textOf(value, "text") ?? kind,
     tags: arrayOf(value, "tags", readText) ?? [],
     service: nullableText(value, "service"),
-    // The page checks the link again: an answer of another server must not give a `javascript:` link.
-    url: safeLink(isRecord(value) ? value["url"] : undefined),
+    // The sink keeps only an `http` or `https` link (its function `safeUrl`). React also blocks a `javascript:` link.
+    url: nullableText(value, "url"),
     traceId: nullableText(value, "traceId"),
     login: nullableText(value, "login"),
   };
@@ -212,7 +203,8 @@ export type NoteWrite = (request: NoteRequest) => Promise<unknown>;
 export const fetchNoteWrite =
   (base: string, send: typeof fetch = fetch): NoteWrite =>
   async (request) => {
-    const response = await send(`${base.replace(/\/+$/, "")}${request.path}`, {
+    // The join reads the slashes in a loop: a pattern such as /\/+$/ takes a time of the square of a long run of slashes.
+    const response = await send(joinUrlPath(base, request.path), {
       method: request.method,
       ...(request.body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(request.body) }),
     });
@@ -221,18 +213,11 @@ export const fetchNoteWrite =
     return answer;
   };
 
-/** This function gives the value of a `datetime-local` input for a time: the local date and time to the minute. */
-export const localInputOf = (ms: number): string => {
-  const d = new Date(ms);
-  const pad = (n: number): string => String(n).padStart(2, "0");
-  return `${String(d.getFullYear())}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
+/**
+ * This function gives the value of a `datetime-local` input for a time in the zone of the page: the date and the time
+ * to the minute. The function `msOfNoteInput` reads it back.
+ */
+export const noteInputOf = (ms: number, zone: ZoneChoice = BROWSER_ZONE): string => zonedText(ms, zone).slice(0, 16).replace(" ", "T");
 
-/** This function gives the time of the value of a `datetime-local` input, or NaN for an empty or a bad value. */
-export const msOfLocalInput = (value: string): number => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value);
-  if (match === null) return Number.NaN;
-  const [, y, mo, d, h, mi, s] = match.map(Number) as [number, number, number, number, number, number, number | undefined];
-  return new Date(y, mo - 1, d, h, mi, Number.isNaN(s) || s === undefined ? 0 : s).getTime();
-};
-
+/** This function gives the time of the value of a `datetime-local` input in the zone of the page, or NaN for an empty or a bad value. */
+export const msOfNoteInput = (value: string, zone: ZoneChoice = BROWSER_ZONE): number => parseZoned(value, zone) ?? Number.NaN;

@@ -7,13 +7,12 @@ import {
   draftTags,
   fetchNoteWrite,
   kindColor,
-  localInputOf,
   markPlaces,
-  msOfLocalInput,
+  msOfNoteInput,
+  noteInputOf,
   noteRequest,
   NOTE_KIND,
   readChartEvents,
-  safeLink,
   shownEvents,
   timeAt,
   type ChartEvent,
@@ -46,11 +45,11 @@ describe("the events of the charts", () => {
     expect(chartEventParams({ range: RANGE, service: "" })).not.toHaveProperty("service");
   });
 
-  it("decodes the answer of the sink, and drops a link that is not http or https", () => {
+  it("decodes the answer of the sink", () => {
     const answer = {
       annotations: [
         { id: 3, kind: "note", timeMs: 5, timeEndMs: 9, text: "n", tags: ["note"], service: null, url: null, traceId: null, login: "ana" },
-        { id: null, kind: "deploy", timeMs: 4, timeEndMs: 2, text: "d", tags: ["deploy"], service: "api", url: "javascript:alert(1)", traceId: "ab" },
+        { id: null, kind: "deploy", timeMs: 4, timeEndMs: 2, text: "d", tags: ["deploy"], service: "api", url: 7, traceId: "ab" },
         { kind: "bad" },
       ],
       kinds: [{ kind: "note", count: 1 }, { kind: "deploy", count: 1 }],
@@ -65,8 +64,9 @@ describe("the events of the charts", () => {
     expect(read?.kinds).toHaveLength(2);
     expect(read?.truncated).toBe(true);
     expect(readChartEvents([])).toBeUndefined();
-    expect(safeLink("https://ci.example.com/1")).toBe("https://ci.example.com/1");
-    expect(safeLink("data:text/html,x")).toBeNull();
+    // The sink checks the scheme of each link (its function `safeUrl`): the decoder keeps the text of the link.
+    expect(readChartEvents({ annotations: [{ kind: "ci", timeMs: 1, url: "https://ci.example.com/1" }] })?.events[0]?.url).toBe("https://ci.example.com/1");
+    expect(readChartEvents({ annotations: [{ kind: "ci", timeMs: 1, url: 5 }] })?.events[0]?.url).toBeNull();
   });
 
   it("places a mark at its time and a region over its part of the range", () => {
@@ -128,10 +128,34 @@ describe("the events of the charts", () => {
     await expect(write(noteRequest(4, null))).rejects.toThrow("Annotation not found");
   });
 
-  it("reads back the minute of each time that it writes in a date and time input (property)", () => {
-    const property = fc.property(fc.integer({ min: Date.UTC(2000, 0, 1), max: Date.UTC(2090, 0, 1) }), (ms) => msOfLocalInput(localInputOf(ms)) === Math.floor(ms / MINUTE) * MINUTE);
-    for (const seed of runs("local input")) fc.assert(property, { seed, numRuns: 300 });
-    expect(msOfLocalInput("")).toBeNaN();
+  it("joins the base of the sink and the path with one slash, with no regular expression", async () => {
+    const urls: string[] = [];
+    const send = (async (url: string) => {
+      urls.push(url);
+      return new Response("{}");
+    }) as typeof fetch;
+    const request = noteRequest(null, { timeMs: 5, text: "x", tags: "" });
+    // A long run of slashes before another character made the old pattern /\/+$/ take a time of the square of the length.
+    const long = `http://h/${"/".repeat(20_000)}x`;
+    for (const base of ["http://127.0.0.1:4318", "http://127.0.0.1:4318///", "", "/", "/sink/", long]) await fetchNoteWrite(base, send)(request);
+    expect(urls.slice(0, 5)).toEqual(["http://127.0.0.1:4318/api/annotations", "http://127.0.0.1:4318/api/annotations", "/api/annotations", "/api/annotations", "/sink/api/annotations"]);
+    expect(urls[5]).toBe(`${long}/api/annotations`);
+  });
+
+  it("reads back the minute of each time that it writes in a date and time input, in the zone of the page (property)", () => {
+    // These zones have no change of the clock, so each time on the wall is one instant.
+    const property = fc.property(fc.integer({ min: Date.UTC(2000, 0, 1), max: Date.UTC(2090, 0, 1) }), fc.constantFrom("utc", "Asia/Tokyo", "Asia/Kolkata"), (ms, zone) => msOfNoteInput(noteInputOf(ms, zone), zone) === Math.floor(ms / MINUTE) * MINUTE);
+    for (const seed of runs("note input")) fc.assert(property, { seed, numRuns: 300 });
+    expect(msOfNoteInput("", "utc")).toBeNaN();
+    expect(msOfNoteInput("2026-02-30T10:00", "utc")).toBeNaN();
+  });
+
+  it("writes and reads the date and time input in the zone of the page, not in the zone of the browser", () => {
+    expect(noteInputOf(NOW, "utc")).toBe("2026-12-21T12:00");
+    expect(noteInputOf(NOW, "Europe/Berlin")).toBe("2026-12-21T13:00");
+    expect(noteInputOf(NOW, "America/New_York")).toBe("2026-12-21T07:00");
+    expect(msOfNoteInput("2026-12-21T13:00", "Europe/Berlin")).toBe(NOW);
+    expect(msOfNoteInput("2026-12-21T07:00", "America/New_York")).toBe(NOW);
   });
 
   it("answers the route in the sample with the shape of the sink", () => {

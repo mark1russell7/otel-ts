@@ -13,9 +13,9 @@ import {
   chartEventParams,
   draftProblems,
   kindColor,
-  localInputOf,
   markPlaces,
-  msOfLocalInput,
+  msOfNoteInput,
+  noteInputOf,
   noteRequest,
   NOTE_KIND,
   readChartEvents,
@@ -27,7 +27,9 @@ import {
   type NoteWrite,
 } from "./chart-events.ts";
 import { problemOf, type SinkQuery, type TimeRange } from "./model.ts";
-import { colorsOf, rangeText, useLoad } from "./shared.ts";
+import { instantText } from "./range.ts";
+import { colorsOf, useLoad, ZoneContext } from "./shared.ts";
+import { BROWSER_ZONE, type ZoneChoice } from "./time-zone.ts";
 
 /** The settings of the events of the charts, from the page */
 export interface ChartEventSettings {
@@ -102,20 +104,19 @@ const usePlotBox = (): [RefObject<HTMLDivElement | null>, PlotBox] => {
   return [ref, box];
 };
 
-/** The date and the time of one time, as `rangeText` writes the start of a range */
-const dateTimeText = (ms: number): string => rangeText({ fromMs: ms, toMs: ms }).split(" – ")[0] ?? "";
+/** The text of the time of an event in a zone: the time of a mark, or the start and the end of a region */
+const eventTimeText = (event: ChartEvent, zone: ZoneChoice): string =>
+  event.timeEndMs === null ? instantText(event.timeMs, zone) : `${instantText(event.timeMs, zone)} – ${instantText(event.timeEndMs, zone)}`;
 
-/** The text of the time of an event: the time of a mark, or the start and the end of a region */
-const eventTimeText = (event: ChartEvent): string => (event.timeEndMs === null ? dateTimeText(event.timeMs) : `${dateTimeText(event.timeMs)} – ${dateTimeText(event.timeEndMs)}`);
-
-/** The label of the mark of an event, for a screen reader and for the tooltip of the browser */
-export const markLabel = (event: ChartEvent): string => `${event.kind}, ${eventTimeText(event)}: ${event.text}`;
+/** The label of the mark of an event, for a screen reader and for the tooltip of the browser. The times are in `zone`. */
+export const markLabel = (event: ChartEvent, zone: ZoneChoice = BROWSER_ZONE): string => `${event.kind}, ${eventTimeText(event, zone)}: ${event.text}`;
 
 interface LayerProps extends ChartProps {
   readonly settings: ChartEventSettings;
 }
 
 const EventLayer = ({ settings, range, theme, children }: LayerProps): ReactNode => {
+  const zone = useContext(ZoneContext);
   const { query, service, reload, names, write, onTrace } = settings;
   const [version, setVersion] = useState(0);
   const load = useLoad(async (): Promise<ChartEvents> => {
@@ -217,7 +218,7 @@ const EventLayer = ({ settings, range, theme, children }: LayerProps): ReactNode
           <div data-testid="chart-marks" style={{ position: "absolute", left: box.left, top: box.top, width: box.width, height: box.height, pointerEvents: "none" }}>
             {places.map(({ event, left, width }, i) => {
               const color = kindColor(event.kind);
-              const label = markLabel(event);
+              const label = markLabel(event, zone);
               return (
                 <div key={`${event.kind}-${event.timeMs}-${String(i)}`}>
                   <div
@@ -306,6 +307,7 @@ interface CardProps {
 
 /** The card of one event: the kind, the time, the text, the service, the tags, the link, the trace and the note buttons */
 const EventCard = ({ event, theme, left, top, onClose, onTrace, onEdit, onDelete }: CardProps): ReactNode => {
+  const zone = useContext(ZoneContext);
   const c = colorsOf(theme);
   const [problem, setProblem] = useState<string | undefined>(undefined);
   const tags = event.tags.filter((tag) => tag !== event.kind);
@@ -334,7 +336,7 @@ const EventCard = ({ event, theme, left, top, onClose, onTrace, onEdit, onDelete
       }}
     >
       <strong style={{ overflowWrap: "anywhere" }}>{event.kind}</strong>
-      <span style={{ color: c.muted }}>{eventTimeText(event)}</span>
+      <span style={{ color: c.muted }}>{eventTimeText(event, zone)}</span>
       <span style={{ overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>{event.text}</span>
       {event.service === null ? null : <span style={{ color: c.muted }}>service: {event.service}</span>}
       {event.login === null ? null : <span style={{ color: c.muted }}>by {event.login}</span>}
@@ -382,8 +384,11 @@ interface FormProps {
 
 /** The form of a new note or of a change of a note: the start, an optional end, the text and the tags */
 const NoteForm = ({ draft, theme, onCancel, onSave }: FormProps): ReactNode => {
-  const [start, setStart] = useState(localInputOf(draft.timeMs));
-  const [end, setEnd] = useState(draft.timeEndMs === undefined ? "" : localInputOf(draft.timeEndMs));
+  // The inputs show and read the times in the zone of the page, as the charts and the range controls do.
+  const zone = useContext(ZoneContext);
+  const inputOf = (ms: number): string => noteInputOf(ms, zone);
+  const [start, setStart] = useState(inputOf(draft.timeMs));
+  const [end, setEnd] = useState(draft.timeEndMs === undefined ? "" : inputOf(draft.timeEndMs));
   const [text, setText] = useState(draft.text);
   const [tags, setTags] = useState(draft.tags);
   const [problems, setProblems] = useState<readonly string[]>([]);
@@ -391,8 +396,8 @@ const NoteForm = ({ draft, theme, onCancel, onSave }: FormProps): ReactNode => {
   const c = colorsOf(theme);
   // The input has whole minutes. A start that the person did not change keeps its exact time.
   const next = (): NoteDraft => ({
-    timeMs: start === localInputOf(draft.timeMs) ? draft.timeMs : msOfLocalInput(start),
-    timeEndMs: end === "" ? undefined : draft.timeEndMs !== undefined && end === localInputOf(draft.timeEndMs) ? draft.timeEndMs : msOfLocalInput(end),
+    timeMs: start === inputOf(draft.timeMs) ? draft.timeMs : msOfNoteInput(start, zone),
+    timeEndMs: end === "" ? undefined : draft.timeEndMs !== undefined && end === inputOf(draft.timeEndMs) ? draft.timeEndMs : msOfNoteInput(end, zone),
     text,
     tags,
   });
