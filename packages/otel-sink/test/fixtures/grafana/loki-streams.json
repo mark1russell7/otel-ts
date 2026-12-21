@@ -1,0 +1,19 @@
+{
+  "source": "https://grafana.com/docs/loki/latest/reference/loki-http-api/#query-logs-within-a-range-of-time",
+  "body": {
+    "status": "success",
+    "data": {
+      "resultType": "streams",
+      "result": [
+        {
+          "stream": { "filename": "/var/log/myproject.log", "job": "varlogs", "level": "info" },
+          "values": [
+            ["1569266497240578000", "foo"],
+            ["1569266492548155000", "bar"]
+          ]
+        }
+      ],
+      "stats": {}
+    }
+  }
+}

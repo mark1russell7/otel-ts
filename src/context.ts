@@ -21,6 +21,8 @@
  */
 import { context, createContextKey, propagation, ROOT_CONTEXT, trace, type Context, type TextMapGetter } from "@opentelemetry/api";
 
+const UNTRUSTED_PARENT = createContextKey("@mark1russell7/otel-ts/context untrusted parent");
+
 /*
  * The key of the owner of the registration on globalThis: the key that each start of otel-ts claims (claimContextRegistration()
  * of context-propagator.ts). The key is in each file, so this entry loads no file of the SDK.
@@ -319,6 +321,8 @@ export type IncomingHeaders = IncomingHeaderRecord | Headers;
  * - "all": the trace and the baggage, for a caller that passed its check.
  * - "trace": the trace only, that is the span context of the caller (its trace id, span id, flags and trace state).
  *   Each other value that the propagator reads goes: the baggage, and each key of a propagator of the program.
+ *   The sampler of the entry `/node` does not follow the sampled flag of such a caller: it decides with the ratio of
+ *   the service. Thus an outside caller cannot force the sampling of its requests.
  * - "none": nothing. The call starts a new trace from the root context, for a public edge.
  *   The W3C trace context lets a server restart the trace of a caller that it does not trust.
  */
@@ -369,5 +373,5 @@ export function incomingContext(headers: IncomingHeaders, options: IncomingConte
   if (trust === "all") return read;
   // Only the span context stays. Before, only the W3C baggage went, and each other key of the propagator stayed.
   const span = trace.getSpanContext(read);
-  return span === undefined ? ROOT_CONTEXT : trace.setSpanContext(ROOT_CONTEXT, span);
+  return span === undefined ? ROOT_CONTEXT : trace.setSpanContext(ROOT_CONTEXT, span).setValue(UNTRUSTED_PARENT, span);
 }

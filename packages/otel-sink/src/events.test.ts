@@ -240,6 +240,17 @@ describe("the query of events", () => {
     }
   });
 
+  it("read a distinct attribute key with a backslash", () => {
+    const store = openStore(":memory:");
+    try {
+      const key = "check\\id";
+      insertLogs(store, ["a", "b", "a"].map((check, index) => ({ timeMs: T0 + index, severity: 9, body: check, eventName: FLIP, attributes: { [key]: check } })));
+      expect(events(store.db, { ...window, name: FLIP, distinct: key }).map((log) => log.attributes[key])).toEqual(["a", "b"]);
+    } finally {
+      store.close();
+    }
+  });
+
   it("put the events in the errors and in their trace", () => {
     const store = filled();
     try {
