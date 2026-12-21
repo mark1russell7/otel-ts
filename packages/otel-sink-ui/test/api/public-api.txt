@@ -146,6 +146,7 @@ dashboardOfSections: dist/dashboard.d.ts#dashboardOfSections
 dragRange: dist/range.d.ts#dragRange
 durationText: dist/traces.d.ts#durationText
 eventPlace: dist/traces.d.ts#eventPlace
+extentOf: dist/panel-data.d.ts#extentOf
 gridPosOf: dist/dashboard.d.ts#gridPosOf
 histogramQueries: dist/metrics.d.ts#histogramQueries
 inlineOf: dist/panel-data.d.ts#inlineOf
@@ -385,7 +386,8 @@ export interface PanelFailure {
     readonly panel: string;
     readonly title: string;
     readonly type: PanelTypeId;
-    readonly route: SinkRoute;
+    readonly stage: "read" | "draw";
+    readonly route: SinkRoute | undefined;
     readonly message: string;
     readonly position: number | undefined;
     readonly traceId: string;
@@ -456,7 +458,7 @@ export declare const newTraceparent: (random?: (bytes: Uint8Array<ArrayBuffer>) 
 export declare const panelAnswer: (type: PanelTypeId, request: PanelRequest | undefined, answer: unknown) => PanelAnswer;
 
 ### dist/dashboard.d.ts#panelFailure
-export declare const panelFailure: (panel: DashboardPanel, request: PanelRequest, call: QueryCall, error: unknown, atMs: number) => PanelFailure;
+export declare const panelFailure: (panel: DashboardPanel, request: PanelRequest | undefined, call: QueryCall | undefined, error: unknown, atMs: number, stage?: PanelFailure["stage"]) => PanelFailure;
 
 ### dist/dashboard.d.ts#panelRequest
 export declare const panelRequest: (panel: DashboardPanel, range: TimeRange, variables: Readonly<Record<string, string>>) => PanelRequest | undefined;
@@ -1025,6 +1027,12 @@ export declare const callGraphOf: (series: readonly SeriesRow[], source: string,
 
 ### dist/panel-data.d.ts#cellsOf
 export declare const cellsOf: (points: readonly SeriesPoint[], fromMs: number, toMs: number, columns: number) => Cell[];
+
+### dist/panel-data.d.ts#extentOf
+export declare const extentOf: (values: readonly number[]) => {
+    readonly low: number;
+    readonly high: number;
+} | undefined;
 
 ### dist/panel-data.d.ts#inlineOf
 export declare const inlineOf: (line: string) => Inline[];

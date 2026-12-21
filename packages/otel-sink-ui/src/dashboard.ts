@@ -412,15 +412,18 @@ export const traceIdsOf = (traceparent: string): { readonly traceId: string; rea
 };
 
 /**
- * The record of a failed read of a panel. A panel shows it, and the page gets it through `onFailure`. It has the
- * trace of the call, so a reader can open the trace of the failed read.
+ * The record of a failed read or a failed draw of a panel. A panel shows it, and the page gets it through `onFailure`.
+ * It has the trace of the call, so a reader can open the trace of the failed read.
  */
 export interface PanelFailure {
   readonly kind: "panel-failure";
   readonly panel: string;
   readonly title: string;
   readonly type: PanelTypeId;
-  readonly route: SinkRoute;
+  /** The step that failed: the read of the data, or the draw of the data that the read gave */
+  readonly stage: "read" | "draw";
+  /** The route of the read, or undefined for a panel with no query */
+  readonly route: SinkRoute | undefined;
   /** The problem, in words */
   readonly message: string;
   /** The position of the problem in the query, when the answer gives it */
@@ -433,15 +436,26 @@ export interface PanelFailure {
   readonly atMs: number;
 }
 
-/** This function gives the record of a failed read of a panel. */
-export const panelFailure = (panel: DashboardPanel, request: PanelRequest, call: QueryCall, error: unknown, atMs: number): PanelFailure => {
-  const ids = traceIdsOf(call.traceparent);
+/**
+ * This function gives the record of a failed read of a panel. With `stage` equal to `draw`, it gives the record of a
+ * draw that threw. A draw failure of a panel with no query has no request and no call.
+ */
+export const panelFailure = (
+  panel: DashboardPanel,
+  request: PanelRequest | undefined,
+  call: QueryCall | undefined,
+  error: unknown,
+  atMs: number,
+  stage: PanelFailure["stage"] = "read",
+): PanelFailure => {
+  const ids = call === undefined ? undefined : traceIdsOf(call.traceparent);
   return {
     kind: "panel-failure",
     panel: panel.id,
     title: panel.title,
     type: panel.type,
-    route: request.route,
+    stage,
+    route: request?.route,
     message: problemOf(error),
     position: positionOf(error),
     traceId: ids?.traceId ?? "",

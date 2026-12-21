@@ -1,14 +1,15 @@
 /**
  * The view of a dashboard: its title bar, its rows that fold, and its panels on a grid of 24 columns. Each panel is a
  * PanelChrome of @grafana/ui with the draw of its type. Each panel reads its data through the query function of the
- * page, with a new trace context for each call. A failed read shows as the record of the failure with its trace. The
+ * page, with a new trace context for each call. A failed read shows as the record of the failure with its trace. A
+ * draw that throws shows its record in its own panel, and the other panels stay. The
  * auto refresh skips a tick while a panel loads, and it pauses while the page is hidden. In the edit mode, each panel
  * has a picker of its type.
  */
 import { LoadingState, type GrafanaTheme2 } from "@grafana/data";
 import { Button, Icon, PanelChrome } from "@grafana/ui";
 import { realClock, type Clock } from "@mark1russell7/algebra/clock";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   changeType,
   GRID_COLUMNS,
@@ -26,6 +27,7 @@ import {
   type DashboardQuery,
   type PanelAnswer,
   type PanelFailure,
+  type QueryCall,
 } from "./dashboard.ts";
 import type { TimeRange } from "./model.ts";
 import { PANEL_TYPES, panelType, type PanelTypeId } from "./panel-types.ts";
@@ -217,23 +219,27 @@ const PanelBox = ({ panel, query, range, variables, theme, width, height, reload
   const request = useMemo(() => panelRequest(panel, range, variables), [panel, range, variables]);
   const key = JSON.stringify(request ?? null);
   const [load, setLoad] = useState<PanelLoad>({ state: "loading" });
+  // The call of the last read. A draw failure names its trace.
+  const call = useRef<QueryCall | undefined>(undefined);
   useEffect(() => {
     if (request === undefined) {
+      call.current = undefined;
       setLoad({ state: "done", answer: { kind: "none" } });
       return undefined;
     }
     let live = true;
-    const call = { traceparent: traceparent(), panel: panel.id };
+    const one = { traceparent: traceparent(), panel: panel.id };
+    call.current = one;
     setLoad({ state: "loading" });
     onLoading(panel.id, true);
-    query(request.route, request.params, call)
+    query(request.route, request.params, one)
       .then((answer) => panelAnswer(panel.type, request, answer))
       .then(
         (answer) => {
           if (live) setLoad({ state: "done", answer });
         },
         (error: unknown) => {
-          const failure = panelFailure(panel, request, call, error, now());
+          const failure = panelFailure(panel, request, one, error, now());
           onFailure?.(failure);
           if (live) setLoad({ state: "failed", failure });
         },
@@ -245,6 +251,7 @@ const PanelBox = ({ panel, query, range, variables, theme, width, height, reload
     };
     // The key is the request. A new panel type needs a new decode of the answer.
   }, [key, panel.type, reload, query]);
+  const failureOf = useCallback((error: unknown): PanelFailure => panelFailure(panel, request, call.current, error, now(), "draw"), [panel, request, now]);
   const loadingState = load.state === "loading" ? LoadingState.Loading : load.state === "failed" ? LoadingState.Error : LoadingState.Done;
   return (
     <div data-panel={panel.id} data-type={panel.type} data-state={load.state}>
@@ -262,7 +269,9 @@ const PanelBox = ({ panel, query, range, variables, theme, width, height, reload
             {load.state === "failed" ? (
               <FailureView failure={load.failure} theme={theme} />
             ) : load.state === "done" ? (
-              <PanelDraw panel={panel} answer={load.answer} range={range} theme={theme} width={innerWidth} height={innerHeight} />
+              <DrawBoundary panel={panel} answer={load.answer} failureOf={failureOf} onFailure={onFailure} theme={theme}>
+                <PanelDraw panel={panel} answer={load.answer} range={range} theme={theme} width={innerWidth} height={innerHeight} />
+              </DrawBoundary>
             ) : null}
           </div>
         )}
@@ -271,17 +280,69 @@ const PanelBox = ({ panel, query, range, variables, theme, width, height, reload
   );
 };
 
-/** The record of a failed read: the problem, the route, the position in the query and the trace of the call */
+/** The props of the error boundary of the draw of a panel */
+interface DrawBoundaryProps {
+  /** The panel and the answer of its draw. A change of one of them clears the failure, so the next draw runs. */
+  readonly panel: DashboardPanel;
+  readonly answer: PanelAnswer;
+  /** This function gives the record of a draw that threw. */
+  readonly failureOf: (error: unknown) => PanelFailure;
+  readonly onFailure: ((failure: PanelFailure) => void) | undefined;
+  readonly theme: GrafanaTheme2;
+  readonly children: ReactNode;
+}
+
+interface DrawBoundaryState {
+  readonly panel: DashboardPanel;
+  readonly answer: PanelAnswer;
+  readonly failed: boolean;
+  readonly failure: PanelFailure | undefined;
+}
+
+/**
+ * The error boundary of the draw of one panel. A draw that throws shows the record of the failure in its panel, and
+ * the page gets the record through `onFailure`. The other panels of the dashboard stay.
+ */
+class DrawBoundary extends Component<DrawBoundaryProps, DrawBoundaryState> {
+  override state: DrawBoundaryState = { panel: this.props.panel, answer: this.props.answer, failed: false, failure: undefined };
+
+  static getDerivedStateFromProps(props: DrawBoundaryProps, state: DrawBoundaryState): Partial<DrawBoundaryState> | null {
+    return props.panel === state.panel && props.answer === state.answer ? null : { panel: props.panel, answer: props.answer, failed: false, failure: undefined };
+  }
+
+  static getDerivedStateFromError(): Partial<DrawBoundaryState> {
+    return { failed: true };
+  }
+
+  override componentDidCatch(error: unknown): void {
+    const failure = this.props.failureOf(error);
+    this.setState({ failure });
+    this.props.onFailure?.(failure);
+  }
+
+  override render(): ReactNode {
+    if (!this.state.failed) return this.props.children;
+    return this.state.failure === undefined ? null : <FailureView failure={this.state.failure} theme={this.props.theme} />;
+  }
+}
+
+/** The record of a failed read or draw: the problem, the route, the position in the query and the trace of the call */
 const FailureView = ({ failure, theme }: { readonly failure: PanelFailure; readonly theme: GrafanaTheme2 }): ReactNode => {
   const c = colorsOf(theme);
   const red = theme.visualization.getColorByName("red");
   return (
-    <div role="alert" data-testid="panel-failure" data-trace={failure.traceId} style={{ borderLeft: `3px solid ${red}`, padding: "4px 8px", display: "grid", gap: 2, fontSize: theme.typography.bodySmall.fontSize }}>
-      <strong>The read of this panel failed</strong>
+    <div
+      role="alert"
+      data-testid="panel-failure"
+      data-stage={failure.stage}
+      data-trace={failure.traceId}
+      style={{ borderLeft: `3px solid ${red}`, padding: "4px 8px", display: "grid", gap: 2, fontSize: theme.typography.bodySmall.fontSize }}
+    >
+      <strong>{failure.stage === "draw" ? "The draw of this panel failed" : "The read of this panel failed"}</strong>
       <span style={{ overflowWrap: "anywhere" }}>{failure.message}</span>
       <dl aria-label="Failure" style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: "0 8px", margin: 0, color: c.muted }}>
         <dt>Route</dt>
-        <dd style={{ margin: 0 }}>{failure.route}</dd>
+        <dd style={{ margin: 0 }}>{failure.route ?? "none"}</dd>
         {failure.position === undefined ? null : (
           <>
             <dt>Position</dt>

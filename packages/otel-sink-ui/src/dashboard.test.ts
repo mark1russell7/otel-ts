@@ -232,6 +232,7 @@ describe("the trace context of a call", () => {
       panel: "p",
       title: "Calls",
       type: "stat",
+      stage: "read",
       route: "promql",
       message: "bad query",
       position: 4,
@@ -239,6 +240,13 @@ describe("the trace context of a call", () => {
       spanId: "b7ad6b7169203331",
       atMs: 5,
     });
+  });
+
+  it("gives a draw failure record with no route and no trace for a panel with no query", () => {
+    const panel: DashboardPanel = { id: "t", type: "text", title: "Notes", gridPos: { x: 0, y: 0, w: 4, h: 4 }, options: {} };
+    expect(panelFailure(panel, undefined, undefined, new Error("the draw broke"), 7, "draw")).toEqual(
+      expect.objectContaining({ panel: "t", stage: "draw", route: undefined, message: "the draw broke", traceId: "", spanId: "", atMs: 7 }),
+    );
   });
 });
 
