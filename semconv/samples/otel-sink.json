@@ -526,5 +526,167 @@
         }
       ]
     }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.alert.instances",
+      "instrument": "gauge",
+      "unit": "{instance}",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.alert.state",
+              "value": "normal"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.alert.state",
+              "value": "pending"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.alert.state",
+              "value": "alerting"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.alert.state",
+              "value": "recovering"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.alert.state",
+              "value": "nodata"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.alert.state",
+              "value": "error"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.alert.evaluations",
+      "instrument": "counter",
+      "unit": "{evaluation}",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.alert.outcome",
+              "value": "ok"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.alert.outcome",
+              "value": "error"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.alert.outcome",
+              "value": "timeout"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.alert.outcome",
+              "value": "skipped"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.alert.notifications",
+      "instrument": "counter",
+      "unit": "{notification}",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.alert.operation",
+              "value": "alert"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.alert.operation",
+              "value": "update"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.alert.operation",
+              "value": "cancel"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.alert.operation",
+              "value": "silenced"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.alert.operation",
+              "value": "failed"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
   }
 ]

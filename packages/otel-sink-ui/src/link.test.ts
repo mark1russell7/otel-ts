@@ -96,7 +96,7 @@ describe("the shareable link", () => {
   });
 
   it("drops the fields that are not valid, and the keys of other uses", () => {
-    const read = readLink("tab=alerts&range=2h&saved=mine&service=&trace=xyz&span=00000000abc00001&page=3");
+    const read = readLink("tab=nothing&range=2h&saved=mine&service=&trace=xyz&span=00000000abc00001&page=3");
     expect(read).toStrictEqual({});
     expect(readLink("trace=5EED00005EED00005EED00005EED0000&span=short")).toStrictEqual({ trace: "5EED00005EED00005EED00005EED0000" });
     expect(linkSearch({ span: "00000000abc00001", service: "" })).toBe("");

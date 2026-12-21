@@ -7,7 +7,8 @@ server.
 
 The views have the page frame, the logs view, the traces view, the metrics view and the profiles view:
 
-- the frame: the time range, the service, the light or dark theme, and the tabs Logs, Traces, Metrics and Profiles.
+- the frame: the time range, the service, the light or dark theme, and the tabs Logs, Traces, Metrics, Profiles and Alerts.
+- the alerts tab: the alert rules of the sink, the firing rules first, with the state of each instance, the silences, the contact points and the state history of the time range.
 - the time range: the presets 15m, 1h, 6h, 24h and 7d as buttons, and a list of quick ranges with the presets 5m, 30m,
   3h, 12h, 2d and 30d and the calendar ranges (today so far, yesterday, the day before yesterday, this week so far and
   the previous week). A calendar range follows the days of the time zone of the page, and it stays relative to now: the refresh moves it. A move back or forward by half the

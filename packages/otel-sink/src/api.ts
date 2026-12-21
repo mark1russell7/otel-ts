@@ -35,6 +35,7 @@ import {
 import { logPage, logPageWindowProblems, tracePage, tracePageWindowProblems, type LogPageWindow, type TracePageWindow } from "./pages.ts";
 import { LINKS } from "./links.ts";
 import { budget, type Slo } from "./slo.ts";
+import type { AlertEngine } from "./alerting.ts";
 import { logql, LogqlError, logqlWindowProblems, type LogqlWindow } from "./logql.ts";
 import { promql, PromqlError, promqlWindowProblems, type PromqlWindow } from "./promql.ts";
 import { traceql, TraceqlError, traceqlWindowProblems, type TraceqlWindow } from "./traceql.ts";
@@ -72,6 +73,8 @@ export interface ApiOptions {
   readonly now?: (() => number) | undefined;
   /** These SLOs give the answer of `GET /api/slo`. The default is no SLO. */
   readonly slos?: readonly Slo[] | undefined;
+  /** This engine gives the answer of `GET /api/alerts`: the rules, their instances and the silences. The default is no rule. */
+  readonly alerts?: AlertEngine | undefined;
   /** This record is the answer of `GET /api/health`. The default has no version, the process ID and the time of the attach. */
   readonly identity?: SinkIdentity | undefined;
   /** This hook gives the principal of a write of a note. With no hook, the sink refuses each write of a note with 403. */
@@ -620,11 +623,14 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
     ),
   );
   // The metrics of the sink: a pull reader collects them at each request, with no timer and no export.
-  const metrics = sinkMetrics(store, now);
+  const metrics = sinkMetrics(store, now, options.alerts === undefined ? undefined : () => options.alerts!.counts());
   http.mount(query("GET /api/metrics", () => metrics.readings(now()), now));
   // The error budget of each SLO at the time of the request
   const slos = options.slos ?? [];
   http.mount(query("GET /api/slo", () => slos.map((slo) => budget(store().db, slo, now())), now));
+  // The alert rules with the state of each instance, the silences, the contact points and the policy tree
+  const alerts = options.alerts;
+  http.mount(query("GET /api/alerts", (_window, _req, nowMs) => alerts?.view(nowMs) ?? { rules: [], silences: [], contactPoints: [], policy: null }, now));
   http.mount(query("GET /api/logs", (window, req) => logs(store().db, { ...logWindowOf(req.url, 0), ...window }), now));
   // The search of traces by their spans, and the names of each signal for the pickers of a page
   http.mount(query("GET /api/traces", (window, req) => traceSearch(store().db, { ...traceWindowOf(req.url, 0), ...window }), now));

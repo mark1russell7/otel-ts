@@ -41,6 +41,7 @@ import { LogOptionsBar } from "./log-options-bar.tsx";
 import { Inspector } from "./inspector-view.tsx";
 import { queryLog } from "./inspector.ts";
 import { ProfilesView } from "./profiles-view.tsx";
+import { AlertsView } from "./alerts-view.tsx";
 import { MetricsView } from "./metrics-view.tsx";
 import { linkSearch, type PaneLink, type ViewLink } from "./link.ts";
 import { changePane, closePane, firstPanes, paneLink, SPLIT_MIN_WIDTH, splitPanes, type Panes, type PaneState } from "./panes.ts";
@@ -123,6 +124,7 @@ const TABS: readonly { readonly id: TabId; readonly label: string }[] = [
   { id: "traces", label: "Traces" },
   { id: "metrics", label: "Metrics" },
   { id: "profiles", label: "Profiles" },
+  { id: "alerts", label: "Alerts" },
 ];
 
 const SEVERITY_FILTERS = [
@@ -708,6 +710,7 @@ const Pane = ({ pane, query, range, theme, reload, now, fixed, setPanes, links, 
       ) : null}
       {tab === "metrics" ? <MetricsView key={jump} query={query} range={range} service={service} theme={theme} reload={reload} first={pane.promql} onRun={onPromql} onOpen={paneLinks.open} /> : null}
       {tab === "profiles" ? <ProfilesView query={query} range={range} service={service} theme={theme} reload={reload} /> : null}
+      {tab === "alerts" ? <AlertsView query={query} range={range} theme={theme} reload={reload} now={now} /> : null}
     </ChartEventsContext.Provider>
     </LinksContext.Provider>
   );

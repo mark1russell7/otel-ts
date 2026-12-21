@@ -13,6 +13,7 @@ export const QUERY_ROUTES = [
   "GET /api/stats",
   "GET /api/metrics",
   "GET /api/slo",
+  "GET /api/alerts",
   "GET /api/logs",
   "GET /api/links",
   "GET /api/traces",

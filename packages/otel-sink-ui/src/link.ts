@@ -45,7 +45,7 @@ export type PaneLink = Omit<ViewLink, "range" | "from" | "to" | "refresh" | "zon
 /** The keys of a link in the search part of a URL, in the order of a written link */
 export const LINK_KEYS: readonly (keyof ViewLink)[] = ["tab", "service", "range", "from", "to", "refresh", "zone", "saved", "logql", "promql", "traceql", "trace", "span", "split"];
 
-const TABS: readonly TabId[] = ["logs", "traces", "metrics", "profiles"];
+const TABS: readonly TabId[] = ["logs", "traces", "metrics", "profiles", "alerts"];
 const SAVED_VIEWS: readonly SavedView[] = ["search", "traceql", "shape", "service-graph"];
 const TRACE_ID = /^[0-9a-f]{32}$/i;
 const SPAN_ID = /^[0-9a-f]{16}$/i;

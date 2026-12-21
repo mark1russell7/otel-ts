@@ -7,6 +7,7 @@
  */
 import { NOTE_KIND } from "./chart-events.ts";
 import { attributeText, type LogRow, type Resource, type Scope, type SeriesRow, type ServiceRow, type SinkParams, type SinkQuery, type SinkRoute } from "./model.ts";
+import { sampleAlertEvents, sampleAlerts } from "./sample-alerts.ts";
 import { sampleMetricNames, samplePromql, sampleSeries } from "./sample-metrics.ts";
 import { sampleFlame } from "./sample-profiles.ts";
 import { numberParam, SAMPLE_SERVICES, sampleWindow, scannerOf, seriesAnswer, traceRowOf, type SampleProblem } from "./sample-parts.ts";
@@ -295,6 +296,8 @@ export const sampleQuery = (nowMs: number): SinkQuery => {
     if (route === "trace-shape/ratchet") return sampleShapeRecord(nowMs);
     if (route === "service-graph") return sampleServiceGraph(params);
     if (route === "chart-events") return sampleChartEvents(nowMs, params);
+    if (route === "alerts") return sampleAlerts(nowMs);
+    if (route === "events") return sampleAlertEvents(nowMs, params);
     if (route !== "logs") return [];
     return filterLogs(nowMs, logs, params).slice(0, numberParam(params, "limit") ?? 100);
   };
