@@ -146,12 +146,16 @@ jobs:
           # The stamp got node@26.13.1 on 2026-12-18: the five jobs of run 47742214244 ran on Node.js 26.13.1. The jobs
           # on 26.15.0 of a newer runner image read about 20 KB more heap (run 50194984444), so the read names the
           # version of Node.js of its jobs. The limits did not change.
+          # The stamp got rigor-bench 0.3.23#22cb99572c21 on 2026-12-21: the five jobs of run 50721996820 read it. On
+          # that engine the worst heap of the context case is 1912272, 16 bytes over the old limit, so one job had no
+          # outcome. The new heap limit is runLimit() over the 5 jobs of run 50721996820, the worst value plus the
+          # range. The other three limits stay: that run is within them.
           MEMORY_RSS_LIMIT: "5402624"
           MEMORY_RSS_AA: "485376"
-          MEMORY_HEAP_LIMIT: "1912256"
+          MEMORY_HEAP_LIMIT: "1913032"
           MEMORY_HEAP_AA: "960"
           MEMORY_ENGINES: >-
-            @mark1russell7/rigor-bench@0.3.23#61816d3ed91f
+            @mark1russell7/rigor-bench@0.3.23#22cb99572c21
             @mark1russell7/text@0.0.30#b0c28db10abd
             @opentelemetry/api@1.10.0#5c6e6fc938fb
             @opentelemetry/context-async-hooks@3.1.2#82b3b896921a
