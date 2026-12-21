@@ -6,20 +6,19 @@
  */
 import { arrayOf, numberOf, textOf } from "@mark1russell7/optional/read";
 import { mean } from "@mark1russell7/rigor-statistics";
-import { promqlSeriesName } from "./metrics.ts";
 import type { SeriesPoint, SeriesRow } from "./model.ts";
 import { LEVELS, type Level, type Reducer, REDUCERS } from "./panel-types.ts";
 
 /**
- * This function gives the name of a series in a panel: the value of its one label, or the form of PromQL for a series
- * with more labels. A series with no label is `value`.
+ * This function gives the name of a series in a panel: the values of its labels other than the metric name, in the
+ * order of the label names, for example `checkout, old_space`. A series with only a metric name is that name, and a
+ * series with no label is `value`. The full name in the form of PromQL is `promqlSeriesName`.
  */
 export const panelSeriesName = (labels: Readonly<Record<string, string>>): string => {
   const { __name__: name, ...rest } = labels;
-  const keys = Object.keys(rest);
-  if (keys.length === 1 && keys[0] !== undefined) return rest[keys[0]] ?? "";
+  const keys = Object.keys(rest).sort();
   if (keys.length === 0) return name ?? "value";
-  return promqlSeriesName(labels);
+  return keys.map((key) => rest[key] ?? "").join(", ");
 };
 
 /** This function reads the way to make one value of a series. A bad value gives `last`. */

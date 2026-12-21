@@ -6,7 +6,7 @@
  * has a picker of its type.
  */
 import { LoadingState, type GrafanaTheme2 } from "@grafana/data";
-import { Button, PanelChrome } from "@grafana/ui";
+import { Button, Icon, PanelChrome } from "@grafana/ui";
 import { realClock, type Clock } from "@mark1russell7/algebra/clock";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -188,7 +188,7 @@ const RowTitle = ({ title, collapsed, count, theme, onToggle }: { readonly title
       onClick={onToggle}
       style={{ display: "flex", gap: 8, alignItems: "center", width: "100%", margin: "4px 0 8px", padding: "4px 0", border: 0, borderBottom: `1px solid ${c.border}`, background: "none", color: c.text, cursor: "pointer", fontSize: theme.typography.h5.fontSize, textAlign: "left" }}
     >
-      <span aria-hidden="true">{collapsed ? "▸" : "▾"}</span>
+      <Icon name={collapsed ? "angle-right" : "angle-down"} aria-hidden="true" />
       <span style={{ flex: "1 1 auto" }}>{title || "Row"}</span>
       {collapsed ? <span style={{ color: c.muted, fontSize: theme.typography.bodySmall.fontSize }}>{`${count} panel${count === 1 ? "" : "s"}`}</span> : null}
     </button>

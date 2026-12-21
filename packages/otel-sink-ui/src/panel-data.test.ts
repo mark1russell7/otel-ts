@@ -139,11 +139,11 @@ describe("the data of the panel types", () => {
     );
   });
 
-  it("names a series by its one label, else in the form of PromQL", () => {
+  it("names a series by the values of its labels, with no metric name", () => {
     expect(panelSeriesName({ __name__: "up", service: "api" })).toBe("api");
     expect(panelSeriesName({ __name__: "up" })).toBe("up");
     expect(panelSeriesName({})).toBe("value");
-    expect(panelSeriesName({ a: "1", b: "2" })).toBe('{a="1", b="2"}');
+    expect(panelSeriesName({ b: "2", a: "1", __name__: "up" })).toBe("1, 2");
   });
 
   it("pairs each series with the first series at the same times", () => {

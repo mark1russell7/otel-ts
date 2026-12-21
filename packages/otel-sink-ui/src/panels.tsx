@@ -266,7 +266,8 @@ const TablePanel = ({ panel, series, theme, width, height }: Omit<PanelDrawProps
     return applyFieldOverrides({ data: [data], fieldConfig: { defaults: {}, overrides: [] }, replaceVariables: (v: string) => v, theme, timeZone: "browser" })[0];
   }, [series, theme, unit, byName, panel.options["reduce"]]);
   if (series.length === 0 || frame === undefined) return <Empty theme={theme}>The query gives no series in this range.</Empty>;
-  return <Table data={frame} width={width} height={height} ariaLabel={panel.title || "Table"} />;
+  // The default least width of a column is 150 px: a narrow panel then hides its last columns.
+  return <Table data={frame} width={width} height={height} columnMinWidth={Math.max(40, Math.floor(width / (frame.fields.length + 1)))} ariaLabel={panel.title || "Table"} />;
 };
 
 /** The polar point of an angle on a circle, with 0 at the top and the angle clockwise */
