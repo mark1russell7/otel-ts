@@ -326,6 +326,31 @@ describe("the faults of the alert engine", () => {
     }
   });
 
+  it("keeps the state of each firing series while the query cannot run, so no false end goes out", async () => {
+    const store = openStore(":memory:");
+    const sent: AlertNotification[] = [];
+    try {
+      store.insert({ points: [point(T0, 10)] });
+      const engine = alertEngine({ ...CONFIG, rules: [{ ...RULE, pendingMs: 0 }] }, () => store, { onNotification: (n) => void sent.push(n) });
+      // The fault: the table of the points is gone for one tick, so the query cannot run.
+      await engine.tick(T0 + MIN);
+      store.db.exec("ALTER TABLE points RENAME TO points_gone");
+      await engine.tick(T0 + 2 * MIN);
+      store.db.exec("ALTER TABLE points_gone RENAME TO points");
+      const states = engine.view(T0 + 2 * MIN).rules[0]?.instances.map((i) => [i.labels["service"] ?? "(rule)", i.state]);
+      expect(states).toEqual([
+        ["api", "alerting"],
+        ["(rule)", "error"],
+      ]);
+      expect(sent.map((n) => [n.cap.msgType, n.state])).toEqual([
+        ["alert", "alerting"],
+        ["alert", "error"],
+      ]);
+    } finally {
+      store.close();
+    }
+  });
+
   it("gives nodata for a query with no series, and the store keeps no event of a log query rule that is refused", async () => {
     const store = openStore(":memory:");
     try {

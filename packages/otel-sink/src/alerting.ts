@@ -697,9 +697,13 @@ export const alertEngine = (config: AlertingConfig, store: () => AlertStore, opt
         const started = performance.now();
         const seen = observe(opened.db, rule, nowMs);
         const ids = new Set([...run.instances.keys(), ...seen.keys()]);
+        // A query that cannot run, or no series with `noData: keep`, says nothing of the known series: each keeps its state.
+        const kinds = [...seen.values()].map((one) => one.observation.kind);
+        const blind = kinds.includes("error") || (kinds.includes("nodata") && rule.noData === "keep");
         for (const id of ids) {
           const known = run.instances.get(id);
           const observed = seen.get(id);
+          if (blind && observed === undefined) continue;
           const instance: Instance = known ?? { labels: observed!.labels, state: { state: "normal", sinceMs: nowMs, activeMs: null, value: null }, sent: new Map() };
           const previous = known?.state.state ?? "normal";
           instance.state = nextState(rule, known?.state, observed?.observation ?? { kind: "absent" }, nowMs);
