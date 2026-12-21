@@ -39,6 +39,12 @@ const DATA: Readonly<Partial<Record<PanelTypeId, "series" | "logs">>> = Object.f
   PANEL_TYPE_IDS.filter((id) => !["logs", "traces", "flamegraph", "text"].includes(id)).map((id) => [id, "series" as const]),
 );
 
+/**
+ * The link to a library panel. It is made one time: a build of `fc.stringMatching` takes about 1 ms, and a build in the
+ * `chain` of each panel made the property tests of the dashboards slow.
+ */
+const libraryPanelArb = fc.record({ uid: fc.stringMatching(/^lib-[a-z0-9]{1,6}$/), name: fc.string({ minLength: 1, maxLength: 10 }) });
+
 /** A panel of any type at a good place, with a query of its data, good options and a link to a library panel or none. Its id is set later. */
 const panelArb: fc.Arbitrary<Record<string, unknown>> = fc.constantFrom(...PANEL_TYPE_IDS).chain((type) =>
   fc
@@ -58,7 +64,7 @@ const panelArb: fc.Arbitrary<Record<string, unknown>> = fc.constantFrom(...PANEL
                 )
               : fc.constant(undefined),
         options: fc.record(OPTIONS[type] as Record<string, fc.Arbitrary<unknown>>, { requiredKeys: [] }),
-        libraryPanel: fc.record({ uid: fc.stringMatching(/^lib-[a-z0-9]{1,6}$/), name: fc.string({ minLength: 1, maxLength: 10 }) }),
+        libraryPanel: libraryPanelArb,
       },
       { requiredKeys: ["type", "title", "gridPos", "options"] },
     )
