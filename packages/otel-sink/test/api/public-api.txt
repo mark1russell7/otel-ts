@@ -9,8 +9,11 @@
 Aggregation: dist/logql.d.ts#Aggregation
 type AnyValue: @mark1russell7/otel-ts/otlp#AnyValue (external)
 type ApiOptions: dist/api.d.ts#ApiOptions
+BURN_RULES: dist/slo-crossing.d.ts#BURN_RULES
 BURN_WINDOWS: dist/slo.d.ts#BURN_WINDOWS
 BudgetView: dist/slo.d.ts#BudgetView
+BurnAlert: dist/slo-crossing.d.ts#BurnAlert
+BurnRule: dist/slo-crossing.d.ts#BurnRule
 CHECKPOINT_NOTE_KINDS: dist/store.d.ts#CHECKPOINT_NOTE_KINDS
 CONVENTION_NAMESPACES: dist/shape.d.ts#CONVENTION_NAMESPACES
 COVERAGE_SIGNALS: dist/coverage.d.ts#COVERAGE_SIGNALS
@@ -21,7 +24,11 @@ CheckpointStats: dist/store.d.ts#CheckpointStats
 CoverageSignal: dist/coverage.d.ts#CoverageSignal
 CoverageView: dist/coverage.d.ts#CoverageView
 CoverageWindow: dist/coverage.d.ts#CoverageWindow
+CrossingOptions: dist/slo-crossing.d.ts#CrossingOptions
+CrossingState: dist/slo-crossing.d.ts#CrossingState
+CrossingTick: dist/slo-crossing.d.ts#CrossingTick
 DEFAULT_COVERAGE_KEYS: dist/coverage.d.ts#DEFAULT_COVERAGE_KEYS
+DEFAULT_HYSTERESIS: dist/slo-crossing.d.ts#DEFAULT_HYSTERESIS
 DEFAULT_PROFILE_RULE: dist/retention.d.ts#DEFAULT_PROFILE_RULE
 DEFAULT_RETENTION: dist/retention.d.ts#DEFAULT_RETENTION
 ERROR_SEVERITY: dist/query.d.ts#ERROR_SEVERITY
@@ -181,6 +188,7 @@ TRACE_ID: dist/query.d.ts#TRACE_ID
 TRACE_ID_KEY: dist/coverage.d.ts#TRACE_ID_KEY
 TRACE_SHAPE_FLOOR_MEASURES: dist/shape-floor.d.ts#TRACE_SHAPE_FLOOR_MEASURES
 TRACE_SHAPE_MEASURES: dist/shape.d.ts#TRACE_SHAPE_MEASURES
+ThresholdCrossing: dist/slo-crossing.d.ts#ThresholdCrossing
 TraceDetail: dist/query.d.ts#TraceDetail
 TracePage: dist/pages.d.ts#TracePage
 TracePageWindow: dist/pages.d.ts#TracePageWindow
@@ -215,6 +223,7 @@ UNKNOWN_SERVICE: dist/otlp.d.ts#UNKNOWN_SERVICE
 type Value: dist/otlp.d.ts#Value
 WORKING_DIRECTORY: dist/profile-otlp.d.ts#WORKING_DIRECTORY
 Window: dist/query.d.ts#Window
+WindowBurn: dist/slo-crossing.d.ts#WindowBurn
 attachApi: dist/api.d.ts#attachApi
 attributesOf: dist/otlp.d.ts#attributesOf
 budget: dist/slo.d.ts#budget
@@ -224,6 +233,7 @@ compileTraceql: dist/traceql.d.ts#compileTraceql
 coverage: dist/coverage.d.ts#coverage
 coverageWindowOf: dist/api.d.ts#coverageWindowOf
 coverageWindowProblems: dist/coverage.d.ts#coverageWindowProblems
+crossingKey: dist/slo-crossing.d.ts#crossingKey
 declare: dist/index.d.ts#declare
 downTime: dist/slo.d.ts#downTime
 enduserProblems: dist/query.d.ts#enduserProblems
@@ -284,6 +294,7 @@ shapeCheck: dist/shape-check.d.ts#shapeCheck
 shapeRecord: dist/shape-check.d.ts#shapeRecord
 shapeRuns: dist/shape-check.d.ts#shapeRuns
 sinkMetrics: dist/metrics.d.ts#sinkMetrics
+sloCrossings: dist/slo-crossing.d.ts#sloCrossings
 sloOf: dist/slo.d.ts#sloOf
 sloProblems: dist/slo.d.ts#sloProblems
 slowest: dist/query.d.ts#slowest
@@ -1421,6 +1432,76 @@ export declare const traceShape: (db: DatabaseSync, window: Window, options?: Tr
 
 ### dist/shape.d.ts#traceShapeReadings
 export declare const traceShapeReadings: (shape: TraceShape, measures?: readonly TraceShapeMeasure[]) => TraceShapeReading[];
+
+### dist/slo-crossing.d.ts#BURN_RULES
+export declare const BURN_RULES: readonly BurnRule[];
+
+### dist/slo-crossing.d.ts#BurnAlert
+export type BurnAlert = "fast" | "slow";
+
+### dist/slo-crossing.d.ts#BurnRule
+export interface BurnRule {
+    readonly alert: BurnAlert;
+    readonly threshold: number;
+    readonly long: string;
+    readonly short: string;
+}
+
+### dist/slo-crossing.d.ts#CrossingOptions
+export interface CrossingOptions {
+    readonly hysteresis?: number;
+    readonly rules?: readonly BurnRule[];
+}
+
+### dist/slo-crossing.d.ts#CrossingState
+export type CrossingState = Readonly<Record<string, boolean>>;
+
+### dist/slo-crossing.d.ts#CrossingTick
+export interface CrossingTick {
+    readonly state: CrossingState;
+    readonly crossings: readonly ThresholdCrossing[];
+}
+
+### dist/slo-crossing.d.ts#DEFAULT_HYSTERESIS
+export declare const DEFAULT_HYSTERESIS = 0.1;
+
+### dist/slo-crossing.d.ts#ThresholdCrossing
+export interface ThresholdCrossing {
+    readonly query: {
+        readonly kind: "slo";
+        readonly slo: string;
+        readonly service: string;
+        readonly alert: BurnAlert;
+    };
+    readonly direction: "up" | "down";
+    readonly timeMs: number;
+    readonly value: number;
+    readonly threshold: number;
+    readonly clearBelow: number;
+    readonly long: WindowBurn;
+    readonly short: WindowBurn;
+    readonly sample: {
+        readonly objective: number;
+        readonly windowMs: number;
+        readonly spent: number | null;
+        readonly burn: {
+            readonly [window: string]: number | null;
+        };
+    };
+}
+
+### dist/slo-crossing.d.ts#WindowBurn
+export interface WindowBurn {
+    readonly name: string;
+    readonly ms: number;
+    readonly burn: number;
+}
+
+### dist/slo-crossing.d.ts#crossingKey
+export declare const crossingKey: (slo: string, alert: BurnAlert) => string;
+
+### dist/slo-crossing.d.ts#sloCrossings
+export declare const sloCrossings: (before: CrossingState, budgets: readonly BudgetView[], timeMs: number, options?: CrossingOptions) => CrossingTick;
 
 ### dist/slo.d.ts#BURN_WINDOWS
 export declare const BURN_WINDOWS: Readonly<Record<string, number>>;
