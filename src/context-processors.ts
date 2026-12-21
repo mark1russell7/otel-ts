@@ -21,7 +21,7 @@ import {
   type IAttributesProcessor,
   type ViewOptions,
 } from "@opentelemetry/sdk-metrics";
-import { contextKeyRule, contextValues } from "./context.js";
+import { contextValues, isHighCardinalityKey } from "./context.js";
 import type { ContextAttributesReader } from "./context-attributes.js";
 
 export {
@@ -49,12 +49,7 @@ export function createContextLogRecordProcessor(): LogRecordProcessor {
   return createAttributesLogRecordProcessor(contextValues);
 }
 
-/** The attributes that are not context keys, and that have one value for each client: no metric gets them */
-const CLIENT_ATTRIBUTES: ReadonlySet<string> = new Set(["client.address"]);
-
 const SERVICE_VERSION = "service.version";
-
-const isHighCardinality = (key: string): boolean => CLIENT_ATTRIBUTES.has(key) || contextKeyRule(key)?.cardinality === "high";
 
 /** The options of the attributes of the metric points */
 export interface MetricAttributeOptions {
@@ -67,7 +62,8 @@ export interface MetricAttributeOptions {
 /**
  * Sets the attributes of each measurement:
  *
- * - It removes each defined key with `cardinality: "high"`, and `client.address`.
+ * - It removes each key of `isHighCardinalityKey`: each defined key with `cardinality: "high"`, and each name of
+ *   `HIGH_CARDINALITY_ATTRIBUTES`, for example `client.address` and `url.full`.
  * - It adds the value of each context key with `cardinality: "low"`, from the context of the measurement. An
  *   observable instrument has no context, so it gets none.
  * - It adds `service.version`.
@@ -81,13 +77,13 @@ export function createContextAttributesProcessor(options: MetricAttributeOptions
     process(incoming: Attributes, from?: Context): Attributes {
       let result: Attributes | undefined;
       for (const key of Object.keys(incoming)) {
-        if (!isHighCardinality(key)) continue;
+        if (!isHighCardinalityKey(key)) continue;
         result ??= { ...incoming };
         delete result[key];
       }
       if (contextAttributes && from !== undefined) {
         for (const [key, value] of Object.entries(contextValues(from))) {
-          if (incoming[key] !== undefined || isHighCardinality(key)) continue;
+          if (incoming[key] !== undefined || isHighCardinalityKey(key)) continue;
           (result ??= { ...incoming })[key] = value;
         }
       }

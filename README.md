@@ -301,7 +301,7 @@ In the browser, `init()` registers the context when `tracing` is on (the default
 - The context manager of the entry, so a value of `withContext()` stays after `await` (refer to [Context manager](#context-manager)).
 - The propagator of otel-ts. The fetch and XHR instrumentations add `traceparent` to each request that [`propagateTraceHeaderCorsUrls`](#trace-headers-to-other-origins) permits. They add `baggage` only to an internal call: start the calls to your own API in `withInternalCall()`.
 - Processors that add the value of each context key to each span and each log record. An attribute that the caller sets stays. One processor writes `session.id`: a `session.id` of `withContext()` wins over the session of the page. The option `contextAttributes: false` removes the context keys, and `session.id` of the session stays.
-- Metric views that set the attributes of each point. A point gets the `serviceVersion` of the app as `service.version`, and the value of each context key with `cardinality: "low"`. The views remove each key with `cardinality: "high"`, and `client.address`.
+- Metric views that set the attributes of each point. A point gets the `serviceVersion` of the app as `service.version`, and the value of each context key with `cardinality: "low"`. The views remove each key with `cardinality: "high"`, and each name of `HIGH_CARDINALITY_ATTRIBUTES` (for example `client.address` and `url.full`).
 
 Only one part of a program registers the context. A second `init()` before the `shutdown()` of the first is an error. `shutdown()` removes the registration. With `tracing: false`, `init()` registers no context manager and no propagator.
 
@@ -732,7 +732,7 @@ The instrumentations patch a module when it loads, so this module must load befo
 
 - AsyncLocalStorage as the context manager, so a value of `withContext()` stays after `await`.
 - The propagator of otel-ts: `traceparent` and `tracestate` go on each call, and the context keys go in `baggage` only on an internal call (`withInternalCall()`).
-- A metric view that sets the attributes of each point. A point gets the `service.version` of the resource, and the value of each context key with `cardinality: "low"`. The view removes each key with `cardinality: "high"`, and `client.address`.
+- A metric view that sets the attributes of each point. A point gets the `service.version` of the resource, and the value of each context key with `cardinality: "low"`. The view removes each key with `cardinality: "high"`, and each name of `HIGH_CARDINALITY_ATTRIBUTES` (for example `client.address` and `url.full`).
 - A processor that adds the value of each context key to each span and each log record. An attribute that the caller sets stays. The option `contextAttributes: false` installs no such processor, and the metric points then get no context key.
 
 Only one part of a program registers the context. A second `startNodeTelemetry()` before the `shutdown()` of the first is an error. `shutdown()` removes the registration.
