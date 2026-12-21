@@ -215,7 +215,7 @@ Each title, URL and query is a template. A template uses these variables:
 | `${__data.fields.<name>}` | a field of the row of the value, for example `${__data.fields.trace_id}` |
 | `${__from}`, `${__to}` | the time range in milliseconds. The formats `date`, `date:iso` and `date:seconds` change the text. |
 | `${__url_time_range}` | `from=<ms>&to=<ms>`, for the query of a URL |
-| `${service}`, `${tab}` | the service filter and the open tab of the page |
+| `${service}`, `${tab}` | the service filter and the open tab of the pane of the link |
 | `${<name>}` | a variable of the option `variables` |
 
 In a URL, the page encodes each value for a URL. The format `raw` (`${__value.raw:raw}`) writes the value as it is. In a
@@ -223,12 +223,20 @@ query, the page writes each value as it is. A template keeps the text of an unkn
 the link. The page shows no link for a URL with a scheme other than `http`, `https` and `mailto`.
 
 A link with `explore` is an internal link. It opens a view of the page with a tab, a service and a query, and with the
-same time range. With `link: true`, its URL opens the same view in a new tab. An external link with `keepTime` gets the
+same time range. In a split view, an internal link opens in the pane that has the link, and the other pane stays. A page
+link of the header opens in the left pane. With `link: true`, its URL opens the same view in a new tab. An external link with `keepTime` gets the
 keys `from` and `to`, and with `keepVariables` it gets a key `var-<name>` for each variable.
 
 The page adds two data links on each service: the traces and the logs of that service. The option `defaults: false`
 removes them. The root entry has the functions of the links with no browser API: `resolveLink`, `linkText`,
 `exploreView`, `safeUrl`, `dataLinksOf`, `panelLinksOf`, `logFields` and `spanFields`.
+
+`linkText` is the one filler of the templates of the views. A link of one value gives only the value, with no time
+range and no variables:
+
+```ts
+const href = safeUrl(linkText("https://shop.example/orders/${__value.raw}", { value: "7" }, "url"));
+```
 
 ## Use with a bundler
 
