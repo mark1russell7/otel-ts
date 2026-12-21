@@ -89,7 +89,7 @@ describe("the shareable link", () => {
     expect(link).toBe("tab=logs&range=6h&split=tab%3Dmetrics%26promql%3Dup");
     expect(readLink(link)).toStrictEqual({ tab: "logs", range: "6h", split: { tab: "metrics", promql: "up" } });
     // The panes share the range, and a right pane has no right pane.
-    expect(readLink(`split=${encodeURIComponent("range=7d&tab=alerts&trace=xyz&split=tab%3Dlogs")}`)).toStrictEqual({ split: {} });
+    expect(readLink(`split=${encodeURIComponent("range=7d&tab=nothing&trace=xyz&split=tab%3Dlogs")}`)).toStrictEqual({ split: {} });
     // An absolute range is a part of the page, not of a pane.
     expect(readLink(`from=5000&to=9000&split=${encodeURIComponent("from=1000&to=8000&tab=logs")}`)).toStrictEqual({ from: 5000, to: 9000, split: { tab: "logs" } });
     expect(withLink(`?${link}`, { tab: "logs" })).toBe("?tab=logs");

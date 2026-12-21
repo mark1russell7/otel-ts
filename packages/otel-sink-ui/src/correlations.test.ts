@@ -86,8 +86,10 @@ describe("the links of a trace and a span", () => {
       fc.property(spanArb, fc.constantFrom("logs", "metrics", "profiles"), (span, tab) => {
         const link = tab === "logs" ? spanLogsLink(span) : spanSignalLink(span, tab);
         const back = readLink(linkSearch(link));
+        expect(back).toStrictEqual(link);
         // The window holds the whole span.
-        return JSON.stringify(back) === JSON.stringify(link) && back.from! <= span.startMs && back.to! >= span.startMs + span.durationMs;
+        expect(back.from).toBeLessThanOrEqual(span.startMs);
+        expect(back.to).toBeGreaterThanOrEqual(span.startMs + span.durationMs);
       }),
       { seed: seedOf("otel-sink-ui/correlations/span-link-round-trip"), numRuns: 200 },
     );

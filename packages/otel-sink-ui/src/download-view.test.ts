@@ -86,12 +86,16 @@ const download = async (file: string): Promise<{ readonly lines: string[]; reado
 
 const count = (selector: string): number => document.querySelectorAll(selector).length;
 
+/** This function gives the count of all the rows of a list, from the `aria-setsize` of its first rendered row, or 0. */
+const setSize = (selector: string): number => Number(document.querySelector(selector)?.getAttribute("aria-setsize") ?? 0);
+
 describe("the downloads of the views", () => {
   it("saves the log records of the logs view", async () => {
     mount({ tab: "logs" });
     const { lines, json } = await download("logs");
     expect(lines[0]).toBe("time,service,severity,severityNumber,body,traceId,spanId,scope,attributes,resource");
-    const records = count('[aria-label="Log records"] > li');
+    // The list renders only the rows near its scroll place: each row tells the count of all the rows.
+    const records = setSize('[aria-label="Log records"] > li');
     expect(records).toBeGreaterThan(0);
     expect(json).toHaveLength(records);
   });
@@ -109,8 +113,10 @@ describe("the downloads of the views", () => {
   it("saves the traces of the search", async () => {
     mount({ tab: "traces" });
     const { lines, json } = await download("traces");
-    expect(json).toHaveLength(count("li[data-trace]"));
-    expect(lines).toHaveLength(count("li[data-trace]") + 1);
+    const traces = setSize("li[data-trace]");
+    expect(traces).toBeGreaterThan(0);
+    expect(json).toHaveLength(traces);
+    expect(lines).toHaveLength(traces + 1);
   });
 
   it("saves the matched spans of a TraceQL query", async () => {
