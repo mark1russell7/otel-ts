@@ -27,7 +27,7 @@ import {
   type TabId,
   type ThemeMode,
 } from "./model.ts";
-import { colorsOf, timeText, useLoad, usePages, useTail, useWidth } from "./shared.ts";
+import { BOX_SIZING, colorsOf, timeText, useLoad, usePages, useTail, useWidth } from "./shared.ts";
 import { OlderButton } from "./older-button.tsx";
 import { TAIL_CAP } from "./tail.ts";
 import { FilterValue, LinkButton, Pairs, ResourceBlock, type Pair } from "./details.tsx";
@@ -476,17 +476,6 @@ const LogDetails = ({ row, theme, narrow, onTrace, onFilter }: DetailsProps): Re
 };
 
 /** The tab of a view that comes in a next version */
-/**
- * The parts of the global styles of Grafana that @grafana/ui assumes, only inside the root of the views. The first is
- * border-box sizing. The second makes buttons take the text color of their parent: the legend items are buttons.
- * `:where` gives the rules no specificity, so each class of @grafana/ui wins over them.
- */
-const BOX_SIZING = [
-  ":where([data-otel-sink-ui]), :where([data-otel-sink-ui]) *, :where([data-otel-sink-ui]) *::before, :where([data-otel-sink-ui]) *::after { box-sizing: border-box; }",
-  ":where([data-otel-sink-ui]) :where(button) { color: inherit; font: inherit; }",
-  ':where([data-otel-sink-ui]) [data-testid="log-volume"] .u-over { cursor: pointer; }',
-].join("\n");
-
 /** The page: the frame and the selected view */
 export const App = (props: AppProps): ReactNode => {
   const { query: pageQuery, mode: initialMode = "dark", now = Date.now, tab: initialTab, trace, saved, span, logql, promql, traceql, onLink } = props;

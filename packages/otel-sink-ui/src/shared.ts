@@ -172,3 +172,14 @@ export const rangeText = ({ fromMs, toMs }: TimeRange): string => {
   };
   return `${text(fromMs)} – ${text(toMs)}`;
 };
+
+/**
+ * The parts of the global styles of Grafana that @grafana/ui assumes, only inside the root of the views. The first is
+ * border-box sizing. The second makes buttons take the text color of their parent: the legend items are buttons.
+ * `:where` gives the rules no specificity, so each class of @grafana/ui wins over them.
+ */
+export const BOX_SIZING: string = [
+  ":where([data-otel-sink-ui]), :where([data-otel-sink-ui]) *, :where([data-otel-sink-ui]) *::before, :where([data-otel-sink-ui]) *::after { box-sizing: border-box; }",
+  ":where([data-otel-sink-ui]) :where(button) { color: inherit; font: inherit; }",
+  ':where([data-otel-sink-ui]) [data-testid="log-volume"] .u-over { cursor: pointer; }',
+].join("\n");

@@ -3,8 +3,8 @@
 // a PNG of each view (the logs, the trace search, one failed trace with its span details, events and links) to the folder of its
 // argument. It also shows the series of a LogQL metric query and the problem of a refused LogQL query. In the metrics
 // view, it shows the series of a PromQL query and the problem of a refused PromQL query. In the saved view "TraceQL", it
-// shows the traces of a TraceQL query and the problem of a refused one. It opens a shareable link too. It fails in
-// these conditions:
+// shows the traces of a TraceQL query and the problem of a refused one. It opens a shareable link too. It opens the
+// sample dashboard with one panel of each panel type, in a taller screen. It fails in these conditions:
 //
 // - a view does not render;
 // - the page does not open the view of the link, or does not write its view into the URL;
@@ -182,7 +182,12 @@ const VIEWS: readonly { readonly name: GateView; readonly search: string }[] = [
   { name: "profiles", search: "&tab=profiles" },
   // A shareable link: the page opens its tab, service and range, and writes its full view back into the URL.
   { name: "link", search: `&${linkSearch(GATE_LINK)}` },
+  // The sample dashboard: a panel of each panel type, on the page dashboard.html
+  { name: "dashboard", search: "" },
 ];
+
+/** The height of the screen of a view. The dashboard is taller than the views, so its screen shows each of its panels. */
+const heightOf = (view: GateView, width: number, height: number): number => (view !== "dashboard" ? height : width >= 1000 ? 2600 : 7600);
 
 /** The paths that the page asked for and the server did not have */
 const missing = new Set<string>();
@@ -197,7 +202,8 @@ const server = createServer((req, res) => {
     const view = VIEWS.find((v) => v.name === url.searchParams.get("view")) ?? VIEWS[0];
     if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) return void res.writeHead(400).end();
     res.writeHead(200, { "content-type": "text/html", "content-security-policy": POLICY });
-    return void res.end(framePage(`/demo.html?mode=${mode}&now=${NOW}${view?.search ?? ""}`, width, height));
+    const page = view?.name === "dashboard" ? "dashboard.html" : "demo.html";
+    return void res.end(framePage(`/${page}?mode=${mode}&now=${NOW}${view?.search ?? ""}`, width, height));
   }
   const path = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, "");
   const file = join(root, path === "" ? "demo.html" : path);
@@ -208,7 +214,7 @@ const server = createServer((req, res) => {
     return;
   }
   let body = readFileSync(file);
-  if (file.endsWith("demo.html")) body = Buffer.from(String(body).replace("<body>", `<body>${CATCHER}`));
+  if (file.endsWith("demo.html") || file.endsWith("dashboard.html")) body = Buffer.from(String(body).replace("<body>", `<body>${CATCHER}`));
   res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "content-security-policy": POLICY });
   res.end(body);
 });
@@ -219,11 +225,12 @@ const problems: string[] = [];
 const report: string[] = [];
 mkdirSync(out, { recursive: true });
 try {
-  for (const [width, height] of [
+  for (const [width, screen] of [
     [1280, 1200],
     [390, 1500],
   ] as const) {
     for (const [mode, view] of ["dark", "light"].flatMap((m) => VIEWS.map((v) => [m, v.name] as const))) {
+      const height = heightOf(view, width, screen);
       const url = `http://127.0.0.1:${port}/gate-frame.html?w=${width}&h=${height}&mode=${mode}&view=${view}`;
       const profile = mkdtempSync(join(tmpdir(), "sink-ui-shot-"));
       const flags = ["--headless=new", "--disable-gpu", "--no-first-run", "--no-sandbox", "--hide-scrollbars", `--user-data-dir=${profile}`, `--window-size=${width},${height}`, "--virtual-time-budget=10000"];

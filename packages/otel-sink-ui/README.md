@@ -131,6 +131,69 @@ sends one TraceQL query. The options `trace`, `span`, `logql`, `promql`, `traceq
 With `promql` and no `tab`, the page opens the Metrics tab. With `saved` or `traceql` and no `tab`, the page opens the
 Traces tab.
 
+## Dashboards
+
+The entry `./dashboards` mounts a dashboard. A dashboard is data: panels on a grid of 24 columns, and rows that fold.
+Each panel has a panel type, a query and options. The form follows the JSON model of a Grafana dashboard.
+
+```js
+import { mount } from "@mark1russell7/otel-sink-ui/dashboards";
+
+const dashboard = {
+  title: "Checkout",
+  variables: { service: "checkout" },
+  refreshMs: 30000,
+  panels: [
+    { id: "lag", type: "stat", title: "Event loop lag", gridPos: { x: 0, y: 0, w: 6, h: 5 },
+      query: { lang: "promql", text: 'max(nodejs_eventloop_delay_p99{service="$service"})' },
+      options: { unit: "s", thresholds: [{ value: 0, level: "ok" }, { value: 0.1, level: "bad" }] } },
+    { type: "row", id: "logs", title: "Logs", y: 5, collapsed: false },
+    { id: "errors", type: "logs", title: "Errors", gridPos: { x: 0, y: 6, w: 24, h: 8 },
+      query: { lang: "logql", text: '{service="$service"} |= "error"' }, options: { limit: 100 } },
+  ],
+};
+
+const unmount = mount(element, { query, dashboard, range: "6h", mode: "dark" });
+```
+
+The panel types have the ids of the panel types of Grafana:
+
+- `timeseries` and `barchart` draw with the TimeSeries of @grafana/ui. `stat` draws with BigValue, `bargauge` with
+  BarGauge and `table` with Table.
+- @grafana/ui has no component for `gauge`, `piechart`, `state-timeline`, `status-history`, `heatmap`, `histogram`,
+  `xychart` and `nodeGraph`. These types draw SVG with the colors of the Grafana theme.
+- `logs` shows the records of a LogQL log query, `traces` the traces of a search, and `flamegraph` the CPU profiles of
+  the time range. `text` shows a small part of Markdown as text, never as HTML. A link goes only to an `http`, `https`,
+  `/` or `#` address.
+
+The root entry has the catalog of the panel types (`PANEL_TYPES`). Each record has a name, the data that it reads, the
+JSON Schema of its options and its default options. A color of a status level always shows with its word: OK, Warning
+or Bad.
+
+The parts of a dashboard:
+
+- A query names a variable as `$name` or `${name}`. The variable `service` is also the service of the traces and of the
+  flame graph.
+- The button on the title of a row folds the row. A folded row keeps its panels in its field `panels`.
+- The edit mode (the button Edit, or the option `editing`) adds a picker of the type to each panel. A new type keeps
+  the query, the place and each option that the new type has.
+- `onChange` gets the dashboard after a fold or a change of type, so the page can save it.
+- The time range is an input: the id of a preset or `{ fromMs, toMs }`. The time picker of the frame is not part of
+  this entry.
+
+The query function of a dashboard gets a third argument: `{ traceparent, panel }`. Each call of a panel has its own
+W3C `traceparent`. Send it as the header `traceparent`, so the sink and the page join one trace. The option
+`traceparent` gives the context of each call, for example a child of the span of the page. Without it, each call starts
+a new trace. A failed read shows as a record with the problem, the route and the trace id of the call. The option
+`onFailure` gets each record, so the page can log it with its trace.
+
+The auto refresh (`refreshMs`) does not refresh while a panel loads. It pauses while the page is hidden, and it
+refreshes at once when the page shows again.
+
+The demo page `dist/bundle/dashboard.html` shows the sample dashboard (`sampleDashboard`) with one panel of each type:
+`?mode=light`, `?range=6h` and `?edit=1` change it. The bench case of the draw of 12 panels runs with
+`vitest bench --run src/dashboard-draw.bench.ts`.
+
 ## Shareable link
 
 The URL of the demo is a shareable link of the view. `?service=<name>` and `?range=15m|1h|6h|24h|7d` set the service and
@@ -190,6 +253,8 @@ page has the policy of a site page. The CI fails in these conditions:
   a query, and the problem of a refused query with its mark. The TraceQL view must show its traces, their matched spans
   and the fields of `select`, and the problem of a refused query with its mark. The profiles view must show the flame graph and its
   functions.
+- a panel of the sample dashboard does not draw, or fails. The dashboard opens in a taller screen, so the screenshot
+  shows each panel type.
 - the page is wider than its screen, or a form control is wider than its box.
 - the page asks for a file that the bundle does not have.
 - the page makes a request to another origin.

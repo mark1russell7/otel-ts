@@ -1,0 +1,167 @@
+// @vitest-environment happy-dom
+/**
+ * The UI test of a dashboard: the sample dashboard draws a panel of each panel type. A failed read shows the record of
+ * the failure with its trace, each call gets a trace context, the picker of the edit mode changes the type of a panel,
+ * and a row folds. happy-dom has no layout and no canvas, so the test gives the sizes and a canvas that draws nothing.
+ */
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { isRow, traceIdsOf, type Dashboard, type DashboardQuery, type PanelFailure, type QueryCall } from "./dashboard.ts";
+import { DashboardPage } from "./dashboards.tsx";
+import type { SinkParams, SinkRoute } from "./model.ts";
+import { PANEL_TYPE_IDS, type PanelTypeId } from "./panel-types.ts";
+import { sampleDashboard } from "./sample-dashboard.ts";
+import { sampleQuery } from "./sample.ts";
+import { stubLayout } from "../test/dom-stubs.ts";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const NOW = Date.UTC(2026, 11, 5, 15, 0, 0);
+
+beforeAll(() => stubLayout(1280));
+afterAll(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+/** This function waits until `find` gives a value, and lets React apply each answer. */
+const until = async <T>(find: () => T | null | undefined | false, what: string): Promise<T> => {
+  for (let i = 0; i < 300; i++) {
+    const found = find();
+    if (found !== null && found !== undefined && found !== false) return found;
+    await act(() => new Promise((ok) => setTimeout(ok, 10)));
+  }
+  throw new Error(`${what} did not come. The page is: ${document.body.textContent?.slice(0, 400)}`);
+};
+
+/** This function renders a dashboard page and gives the function that removes it. */
+const render = (props: Parameters<typeof DashboardPage>[0]): (() => void) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  let root: Root | undefined = createRoot(container);
+  act(() => root?.render(createElement(DashboardPage, props)));
+  return () => {
+    act(() => root?.unmount());
+    root = undefined;
+    container.remove();
+  };
+};
+
+/** The part of the draw of each panel type that shows that the panel drew its data */
+const DRAWN: Readonly<Record<PanelTypeId, string>> = {
+  timeseries: ".u-over",
+  barchart: ".u-over",
+  stat: "[data-stat]",
+  gauge: "[data-gauge] [data-share]",
+  bargauge: "[data-bar]",
+  table: '[role="table"], [role="grid"]',
+  piechart: "[data-slice]",
+  "state-timeline": "[data-run]",
+  "status-history": "[data-cell]",
+  heatmap: "[data-heat]",
+  histogram: "[data-bin]",
+  xychart: "[data-xy] circle",
+  nodeGraph: "[data-edge]",
+  logs: "[data-log]",
+  traces: "[data-trace]",
+  flamegraph: "[data-frame]",
+  text: "[data-markdown] a[href]",
+};
+
+describe("the sample dashboard", () => {
+  const calls: { route: SinkRoute; params: SinkParams; call: QueryCall }[] = [];
+  let remove: (() => void) | undefined;
+  beforeAll(() => {
+    const sample = sampleQuery(NOW);
+    const query: DashboardQuery = (route, params, call) => {
+      calls.push({ route, params, call });
+      return sample(route, params);
+    };
+    remove = render({ query, dashboard: sampleDashboard(), now: () => NOW, mode: "dark" });
+  });
+  afterAll(() => remove?.());
+
+  it.each(PANEL_TYPE_IDS)("draws the panel of the type %s", async (type) => {
+    const panel = await until(() => document.querySelector(`[data-type="${type}"][data-state="done"]`), `the panel ${type}`);
+    // The Table of @grafana/ui loads its code after the first render.
+    expect(await until(() => panel.querySelector(DRAWN[type]), `the draw of ${type}`)).not.toBeNull();
+  });
+
+  it("gives each call a trace context of its own, and no panel fails", async () => {
+    await until(() => document.querySelectorAll('[data-state="done"]').length >= 17, "each panel");
+    expect(document.querySelector('[data-state="failed"]')).toBeNull();
+    // Each panel but the text panel reads data.
+    expect(calls.length).toBeGreaterThanOrEqual(16);
+    for (const { call } of calls) expect(traceIdsOf(call.traceparent)).toBeDefined();
+    expect(new Set(calls.map((c) => c.call.traceparent)).size).toBe(calls.length);
+  });
+
+  it("does not draw the panels of a folded row", () => {
+    expect(document.querySelector('[data-panel="folded-delay"]')).toBeNull();
+    expect(document.querySelector('[data-section="folded"] button[aria-expanded="false"]')?.textContent).toContain("1 panel");
+  });
+
+  it("gives the levels of a state with their words, not only a color", () => {
+    const words = document.querySelector('[data-type="state-timeline"] [aria-label="Levels"]')?.textContent ?? "";
+    expect(words).toMatch(/OK|Warning|Bad/);
+  });
+});
+
+describe("a failed read", () => {
+  it("shows the record of the failure with the trace of the call, and gives it to the page", async () => {
+    const traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+    const failures: PanelFailure[] = [];
+    const query: DashboardQuery = async () => {
+      throw { problems: ["the query has a bad label"], position: 6 };
+    };
+    const dashboard = { title: "T", panels: [{ id: "p", type: "stat", title: "Calls", gridPos: { x: 0, y: 0, w: 6, h: 4 }, query: { lang: "promql", text: "up{x}" } }] };
+    const remove = render({ query, dashboard, traceparent: () => traceparent, onFailure: (f) => failures.push(f), now: () => NOW });
+    try {
+      const shown = await until(() => document.querySelector<HTMLElement>('[data-testid="panel-failure"]'), "the failure");
+      expect(shown.dataset["trace"]).toBe("0af7651916cd43dd8448eb211c80319c");
+      expect(shown.textContent).toContain("the query has a bad label");
+      expect(shown.textContent).toContain("promql");
+      expect(failures).toEqual([expect.objectContaining({ kind: "panel-failure", panel: "p", message: "the query has a bad label", position: 6, traceId: "0af7651916cd43dd8448eb211c80319c" })]);
+    } finally {
+      remove();
+    }
+  });
+});
+
+describe("the edit mode", () => {
+  it("changes the type of a panel with the picker, and keeps its query", async () => {
+    const changes: Dashboard[] = [];
+    const dashboard = { title: "T", panels: [{ id: "p", type: "stat", title: "Busy", gridPos: { x: 0, y: 0, w: 12, h: 6 }, query: { lang: "promql", text: "max(nodejs_eventloop_utilization)" } }] };
+    const remove = render({ query: sampleQuery(NOW), dashboard, editing: true, onChange: (d) => changes.push(d), now: () => NOW });
+    try {
+      const open = await until(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Type: Stat"), "the picker");
+      await act(async () => open.click());
+      const gauge = await until(() => document.querySelector<HTMLElement>('[role="radiogroup"] [data-pick="gauge"]'), "the type list");
+      expect(document.querySelectorAll('[role="radio"]').length).toBe(PANEL_TYPE_IDS.length);
+      await act(async () => gauge.click());
+      await until(() => document.querySelector('[data-panel="p"][data-type="gauge"][data-state="done"] [data-gauge]'), "the gauge");
+      const [last] = changes.slice(-1);
+      expect(last?.panels[0]).toMatchObject({ id: "p", type: "gauge", query: { lang: "promql", text: "max(nodejs_eventloop_utilization)" }, options: { min: 0, max: 1, reduce: "last" } });
+    } finally {
+      remove();
+    }
+  });
+
+  it("folds a row and opens it again", async () => {
+    const changes: Dashboard[] = [];
+    const remove = render({ query: sampleQuery(NOW), dashboard: sampleDashboard(), onChange: (d) => changes.push(d), now: () => NOW });
+    try {
+      const title = await until(() => document.querySelector<HTMLElement>('[data-section="memory"] button[aria-expanded="true"]'), "the row title");
+      expect(document.querySelector('[data-panel="heap"]')).not.toBeNull();
+      await act(async () => title.click());
+      expect(document.querySelector('[data-panel="heap"]')).toBeNull();
+      const row = changes.at(-1)?.panels.find((item) => item.id === "memory");
+      expect(row !== undefined && isRow(row) && row.collapsed && row.panels.length).toBe(5);
+      await act(async () => document.querySelector<HTMLElement>('[data-section="memory"] button')?.click());
+      await until(() => document.querySelector('[data-panel="heap"]'), "the panels of the open row");
+    } finally {
+      remove();
+    }
+  });
+});
