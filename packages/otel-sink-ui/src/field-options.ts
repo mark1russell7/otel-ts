@@ -67,10 +67,17 @@ export const PANEL_UNITS: readonly PanelUnit[] = [
 /** This function gives the unit of an id, or undefined for a unit that is not in `PANEL_UNITS`. */
 export const panelUnit = (id: string): PanelUnit | undefined => PANEL_UNITS.find((unit) => unit.id === id);
 
+/** The rule of a text of a number that is zero after the rounding, for example `0`, `0.00` or `0 ms` */
+const ZERO = /^0(?:\.0*)?(?:\D|$)/;
+
+/** This function puts a minus sign before the text of the size of a negative number. A size that rounds to zero gets no sign. */
+const signed = (text: string, negative: boolean): string => (negative && !ZERO.test(text) ? `-${text}` : text);
+
 /** This function writes a number with `digits` decimal places, or with a choice by its size when `digits` is undefined. */
 const plain = (value: number, digits: number | undefined): string => {
-  const auto = Math.abs(value) >= 100 ? 0 : Math.abs(value) >= 1 ? 2 : 3;
-  return value.toLocaleString("en-US", digits === undefined ? { maximumFractionDigits: auto } : { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const size = Math.abs(value);
+  const auto = size >= 100 ? 0 : size >= 1 ? 2 : 3;
+  return signed(size.toLocaleString("en-US", digits === undefined ? { maximumFractionDigits: auto } : { minimumFractionDigits: digits, maximumFractionDigits: digits }), value < 0);
 };
 
 /** The prefixes of the unit `short` */
@@ -101,10 +108,12 @@ export const formatUnit = (value: number, unitId: string | undefined, decimals?:
     const scale = digits === undefined ? unit.scale : withDigits(unit.scale, digits);
     const amount = unit.quantity === unit.to ? quantity(value, unit.to) : convert(quantity(value, unit.quantity), unit.to);
     // A scale reads sizes, so a negative amount shows as its size with a minus sign.
-    const text = formatOnScale(amount.value < 0 ? quantity(-amount.value, unit.to) : amount, scale);
-    return amount.value < 0 ? `-${text}` : text;
+    return signed(formatOnScale(quantity(Math.abs(amount.value), unit.to), scale), amount.value < 0);
   }
-  if (unit.factor !== undefined) return format(quantity(value * unit.factor, "%"), { digits: digits ?? (Math.abs(value * unit.factor) >= 100 ? 0 : 1) });
+  if (unit.factor !== undefined) {
+    const size = Math.abs(value * unit.factor);
+    return signed(format(quantity(size, "%"), { digits: digits ?? (size >= 100 ? 0 : 1) }), value < 0);
+  }
   if (unit.short === true) {
     const found = SHORT.find(([size]) => Math.abs(value) >= size);
     return found === undefined ? plain(value, digits) : `${plain(value / found[0], digits ?? 1)}${found[1]}`;

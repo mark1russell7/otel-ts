@@ -509,6 +509,11 @@ export const transformFrames = (frames: readonly PanelFrame[], steps: readonly T
 
 const isCalc = (value: unknown): value is FieldCalc => (FIELD_CALCS as readonly unknown[]).includes(value);
 const names = (value: unknown, key: string): string[] => [...(arrayOf(value, key, readText) ?? [])].filter((name) => name !== "");
+/** This function gives the flag `key` of the options when it is a boolean, so a read keeps the options as they are. */
+const flag = (options: unknown, key: string): Readonly<Record<string, boolean>> => {
+  const value = booleanOf(options, key);
+  return value === undefined ? {} : { [key]: value };
+};
 const oneOf = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T => ((allowed as readonly unknown[]).includes(value) ? (value as T) : fallback);
 
 /** This function reads the options of one transformation, or gives undefined for options that the transformation cannot use. */
@@ -516,7 +521,7 @@ const readOptions = (id: TransformId, options: unknown): Transformation | undefi
   switch (id) {
     case "reduce": {
       const calcs = [...(readArray(fieldOf(options, "calcs"), (v) => (isCalc(v) ? v : undefined)) ?? [])];
-      return calcs.length === 0 ? undefined : { id, options: { calcs, labels: booleanOf(options, "labels") === true } };
+      return calcs.length === 0 ? undefined : { id, options: { calcs, ...flag(options, "labels") } };
     }
     case "filterByValue": {
       const conditions = [
@@ -552,7 +557,7 @@ const readOptions = (id: TransformId, options: unknown): Transformation | undefi
     }
     case "calculateField": {
       const alias = textOf(options, "alias");
-      const common = { ...(alias === undefined || alias === "" ? {} : { alias }), replace: booleanOf(options, "replace") === true };
+      const common = { ...(alias === undefined || alias === "" ? {} : { alias }), ...flag(options, "replace") };
       if (fieldOf(options, "mode") === "binary") {
         const left = textOf(options, "left");
         const right = fieldOf(options, "right");
@@ -567,7 +572,7 @@ const readOptions = (id: TransformId, options: unknown): Transformation | undefi
     }
     case "sortBy": {
       const field = textOf(options, "field");
-      return field === undefined || field === "" ? undefined : { id, options: { field, desc: booleanOf(options, "desc") === true } };
+      return field === undefined || field === "" ? undefined : { id, options: { field, ...flag(options, "desc") } };
     }
     case "limit": {
       const count = numberOf(options, "count");
