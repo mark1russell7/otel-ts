@@ -190,8 +190,9 @@ The parts of the editor:
 - Query: the language (PromQL, LogQL or TraceQL), the text and the example queries. The editor checks the text at
   each key: brackets and quotes that do not close, label matchers, ranges, unknown functions and a LogQL query with no
   stream selector. The sink still does the full parse. A `traces` panel with a TraceQL query reads the route `traceql`.
-- Transformations: `reduce`, `filterByValue`, `organize`, `groupBy`, `join`, `calculateField`, `sortBy` and `limit`,
-  with the ids and the options of Grafana. Each one has a form. A switch turns a step off, and the arrows change the
+- Transformations: `reduce`, `filterByValue`, `organize`, `groupBy`, `joinByField`, `calculateField`, `sortBy` and
+  `limit`, with the ids of Grafana. The reader of a panel also reads the option shapes of Grafana (for example
+  `reducers`, `excludeByName`, `sort` and `limitField`), and it reports each part that it cannot use. Each transformation has a form. A switch turns a step off, and the arrows change the
   order. The series of a panel are the series after the transformations. A `table` shows the frame of the
   transformations.
 - Panel: the title, the description, the type and the options of the type, from the JSON Schema of the catalog.

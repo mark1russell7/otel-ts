@@ -2,10 +2,12 @@
  * The transformations of the data of a panel, as data, with no React and no browser API. A panel turns its answer into
  * frames. A frame is a table: a list of fields, and each field is a column of values. The panel applies its list of
  * transformations in order: reduce, filter by value, organize, group by, join, calculate a field, sort and limit. These
- * are the transformations of the panel editor of Grafana, with the same ids. A transformation with `disabled: true`
- * stays in the list and changes nothing. Each transformation gives new frames and does not change its input.
+ * are transformations of the panel editor of Grafana, with the same ids. The options of each transformation have a
+ * shape of this module. `readTransformations` reads this shape and also the option shapes of Grafana, so the JSON of a
+ * Grafana panel keeps its transformations. A transformation with `disabled: true` stays in the list and changes
+ * nothing. Each transformation gives new frames and does not change its input.
  */
-import { arrayOf, booleanOf, fieldOf, isRecord, numberOf, readArray, readText, recordOf, textOf } from "@mark1russell7/optional/read";
+import { arrayOf, booleanOf, fieldOf, isRecord, readArray, readText, recordOf, textOf } from "@mark1russell7/optional/read";
 import { mean, median, quantile } from "@mark1russell7/rigor-statistics";
 import type { PanelAnswer } from "./dashboard.ts";
 import type { SeriesRow } from "./model.ts";
@@ -82,7 +84,7 @@ export interface TransformOptions {
   /** One row for each group of equal values of the fields of `by`, with each field of `aggregate` reduced by its calculation */
   readonly groupBy: { readonly by: readonly string[]; readonly aggregate: readonly { readonly field: string; readonly calc: FieldCalc }[] };
   /** One frame of all frames, with one row for each value of the field `field`. With no field, the key is the time field. */
-  readonly join: { readonly field?: string | undefined; readonly mode: "outer" | "inner" };
+  readonly joinByField: { readonly field?: string | undefined; readonly mode: "outer" | "inner" };
   /** A new field: two fields or a field and a number (`binary`), or a calculation over the number fields of each row (`row`) */
   readonly calculateField:
     | { readonly mode: "binary"; readonly left: string; readonly op: BinaryOp; readonly right: string | number; readonly alias?: string | undefined; readonly replace?: boolean | undefined }
@@ -94,7 +96,7 @@ export interface TransformOptions {
 }
 
 /** The ids of the transformations, in the order of the list "Add a transformation" */
-export const TRANSFORM_IDS = ["reduce", "filterByValue", "organize", "groupBy", "join", "calculateField", "sortBy", "limit"] as const;
+export const TRANSFORM_IDS = ["reduce", "filterByValue", "organize", "groupBy", "joinByField", "calculateField", "sortBy", "limit"] as const;
 
 /** One id of `TRANSFORM_IDS` */
 export type TransformId = (typeof TRANSFORM_IDS)[number];
@@ -108,7 +110,7 @@ export const TRANSFORM_TITLES: Readonly<Record<TransformId, { readonly title: st
   filterByValue: { title: "Filter by value", hint: "Keep or drop the rows that agree with conditions" },
   organize: { title: "Organize fields", hint: "Hide, rename and order the fields" },
   groupBy: { title: "Group by", hint: "One row for each group of equal values, with calculations of the other fields" },
-  join: { title: "Join by field", hint: "One table of all series, with one row for each time or value" },
+  joinByField: { title: "Join by field", hint: "One table of all series, with one row for each time or value" },
   calculateField: { title: "Add field from calculation", hint: "A new field from two fields, or from a calculation over each row" },
   sortBy: { title: "Sort by", hint: "The rows in the order of one field" },
   limit: { title: "Limit", hint: "Only the first rows" },
@@ -120,7 +122,7 @@ export const NEW_TRANSFORM: Readonly<Record<TransformId, Transformation>> = {
   filterByValue: { id: "filterByValue", options: { type: "include", match: "any", conditions: [{ field: "Value", op: "greater", value: 0 }] } },
   organize: { id: "organize", options: { exclude: [], rename: {}, order: [] } },
   groupBy: { id: "groupBy", options: { by: ["Field"], aggregate: [{ field: "Last", calc: "sum" }] } },
-  join: { id: "join", options: { mode: "outer" } },
+  joinByField: { id: "joinByField", options: { mode: "outer" } },
   calculateField: { id: "calculateField", options: { mode: "row", calc: "sum", alias: "Total" } },
   sortBy: { id: "sortBy", options: { field: "Value", desc: true } },
   limit: { id: "limit", options: { count: 10 } },
@@ -370,7 +372,7 @@ const groupFrames = (frames: readonly PanelFrame[], options: TransformOptions["g
     return { name: frame.name, fields };
   });
 
-const joinFrames = (frames: readonly PanelFrame[], options: TransformOptions["join"]): PanelFrame[] => {
+const joinFrames = (frames: readonly PanelFrame[], options: TransformOptions["joinByField"]): PanelFrame[] => {
   if (frames.length <= 1) return [...frames];
   const keyOf = (frame: PanelFrame): FrameField | undefined => (options.field === undefined || options.field === "" ? frame.fields.find((f) => f.type === "time") : fieldNamed(frame, options.field));
   const maps = frames.flatMap((frame) => {
@@ -489,7 +491,7 @@ export const applyTransformation = (frames: readonly PanelFrame[], step: Transfo
       return organizeFrames(frames, step.options);
     case "groupBy":
       return groupFrames(frames, step.options);
-    case "join":
+    case "joinByField":
       return joinFrames(frames, step.options);
     case "calculateField":
       return calculateFrames(frames, step.options);
@@ -509,77 +511,189 @@ export const transformFrames = (frames: readonly PanelFrame[], steps: readonly T
 
 const isCalc = (value: unknown): value is FieldCalc => (FIELD_CALCS as readonly unknown[]).includes(value);
 const names = (value: unknown, key: string): string[] => [...(arrayOf(value, key, readText) ?? [])].filter((name) => name !== "");
-/** This function gives the flag `key` of the options when it is a boolean, so a read keeps the options as they are. */
-const flag = (options: unknown, key: string): Readonly<Record<string, boolean>> => {
+/** This function gives the flag `key` of the options as the flag `to` when it is a boolean, so a read keeps the options as they are. */
+const flag = (options: unknown, key: string, to: string = key): Readonly<Record<string, boolean>> => {
   const value = booleanOf(options, key);
-  return value === undefined ? {} : { [key]: value };
+  return value === undefined ? {} : { [to]: value };
 };
 const oneOf = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T => ((allowed as readonly unknown[]).includes(value) ? (value as T) : fallback);
+const isFilterOp = (value: unknown): value is FilterOp => (FILTER_OPS as readonly unknown[]).includes(value);
+const isBinaryOp = (value: unknown): value is BinaryOp => (BINARY_OPS as readonly unknown[]).includes(value);
 
-/** This function reads the options of one transformation, or gives undefined for options that the transformation cannot use. */
-const readOptions = (id: TransformId, options: unknown): Transformation | undefined => {
+/** This function reads a list of calculation ids. It keeps the ids of `FIELD_CALCS` and adds a note for each other id. */
+const calcsOf = (value: unknown, notes: string[]): FieldCalc[] =>
+  (readArray(value, (item) => item) ?? []).flatMap((item) => {
+    if (isCalc(item)) return [item];
+    notes.push(`the calculation ${JSON.stringify(item)} is not in the list, so the reader skips it`);
+    return [];
+  });
+
+/** This function reads one condition of `filterByValue`, or adds a note and gives undefined. */
+const conditionOf = (field: string | undefined, op: unknown, value: unknown, notes: string[]): FilterCondition | undefined => {
+  if (field === undefined || !isFilterOp(op)) {
+    notes.push(`the condition ${JSON.stringify(op)} of the field ${JSON.stringify(field)} is not in the list, so the reader skips it`);
+    return undefined;
+  }
+  return { field, op, ...(typeof value === "number" || typeof value === "string" ? { value } : {}) };
+};
+
+/**
+ * This function reads an operand of a binary calculation of Grafana: a field name, a number, the form `{ fixed }` or
+ * the form `{ matcher: { options } }`. Grafana keeps a number as a text, so a text of a finite number gives a number.
+ */
+const grafanaOperand = (value: unknown): string | number | undefined => {
+  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
+  const text = readText(value) ?? textOf(value, "fixed") ?? textOf(fieldOf(value, "matcher"), "options");
+  if (text === undefined) return undefined;
+  const number = Number(text);
+  return Number.isFinite(number) ? number : text;
+};
+
+/** The read of the options of one transformation: the transformation, or undefined, and a note for each part that the reader skipped or changed */
+interface OptionsRead {
+  readonly read: Transformation | undefined;
+  readonly notes: readonly string[];
+}
+
+/**
+ * This function reads the options of one transformation. It reads the shape of `TransformOptions` and the option shape
+ * of Grafana. When a panel has the two shapes, the shape of `TransformOptions` comes first. The read is undefined for
+ * options that the transformation cannot use.
+ */
+const readOptions = (id: TransformId, options: unknown): OptionsRead => {
+  const notes: string[] = [];
+  const done = (read: Transformation | undefined): OptionsRead => ({ read, notes });
   switch (id) {
     case "reduce": {
-      const calcs = [...(readArray(fieldOf(options, "calcs"), (v) => (isCalc(v) ? v : undefined)) ?? [])];
-      return calcs.length === 0 ? undefined : { id, options: { calcs, ...flag(options, "labels") } };
+      // Grafana keeps the calculations in `reducers`, and the labels flag in `labelsToFields`.
+      const mode = fieldOf(options, "mode");
+      if (mode !== undefined && mode !== "seriesToRows") {
+        notes.push(`the mode ${JSON.stringify(mode)} is not supported, only "seriesToRows"`);
+        return done(undefined);
+      }
+      if (booleanOf(options, "includeTimeField") === true) notes.push("the option includeTimeField is not supported, so the reader skips it");
+      const calcs = calcsOf(fieldOf(options, "calcs") ?? fieldOf(options, "reducers"), notes);
+      return done(calcs.length === 0 ? undefined : { id, options: { calcs, ...flag(options, "labelsToFields", "labels"), ...flag(options, "labels") } });
     }
     case "filterByValue": {
-      const conditions = [
-        ...(arrayOf(options, "conditions", (item): FilterCondition | undefined => {
-          const field = textOf(item, "field");
-          const op = fieldOf(item, "op");
-          if (field === undefined || !(FILTER_OPS as readonly unknown[]).includes(op)) return undefined;
-          const value = fieldOf(item, "value");
-          return { field, op: op as FilterOp, ...(typeof value === "number" || typeof value === "string" ? { value } : {}) };
-        }) ?? []),
-      ];
-      if (conditions.length === 0) return undefined;
-      return { id, options: { type: oneOf(fieldOf(options, "type"), ["include", "exclude"], "include"), match: oneOf(fieldOf(options, "match"), ["any", "all"], "any"), conditions } };
+      const own = arrayOf(options, "conditions", (item) => conditionOf(textOf(item, "field"), fieldOf(item, "op"), fieldOf(item, "value"), notes)) ?? [];
+      // Grafana keeps the conditions in `filters`: a field name, and a matcher with its id and its options.
+      const grafana =
+        arrayOf(options, "filters", (item) => {
+          const config = fieldOf(item, "config");
+          return conditionOf(textOf(item, "fieldName"), fieldOf(config, "id"), fieldOf(fieldOf(config, "options"), "value"), notes);
+        }) ?? [];
+      const conditions = [...own, ...grafana];
+      if (conditions.length === 0) return done(undefined);
+      return done({ id, options: { type: oneOf(fieldOf(options, "type"), ["include", "exclude"], "include"), match: oneOf(fieldOf(options, "match"), ["any", "all"], "any"), conditions } });
     }
     case "organize": {
-      const rename = Object.fromEntries(Object.entries(recordOf(options, "rename") ?? {}).flatMap(([from, to]) => (typeof to === "string" ? [[from, to] as const] : [])));
-      return { id, options: { exclude: names(options, "exclude"), rename, order: names(options, "order") } };
+      // Grafana keeps the fields to hide in `excludeByName`, the new names in `renameByName` and the order in `indexByName`.
+      const exclude = names(options, "exclude");
+      for (const [name, hidden] of Object.entries(recordOf(options, "excludeByName") ?? {})) {
+        if (hidden === true && name !== "" && !exclude.includes(name)) exclude.push(name);
+        else if (typeof hidden !== "boolean") notes.push(`the value of ${JSON.stringify(name)} in excludeByName is not true or false, so the reader skips it`);
+      }
+      const rename: Record<string, string> = {};
+      for (const [from, to] of Object.entries({ ...recordOf(options, "renameByName"), ...recordOf(options, "rename") })) {
+        if (typeof to === "string") rename[from] = to;
+        else notes.push(`the new name of ${JSON.stringify(from)} is not a text, so the reader skips it`);
+      }
+      const order = names(options, "order");
+      const indexes = Object.entries(recordOf(options, "indexByName") ?? {}).flatMap(([name, at]) => {
+        if (typeof at === "number" && Number.isFinite(at)) return [{ name, at }];
+        notes.push(`the index of ${JSON.stringify(name)} in indexByName is not a number, so the reader skips it`);
+        return [];
+      });
+      for (const { name } of indexes.sort((a, b) => a.at - b.at)) if (!order.includes(name)) order.push(name);
+      if (Object.keys(recordOf(options, "includeByName") ?? {}).length > 0) notes.push("the option includeByName is not supported, so the reader skips it");
+      return done({ id, options: { exclude, rename, order } });
     }
     case "groupBy": {
       const by = names(options, "by");
-      const aggregate = [
+      const aggregate: { readonly field: string; readonly calc: FieldCalc }[] = [
         ...(arrayOf(options, "aggregate", (item) => {
           const field = textOf(item, "field");
           const calc = fieldOf(item, "calc");
           return field === undefined || !isCalc(calc) ? undefined : { field, calc };
         }) ?? []),
       ];
-      return by.length === 0 ? undefined : { id, options: { by, aggregate } };
+      // Grafana keeps one entry for each field in `fields`: the operation "groupby" or "aggregate", and the calculations
+      // of "aggregate". An entry with no operation is a field that the result does not have.
+      for (const [field, entry] of Object.entries(recordOf(options, "fields") ?? {})) {
+        const operation = fieldOf(entry, "operation");
+        if (operation === "groupby") by.push(field);
+        else if (operation === "aggregate") for (const calc of calcsOf(fieldOf(entry, "aggregations"), notes)) aggregate.push({ field, calc });
+        else if (operation !== null && operation !== undefined) notes.push(`the operation ${JSON.stringify(operation)} of the field ${JSON.stringify(field)} is not supported, so the reader skips it`);
+      }
+      return done(by.length === 0 ? undefined : { id, options: { by, aggregate } });
     }
-    case "join": {
-      const field = textOf(options, "field");
-      return { id, options: { mode: oneOf(fieldOf(options, "mode"), ["outer", "inner"], "outer"), ...(field === undefined || field === "" ? {} : { field }) } };
+    case "joinByField": {
+      // Grafana names the key field `byField`.
+      const field = textOf(options, "field") ?? textOf(options, "byField");
+      const mode = fieldOf(options, "mode");
+      if (mode !== undefined && mode !== "outer" && mode !== "inner") notes.push(`the mode ${JSON.stringify(mode)} is not supported, so the reader uses "outer"`);
+      return done({ id, options: { mode: oneOf(mode, ["outer", "inner"], "outer"), ...(field === undefined ? {} : { field }) } });
     }
     case "calculateField": {
+      // Grafana names the flag `replaceFields`, keeps the operands of the mode "binary" in `binary` and the calculation of
+      // the mode "reduceRow" in `reduce`. With no mode, the mode of Grafana is "reduceRow".
       const alias = textOf(options, "alias");
-      const common = { ...(alias === undefined || alias === "" ? {} : { alias }), ...flag(options, "replace") };
-      if (fieldOf(options, "mode") === "binary") {
-        const left = textOf(options, "left");
-        const right = fieldOf(options, "right");
-        const op = fieldOf(options, "op");
-        if (left === undefined || !(BINARY_OPS as readonly unknown[]).includes(op)) return undefined;
-        if (!(typeof right === "string" && right !== "") && !(typeof right === "number" && Number.isFinite(right))) return undefined;
-        return { id, options: { mode: "binary", left, op: op as BinaryOp, right, ...common } };
+      const common = { ...(alias === undefined ? {} : { alias }), ...flag(options, "replaceFields", "replace"), ...flag(options, "replace") };
+      const mode = fieldOf(options, "mode");
+      if (mode === "binary") {
+        const binary = recordOf(options, "binary");
+        const left = binary === undefined ? textOf(options, "left") : grafanaOperand(fieldOf(binary, "left"));
+        const op = binary === undefined ? fieldOf(options, "op") : fieldOf(binary, "operator");
+        const ownRight = fieldOf(options, "right");
+        const right = binary !== undefined ? grafanaOperand(fieldOf(binary, "right")) : (typeof ownRight === "string" && ownRight !== "") || (typeof ownRight === "number" && Number.isFinite(ownRight)) ? ownRight : undefined;
+        if (typeof left !== "string" || right === undefined || !isBinaryOp(op)) {
+          notes.push("a binary calculation needs a left field, the operator +, -, * or /, and a right field or number");
+          return done(undefined);
+        }
+        return done({ id, options: { mode: "binary", left, op, right, ...common } });
       }
-      const calc = fieldOf(options, "calc");
-      const fields = names(options, "fields");
-      return isCalc(calc) ? { id, options: { mode: "row", calc, ...(fields.length === 0 ? {} : { fields }), ...common } } : undefined;
+      if (mode === undefined || mode === "row" || mode === "reduceRow") {
+        const reduce = recordOf(options, "reduce");
+        const calc = reduce === undefined ? fieldOf(options, "calc") : fieldOf(reduce, "reducer");
+        const fields = reduce === undefined ? names(options, "fields") : names(reduce, "include");
+        if (!isCalc(calc)) {
+          notes.push(`the calculation ${JSON.stringify(calc)} is not in the list`);
+          return done(undefined);
+        }
+        return done({ id, options: { mode: "row", calc, ...(fields.length === 0 ? {} : { fields }), ...common } });
+      }
+      notes.push(`the mode ${JSON.stringify(mode)} is not supported, only "binary" and "reduceRow"`);
+      return done(undefined);
     }
     case "sortBy": {
       const field = textOf(options, "field");
-      return field === undefined || field === "" ? undefined : { id, options: { field, ...flag(options, "desc") } };
+      if (field !== undefined) return done({ id, options: { field, ...flag(options, "desc") } });
+      // Grafana keeps a list of sort fields in `sort`. The transformation sorts by one field: the first.
+      const sort =
+        arrayOf(options, "sort", (item) => {
+          const name = textOf(item, "field");
+          return name === undefined ? undefined : { field: name, ...flag(item, "desc") };
+        }) ?? [];
+      if (sort.length > 1) notes.push(`the panel sorts by ${sort.length} fields, and the reader keeps only the first`);
+      const first = sort[0];
+      return done(first === undefined ? undefined : { id, options: first });
     }
     case "limit": {
-      const count = numberOf(options, "count");
-      return count === undefined || !Number.isFinite(count) ? undefined : { id, options: { count: Math.min(LIMIT_MAX, Math.max(0, Math.floor(count))) } };
+      // Grafana names the count `limitField`, and it can keep the count as a text.
+      const raw = fieldOf(options, "count") ?? fieldOf(options, "limitField");
+      const count = typeof raw === "number" ? raw : typeof raw === "string" && raw.trim() !== "" ? Number(raw) : Number.NaN;
+      if (!Number.isFinite(count)) {
+        notes.push(`the count ${JSON.stringify(raw)} is not a number`);
+        return done(undefined);
+      }
+      return done({ id, options: { count: Math.min(LIMIT_MAX, Math.max(0, Math.floor(count))) } });
     }
   }
 };
+
+/** The old ids of Grafana, with the id of today */
+const OLD_IDS: Readonly<Record<string, TransformId>> = { seriesToColumns: "joinByField" };
 
 /** The read of the transformations of a panel: the transformations, and the problem of each part that the reader skipped */
 export interface TransformationsRead {
@@ -589,8 +703,10 @@ export interface TransformationsRead {
 
 /**
  * This function reads the transformations of a panel from a value, for example the field `transformations` of a panel
- * of a Grafana dashboard. It skips a transformation with an unknown id or with options that it cannot use, and it gives
- * the problem of each skipped part.
+ * of a Grafana dashboard. It reads the option shapes of this module and of Grafana (for example `reducers` of reduce,
+ * `excludeByName` of organize, `sort` of sortBy, `limitField` of limit and `byField` of joinByField). It skips a
+ * transformation with an unknown id or with options that it cannot use. It gives the problem of each skipped or
+ * changed part, for example a calculation of Grafana that `FIELD_CALCS` does not have.
  */
 export const readTransformations = (value: unknown): TransformationsRead => {
   if (value === undefined) return { transformations: [], problems: [] };
@@ -598,12 +714,14 @@ export const readTransformations = (value: unknown): TransformationsRead => {
   const problems: string[] = [];
   if (value.length > TRANSFORMS_MAX) problems.push(`the panel has ${value.length} transformations, and the reader keeps the first ${TRANSFORMS_MAX}`);
   const transformations = value.slice(0, TRANSFORMS_MAX).flatMap((item: unknown, index): Transformation[] => {
-    const id = fieldOf(item, "id");
+    const raw = fieldOf(item, "id");
+    const id = typeof raw === "string" ? (OLD_IDS[raw] ?? raw) : raw;
     if (!isRecord(item) || !(TRANSFORM_IDS as readonly unknown[]).includes(id)) {
-      problems.push(`transformation ${index + 1} has the id ${JSON.stringify(id)}, which is not in the list`);
+      problems.push(`transformation ${index + 1} has the id ${JSON.stringify(raw)}, which is not in the list`);
       return [];
     }
-    const read = readOptions(id as TransformId, fieldOf(item, "options"));
+    const { read, notes } = readOptions(id as TransformId, fieldOf(item, "options"));
+    for (const note of notes) problems.push(`transformation ${index + 1} (${String(id)}): ${note}`);
     if (read === undefined) {
       problems.push(`transformation ${index + 1} (${String(id)}) has options that it cannot use`);
       return [];

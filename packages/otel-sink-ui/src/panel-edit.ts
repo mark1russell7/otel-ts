@@ -136,7 +136,7 @@ export const TRANSFORM_FORMS: Readonly<Record<TransformId, readonly FormInput[]>
     { key: "by", label: "Group by the fields (names, comma between them)", kind: "list" },
     { key: "aggregate", label: "Calculations (field:calculation, comma between them)", kind: "pairs", pair: ":" },
   ],
-  join: [
+  joinByField: [
     { key: "mode", label: "Mode", kind: "enum", values: ["outer", "inner"] },
     { key: "field", label: "Join field (empty for the time field)", kind: "text" },
   ],

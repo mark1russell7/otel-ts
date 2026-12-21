@@ -85,7 +85,7 @@ describe("the frames of the data of a panel", () => {
   });
 
   it("gives a series for each number field of a joined frame, and a table frame with no time gives none", () => {
-    const [joined] = applyTransformation(framesOfAnswer(SERIES), { id: "join", options: { mode: "outer" } });
+    const [joined] = applyTransformation(framesOfAnswer(SERIES), { id: "joinByField", options: { mode: "outer" } });
     const series = framesToSeries(joined === undefined ? [] : [joined]);
     expect(series.map((one) => one.labels)).toEqual([{ __name__: ADD }, { __name__: READ }]);
     expect(series[1]?.points).toEqual([
@@ -161,16 +161,16 @@ describe("each transformation", () => {
   });
 
   it("join: one frame with one row for each time, outer or inner", () => {
-    const [outer] = applyTransformation(framesOfAnswer(SERIES), { id: "join", options: { mode: "outer" } });
+    const [outer] = applyTransformation(framesOfAnswer(SERIES), { id: "joinByField", options: { mode: "outer" } });
     expect(outer?.fields.map((field) => field.name)).toEqual(["Time", ADD, READ]);
     expect(column(outer, "Time")).toEqual([1000, 2000, 3000]);
     expect(column(outer, READ)).toEqual([10, null, 30]);
-    const [inner] = applyTransformation(framesOfAnswer(SERIES), { id: "join", options: { mode: "inner" } });
+    const [inner] = applyTransformation(framesOfAnswer(SERIES), { id: "joinByField", options: { mode: "inner" } });
     expect(column(inner, "Time")).toEqual([1000, 3000]);
   });
 
   it("calculateField: a field from two fields or a number, or from a calculation over the row", () => {
-    const [joined] = applyTransformation(framesOfAnswer(SERIES), { id: "join", options: { mode: "inner" } });
+    const [joined] = applyTransformation(framesOfAnswer(SERIES), { id: "joinByField", options: { mode: "inner" } });
     const base = joined === undefined ? [] : [joined];
     const [total] = applyTransformation(base, { id: "calculateField", options: { mode: "row", calc: "sum", alias: "Total" } });
     expect(column(total, "Total")).toEqual([12, 36]);
@@ -220,10 +220,87 @@ describe("the reader of the transformations", () => {
     expect(read.problems).toEqual([
       'transformation 1 has the id "pivot", which is not in the list',
       "transformation 3 has the id undefined, which is not in the list",
+      'transformation 4 (reduce): the calculation "nope" is not in the list, so the reader skips it',
       "transformation 4 (reduce) has options that it cannot use",
     ]);
     expect(readTransformations("x").problems).toEqual(["the transformations are not a list"]);
     expect(readTransformations(undefined)).toEqual({ transformations: [], problems: [] });
+  });
+
+  it("reads the option shapes of a Grafana panel", () => {
+    const read = readTransformations([
+      { id: "reduce", options: { reducers: ["lastNotNull", "max"], labelsToFields: true, mode: "seriesToRows" } },
+      { id: "filterByValue", options: { type: "exclude", match: "all", filters: [{ fieldName: "Value", config: { id: "lower", options: { value: 2 } } }] } },
+      { id: "organize", options: { excludeByName: { Time: true, Kept: false }, renameByName: { Value: "Calls" }, indexByName: { Last: 2, Field: 0, Max: 1 } } },
+      { id: "groupBy", options: { fields: { route: { operation: "groupby", aggregations: [] }, Value: { operation: "aggregate", aggregations: ["sum", "max"] }, Other: { operation: null } } } },
+      { id: "joinByField", options: { byField: "Time", mode: "inner" } },
+      { id: "seriesToColumns", options: { byField: "Time" } },
+      { id: "calculateField", options: { mode: "binary", binary: { left: "Value", operator: "*", right: "100" }, alias: "Percent", replaceFields: true } },
+      { id: "calculateField", options: { binary: { left: "A" }, reduce: { reducer: "sum", include: ["A", "B"] } } },
+      { id: "sortBy", options: { fields: {}, sort: [{ field: "Max", desc: true }] } },
+      { id: "limit", options: { limitField: 5 } },
+      { id: "limit", options: { limitField: "7" } },
+    ]);
+    expect(read.problems).toEqual([]);
+    expect(read.transformations).toEqual([
+      { id: "reduce", options: { calcs: ["lastNotNull", "max"], labels: true } },
+      { id: "filterByValue", options: { type: "exclude", match: "all", conditions: [{ field: "Value", op: "lower", value: 2 }] } },
+      { id: "organize", options: { exclude: ["Time"], rename: { Value: "Calls" }, order: ["Field", "Max", "Last"] } },
+      { id: "groupBy", options: { by: ["route"], aggregate: [{ field: "Value", calc: "sum" }, { field: "Value", calc: "max" }] } },
+      { id: "joinByField", options: { mode: "inner", field: "Time" } },
+      { id: "joinByField", options: { mode: "outer", field: "Time" } },
+      { id: "calculateField", options: { mode: "binary", left: "Value", op: "*", right: 100, alias: "Percent", replace: true } },
+      { id: "calculateField", options: { mode: "row", calc: "sum", fields: ["A", "B"] } },
+      { id: "sortBy", options: { field: "Max", desc: true } },
+      { id: "limit", options: { count: 5 } },
+      { id: "limit", options: { count: 7 } },
+    ]);
+  });
+
+  it("a Grafana panel gives the same frames as the shapes of this module", () => {
+    const grafana = readTransformations([
+      { id: "organize", options: { excludeByName: { Time: true }, renameByName: { Value: "Calls" } } },
+      { id: "sortBy", options: { sort: [{ field: "Calls", desc: true }] } },
+      { id: "limit", options: { limitField: 1 } },
+    ]);
+    const own: Transformation[] = [
+      { id: "organize", options: { exclude: ["Time"], rename: { Value: "Calls" }, order: [] } },
+      { id: "sortBy", options: { field: "Calls", desc: true } },
+      { id: "limit", options: { count: 1 } },
+    ];
+    expect(grafana.problems).toEqual([]);
+    expect(transformFrames(framesOfAnswer(SERIES), grafana.transformations)).toEqual(transformFrames(framesOfAnswer(SERIES), own));
+  });
+
+  it("reports each part of a Grafana panel that it cannot use", () => {
+    const read = readTransformations([
+      { id: "reduce", options: { reducers: ["mean", "stdDev"], mode: "seriesToRows" } },
+      { id: "reduce", options: { reducers: ["mean"], mode: "reduceFields" } },
+      { id: "organize", options: { excludeByName: { Time: "yes" }, indexByName: { Value: "first" } } },
+      { id: "sortBy", options: { sort: [{ field: "A" }, { field: "B", desc: true }] } },
+      { id: "joinByField", options: { mode: "outerTabular" } },
+      { id: "calculateField", options: { mode: "unary" } },
+      { id: "limit", options: { limitField: "$rows" } },
+    ]);
+    expect(read.transformations).toEqual([
+      { id: "reduce", options: { calcs: ["mean"] } },
+      { id: "organize", options: { exclude: [], rename: {}, order: [] } },
+      { id: "sortBy", options: { field: "A" } },
+      { id: "joinByField", options: { mode: "outer" } },
+    ]);
+    expect(read.problems).toEqual([
+      'transformation 1 (reduce): the calculation "stdDev" is not in the list, so the reader skips it',
+      'transformation 2 (reduce): the mode "reduceFields" is not supported, only "seriesToRows"',
+      "transformation 2 (reduce) has options that it cannot use",
+      'transformation 3 (organize): the value of "Time" in excludeByName is not true or false, so the reader skips it',
+      'transformation 3 (organize): the index of "Value" in indexByName is not a number, so the reader skips it',
+      "transformation 4 (sortBy): the panel sorts by 2 fields, and the reader keeps only the first",
+      'transformation 5 (joinByField): the mode "outerTabular" is not supported, so the reader uses "outer"',
+      'transformation 6 (calculateField): the mode "unary" is not supported, only "binary" and "reduceRow"',
+      "transformation 6 (calculateField) has options that it cannot use",
+      'transformation 7 (limit): the count "$rows" is not a number',
+      "transformation 7 (limit) has options that it cannot use",
+    ]);
   });
 });
 
@@ -323,8 +400,8 @@ describe.each(SEEDS)("the properties of the transformations, seed %i", (seed) =>
         const timesOf = (frame: PanelFrame): number[] => (frame.fields[0]?.values ?? []).filter((t): t is number => typeof t === "number");
         const all = new Set(frames.flatMap(timesOf));
         const shared = [...all].filter((t) => frames.every((frame) => timesOf(frame).includes(t)));
-        const [outer] = applyTransformation(frames, { id: "join", options: { mode: "outer" } });
-        const [inner] = applyTransformation(frames, { id: "join", options: { mode: "inner" } });
+        const [outer] = applyTransformation(frames, { id: "joinByField", options: { mode: "outer" } });
+        const [inner] = applyTransformation(frames, { id: "joinByField", options: { mode: "inner" } });
         const outerTimes = column(outer, "Time");
         const sorted = outerTimes.every((t, i) => i === 0 || (outerTimes[i - 1] as number) < (t as number));
         if (frames.length === 1) return JSON.stringify(outer) === JSON.stringify(frames[0]);

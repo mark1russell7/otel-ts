@@ -1996,7 +1996,7 @@ export interface PanelFrame {
 export declare const TRANSFORMS_MAX = 20;
 
 ### dist/transformations.d.ts#TRANSFORM_IDS
-export declare const TRANSFORM_IDS: readonly ["reduce", "filterByValue", "organize", "groupBy", "join", "calculateField", "sortBy", "limit"];
+export declare const TRANSFORM_IDS: readonly ["reduce", "filterByValue", "organize", "groupBy", "joinByField", "calculateField", "sortBy", "limit"];
 
 ### dist/transformations.d.ts#TRANSFORM_TITLES
 export declare const TRANSFORM_TITLES: Readonly<Record<TransformId, {
@@ -2030,7 +2030,7 @@ export interface TransformOptions {
             readonly calc: FieldCalc;
         }[];
     };
-    readonly join: {
+    readonly joinByField: {
         readonly field?: string | undefined;
         readonly mode: "outer" | "inner";
     };
