@@ -79,6 +79,7 @@ MAX_POINTS: dist/logql.d.ts#MAX_POINTS
 MAX_PROGRAM: dist/logql.d.ts#MAX_PROGRAM
 MAX_QUERY: dist/logql.d.ts#MAX_QUERY
 MAX_RANGE_MS: dist/logql.d.ts#MAX_RANGE_MS
+MAX_SERVICE_GRAPH_MS: dist/service-graph.d.ts#MAX_SERVICE_GRAPH_MS
 MAX_TEXT: dist/query.d.ts#MAX_TEXT
 MIGRATIONS: dist/store.d.ts#MIGRATIONS
 Measure: dist/slo.d.ts#Measure
@@ -132,6 +133,7 @@ type RowContext: dist/otlp.d.ts#RowContext
 RowCosts: dist/store.d.ts#RowCosts
 Rows: dist/store.d.ts#Rows
 SECRET_ANCHORS: dist/shape.d.ts#SECRET_ANCHORS
+SERVICE_GRAPH_SAMPLE: dist/service-graph.d.ts#SERVICE_GRAPH_SAMPLE
 SERVICE_LABEL: dist/query.d.ts#SERVICE_LABEL
 SHAPE_CHECK_EVERY_MS: dist/shape-check.d.ts#SHAPE_CHECK_EVERY_MS
 SHAPE_CHECK_LAG_MS: dist/shape-check.d.ts#SHAPE_CHECK_LAG_MS
@@ -285,6 +287,9 @@ retentionOf: dist/retention.d.ts#retentionOf
 retentionProblems: dist/retention.d.ts#retentionProblems
 seriesSql: dist/logql.d.ts#seriesSql
 serviceGraph: dist/service-graph.d.ts#serviceGraph
+serviceGraphEdgesQuery: dist/service-graph.d.ts#serviceGraphEdgesQuery
+serviceGraphSampleQuery: dist/service-graph.d.ts#serviceGraphSampleQuery
+serviceGraphWindowProblems: dist/service-graph.d.ts#serviceGraphWindowProblems
 services: dist/query.d.ts#services
 shapeCheck: dist/shape-check.d.ts#shapeCheck
 shapeRecord: dist/shape-check.d.ts#shapeRecord
@@ -1261,12 +1266,19 @@ export declare const GRAFANA_ROUTES: readonly ["GET /loki/api/v1/query_range", "
 ### dist/routes.d.ts#QUERY_ROUTES
 export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/logs/page", "GET /api/traces/page", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/traceql", "GET /api/coverage", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/service-graph", "GET /api/profiles", "GET /api/flame", "GET /api/health"];
 
+### dist/service-graph.d.ts#MAX_SERVICE_GRAPH_MS
+export declare const MAX_SERVICE_GRAPH_MS: number;
+
+### dist/service-graph.d.ts#SERVICE_GRAPH_SAMPLE
+export declare const SERVICE_GRAPH_SAMPLE: number;
+
 ### dist/service-graph.d.ts#ServiceGraph
 export interface ServiceGraph {
     readonly sinceMs: number;
     readonly untilMs: number;
     readonly nodes: readonly ServiceGraphNode[];
     readonly edges: readonly ServiceGraphEdge[];
+    readonly truncated: boolean;
 }
 
 ### dist/service-graph.d.ts#ServiceGraphEdge
@@ -1279,6 +1291,7 @@ export interface ServiceGraphEdge {
     readonly errorShare: number;
     readonly p50Ms: number;
     readonly p95Ms: number;
+    readonly sampled: number;
 }
 
 ### dist/service-graph.d.ts#ServiceGraphNode
@@ -1290,6 +1303,18 @@ export interface ServiceGraphNode {
 
 ### dist/service-graph.d.ts#serviceGraph
 export declare const serviceGraph: (db: DatabaseSync, window: Window, nowMs: number) => ServiceGraph;
+
+### dist/service-graph.d.ts#serviceGraphEdgesQuery
+export declare const serviceGraphEdgesQuery: (window: Window) => SqlPart;
+
+### dist/service-graph.d.ts#serviceGraphSampleQuery
+export declare const serviceGraphSampleQuery: (window: Window, edges: readonly {
+    readonly client: string;
+    readonly server: string;
+}[]) => SqlPart;
+
+### dist/service-graph.d.ts#serviceGraphWindowProblems
+export declare const serviceGraphWindowProblems: (window: Window, nowMs: number) => string[];
 
 ### dist/shape-check.d.ts#SHAPE_CHECK_EVERY_MS
 export declare const SHAPE_CHECK_EVERY_MS: number;

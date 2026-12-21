@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { sampleServiceGraph } from "./sample.ts";
-import { edgePath, errorShareText, GRAPH_BOX, GRAPH_EDGE_LIMIT, graphLayout, rateText, readServiceGraph, serviceGraphParams } from "./service-graph.ts";
+import { edgePath, errorShareText, GRAPH_BOX, GRAPH_EDGE_LIMIT, GRAPH_MAX_RANGE_MS, graphLayout, graphRangeClipped, rateText, readServiceGraph, serviceGraphParams } from "./service-graph.ts";
 
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
 const HOUR = 60 * 60 * 1000;
@@ -12,6 +12,16 @@ describe("the model of the service graph", () => {
     const range = { fromMs: NOW - HOUR + 0.5, toMs: NOW - 0.5 };
     expect(serviceGraphParams(range)).toEqual({ since: NOW - HOUR, until: NOW, limit: GRAPH_EDGE_LIMIT });
     expect(serviceGraphParams(range, "api")).toEqual({ since: NOW - HOUR, until: NOW, limit: GRAPH_EDGE_LIMIT, service: "api" });
+    expect(graphRangeClipped(range)).toBe(false);
+  });
+
+  it("asks for the last 24 hours of a longer range, the longest window of the sink", () => {
+    const week = { fromMs: NOW - 7 * 24 * HOUR, toMs: NOW };
+    expect(graphRangeClipped(week)).toBe(true);
+    expect(serviceGraphParams(week)).toEqual({ since: NOW - GRAPH_MAX_RANGE_MS, until: NOW, limit: GRAPH_EDGE_LIMIT });
+    const day = { fromMs: NOW - GRAPH_MAX_RANGE_MS, toMs: NOW };
+    expect(graphRangeClipped(day)).toBe(false);
+    expect(serviceGraphParams(day)["since"]).toBe(NOW - GRAPH_MAX_RANGE_MS);
   });
 
   it("reads the nodes and the edges, skips a bad row, and adds a node for each service of an edge", () => {
@@ -28,7 +38,11 @@ describe("the model of the service graph", () => {
       ["web", "api", 0],
       ["api", "db", 0.5],
     ]);
-    expect(readServiceGraph("not a graph")).toEqual({ nodes: [], edges: [] });
+    // An edge with no `sampled` comes from a sink that read each call.
+    expect(graph.edges.map((e) => e.sampled)).toEqual([10, 2]);
+    expect(graph.truncated).toBe(false);
+    expect(readServiceGraph({ nodes: [], edges: [{ ...edge("a", "b", 5000), sampled: 1000 }], truncated: true })).toMatchObject({ edges: [{ sampled: 1000 }], truncated: true });
+    expect(readServiceGraph("not a graph")).toEqual({ nodes: [], edges: [], truncated: false });
   });
 
   it("puts each service in the column of its least count of calls from a first caller", () => {
@@ -60,7 +74,7 @@ describe("the model of the service graph", () => {
     // The edge from b back to a curves below the boxes.
     expect(edgePath(b!, a!)).toMatch(/^M \d+ \d+ C /);
     expect(edgePath(a!, b!).startsWith(`M ${a!.x + GRAPH_BOX.width} `)).toBe(true);
-    expect(graphLayout({ nodes: [], edges: [] })).toEqual({ nodes: [], edges: [], width: 0, height: 0 });
+    expect(graphLayout({ nodes: [], edges: [], truncated: false })).toEqual({ nodes: [], edges: [], width: 0, height: 0 });
   });
 
   it("gives the text of a rate and of an error share", () => {

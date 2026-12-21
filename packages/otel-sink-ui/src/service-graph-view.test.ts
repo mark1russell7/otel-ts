@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * The UI test of the service graph: the view "Graph" of the traces tab over a sink store draws a box for each service
+ * The UI test of the service graph: the view "Service graph" of the traces tab over a sink store draws a box for each service
  * and an arrow for each edge, and its table gives the rate, the errors and the p95 of each edge.
  */
 import { act, createElement } from "react";
@@ -9,9 +9,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App } from "./app.tsx";
 import type { SinkParams, SinkQuery, SinkRoute } from "./model.ts";
 import { sampleQuery } from "./sample.ts";
+import { GRAPH_MAX_RANGE_MS } from "./service-graph.ts";
 import { windowOf } from "../../otel-sink/src/api.ts";
 import { spanRows } from "../../otel-sink/src/otlp.ts";
-import { serviceGraph } from "../../otel-sink/src/service-graph.ts";
+import { serviceGraph, serviceGraphWindowProblems } from "../../otel-sink/src/service-graph.ts";
 import { openStore, type Store } from "../../otel-sink/src/store.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -86,11 +87,17 @@ const storeOf = (): Store => {
 };
 
 /** The query of the page: the route `service-graph` from the store, through the parse of the sink, and the other routes from the sample */
-const queryOf = (store: Store): SinkQuery => {
+const queryOf = (store: Store, asked: SinkParams[] = [], limit?: number): SinkQuery => {
   const sample = sampleQuery(NOW);
   return async (route: SinkRoute, params: SinkParams) => {
     const url = `/api/${route}?${new URLSearchParams(Object.entries(params).map(([key, value]) => [key, String(value)])).toString()}`;
-    if (route === "service-graph") return JSON.parse(JSON.stringify(serviceGraph(store.db, windowOf(url, NOW), NOW)));
+    if (route === "service-graph") {
+      asked.push(params);
+      const window = windowOf(url, NOW);
+      // The route refuses a window over 24 hours, as the sink does.
+      if (serviceGraphWindowProblems(window, NOW).length > 0) throw new Error("400");
+      return JSON.parse(JSON.stringify(serviceGraph(store.db, { ...window, ...(limit === undefined ? {} : { limit }) }, NOW)));
+    }
     return sample(route, params);
   };
 };
@@ -111,7 +118,7 @@ describe("the service graph view", () => {
     const container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
-    act(() => root?.render(createElement(App, { query: queryOf(storeOf()), now: () => NOW, tab: "traces", saved: "graph", range: "1h" })));
+    act(() => root?.render(createElement(App, { query: queryOf(storeOf()), now: () => NOW, tab: "traces", saved: "service-graph", range: "1h" })));
     await until(() => document.querySelector('[data-view="service-graph"] [data-testid="graph-edges"]'));
     expect(document.querySelector('[data-testid="graph-summary"]')?.textContent).toBe("3 services, 2 edges");
     expect([...document.querySelectorAll("[data-node]")].map((node) => node.getAttribute("data-node"))).toEqual(["web", "api", "db"]);
@@ -123,5 +130,18 @@ describe("the service graph view", () => {
     const red = document.querySelector('[data-edge="api>db"] path')?.getAttribute("stroke");
     expect(red).not.toBe(document.querySelector('[data-edge="web>api"] path')?.getAttribute("stroke"));
     expect(document.querySelector('[data-node="db"] rect')?.getAttribute("stroke-width")).toBe("2");
+  });
+
+  it("asks for the last 24 hours of a range of 7 days, and tells that the answer has only the edges with the most calls", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    const asked: SinkParams[] = [];
+    act(() => root?.render(createElement(App, { query: queryOf(storeOf(), asked, 1), now: () => NOW, tab: "traces", saved: "service-graph", range: "7d" })));
+    await until(() => document.querySelector('[data-view="service-graph"] [data-testid="graph-edges"]'));
+    expect(asked.at(-1)).toMatchObject({ since: NOW - GRAPH_MAX_RANGE_MS, until: NOW });
+    expect(document.querySelector('[data-testid="graph-summary"]')?.textContent).toBe(
+      "3 services, 1 edge (the 1 with the most calls). The range is longer than 24 hours: the graph shows its last 24 hours",
+    );
   });
 });

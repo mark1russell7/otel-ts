@@ -1,13 +1,14 @@
 /**
- * The saved view "Graph" of the traces tab. It draws the services as boxes and the calls between them as arrows. The
+ * The saved view "Service graph" of the traces tab. It draws the services as boxes and the calls between them as arrows. The
  * width of an arrow follows its rate, and an arrow with errors is red. A table under the drawing gives the rate, the
- * errors and the p95 of each edge.
+ * errors and the p95 of each edge. A note under the count tells when the graph shows only the last 24 hours of the range,
+ * or only the edges with the most calls.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
 import { Alert, EmptyState } from "@grafana/ui";
 import type { CSSProperties, ReactNode } from "react";
 import type { SinkQuery, TimeRange } from "./model.ts";
-import { edgeMiddle, edgePath, errorShareText, GRAPH_BOX, graphLayout, rateText, readServiceGraph, serviceGraphParams, type GraphEdge } from "./service-graph.ts";
+import { edgeMiddle, edgePath, errorShareText, GRAPH_BOX, graphLayout, graphRangeClipped, rateText, readServiceGraph, serviceGraphParams, type GraphEdge } from "./service-graph.ts";
 import { colorsOf, useLoad } from "./shared.ts";
 import { durationText } from "./traces.ts";
 
@@ -55,6 +56,8 @@ export const ServiceGraphPanel = ({ query, range, service, theme, reload, narrow
     <section data-view="service-graph" aria-label="Service graph">
       <p style={{ color: c.muted, margin: "12px 0" }} data-testid="graph-summary">
         {graph.nodes.length === 1 ? "1 service" : `${graph.nodes.length} services`}, {graph.edges.length === 1 ? "1 edge" : `${graph.edges.length} edges`}
+        {graph.truncated ? ` (the ${graph.edges.length} with the most calls)` : ""}
+        {graphRangeClipped(range) ? ". The range is longer than 24 hours: the graph shows its last 24 hours" : ""}
       </p>
       <div style={{ overflowX: "auto" }}>
         <svg width={layout.width} height={layout.height} viewBox={`0 0 ${layout.width} ${layout.height}`} role="img" aria-label="The calls between the services">
@@ -116,7 +119,9 @@ export const ServiceGraphPanel = ({ query, range, service, theme, reload, narrow
               </td>
               <td style={{ ...cell, color: edge.errors > 0 ? red : undefined }}>{errorShareText(edge.errorShare)}</td>
               {narrow ? null : <td style={cell}>{durationText(edge.p50Ms)}</td>}
-              <td style={cell}>{durationText(edge.p95Ms)}</td>
+              <td style={cell} title={edge.sampled < edge.calls ? `the newest ${edge.sampled.toLocaleString("en-US")} of ${edge.calls.toLocaleString("en-US")} calls` : undefined}>
+                {durationText(edge.p95Ms)}
+              </td>
             </tr>
           ))}
         </tbody>

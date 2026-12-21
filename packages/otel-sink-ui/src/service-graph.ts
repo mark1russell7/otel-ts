@@ -1,8 +1,8 @@
 /**
- * The model of the view "Graph" of the traces tab. The route `service-graph` of the sink gives the services and the
+ * The model of the view "Service graph" of the traces tab. The route `service-graph` of the sink gives the services and the
  * calls between them. The model decodes the answer and gives the place of each service and each edge in a drawing.
  */
-import { arrayOf, numberOf, textOf } from "@mark1russell7/optional/read";
+import { arrayOf, booleanOf, numberOf, textOf } from "@mark1russell7/optional/read";
 import type { SinkParams, TimeRange } from "./model.ts";
 
 /** One service of the graph */
@@ -26,20 +26,33 @@ export interface GraphEdge {
   readonly errorShare: number;
   readonly p50Ms: number;
   readonly p95Ms: number;
+  /** The count of the newest calls that give the quantiles. A sink with no sample gives each call. */
+  readonly sampled: number;
 }
 
 /** The service graph of a time range */
 export interface ServiceGraphView {
   readonly nodes: readonly GraphNode[];
   readonly edges: readonly GraphEdge[];
+  /** True when the range has more edges than the answer: the answer has the edges with the most calls */
+  readonly truncated: boolean;
 }
 
 /** The most edges of one graph */
 export const GRAPH_EDGE_LIMIT = 200;
 
-/** This function gives the parameters of the route `service-graph` for a time range and a service. */
+/** The longest range of a service graph: 24 hours, the longest window of the route `service-graph` of the sink */
+export const GRAPH_MAX_RANGE_MS: number = 24 * 60 * 60 * 1000;
+
+/** This function tells if a time range is longer than `GRAPH_MAX_RANGE_MS`, so the graph shows only its end. */
+export const graphRangeClipped = (range: TimeRange): boolean => range.toMs - range.fromMs > GRAPH_MAX_RANGE_MS;
+
+/**
+ * This function gives the parameters of the route `service-graph` for a time range and a service. A range longer than
+ * `GRAPH_MAX_RANGE_MS` gives its last `GRAPH_MAX_RANGE_MS`.
+ */
 export const serviceGraphParams = (range: TimeRange, service = ""): SinkParams => ({
-  since: Math.floor(range.fromMs),
+  since: Math.floor(graphRangeClipped(range) ? range.toMs - GRAPH_MAX_RANGE_MS : range.fromMs),
   until: Math.ceil(range.toMs),
   limit: GRAPH_EDGE_LIMIT,
   ...(service === "" ? {} : { service }),
@@ -66,19 +79,21 @@ const readEdge = (value: unknown): GraphEdge | undefined => {
     errorShare: numberOf(value, "errorShare") ?? (calls === 0 ? 0 : errors / calls),
     p50Ms: numberOf(value, "p50Ms") ?? 0,
     p95Ms: numberOf(value, "p95Ms") ?? 0,
+    sampled: numberOf(value, "sampled") ?? calls,
   };
 };
 
 /**
  * This function decodes the answer of the route `service-graph`. It skips a node with no service and an edge with no
- * client, no server or no count of calls. A service of an edge with no node gets a node with no spans.
+ * client, no server or no count of calls. A service of an edge with no node gets a node with no spans. An answer with
+ * no field `truncated` is not truncated.
  */
 export const readServiceGraph = (answer: unknown): ServiceGraphView => {
   const nodes = arrayOf(answer, "nodes", readNode) ?? [];
   const edges = arrayOf(answer, "edges", readEdge) ?? [];
   const known = new Set(nodes.map((node) => node.service));
   const missing = [...new Set(edges.flatMap((edge) => [edge.client, edge.server]))].filter((service) => !known.has(service));
-  return { nodes: [...nodes, ...missing.map((service) => ({ service, spans: 0, errors: 0 }))], edges };
+  return { nodes: [...nodes, ...missing.map((service) => ({ service, spans: 0, errors: 0 }))], edges, truncated: booleanOf(answer, "truncated") ?? false };
 };
 
 /** The place of one service in the drawing: the top left corner of its box */

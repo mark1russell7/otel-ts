@@ -182,7 +182,7 @@ const VIEWS: readonly { readonly name: GateView; readonly search: string }[] = [
   // The flame graph of the sample CPU profiles
   { name: "profiles", search: "&tab=profiles" },
   // The service graph of the sample: five services, and errors on the calls from checkout to payments
-  { name: "graph", search: "&tab=traces&saved=graph" },
+  { name: "service-graph", search: "&tab=traces&saved=service-graph" },
   // A shareable link: the page opens its tab, service and range, and writes its full view back into the URL.
   { name: "link", search: `&${linkSearch(GATE_LINK)}` },
   // A split view: two panes side by side at 1280, and only the left pane at 390.

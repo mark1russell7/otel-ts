@@ -8,6 +8,7 @@
 
 GRAPH_BOX: dist/service-graph.d.ts#GRAPH_BOX
 GRAPH_EDGE_LIMIT: dist/service-graph.d.ts#GRAPH_EDGE_LIMIT
+GRAPH_MAX_RANGE_MS: dist/service-graph.d.ts#GRAPH_MAX_RANGE_MS
 GraphEdge: dist/service-graph.d.ts#GraphEdge
 GraphLayout: dist/service-graph.d.ts#GraphLayout
 GraphNode: dist/service-graph.d.ts#GraphNode
@@ -109,6 +110,7 @@ edgePath: dist/service-graph.d.ts#edgePath
 errorShareText: dist/service-graph.d.ts#errorShareText
 eventPlace: dist/traces.d.ts#eventPlace
 graphLayout: dist/service-graph.d.ts#graphLayout
+graphRangeClipped: dist/service-graph.d.ts#graphRangeClipped
 histogramQueries: dist/metrics.d.ts#histogramQueries
 instantText: dist/range.d.ts#instantText
 labelNameOf: dist/labels.d.ts#labelNameOf
@@ -436,7 +438,7 @@ export type Resource = Readonly<Record<string, unknown>>;
 export declare const SEVERITY_LEVELS: readonly SeverityLevel[];
 
 ### dist/model.d.ts#SavedView
-export type SavedView = "search" | "traceql" | "shape" | "graph";
+export type SavedView = "search" | "traceql" | "shape" | "service-graph";
 
 ### dist/model.d.ts#Scope
 export interface Scope {
@@ -703,6 +705,9 @@ export declare const GRAPH_BOX: {
 ### dist/service-graph.d.ts#GRAPH_EDGE_LIMIT
 export declare const GRAPH_EDGE_LIMIT = 200;
 
+### dist/service-graph.d.ts#GRAPH_MAX_RANGE_MS
+export declare const GRAPH_MAX_RANGE_MS: number;
+
 ### dist/service-graph.d.ts#GraphEdge
 export interface GraphEdge {
     readonly client: string;
@@ -713,6 +718,7 @@ export interface GraphEdge {
     readonly errorShare: number;
     readonly p50Ms: number;
     readonly p95Ms: number;
+    readonly sampled: number;
 }
 
 ### dist/service-graph.d.ts#GraphLayout
@@ -741,6 +747,7 @@ export interface PlacedNode extends GraphNode {
 export interface ServiceGraphView {
     readonly nodes: readonly GraphNode[];
     readonly edges: readonly GraphEdge[];
+    readonly truncated: boolean;
 }
 
 ### dist/service-graph.d.ts#edgeMiddle
@@ -757,6 +764,9 @@ export declare const errorShareText: (share: number) => string;
 
 ### dist/service-graph.d.ts#graphLayout
 export declare const graphLayout: (graph: ServiceGraphView) => GraphLayout;
+
+### dist/service-graph.d.ts#graphRangeClipped
+export declare const graphRangeClipped: (range: TimeRange) => boolean;
 
 ### dist/service-graph.d.ts#rateText
 export declare const rateText: (ratePerS: number) => string;

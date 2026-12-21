@@ -11,7 +11,7 @@ export type TabId = "logs" | "traces" | "metrics" | "profiles";
  * The saved views of the traces tab: the search of the traces, the traces of a TraceQL query, the record of the daily
  * checks of their shape, and the service graph
  */
-export type SavedView = "search" | "traceql" | "shape" | "graph";
+export type SavedView = "search" | "traceql" | "shape" | "service-graph";
 
 /** The light or dark theme of Grafana */
 export type ThemeMode = "light" | "dark";

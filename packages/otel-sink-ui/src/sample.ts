@@ -243,7 +243,8 @@ export const sampleServiceGraph = (params: SinkParams = {}): unknown => {
   const seconds = since === undefined || until === undefined || until <= since ? 3600 : (until - since) / 1000;
   const service = typeof params["service"] === "string" && params["service"] !== "" ? params["service"] : undefined;
   const edges = SAMPLE_EDGES.filter(([client, server]) => service === undefined || client === service || server === service).map(
-    ([client, server, calls, errors, p50Ms, p95Ms]) => ({ client, server, calls, ratePerS: calls / seconds, errors, errorShare: errors / calls, p50Ms, p95Ms }),
+    // The sink takes the quantiles of the newest 1000 calls of each edge.
+    ([client, server, calls, errors, p50Ms, p95Ms]) => ({ client, server, calls, ratePerS: calls / seconds, errors, errorShare: errors / calls, p50Ms, p95Ms, sampled: Math.min(calls, 1000) }),
   );
   const names = [...new Set(edges.flatMap((edge) => [edge.client, edge.server]))].sort();
   const nodes = names.map((name) => ({
@@ -251,7 +252,7 @@ export const sampleServiceGraph = (params: SinkParams = {}): unknown => {
     spans: SAMPLE_EDGES.filter(([, server]) => server === name).reduce((sum, edge) => sum + edge[2], name === "gateway" ? 14_400 : 0),
     errors: SAMPLE_EDGES.filter(([, server]) => server === name).reduce((sum, edge) => sum + edge[3], 0),
   }));
-  return { nodes, edges };
+  return { nodes, edges, truncated: false };
 };
 
 /**

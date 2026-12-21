@@ -85,8 +85,8 @@ describe("readGate", () => {
   it("counts the edges of the service graph, and fails a graph with no edge or no service", () => {
     const tabs = 'role="tab" role="tab" role="tab" role="tab"';
     const drawn = `${tabs} <g data-node="a" transform="x"> <g data-node="b" transform="x"> <g data-edge="a>b"> <tr data-row="a>b" style="x">`;
-    expect(readGate(frame(FIT, [], drawn), "graph-390-dark", 390, "graph")).toMatchObject({ records: 1, charts: 1, problems: [] });
-    expect(readGate(frame(FIT, [], tabs), "x", 390, "graph").problems.slice(0, 3)).toEqual([
+    expect(readGate(frame(FIT, [], drawn), "service-graph-390-dark", 390, "service-graph")).toMatchObject({ records: 1, charts: 1, problems: [] });
+    expect(readGate(frame(FIT, [], tabs), "x", 390, "service-graph").problems.slice(0, 3)).toEqual([
       "x: the service graph shows no edge in its table",
       "x: the service graph draws no edge",
       "x: the service graph draws no service",
