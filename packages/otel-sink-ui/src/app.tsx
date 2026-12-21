@@ -44,6 +44,8 @@ import { firstSaved, firstTab } from "./start.ts";
 import { TracesView } from "./traces-view.tsx";
 import { RangeControls } from "./range-controls.tsx";
 import { dragRange, shiftRange, zoomOut } from "./range.ts";
+import { ChartEventsContext, EventsOnChart, type ChartEventSettings } from "./chart-events-view.tsx";
+import type { NoteWrite } from "./chart-events.ts";
 import { ChartRangeContext, ChartZoom } from "./zoom.tsx";
 
 /** The properties of the page */
@@ -79,6 +81,13 @@ export interface AppProps {
   readonly to?: number | undefined;
   /** This function gets the view of the page as a link: first, and then after each change of the view. */
   readonly onLink?: ((link: ViewLink) => void) | undefined;
+  /**
+   * The function that sends a change of a note on a chart, in the shape of the annotations API of Grafana. With it, a
+   * person adds, changes and deletes notes. Without it, the charts show the notes, and a person cannot change them.
+   */
+  readonly writeNote?: NoteWrite | undefined;
+  /** The patterns of the event names that the charts show: a name, or a prefix with a last `*`. The default is each name. */
+  readonly eventNames?: readonly string[] | undefined;
 }
 
 const TABS: readonly { readonly id: TabId; readonly label: string }[] = [
@@ -326,16 +335,18 @@ const LogRecords = ({ rows, range, theme, width, narrow, onTrace, onFilter, opti
     <>
       {width > 0 && rows.length > 0 ? (
         <div data-testid="log-volume" title="Click a bar to set the time range to it" onClick={clickBar}>
-          <TimeSeries
-            frames={frames}
-            width={width}
-            height={narrow ? 120 : 150}
-            timeRange={{ from: dateTime(range.fromMs), to: dateTime(range.toMs), raw: { from: dateTime(range.fromMs), to: dateTime(range.toMs) } }}
-            timeZone="browser"
-            legend={{ showLegend: !narrow, displayMode: LegendDisplayMode.List, placement: "right", calcs: [] }}
-          >
-            {(config) => <ChartZoom config={config} />}
-          </TimeSeries>
+          <EventsOnChart range={range} theme={theme}>
+            <TimeSeries
+              frames={frames}
+              width={width}
+              height={narrow ? 120 : 150}
+              timeRange={{ from: dateTime(range.fromMs), to: dateTime(range.toMs), raw: { from: dateTime(range.fromMs), to: dateTime(range.toMs) } }}
+              timeZone="browser"
+              legend={{ showLegend: !narrow, displayMode: LegendDisplayMode.List, placement: "right", calcs: [] }}
+            >
+              {(config) => <ChartZoom config={config} />}
+            </TimeSeries>
+          </EventsOnChart>
         </div>
       ) : null}
       {rows.length > 0 ? <LogOptionsBar options={options} onChange={onOptions} /> : null}
@@ -554,6 +565,13 @@ export const App = (props: AppProps): ReactNode => {
     setTarget({ traceId: id, span: spanId });
     setTab("traces");
   };
+  // The events of the charts read the range of each chart, with the service and the reload of the page.
+  const eventNames = props.eventNames?.join(",");
+  const writeNote = props.writeNote;
+  const chartEvents = useMemo<ChartEventSettings>(
+    () => ({ query, service, reload, names: eventNames === undefined ? undefined : eventNames.split(","), write: writeNote, onTrace: (id: string) => openTrace(id) }),
+    [query, service, reload, eventNames, writeNote],
+  );
   return (
     <ThemeContext.Provider value={theme}>
       {/* The styles of @grafana/ui assume the border-box sizing that the global styles of Grafana give. The views set
@@ -618,6 +636,7 @@ export const App = (props: AppProps): ReactNode => {
           </Button>
         </header>
         <ChartRangeContext.Provider value={onChartRange}>
+        <ChartEventsContext.Provider value={chartEvents}>
         <TabsBar>
           {TABS.map((t) => (
             <Tab key={t.id} label={t.label} active={tab === t.id} onChangeTab={() => setTab(t.id)} />
@@ -644,6 +663,7 @@ export const App = (props: AppProps): ReactNode => {
         ) : null}
         {tab === "metrics" ? <MetricsView query={query} range={range} service={service} theme={theme} reload={reload} first={metricsQuery} onRun={setMetricsQuery} /> : null}
         {tab === "profiles" ? <ProfilesView query={query} range={range} service={service} theme={theme} reload={reload} /> : null}
+        </ChartEventsContext.Provider>
         </ChartRangeContext.Provider>
       </div>
     </ThemeContext.Provider>

@@ -61,6 +61,16 @@ The views have the page frame, the logs view, the traces view, the metrics view 
 - the profiles view: the flame graph of the CPU profiles of the time range and the service, from the route `flame`. The
   root is at the top, and the width of each function is in proportion to its total. A click, Enter or Space on a
   function fills the width with it, and "Show all" goes back. The tooltip shows its file and its total and self values.
+- the events of the charts (annotations): the log volume and each series chart show the events of their range from the
+  route `chart-events` of the sink (otel-sink later than 0.4.20): deploys, restarts, CI runs, releases, alerts and the
+  notes of persons. Each event is a mark at its time, or a region from its time to its end. A click on a mark opens its
+  card: the kind, the time, the text, the service, the tags, the link and the button "Open trace". A bar above each
+  chart shows the kinds with their counts, and a click on a kind hides or shows its events on that chart only. A sink
+  without the route gives a chart with no events.
+- the notes on the charts: with the option `writeNote` of `mount`, Ctrl+click (or Cmd+click) on a chart, or the button
+  "Add note", opens a form at that time: the start, an optional end for a region, the text and the tags. The card of a
+  note has "Edit" and "Delete". The writes use the annotations API of Grafana of the sink (`POST`, `PUT` and `DELETE`
+  of `/api/annotations`).
 - the query inspector: the button "Inspector" of the frame opens a panel with the last 20 queries of the views. For one
   query it shows the route, the params that the views gave to the query function, the time of the answer, the time that
   it took, the count of rows and the raw JSON. A failed query shows its problem and the body of the refusal. The panel
@@ -121,6 +131,11 @@ const guest = (route, params) => query(route, route === "traceql" ? { ...params,
 
 The other routes do not take `hidden`. For a guest, the page must refuse these routes, or cut the hidden services from
 their answers.
+
+The option `writeNote` of `mount` sends a change of a note. For a sink on this computer, give
+`fetchNoteWrite("http://127.0.0.1:4318")`. A page with a server of its own gives a function that sends the request
+(`{ method, path, body }`) through that server, with its access rule. The option `eventNames` gives the patterns of the
+event names that the charts show, for example `["deploy.*", "ci.*"]`. The default is each event name.
 
 The bundle needs no `unsafe-eval` in the content security policy of the page. The demo page `dist/bundle/demo.html`
 shows the views on sample data: `?mode=light`, `?tab=traces` and `?now=<ms>` change it. `?trace=<trace id>` opens one

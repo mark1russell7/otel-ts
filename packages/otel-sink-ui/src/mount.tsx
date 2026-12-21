@@ -5,6 +5,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app.tsx";
+import type { NoteWrite } from "./chart-events.ts";
 import { readLink, withLink, type ViewLink } from "./link.ts";
 import type { SavedView, SinkQuery, TabId, ThemeMode } from "./model.ts";
 
@@ -49,6 +50,13 @@ export interface MountOptions {
   readonly link?: boolean | undefined;
   /** This function gets the view as a link: first, and then after each change of the view. */
   readonly onLink?: ((link: ViewLink) => void) | undefined;
+  /**
+   * The function that sends a change of a note on a chart, in the shape of the annotations API of Grafana. For a sink
+   * on this computer, give `fetchNoteWrite("<sink>")`. Without it, the charts show the notes, and a person cannot change them.
+   */
+  readonly writeNote?: NoteWrite | undefined;
+  /** The patterns of the event names that the charts show: a name, or a prefix with a last `*`. The default is each name. */
+  readonly eventNames?: readonly string[] | undefined;
 }
 
 /** This function puts the link of the view into the URL of the page, and keeps its path, its other keys and its hash. */
@@ -89,6 +97,8 @@ export const mount = (element: Element, options: MountOptions): (() => void) => 
         from={first.from}
         to={first.to}
         onLink={onLink}
+        writeNote={first.writeNote}
+        eventNames={first.eventNames}
       />
     </StrictMode>,
   );
@@ -97,3 +107,4 @@ export const mount = (element: Element, options: MountOptions): (() => void) => 
 
 export type { SinkParams, SinkQuery, SinkRoute, TabId, ThemeMode } from "./model.ts";
 export type { ViewLink } from "./link.ts";
+export { fetchNoteWrite, type NoteRequest, type NoteWrite } from "./chart-events.ts";
