@@ -28,6 +28,7 @@ export const QUERY_ROUTES = [
   "GET /api/profiles",
   "GET /api/flame",
   "GET /api/health",
+  "GET /api/chart-events",
 ] as const;
 
 /**
@@ -61,4 +62,17 @@ export const GRAFANA_ROUTES = [
   "GET /api/v2/search/tags",
   "GET /api/search/tag/{name}/values",
   "GET /api/v2/search/tag/{name}/values",
+] as const;
+
+/**
+ * The routes of the annotations API of Grafana (`./annotations.ts`): the read of the events of the charts, and the add,
+ * the change and the delete of a note. A `{id}` part of a path is the id of a note. With the read, a Grafana server
+ * (for example with a JSON data source) and each other client of that API read the events of the sink.
+ */
+export const ANNOTATION_ROUTES = [
+  "GET /api/annotations",
+  "POST /api/annotations",
+  "PUT /api/annotations/{id}",
+  "PATCH /api/annotations/{id}",
+  "DELETE /api/annotations/{id}",
 ] as const;

@@ -134,6 +134,10 @@ export const MIGRATIONS: readonly Migration[] = [
   // window (`at_ms`). The retention rules do not apply: the check keeps the newest runs (`SHAPE_RECORD_KEEP`).
   `CREATE TABLE shape_runs (at_ms INTEGER NOT NULL, service TEXT NOT NULL, measure TEXT NOT NULL, value REAL NOT NULL,
      PRIMARY KEY (at_ms, service, measure)) WITHOUT ROWID;`,
+  // The notes of persons on the charts (`./annotations.ts`). The retention rules do not apply: a person deletes a note.
+  `CREATE TABLE notes (id INTEGER PRIMARY KEY, time_ms INTEGER NOT NULL, time_end_ms INTEGER, text TEXT NOT NULL, tags TEXT NOT NULL,
+     login TEXT, created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL);
+   CREATE INDEX notes_time ON notes (time_ms);`,
 ];
 
 /** The key of the size of the events of a rule in the table `sizes`: `event:` and the pattern of the rule */

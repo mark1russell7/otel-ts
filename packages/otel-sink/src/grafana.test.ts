@@ -3,16 +3,13 @@
  * documented example of its API (`test/fixtures/grafana`). A Tempo answer must also have no field that the example does
  * not have, because Grafana reads it as the protobuf JSON of `tempopb`, and that reader refuses an unknown field.
  */
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { startNodeContext } from "@mark1russell7/otel-ts/node/context";
 import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
 import { trace as otelTrace } from "@opentelemetry/api";
 import { SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
 import { embeddedProcess, localDev } from "@mark1russell7/service";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { freePort, logs, metrics, nanos, spanId, traceId, traces } from "./fixtures.test-util.ts";
+import { differences, fixture, freePort, logs, metrics, nanos, spanId, traceId, traces } from "./fixtures.test-util.ts";
 import { durationMs, grafanaAnswer, grafanaRouteOf, lokiTimeMs, promTimeMs, vectorSum, type GrafanaReply, type GrafanaRoute } from "./grafana.ts";
 import { logRows, pointRows, spanRows } from "./otlp.ts";
 import { GRAFANA_ROUTES, QUERY_ROUTES } from "./routes.ts";
@@ -20,45 +17,6 @@ import { declare } from "./index.ts";
 import { openStore, type Store } from "./store.ts";
 
 const NOW = Date.UTC(2026, 11, 20, 12);
-const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "..", "test", "fixtures", "grafana");
-
-/** A documented example: its source, its body, and `strict` when the answer must have no other field */
-interface Fixture {
-  readonly source: string;
-  readonly strict?: boolean;
-  readonly body: unknown;
-}
-
-const fixture = (name: string): Fixture => JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), "utf8")) as Fixture;
-
-const kindOf = (value: unknown): string => (value === null ? "null" : Array.isArray(value) ? "array" : typeof value);
-
-/**
- * This function gives the differences between the shape of an answer and the shape of a documented example. Each field
- * of the example must be in the answer with the same kind. Each item of an array of the answer must have the shape of
- * the first item of the example. The fields of an object with free keys (labels) are not compared. With `strict`, a
- * field of the answer that the example does not have is also a difference.
- */
-const differences = (answer: unknown, example: unknown, strict: boolean, path = "$"): string[] => {
-  if (kindOf(answer) !== kindOf(example)) return [`${path}: ${kindOf(answer)} is not ${kindOf(example)}`];
-  if (Array.isArray(example) && Array.isArray(answer)) {
-    if (example.length === 0) return [];
-    // A tuple of mixed kinds, for example [seconds, "value"], compares each place.
-    const tuple = example.length > 1 && new Set(example.map(kindOf)).size > 1;
-    return answer.flatMap((item, i) => differences(item, tuple ? example[i] : example[0], strict, `${path}[${String(i)}]`));
-  }
-  if (kindOf(example) !== "object") return [];
-  const free = /\.(stream|metric)$|\.data\[\d+\]$/.test(path) || path.endsWith(".stats");
-  if (free) return [];
-  const a = answer as Record<string, unknown>;
-  const e = example as Record<string, unknown>;
-  const missing = Object.keys(e)
-    .filter((key) => !(key in a))
-    .map((key) => `${path}.${key}: missing`);
-  const extra = strict ? Object.keys(a).filter((key) => !(key in e)).map((key) => `${path}.${key}: not in the documented shape`) : [];
-  return [...missing, ...extra, ...Object.keys(e).filter((key) => key in a).flatMap((key) => differences(a[key], e[key], strict, `${path}.${key}`))];
-};
-
 const expectShape = (reply: GrafanaReply, name: string): unknown => {
   expect(reply.status, String(reply.body)).toBe(200);
   const body = JSON.parse(String(reply.body)) as unknown;

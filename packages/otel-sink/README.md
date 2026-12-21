@@ -84,6 +84,7 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/names?of=labels` | The attribute keys of the log records and the events of the window, each with its count, its newest time and its services |
 | `GET /api/names?of=labels&label=<key>` | The values of one attribute key, as the text that a LogQL matcher compares, each with its count. The key `service` gives the services |
 | `GET /api/health` | The identity of the sink: its version, its process ID and its start time. `otel-sink service restart` reads it. |
+| `GET /api/chart-events` | The events of the charts: the event records and the notes of the window, the newest first, as marks and regions, with the count of each kind. Refer to [Events of the charts](#events-of-the-charts). |
 
 ### The person of a record
 
@@ -140,6 +141,43 @@ An event is a log record with an event name (the field `eventName` of OTLP), for
 - **The name.** The parameter `name` is one event name, or a prefix with a last `*`, for example `alerts.uptime.*`. A query without `name` gets 400.
 - **The last value of each key.** With `distinct=<attribute key>`, the result has only the newest event of each event name and each value of that attribute. For example, `GET /api/events?name=alerts.uptime.flip&distinct=alerts.check` gives the last state of each check.
 - **In the other queries.** The errors and the logs of a trace include the events. Each log record of a result has its `eventName`, or `null`.
+
+## Events of the charts
+
+A chart shows the events of its range (the annotations of Grafana): deploys, restarts, CI runs, releases and alerts, as marks and regions, and the notes of persons. An event of a chart is an event record of the logs (a log record with an event name), or a note.
+
+`GET /api/chart-events` gives `{ annotations, kinds, truncated }`. It takes the parameters of the other queries, and these:
+
+- `name`: the patterns of the event names, with a comma between two patterns. Each pattern is one name, or a prefix with a last `*`. The default is each event name.
+- `notes=false`: no notes. A note has no service, so the filter `service` does not remove it.
+- `tags`, with a comma between two tags: only the events with each tag. With `matchAny=true`, only the events with one of the tags.
+
+Each annotation has its `kind` (the event name, or `note`), `timeMs`, `timeEndMs` (the end of a region, or null for a mark), `text`, `tags`, `service`, `url`, `traceId`, `spanId` and `login` (the person who wrote a note). `kinds` gives the count of each kind of the window, also past the limit. A page shows a filter of the kinds with it.
+
+A producer of an event record can give these attributes:
+
+| Attribute | Use |
+| --- | --- |
+| `annotation.time_end` | The end of a region, in milliseconds since the epoch. With no end, the event is a mark. |
+| `annotation.tags` | The tags of the event: a list of texts, or one text with a comma between two tags |
+| `annotation.url`, `url.full`, `cicd.pipeline.run.url.full` | The link of the event, in this order. Only an `http` or `https` URL is a link. |
+
+### The annotations API of Grafana
+
+The sink also gives the events in the shape of the [annotations API of Grafana](https://grafana.com/docs/grafana/latest/developers/http_api/annotations/). A client of that API, for example a JSON data source of Grafana, reads them with no change.
+
+| Route | Result |
+| --- | --- |
+| `GET /api/annotations` | The events of `from` to `to` (milliseconds), at most `limit` (100 by default, 1000 at most), with `tags` and `matchAny`. `type=alert` gives only the kinds that start with `alert`. An event record has the id 0, and `data` has its kind, service, link and trace. |
+| `POST /api/annotations` | A new note from `time`, `timeEnd`, `text`, `tags` and `login`. The answer has its `id`. |
+| `PUT /api/annotations/<id>` | A change of each field of a note |
+| `PATCH /api/annotations/<id>` | A change of the fields of a note that the body gives |
+| `DELETE /api/annotations/<id>` | The delete of a note |
+
+- A write takes only a JSON body with the type `application/json`. Thus a page of another origin cannot write a note without the preflight of CORS, and the sink answers no preflight.
+- Only a note takes a change. A change of the id 0 gets 404.
+- The retention rules do not apply to the notes. The sink keeps at most 100000 notes.
+- Each read and each write is a span with the names of the semantic conventions of databases: `SELECT annotations`, `INSERT notes`, `UPDATE notes` or `DELETE notes`.
 
 ## LogQL
 

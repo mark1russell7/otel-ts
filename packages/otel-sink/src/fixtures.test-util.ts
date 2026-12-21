@@ -1,5 +1,8 @@
 /** The bodies of OTLP JSON for the tests, and a free port */
+import { readFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { LogsExport, MetricsExport, TracesExport } from "./otlp.ts";
 
 /** This function gives a free TCP port of the loopback interface. */
@@ -147,3 +150,43 @@ export const metrics = (timeMs: number): MetricsExport => ({
     },
   ],
 });
+
+/** The documented examples of the Grafana APIs, with the source of each one */
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "..", "test", "fixtures", "grafana");
+
+/** A documented example: its source, its body, and `strict` when the answer must have no other field */
+export interface Fixture {
+  readonly source: string;
+  readonly strict?: boolean;
+  readonly body: unknown;
+}
+
+export const fixture = (name: string): Fixture => JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), "utf8")) as Fixture;
+
+const kindOf = (value: unknown): string => (value === null ? "null" : Array.isArray(value) ? "array" : typeof value);
+
+/**
+ * This function gives the differences between the shape of an answer and the shape of a documented example. Each field
+ * of the example must be in the answer with the same kind. Each item of an array of the answer must have the shape of
+ * the first item of the example. The fields of an object with free keys (labels) are not compared. With `strict`, a
+ * field of the answer that the example does not have is also a difference.
+ */
+export const differences = (answer: unknown, example: unknown, strict: boolean, path = "$"): string[] => {
+  if (kindOf(answer) !== kindOf(example)) return [`${path}: ${kindOf(answer)} is not ${kindOf(example)}`];
+  if (Array.isArray(example) && Array.isArray(answer)) {
+    if (example.length === 0) return [];
+    // A tuple of mixed kinds, for example [seconds, "value"], compares each place.
+    const tuple = example.length > 1 && new Set(example.map(kindOf)).size > 1;
+    return answer.flatMap((item, i) => differences(item, tuple ? example[i] : example[0], strict, `${path}[${String(i)}]`));
+  }
+  if (kindOf(example) !== "object") return [];
+  const free = /\.(stream|metric)$|\.data\[\d+\]$/.test(path) || path.endsWith(".stats");
+  if (free) return [];
+  const a = answer as Record<string, unknown>;
+  const e = example as Record<string, unknown>;
+  const missing = Object.keys(e)
+    .filter((key) => !(key in a))
+    .map((key) => `${path}.${key}: missing`);
+  const extra = strict ? Object.keys(a).filter((key) => !(key in e)).map((key) => `${path}.${key}: not in the documented shape`) : [];
+  return [...missing, ...extra, ...Object.keys(e).filter((key) => key in a).flatMap((key) => differences(a[key], e[key], strict, `${path}.${key}`))];
+};
