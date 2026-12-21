@@ -2,11 +2,14 @@
  * The LogQL mode of the logs view. It has one query box and the example queries. It shows the answer, or the problem
  * of a refused query with a mark at its position. A log query shows in the log list of the logs view. A metric query shows as series on
  * one chart, with a list of the labels of each series. The box, the problem and the chart are the parts of
- * `query-parts.tsx`, which the metrics view also uses.
+ * `query-parts.tsx`, which the metrics view also uses. The button "Label browser" opens the label browser of
+ * `label-browser.tsx`: it writes the stream selector of the query from the picked values.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
 import { EmptyState } from "@grafana/ui";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { LabelBrowser } from "./label-browser.tsx";
+import { withSelector } from "./labels.ts";
 import { LOG_LIMIT, LOGQL_EXAMPLES, logqlParams, readLogql, seriesName, type LogqlResult, type LogRow, type SinkQuery, type TimeRange } from "./model.ts";
 import { QueryBox, SeriesChart, seriesCountText, useQueryBox } from "./query-parts.tsx";
 import { colorsOf, useLoad } from "./shared.ts";
@@ -32,6 +35,7 @@ interface LogqlProps {
 /** The LogQL mode of the logs view */
 export const LogqlView = ({ query, range, service, theme, reload, width, narrow, first, onRun, modeSwitch, logList }: LogqlProps): ReactNode => {
   const box = useQueryBox(first, onRun);
+  const [browsing, setBrowsing] = useState(false);
   const load = useLoad(async (): Promise<LogqlResult | null> => {
     if (box.run.text.trim() === "") return null;
     const result = readLogql(await query("logql", logqlParams({ range, query: box.run.text, service })));
@@ -44,10 +48,21 @@ export const LogqlView = ({ query, range, service, theme, reload, width, narrow,
     <>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", margin: "12px 0 8px" }}>
         {modeSwitch}
+        <button
+          type="button"
+          aria-expanded={browsing}
+          onClick={() => setBrowsing(!browsing)}
+          style={{ padding: "2px 8px", border: `1px solid ${c.border}`, borderRadius: 2, background: "none", color: c.text, cursor: "pointer" }}
+        >
+          Label browser
+        </button>
         <span style={{ color: c.muted }} data-testid="log-count">
           {load.state === "loading" ? "Running…" : countText(result)}
         </span>
       </div>
+      {browsing ? (
+        <LabelBrowser query={query} range={range} service={service} theme={theme} reload={reload} onUse={(selector) => box.start(withSelector(box.draft, selector))} />
+      ) : null}
       <QueryBox
         box={box}
         language="LogQL"

@@ -7,7 +7,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { readTransaction } from "@mark1russell7/sqlite";
 import type { SqlPart } from "./logql.ts";
 import type { Value } from "./otlp.ts";
-import { ALL_LOGS, containsOf, contextsOf, LOG_COLUMNS, logsOf, serviceFilter, serviceParam, sinceNs, tracesOf, type Contexts } from "./tables.ts";
+import { ALL_LOGS, containsOf, contextsOf, enduserFilter, jsonPathOf, LOG_COLUMNS, logsOf, serviceFilter, serviceParam, sinceNs, tracesOf, type Contexts } from "./tables.ts";
 
 /** The attributes of the resource of a record, for example `service.name`, `service.version` and `host.name` */
 export type ResourceView = { readonly [key: string]: Value };
@@ -94,6 +94,8 @@ export interface ServiceView {
   /** The fraction of the spans with the status error */
   readonly errorRate: number;
   readonly slowestMs: number;
+  /** The end of the newest span of the service in the window, in milliseconds since the epoch */
+  readonly lastMs: number;
 }
 
 /** The window and the size of a query */
@@ -110,6 +112,22 @@ export interface Window {
 
 /** The most rows of one result */
 export const MAX_LIMIT = 1000;
+
+/** The most characters of a person in a person filter */
+export const MAX_ENDUSER = 256;
+
+/** The problem of a person filter: a text of 1 to `MAX_ENDUSER` characters. No person gives no problem. */
+export const enduserProblems = (enduser: string | undefined): string[] =>
+  enduser === undefined || (enduser !== "" && enduser.length <= MAX_ENDUSER) ? [] : [`enduser must have from 1 to ${MAX_ENDUSER} characters`];
+
+/** The window of a query of errors, with an optional person */
+export interface ErrorWindow extends Window {
+  /** Only the records of this person, when it is given: the attribute `enduser.id` of the record or of its resource */
+  readonly enduser?: string | undefined;
+}
+
+/** This function gives the problems of a window of errors. The receiver answers a window with problems with 400. */
+export const errorWindowProblems = (window: ErrorWindow): string[] => [...windowProblems(window), ...enduserProblems(window.enduser)];
 
 /** The severity number of OTLP from which a log record is an error */
 export const ERROR_SEVERITY = 17;
@@ -203,22 +221,29 @@ export const slowest = (db: DatabaseSync, window: Window): SpanView[] =>
     ),
   );
 
-/** This function gives the spans with the status error and the error logs of the window, the newest first. */
-export const errors = (db: DatabaseSync, window: Window): { readonly spans: SpanView[]; readonly logs: LogView[] } =>
-  readTransaction(db, () => ({
+/**
+ * This function gives the spans with the status error and the error logs of the window, the newest first. With a person
+ * (`window.enduser`), it gives only the records of that person.
+ */
+export const errors = (db: DatabaseSync, window: ErrorWindow): { readonly spans: SpanView[]; readonly logs: LogView[] } => {
+  const person = enduserFilter(window.enduser);
+  return readTransaction(db, () => ({
     spans: spansOf(
       db,
       db
-        .prepare(`SELECT ${SPAN_COLUMNS} FROM spans WHERE status = 2 AND start_ns >= ?${serviceFilter(window)} ORDER BY start_ns DESC LIMIT ?`)
-        .all(sinceNs(window), ...serviceParam(window), window.limit),
+        .prepare(`SELECT ${SPAN_COLUMNS} FROM spans WHERE status = 2 AND start_ns >= ?${serviceFilter(window)}${person.sql} ORDER BY start_ns DESC LIMIT ?`)
+        .all(sinceNs(window), ...serviceParam(window), ...person.params, window.limit),
     ),
     logs: logsOf(
       db,
       db
-        .prepare(`SELECT ${LOG_COLUMNS} FROM ${ALL_LOGS} WHERE severity >= ${ERROR_SEVERITY} AND time_ns >= ?${serviceFilter(window, "time_ns")} ORDER BY time_ns DESC LIMIT ?`)
-        .all(sinceNs(window), ...serviceParam(window), window.limit),
+        .prepare(
+          `SELECT ${LOG_COLUMNS} FROM ${ALL_LOGS} WHERE severity >= ${ERROR_SEVERITY} AND time_ns >= ?${serviceFilter(window, "time_ns")}${person.sql} ORDER BY time_ns DESC LIMIT ?`,
+        )
+        .all(sinceNs(window), ...serviceParam(window), ...person.params, window.limit),
     ),
   }));
+};
 
 /** The pattern of a trace id: 32 hex digits */
 export const TRACE_ID: RegExp = /^[0-9a-f]{32}$/;
@@ -255,18 +280,28 @@ export const trace = (db: DatabaseSync, traceId: string): TraceDetail => {
   }));
 };
 
-/** This function gives the counts of the spans of each service in the window, the most failed spans first. */
+/**
+ * This function gives the counts of the spans of each service in the window, the most failed spans first. Each row
+ * also gives the end of the newest span of the service, so that a reader can see a stale service.
+ */
 export const services = (db: DatabaseSync, window: Window): ServiceView[] =>
   db
     .prepare(
-      `SELECT service, COUNT(*) AS spans, SUM(status = 2) AS failed, MAX(end_ns - start_ns) / 1e6 AS slowestMs
+      `SELECT service, COUNT(*) AS spans, SUM(status = 2) AS failed, MAX(end_ns - start_ns) / 1e6 AS slowestMs, MAX(end_ns) / 1000000 AS lastMs
        FROM spans WHERE start_ns >= ?${serviceFilter(window)} GROUP BY service ORDER BY failed DESC, spans DESC LIMIT ?`,
     )
     .all(sinceNs(window), ...serviceParam(window), window.limit)
     .map((row) => {
       const spans = Number(row["spans"]);
       const failed = Number(row["failed"]);
-      return { service: String(row["service"]), spans, failed, errorRate: spans === 0 ? 0 : failed / spans, slowestMs: Number(row["slowestMs"]) };
+      return {
+        service: String(row["service"]),
+        spans,
+        failed,
+        errorRate: spans === 0 ? 0 : failed / spans,
+        slowestMs: Number(row["slowestMs"]),
+        lastMs: Number(row["lastMs"]),
+      };
     });
 
 /** The window, the names and the grouping of a query of events */
@@ -319,7 +354,7 @@ export const events = (db: DatabaseSync, window: EventWindow): LogView[] => {
           `SELECT ${LOG_COLUMNS}, MAX(time_ns) / 1000000 AS newest FROM ${ALL_LOGS} WHERE ${where}
            GROUP BY event_name, json_extract(attributes, ?) ORDER BY newest DESC LIMIT ?`,
         )
-        .all(...params, `$."${distinct}"`, window.limit),
+        .all(...params, jsonPathOf(distinct), window.limit),
     ),
   );
 };
@@ -350,23 +385,25 @@ export const logWindowProblems = (window: LogWindow): string[] => {
  * contains the text. The text search reads each body of the window: it has no index.
  */
 export const logs = (db: DatabaseSync, window: LogWindow): LogView[] => {
-  const severity = window.severity === undefined ? "" : " AND severity >= ?";
-  const text = window.text === undefined ? "" : " AND body LIKE ? ESCAPE '\\'";
+  const filter = logFilter(window);
   return readTransaction(db, () =>
-    logsOf(
-      db,
-      db
-        .prepare(`SELECT ${LOG_COLUMNS} FROM ${ALL_LOGS} WHERE time_ns >= ?${severity}${text}${serviceFilter(window, "time_ns")} ORDER BY time_ns DESC LIMIT ?`)
-        .all(
-          sinceNs(window),
-          ...(window.severity === undefined ? [] : [window.severity]),
-          ...(window.text === undefined ? [] : [containsOf(window.text)]),
-          ...serviceParam(window),
-          window.limit,
-        ),
-    ),
+    logsOf(db, db.prepare(`SELECT ${LOG_COLUMNS} FROM ${ALL_LOGS} WHERE ${filter.sql} ORDER BY time_ns DESC LIMIT ?`).all(...filter.params, window.limit)),
   );
 };
+
+/**
+ * This function gives the filter of a query of logs: the SQL after WHERE, and its parameters. It reads the columns
+ * `time_ns`, `severity`, `body` and `service`. The logs and the pages of logs use it.
+ */
+export const logFilter = (window: LogWindow): SqlPart => ({
+  sql: `time_ns >= ?${window.severity === undefined ? "" : " AND severity >= ?"}${window.text === undefined ? "" : " AND body LIKE ? ESCAPE '\\'"}${serviceFilter(window, "time_ns")}`,
+  params: [
+    sinceNs(window),
+    ...(window.severity === undefined ? [] : [window.severity]),
+    ...(window.text === undefined ? [] : [containsOf(window.text)]),
+    ...serviceParam(window),
+  ],
+});
 
 /** The count and the buckets of a histogram point */
 export interface HistogramView {
@@ -439,6 +476,8 @@ export interface TraceView {
   readonly failed: number;
   /** The services of the spans, in the order of their names */
   readonly services: readonly string[];
+  /** The persons of the spans (`enduser.id` of the span, else of its resource), in the order of their ids. A trace with no person has none. */
+  readonly endusers: readonly string[];
 }
 
 /** The window and the span filters of a trace search. A trace is in the result when one of its spans matches each filter. */
@@ -449,6 +488,8 @@ export interface TraceWindow extends Window {
   readonly minMs?: number | undefined;
   /** The status code of OTLP of the span (0 unset, 1 ok, 2 error), when it is given */
   readonly status?: number | undefined;
+  /** The person of the span (`enduser.id` of the span or of its resource), when it is given */
+  readonly enduser?: string | undefined;
 }
 
 /** This function gives the problems of a trace search. The receiver answers a search with problems with 400. */
@@ -457,6 +498,7 @@ export const traceWindowProblems = (window: TraceWindow): string[] => {
   if (window.name !== undefined) problems.push(...patternProblems(window.name, "a span name"));
   if (window.minMs !== undefined && !(Number.isFinite(window.minMs) && window.minMs >= 0)) problems.push("minMs must be a duration in milliseconds from 0");
   if (window.status !== undefined && ![0, 1, 2].includes(window.status)) problems.push("status must be a status code of OTLP: 0, 1 or 2");
+  problems.push(...enduserProblems(window.enduser));
   return problems;
 };
 
@@ -466,20 +508,29 @@ export const traceWindowProblems = (window: TraceWindow): string[] => {
  * that stops after a few traces reads a few rows, for each size of the window and of the table.
  */
 export const traceWalk = (window: TraceWindow): SqlPart => {
+  const filter = traceFilter(window);
+  return { sql: `SELECT trace_id FROM spans WHERE ${filter.sql} ORDER BY start_ns DESC`, params: filter.params };
+};
+
+/**
+ * This function gives the filter of a trace search: the SQL after WHERE, and its parameters. A span matches when it
+ * starts in the window and matches each filter. The walk and the pages of traces use it.
+ */
+export const traceFilter = (window: TraceWindow): SqlPart => {
+  const person = enduserFilter(window.enduser);
   const filters = [
     window.name === undefined ? "" : " AND name GLOB ?",
     window.minMs === undefined ? "" : " AND end_ns - start_ns >= ?",
     window.status === undefined ? "" : " AND status = ?",
+    person.sql,
   ].join("");
   const params = [
     ...(window.name === undefined ? [] : [globOf(window.name)]),
     ...(window.minMs === undefined ? [] : [BigInt(Math.ceil(window.minMs * 1_000_000))]),
     ...(window.status === undefined ? [] : [window.status]),
+    ...person.params,
   ];
-  return {
-    sql: `SELECT trace_id FROM spans WHERE start_ns >= ?${filters}${serviceFilter(window)} ORDER BY start_ns DESC`,
-    params: [sinceNs(window), ...params, ...serviceParam(window)],
-  };
+  return { sql: `start_ns >= ?${filters}${serviceFilter(window)}`, params: [sinceNs(window), ...params, ...serviceParam(window)] };
 };
 
 /**
@@ -502,8 +553,11 @@ export const newestTraceIds = (db: DatabaseSync, window: TraceWindow): string[] 
  */
 export const traceSearch = (db: DatabaseSync, window: TraceWindow): TraceView[] => readTransaction(db, () => tracesOf(db, newestTraceIds(db, window)));
 
-/** The signals of a query of names */
-export const NAME_SIGNALS = ["metrics", "spans", "events"] as const;
+/**
+ * The signals of a query of names. The signal `labels` gives the attribute keys of the log records and the events. With
+ * a `label`, it gives the values of that key.
+ */
+export const NAME_SIGNALS = ["metrics", "spans", "events", "labels"] as const;
 /** A signal of a query of names */
 export type NameSignal = (typeof NAME_SIGNALS)[number];
 
@@ -521,16 +575,31 @@ export interface NameView {
 /** The window and the signal of a query of names */
 export interface NameWindow extends Window {
   readonly signal: string;
+  /**
+   * With the signal `labels`, an attribute key. Then the query gives the values of the key, as text. The key
+   * `service` (`SERVICE_LABEL`) gives the services of the records.
+   */
+  readonly label?: string | undefined;
 }
+
+/** The label of a query of names that gives the services of the log records, as the LogQL label `service` does */
+export const SERVICE_LABEL = "service";
 
 /** This function gives the problems of a query of names. The receiver answers a query with problems with 400. */
 export const nameWindowProblems = (window: NameWindow): string[] => [
   ...windowProblems(window),
   ...((NAME_SIGNALS as readonly string[]).includes(window.signal) ? [] : [`of must be one of ${NAME_SIGNALS.join(", ")}`]),
+  ...(window.label === undefined
+    ? []
+    : window.signal !== "labels"
+      ? ["label needs of=labels"]
+      : window.label.length === 0 || window.label.length > MAX_TEXT
+        ? [`label must have 1 to ${MAX_TEXT} characters`]
+        : []),
 ];
 
-/** The table, the name column and the time column of each signal of a query of names */
-const NAME_SOURCES: Readonly<Record<NameSignal, { readonly from: string; readonly name: string; readonly time: string }>> = {
+/** The table, the name column and the time column of each signal of a query of names, other than `labels` */
+const NAME_SOURCES: Readonly<Record<Exclude<NameSignal, "labels">, { readonly from: string; readonly name: string; readonly time: string }>> = {
   metrics: { from: "points", name: "metric", time: "time_ns" },
   spans: { from: "spans", name: "name", time: "start_ns" },
   events: { from: ALL_LOGS, name: "event_name", time: "time_ns" },
@@ -542,7 +611,8 @@ const NAME_SOURCES: Readonly<Record<NameSignal, { readonly from: string; readonl
  * the table, in or out of the window. Thus the statement reads the window from the time index.
  */
 export const namesQuery = (window: NameWindow): SqlPart => {
-  const source = NAME_SOURCES[window.signal as NameSignal];
+  if (window.signal === "labels") return labelsQuery(window);
+  const source = NAME_SOURCES[window.signal as Exclude<NameSignal, "labels">];
   return {
     sql: `SELECT ${source.name} AS name, COUNT(*) AS count, MAX(${source.time}) / 1000000 AS lastMs, json_group_array(DISTINCT service) AS services
        FROM ${source.from} WHERE ${source.name} IS NOT NULL AND ${source.time} >= ?${serviceFilter(window, source.time)}
@@ -552,8 +622,42 @@ export const namesQuery = (window: NameWindow): SqlPart => {
 };
 
 /**
+ * The text of an attribute value of `json_each`, as the LogQL label of the value reads it: `true` and `false` for a
+ * boolean, and the text of the JSON for another value.
+ */
+const LABEL_TEXT = "CASE j.type WHEN 'true' THEN 'true' WHEN 'false' THEN 'false' ELSE CAST(j.value AS TEXT) END";
+
+/**
+ * This function gives the statement of a query of labels: the attribute keys of the log records and the events of the
+ * window, or the values of the key `window.label`. The label `service` gives the services of the records. The statement
+ * reads each record of the window, and each of its attributes. An attribute with the value null has no label value.
+ */
+export const labelsQuery = (window: NameWindow): SqlPart => {
+  const tail = { sql: `l.time_ns >= ?${serviceFilter(window, "time_ns")}`, params: [sinceNs(window), ...serviceParam(window)] };
+  const columns = "COUNT(*) AS count, MAX(l.time_ns) / 1000000 AS lastMs, json_group_array(DISTINCT l.service) AS services";
+  if (window.label === SERVICE_LABEL) {
+    return {
+      sql: `SELECT l.service AS name, ${columns} FROM ${ALL_LOGS} AS l WHERE ${tail.sql} GROUP BY l.service ORDER BY l.service LIMIT ?`,
+      params: [...tail.params, window.limit],
+    };
+  }
+  if (window.label !== undefined) {
+    return {
+      sql: `SELECT ${LABEL_TEXT} AS name, ${columns} FROM ${ALL_LOGS} AS l, json_each(l.attributes) AS j
+       WHERE j.key = ? AND j.type != 'null' AND ${tail.sql} GROUP BY 1 ORDER BY 1 LIMIT ?`,
+      params: [window.label, ...tail.params, window.limit],
+    };
+  }
+  return {
+    sql: `SELECT j.key AS name, ${columns} FROM ${ALL_LOGS} AS l, json_each(l.attributes) AS j WHERE ${tail.sql} GROUP BY j.key ORDER BY j.key LIMIT ?`,
+    params: [...tail.params, window.limit],
+  };
+};
+
+/**
  * This function gives the names of the metrics, the spans or the events of the window, in the order of the names. Each
- * name has its count, its newest time and its services. A page shows them in a picker.
+ * name has its count, its newest time and its services. A page shows them in a picker. The signal `labels` gives the
+ * attribute keys of the log records, or the values of one key (`labelsQuery`). A label browser shows them.
  */
 export const names = (db: DatabaseSync, window: NameWindow): NameView[] => {
   const query = namesQuery(window);

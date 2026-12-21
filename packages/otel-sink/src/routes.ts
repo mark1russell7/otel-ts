@@ -16,6 +16,8 @@ export const QUERY_ROUTES = [
   "GET /api/logs",
   "GET /api/links",
   "GET /api/traces",
+  "GET /api/logs/page",
+  "GET /api/traces/page",
   "GET /api/names",
   "GET /api/logql",
   "GET /api/promql",
@@ -26,4 +28,37 @@ export const QUERY_ROUTES = [
   "GET /api/profiles",
   "GET /api/flame",
   "GET /api/health",
+] as const;
+
+/**
+ * The routes of the query APIs of Loki, Prometheus and Tempo (`./grafana.ts`). Each one is idempotent. A `{…}` part of
+ * a path is one segment, for example a label name or a trace id. With these routes, a Grafana server reads the sink.
+ */
+export const GRAFANA_ROUTES = [
+  "GET /loki/api/v1/query_range",
+  "GET /loki/api/v1/query",
+  "GET /loki/api/v1/labels",
+  "GET /loki/api/v1/label/{name}/values",
+  "GET /api/v1/query",
+  "POST /api/v1/query",
+  "GET /api/v1/query_range",
+  "POST /api/v1/query_range",
+  "GET /api/v1/labels",
+  "POST /api/v1/labels",
+  "GET /api/v1/label/{name}/values",
+  "GET /api/v1/series",
+  "POST /api/v1/series",
+  "GET /api/v1/metadata",
+  "GET /api/v1/query_exemplars",
+  "POST /api/v1/query_exemplars",
+  "GET /api/v1/status/buildinfo",
+  "GET /api/echo",
+  "GET /api/status/buildinfo",
+  "GET /api/traces/{id}",
+  "GET /api/v2/traces/{id}",
+  "GET /api/search",
+  "GET /api/search/tags",
+  "GET /api/v2/search/tags",
+  "GET /api/search/tag/{name}/values",
+  "GET /api/v2/search/tag/{name}/values",
 ] as const;

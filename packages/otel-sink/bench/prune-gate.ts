@@ -180,7 +180,7 @@ export interface ChildRecord {
   readonly rows: number;
   /** The part of `ms` that the free of the empty pages took */
   readonly vacuumMs: number;
-  /** The longest prune call */
+  /** The longest prune call, or the longest start of the log before a prune */
   readonly longestMs: number;
   /** The count of the prune calls */
   readonly calls: number;
@@ -188,6 +188,8 @@ export interface ChildRecord {
   readonly loopMaxMs: number;
   /** The longest step of each kind over the prunes */
   readonly steps?: PruneSteps | undefined;
+  /** The longest write that started the log before a prune. Only the loop `step` gives it, and `longestMs` holds it too. */
+  readonly logStartMs?: number | undefined;
   /** The time of the first prune */
   readonly firstMs?: number | undefined;
   /** The size of the write-ahead log after the prunes, in bytes */
@@ -234,6 +236,8 @@ export interface JobStop {
   readonly calls: number;
   /** The longest step of each kind over the children, when the children give it */
   readonly steps: PruneSteps | undefined;
+  /** The longest write that started the log before a prune, when the children give it */
+  readonly logStartMs: number | undefined;
   /** The longest first prune of a child, when the children give it */
   readonly firstMs: number | undefined;
   /** The largest write-ahead log after the prunes of a child in bytes, when the children give it */
@@ -335,6 +339,7 @@ const jobStop = (job: string, arm: string, children: readonly ChildRecord[]): Jo
     loopMaxMs: Math.max(...children.map((child) => child.loopMaxMs)),
     calls: Math.max(...children.map((child) => child.calls)),
     steps,
+    logStartMs: largest(children.map((child) => child.logStartMs)),
     firstMs: largest(children.map((child) => child.firstMs)),
     walBytes: largest(children.map((child) => child.walBytes)),
   };

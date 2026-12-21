@@ -5,15 +5,16 @@
 import { applyFieldOverrides, createTheme, dateTime, FieldColorModeId, FieldType, toDataFrame, type DataFrame, type GrafanaTheme2 } from "@grafana/data";
 import { GraphDrawStyle, LegendDisplayMode, StackingMode } from "@grafana/schema";
 import { Alert, Badge, type BadgeColor, Button, Combobox, EmptyState, RadioButtonGroup, Tab, TabsBar, ThemeContext, TimeSeries } from "@grafana/ui";
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import {
+  barRange,
+  countText,
   levelOf,
   LOG_LIMIT,
-  logParams,
   logVolume,
   RANGE_PRESETS,
   rangeOf,
-  readLogs,
+  queryLogPage,
   readServices,
   serviceParams,
   severityName,
@@ -24,12 +25,24 @@ import {
   type TabId,
   type ThemeMode,
 } from "./model.ts";
-import { colorsOf, timeText, useLoad, useWidth } from "./shared.ts";
+import { colorsOf, timeText, useLoad, usePages, useTail, useWidth } from "./shared.ts";
+import { OlderButton } from "./older-button.tsx";
+import { TAIL_CAP } from "./tail.ts";
 import { LogDetails } from "./details.tsx";
+import { withLabelFilter, type LabelFilter } from "./log-filter.ts";
 import { LogqlView } from "./logql-view.tsx";
+import { DEFAULT_LOG_OPTIONS, logEntries, type LogOptions } from "./log-options.ts";
+import { LogOptionsBar } from "./log-options-bar.tsx";
+import { Inspector } from "./inspector-view.tsx";
+import { queryLog } from "./inspector.ts";
 import { ProfilesView } from "./profiles-view.tsx";
 import { MetricsView } from "./metrics-view.tsx";
+import { linkSearch, type ViewLink } from "./link.ts";
+import { firstSaved, firstTab } from "./start.ts";
 import { TracesView } from "./traces-view.tsx";
+import { RangeControls } from "./range-controls.tsx";
+import { dragRange, shiftRange, zoomOut } from "./range.ts";
+import { ChartRangeContext, ChartZoom } from "./zoom.tsx";
 
 /** The properties of the page */
 export interface AppProps {
@@ -37,11 +50,14 @@ export interface AppProps {
   readonly mode?: ThemeMode | undefined;
   /** The clock of the time ranges. The default is `Date.now`. */
   readonly now?: (() => number) | undefined;
-  /** The first tab. The default is the metrics when `promql` is given, the traces when `saved` is `shape`, else the logs. */
+  /**
+   * The first tab. The default is the metrics when `promql` is given. Else it is the traces when `traceql` is given or
+   * `saved` is `traceql` or `shape`, else the logs.
+   */
   readonly tab?: TabId | undefined;
   /** The trace that the traces view opens first, for a link to one trace */
   readonly trace?: string | undefined;
-  /** The saved view that the traces view opens first. With `shape` and no `tab`, the page opens the traces. */
+  /** The saved view that the traces view opens first. With `traceql` or `shape` and no `tab`, the page opens the traces. */
   readonly saved?: SavedView | undefined;
   /** The span of that trace whose details are open first */
   readonly span?: string | undefined;
@@ -49,6 +65,18 @@ export interface AppProps {
   readonly logql?: string | undefined;
   /** The PromQL query that the metrics view runs first */
   readonly promql?: string | undefined;
+  /** The TraceQL query that the traces view runs first. When it is given, the traces view opens the saved view "TraceQL", unless `saved` names another one. */
+  readonly traceql?: string | undefined;
+  /** The first service filter. The default is all services. */
+  readonly service?: string | undefined;
+  /** The id of the first time range preset, for example `6h`. The default is `1h`. */
+  readonly range?: string | undefined;
+  /** The start of the first absolute range, in milliseconds since the epoch. With `to`, it takes the place of `range`. */
+  readonly from?: number | undefined;
+  /** The end of the first absolute range, in milliseconds since the epoch */
+  readonly to?: number | undefined;
+  /** This function gets the view of the page as a link: first, and then after each change of the view. */
+  readonly onLink?: ((link: ViewLink) => void) | undefined;
 }
 
 const TABS: readonly { readonly id: TabId; readonly label: string }[] = [
@@ -124,6 +152,13 @@ interface LogsProps {
   readonly onTrace: (traceId: string, spanId?: string) => void;
   /** The LogQL query that runs first. When it is given, the view opens in the LogQL mode. */
   readonly logql?: string | undefined;
+  /** This function gets the LogQL query of the view: the last query in the LogQL mode, and no query in the filter mode. */
+  readonly onLogql?: ((text: string | undefined) => void) | undefined;
+  /** The display options of the list */
+  readonly options: LogOptions;
+  readonly onOptions: (options: LogOptions) => void;
+  /** True when the range is absolute. The live tail reads the newest records, so it is off. */
+  readonly fixed: boolean;
 }
 
 /** The modes of the logs view: the filters, or one LogQL query */
@@ -134,21 +169,38 @@ const LOG_MODES: readonly { readonly label: string; readonly value: LogsMode }[]
   { label: "LogQL", value: "logql" },
 ];
 
-/** The logs view: the filters or a LogQL query, the log volume and the records, newest first */
+/**
+ * The logs view: the filters or a LogQL query, the log volume, the display options and the records. A filter of the
+ * details of a record adds a label filter to the LogQL query. In the filter mode, it starts a new query in the LogQL
+ * mode.
+ */
 const LogsView = (props: LogsProps): ReactNode => {
   const [mode, setMode] = useState<LogsMode>(props.logql === undefined ? "filters" : "logql");
   // The last LogQL query stays when the mode changes, and runs again in the LogQL mode.
   const [logql, setLogql] = useState(props.logql);
+  const { onLogql } = props;
+  useEffect(() => {
+    onLogql?.(mode === "logql" ? logql : undefined);
+  }, [onLogql, mode, logql]);
+  // Each filter of a record increments it: the LogQL mode then starts again with the new query.
+  const [filters, setFilters] = useState(0);
   const [ref, width] = useWidth();
   const narrow = width > 0 && width < 640;
+  const addFilter = (filter: LabelFilter): void => {
+    setLogql(withLabelFilter(mode === "logql" ? logql : undefined, filter, props.service));
+    setMode("logql");
+    setFilters((n) => n + 1);
+  };
   const modeSwitch = <RadioButtonGroup aria-label="Query mode" options={[...LOG_MODES]} value={mode} onChange={setMode} size="sm" />;
-  const logList = (rows: readonly LogRow[]): ReactNode => <LogRecords rows={rows} range={props.range} theme={props.theme} width={width} narrow={narrow} onTrace={props.onTrace} />;
+  const logList = (rows: readonly LogRow[], range: TimeRange = props.range): ReactNode => (
+    <LogRecords rows={rows} range={range} theme={props.theme} width={width} narrow={narrow} onTrace={props.onTrace} onFilter={addFilter} options={props.options} onOptions={props.onOptions} />
+  );
   return (
     <div ref={ref} data-view="logs">
       {mode === "filters" ? (
         <FilterLogs {...props} narrow={narrow} modeSwitch={modeSwitch} logList={logList} />
       ) : (
-        <LogqlView {...props} width={width} narrow={narrow} first={logql} onRun={setLogql} modeSwitch={modeSwitch} logList={logList} />
+        <LogqlView key={filters} {...props} width={width} narrow={narrow} first={logql} onRun={setLogql} modeSwitch={modeSwitch} logList={logList} />
       )}
     </div>
   );
@@ -157,34 +209,78 @@ const LogsView = (props: LogsProps): ReactNode => {
 interface FilterProps extends LogsProps {
   readonly narrow: boolean;
   readonly modeSwitch: ReactNode;
-  readonly logList: (rows: readonly LogRow[]) => ReactNode;
+  readonly logList: (rows: readonly LogRow[], range?: TimeRange) => ReactNode;
 }
 
-/** The filter mode of the logs view: the severity filter and the records of the service */
-const FilterLogs = ({ query, range, service, theme, reload, narrow, modeSwitch, logList }: FilterProps): ReactNode => {
+/** The text of the count of the records of the live tail */
+const liveText = (count: number, paused: boolean, dropped: number): string =>
+  `${paused ? "Paused" : "Live"} · ${count} records${dropped > 0 ? ` (the newest ${TAIL_CAP})` : ""}`;
+
+/**
+ * The filter mode of the logs view: the severity filter and the records of the service. In the live mode, a poll each
+ * 2 s puts the new records at the top, and Pause holds the list still.
+ */
+const FilterLogs = ({ query, range, service, theme, reload, fixed, narrow, modeSwitch, logList }: FilterProps): ReactNode => {
   const [severity, setSeverity] = useState(0);
-  const load = useLoad(
-    async () => readLogs(await query("logs", logParams({ range, service, severity: severity === 0 ? undefined : severity }))),
+  const [live, setLive] = useState(false);
+  // A page of the newest records first, then an older page at each "Load older records"
+  const pages = usePages(
+    (cursor) => queryLogPage(query, { range, service, severity: severity === 0 ? undefined : severity }, cursor),
     [query, range.fromMs, range.toMs, service, severity, reload],
   );
-  const rows = load.state === "done" ? load.data : [];
+  const load = pages.load;
+  const loaded = pages.rows;
+  // The tail starts from the records of the range, after they load. A change of a filter loads them again.
+  const tail = useTail(
+    live && !fixed && load.state === "done" ? { query, filter: { service, severity: severity === 0 ? undefined : severity }, rows: loaded, sinceMs: range.toMs } : undefined,
+    [query, service, severity],
+  );
+  const rows = tail.state?.rows ?? loaded;
+  // The volume of the live records reaches the newest record.
+  const toMs = Math.max(range.toMs, rows[0]?.timeMs ?? range.toMs);
+  const shown = useMemo((): TimeRange => ({ fromMs: range.fromMs, toMs }), [range.fromMs, toMs]);
   const muted: CSSProperties = { color: colorsOf(theme).muted };
+  const paused = tail.state?.paused ?? false;
   return (
     <>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", margin: "12px 0" }}>
         {modeSwitch}
         <RadioButtonGroup aria-label="Least severity" options={SEVERITY_FILTERS} value={severity} onChange={setSeverity} size="sm" />
-        <span style={muted} data-testid="log-count">
-          {load.state === "loading" ? "Loading…" : load.state === "done" ? `${rows.length} records${rows.length >= LOG_LIMIT ? ` (the newest ${LOG_LIMIT})` : ""}` : ""}
+        <Button
+          size="sm"
+          variant={live && !fixed ? "primary" : "secondary"}
+          icon={live && !fixed ? "square-shape" : "play"}
+          aria-pressed={live && !fixed}
+          disabled={fixed}
+          title={fixed ? "Pick a preset range to read the newest records" : undefined}
+          onClick={() => setLive(!live)}
+        >
+          {live && !fixed ? "Stop live" : "Live"}
+        </Button>
+        {tail.state !== undefined ? (
+          <Button size="sm" variant="secondary" icon={paused ? "play" : "pause"} onClick={paused ? tail.resume : tail.pause}>
+            {paused ? "Resume" : "Pause"}
+          </Button>
+        ) : null}
+        <span style={muted} data-testid="log-count" aria-live="polite">
+          {tail.state !== undefined
+            ? liveText(rows.length, paused, tail.state.dropped)
+            : load.state === "loading"
+              ? "Loading…"
+              : load.state === "done"
+                ? countText(rows.length, pages.total, "records", LOG_LIMIT)
+                : ""}
         </span>
       </div>
       {load.state === "failed" ? <Alert severity="error" title="The logs query failed">{load.problem}</Alert> : null}
-      {load.state === "done" && rows.length === 0 ? (
+      {tail.state?.problem !== undefined ? <Alert severity="warning" title="The live poll failed. It tries again in 2 s.">{tail.state.problem}</Alert> : null}
+      {load.state === "done" && rows.length === 0 && (!live || fixed) ? (
         <EmptyState variant="not-found" message="No log records in this range" hideImage={narrow}>
           Pick a longer range, another service or a lower severity.
         </EmptyState>
       ) : null}
-      {logList(rows)}
+      {logList(rows, shown)}
+      {tail.state === undefined ? <OlderButton pages={pages} noun="records" /> : null}
     </>
   );
 };
@@ -196,57 +292,98 @@ interface RecordsProps {
   readonly width: number;
   readonly narrow: boolean;
   readonly onTrace: (traceId: string, spanId?: string) => void;
+  /** This function adds a label filter to the query */
+  readonly onFilter: (filter: LabelFilter) => void;
+  readonly options: LogOptions;
+  readonly onOptions: (options: LogOptions) => void;
 }
 
-/** The log volume and the list of the records. The filter mode and the LogQL mode show their records with it. */
-const LogRecords = ({ rows, range, theme, width, narrow, onTrace }: RecordsProps): ReactNode => {
-  const frames = useMemo(() => volumeFrame(rows, range, theme, narrow ? 24 : 60), [rows, range, theme, narrow]);
+/**
+ * The log volume, the display options and the list of the records. The filter mode and the LogQL mode show their
+ * records with it. The log volume counts each record, also with dedup.
+ */
+const LogRecords = ({ rows, range, theme, width, narrow, onTrace, onFilter, options, onOptions }: RecordsProps): ReactNode => {
+  const onRange = useContext(ChartRangeContext);
+  const buckets = narrow ? 24 : 60;
+  const frames = useMemo(() => volumeFrame(rows, range, theme, buckets), [rows, range, theme, buckets]);
+  const entries = useMemo(() => logEntries(rows, options), [rows, options.order, options.dedup]);
+  // The plot of the chart (`.u-over`) spans the range from its left edge to its right edge. So the place of a click in
+  // it gives a time. A click on the legend or on an axis is not in the plot. uPlot stops the click that ends a drag.
+  // The bucket goes the way of a drag, so a bucket that is shorter than a second gives no range. The second click of a
+  // double click does nothing: it must not take a bucket of the bucket.
+  const clickBar = (event: MouseEvent): void => {
+    if (event.detail > 1) return;
+    const plot = (event.target as Element).closest(".u-over");
+    if (plot === null) return;
+    const box = plot.getBoundingClientRect();
+    if (box.width <= 0) return;
+    const bar = barRange(rows, range, buckets, range.fromMs + ((event.clientX - box.left) / box.width) * (range.toMs - range.fromMs));
+    if (bar !== undefined) onRange?.(bar.fromMs, bar.toMs);
+  };
   return (
     <>
       {width > 0 && rows.length > 0 ? (
-        <TimeSeries
-          frames={frames}
-          width={width}
-          height={narrow ? 120 : 150}
-          timeRange={{ from: dateTime(range.fromMs), to: dateTime(range.toMs), raw: { from: dateTime(range.fromMs), to: dateTime(range.toMs) } }}
-          timeZone="browser"
-          legend={{ showLegend: !narrow, displayMode: LegendDisplayMode.List, placement: "right", calcs: [] }}
-        />
+        <div data-testid="log-volume" title="Click a bar to set the time range to it" onClick={clickBar}>
+          <TimeSeries
+            frames={frames}
+            width={width}
+            height={narrow ? 120 : 150}
+            timeRange={{ from: dateTime(range.fromMs), to: dateTime(range.toMs), raw: { from: dateTime(range.fromMs), to: dateTime(range.toMs) } }}
+            timeZone="browser"
+            legend={{ showLegend: !narrow, displayMode: LegendDisplayMode.List, placement: "right", calcs: [] }}
+          >
+            {(config) => <ChartZoom config={config} />}
+          </TimeSeries>
+        </div>
       ) : null}
+      {rows.length > 0 ? <LogOptionsBar options={options} onChange={onOptions} /> : null}
       <ol style={{ listStyle: "none", margin: "12px 0 0", padding: 0, fontSize: theme.typography.bodySmall.fontSize }} aria-label="Log records">
-        {rows.map((row, i) => (
-          <LogLine key={`${row.timeMs}-${i}`} row={row} theme={theme} narrow={narrow} onTrace={onTrace} />
+        {entries.map(({ row, count }, i) => (
+          <LogLine key={`${row.timeMs}-${i}`} row={row} count={count} options={options} theme={theme} narrow={narrow} onTrace={onTrace} onFilter={onFilter} />
         ))}
       </ol>
     </>
   );
 };
 
-interface LineProps {
+interface DetailsProps {
   readonly row: LogRow;
   readonly theme: GrafanaTheme2;
   readonly narrow: boolean;
   readonly onTrace: (traceId: string, spanId?: string) => void;
+  readonly onFilter: (filter: LabelFilter) => void;
 }
 
+interface LineProps extends DetailsProps {
+  /** The count of the records that the line stands for. It is more than 1 only with dedup. */
+  readonly count: number;
+  readonly options: LogOptions;
+}
+
+/** The columns of a line: the time when it shows, the level, the service, the body and the link to the trace */
+const lineColumns = (narrow: boolean, time: boolean): string =>
+  narrow ? `${time ? "auto " : ""}auto 1fr auto` : `${time ? "110px " : ""}72px 120px 1fr auto`;
+
 /**
- * One log record: the time, the level, the service, the body and the link to its trace. The body is a button that
- * opens the details of the record.
+ * One line of the list: the time, the level, the service, the body and the link to its trace. The body is a button
+ * that opens the details of the record. A line of more than one record shows their count before the body.
  */
-const LogLine = ({ row, theme, narrow, onTrace }: LineProps): ReactNode => {
+const LogLine = ({ row, count, options, theme, narrow, onTrace, onFilter }: LineProps): ReactNode => {
   const [open, setOpen] = useState(false);
   const level = levelOf(row.severity)?.name ?? "UNSET";
   const bar = theme.visualization.getColorByName(LEVEL_COLORS[level] ?? "text");
-  const grid: CSSProperties = narrow
-    ? { display: "grid", gridTemplateColumns: "auto auto 1fr auto", gap: "2px 8px", alignItems: "center" }
-    : { display: "grid", gridTemplateColumns: "110px 72px 120px 1fr auto", gap: 12, alignItems: "center" };
+  const grid: CSSProperties = { display: "grid", gridTemplateColumns: lineColumns(narrow, options.time), gap: narrow ? "2px 8px" : 12, alignItems: "center" };
   const traceId = row.traceId;
   return (
     <li
       data-severity={level}
       style={{ ...grid, padding: "4px 8px", borderLeft: `3px solid ${bar}`, borderBottom: `1px solid ${colorsOf(theme).border}` }}
     >
-      <span style={{ fontFamily: theme.typography.fontFamilyMonospace, color: colorsOf(theme).muted }}>{timeText(row.timeMs)}</span>
+      {options.time ? (
+        <span data-time="" style={{ fontFamily: theme.typography.fontFamilyMonospace, color: colorsOf(theme).muted }}>
+          {timeText(row.timeMs)}
+        </span>
+      ) : null}
       <span>
         <Badge color={(BADGE_COLORS[level] ?? "darkgrey") as BadgeColor} text={severityName(row.severity)} />
       </span>
@@ -258,7 +395,7 @@ const LogLine = ({ row, theme, narrow, onTrace }: LineProps): ReactNode => {
         onClick={() => setOpen(!open)}
         style={{
           fontFamily: theme.typography.fontFamilyMonospace,
-          wordBreak: "break-word",
+          ...(options.wrap ? { wordBreak: "break-word" } : { whiteSpace: "nowrap", overflowX: "auto" }),
           padding: 0,
           border: 0,
           background: "none",
@@ -268,7 +405,12 @@ const LogLine = ({ row, theme, narrow, onTrace }: LineProps): ReactNode => {
           ...(narrow ? { gridRow: 2, gridColumn: "1 / -1" } : {}),
         }}
       >
-        {row.body === "" ? <span style={{ color: colorsOf(theme).muted }}>(no body)</span> : row.body}
+        {count > 1 ? (
+          <span data-count="" title={`${count} records with this body`} style={{ marginRight: 8, color: colorsOf(theme).muted }}>
+            {count}×
+          </span>
+        ) : null}
+        <span data-body="">{row.body === "" ? <span style={{ color: colorsOf(theme).muted }}>(no body)</span> : row.body}</span>
       </button>
       {traceId === null ? (
         <span />
@@ -277,7 +419,7 @@ const LogLine = ({ row, theme, narrow, onTrace }: LineProps): ReactNode => {
           Trace
         </Button>
       )}
-      {open ? <LogDetails row={row} theme={theme} narrow={narrow} onTrace={onTrace} /> : null}
+      {open ? <LogDetails row={row} theme={theme} narrow={narrow} onTrace={onTrace} onFilter={onFilter} /> : null}
     </li>
   );
 };
@@ -291,24 +433,72 @@ const LogLine = ({ row, theme, narrow, onTrace }: LineProps): ReactNode => {
 const BOX_SIZING = [
   ":where([data-otel-sink-ui]), :where([data-otel-sink-ui]) *, :where([data-otel-sink-ui]) *::before, :where([data-otel-sink-ui]) *::after { box-sizing: border-box; }",
   ":where([data-otel-sink-ui]) :where(button) { color: inherit; font: inherit; }",
+  ':where([data-otel-sink-ui]) [data-testid="log-volume"] .u-over { cursor: pointer; }',
 ].join("\n");
 
 /** The page: the frame and the selected view */
-export const App = ({ query, mode: initialMode = "dark", now = Date.now, tab: initialTab, trace, saved, span, logql, promql }: AppProps): ReactNode => {
+export const App = (props: AppProps): ReactNode => {
+  const { query: pageQuery, mode: initialMode = "dark", now = Date.now, tab: initialTab, trace, saved, span, logql, promql, traceql, onLink } = props;
+  // Each view reads through this log, so the inspector has the queries from before it opens. The panel alone reads the
+  // records: a new record does not draw the page again.
+  const log = useMemo(() => queryLog(pageQuery), [pageQuery]);
+  const query = log.query;
+  const [inspect, setInspect] = useState(false);
   const [mode, setMode] = useState<ThemeMode>(initialMode);
   const theme = useMemo(() => createTheme({ colors: { mode } }), [mode]);
-  const [tab, setTab] = useState<TabId>(initialTab ?? (promql !== undefined ? "metrics" : saved === "shape" ? "traces" : "logs"));
+  const [tab, setTab] = useState<TabId>(() => firstTab({ tab: initialTab, saved, promql, traceql }));
   // The last PromQL query stays when the tab changes, and runs again in the metrics view.
   const [metricsQuery, setMetricsQuery] = useState(promql);
-  const [preset, setPreset] = useState("1h");
-  const [service, setService] = useState("");
+  // The saved view and the last TraceQL query stay while a trace is open, so the way back gives the same results.
+  const [savedView, setSavedView] = useState<SavedView>(() => firstSaved({ saved, traceql }));
+  const [tracesQuery, setTracesQuery] = useState(traceql);
+  // The last LogQL query of the logs view stays when the tab changes, and its link opens the LogQL mode again.
+  const [logsQuery, setLogsQuery] = useState(logql);
+  // The display options of the logs view stay when the tab changes.
+  const [logOptions, setLogOptions] = useState(DEFAULT_LOG_OPTIONS);
+  const [preset, setPreset] = useState(() => RANGE_PRESETS.find((p) => p.id === props.range)?.id ?? "1h");
+  // An absolute range takes the place of the preset. A zoom, a shift, a drag on a chart or the typed range sets it.
+  const [absolute, setAbsolute] = useState<TimeRange | undefined>(() =>
+    props.from !== undefined && props.to !== undefined && props.to > props.from ? { fromMs: props.from, toMs: props.to } : undefined,
+  );
+  const [service, setService] = useState(props.service ?? "");
   const [reload, setReload] = useState(0);
   // The open trace and the span whose details it opens first. A link of a log record or of a span changes both.
   const [target, setTarget] = useState<{ readonly traceId: string | undefined; readonly span: string | undefined }>({ traceId: trace, span });
   // The range ends at the time of the last choice or reload, so the queries of one view read one range.
-  const range = useMemo(() => rangeOf(preset, now()), [preset, reload, now]);
+  const range = useMemo(() => absolute ?? rangeOf(preset, now()), [absolute, preset, reload, now]);
+  const fixed = absolute !== undefined;
+  const pickPreset = (id: string): void => {
+    setPreset(id);
+    setAbsolute(undefined);
+  };
+  const onChartRange = useCallback(
+    (fromMs: number, toMs: number): void => {
+      const dragged = dragRange(fromMs, toMs, now());
+      if (dragged !== null) setAbsolute(dragged);
+    },
+    [now],
+  );
   const services = useLoad(async () => readServices(await query("services", serviceParams(range))), [query, range.fromMs, range.toMs]);
   const serviceOptions = [{ label: "All services", value: "" }, ...(services.state === "done" ? services.data.map((s) => ({ label: s.service, value: s.service })) : [])];
+  const link: ViewLink = {
+    tab,
+    service: service === "" ? undefined : service,
+    range: absolute === undefined ? preset : undefined,
+    from: absolute?.fromMs,
+    to: absolute?.toMs,
+    saved: savedView,
+    logql: logsQuery,
+    promql: metricsQuery,
+    traceql: tracesQuery,
+    trace: target.traceId,
+    span: target.traceId === undefined ? undefined : target.span,
+  };
+  // The page gets the link once for each view, not for each render: the search text of the link is the key.
+  const search = linkSearch(link);
+  useEffect(() => {
+    onLink?.(link);
+  }, [onLink, search]);
   const openTrace = (id: string, spanId?: string): void => {
     setTarget({ traceId: id, span: spanId });
     setTab("traces");
@@ -321,6 +511,9 @@ export const App = ({ query, mode: initialMode = "dark", now = Date.now, tab: in
       <div
         data-otel-sink-ui=""
         data-mode={mode}
+        data-tab={tab}
+        data-range={absolute === undefined ? preset : "absolute"}
+        data-service={service}
         style={{
           background: colorsOf(theme).canvas,
           color: colorsOf(theme).text,
@@ -343,9 +536,26 @@ export const App = ({ query, mode: initialMode = "dark", now = Date.now, tab: in
               loading={services.state === "loading"}
             />
           </div>
-          <RadioButtonGroup aria-label="Time range" options={RANGE_PRESETS.map((p) => ({ label: p.label, value: p.id }))} value={preset} onChange={setPreset} size="sm" />
+          <RadioButtonGroup
+            aria-label="Time range"
+            options={RANGE_PRESETS.map((p) => ({ label: p.label, value: p.id }))}
+            value={absolute === undefined ? preset : ""}
+            onChange={pickPreset}
+            size="sm"
+          />
+          <RangeControls
+            range={range}
+            absolute={absolute !== undefined}
+            onBack={() => setAbsolute(shiftRange(range, -1, now()))}
+            onForward={() => setAbsolute(shiftRange(range, 1, now()))}
+            onZoomOut={() => setAbsolute(zoomOut(range, now()))}
+            onAbsolute={setAbsolute}
+          />
           <Button size="sm" variant="secondary" onClick={() => setReload((n) => n + 1)}>
             Reload
+          </Button>
+          <Button size="sm" variant={inspect ? "primary" : "secondary"} aria-pressed={inspect} onClick={() => setInspect(!inspect)}>
+            Inspector
           </Button>
           <Button
             size="sm"
@@ -356,12 +566,14 @@ export const App = ({ query, mode: initialMode = "dark", now = Date.now, tab: in
             {mode === "dark" ? "Light" : "Dark"}
           </Button>
         </header>
+        <ChartRangeContext.Provider value={onChartRange}>
         <TabsBar>
           {TABS.map((t) => (
             <Tab key={t.id} label={t.label} active={tab === t.id} onChangeTab={() => setTab(t.id)} />
           ))}
         </TabsBar>
-        {tab === "logs" ? <LogsView query={query} range={range} service={service} theme={theme} reload={reload} onTrace={openTrace} logql={logql} /> : null}
+        {inspect ? <Inspector log={log} theme={theme} /> : null}
+        {tab === "logs" ? <LogsView query={query} range={range} service={service} theme={theme} reload={reload} onTrace={openTrace} logql={logsQuery} onLogql={setLogsQuery} options={logOptions} onOptions={setLogOptions} fixed={fixed} /> : null}
         {tab === "traces" ? (
           <TracesView
             query={query}
@@ -370,7 +582,10 @@ export const App = ({ query, mode: initialMode = "dark", now = Date.now, tab: in
             theme={theme}
             reload={reload}
             now={now}
-            saved={saved}
+            saved={savedView}
+            onSaved={setSavedView}
+            traceql={tracesQuery}
+            onTraceql={setTracesQuery}
             traceId={target.traceId}
             span={target.span}
             onTrace={(id, spanId) => setTarget({ traceId: id, span: spanId })}
@@ -378,6 +593,7 @@ export const App = ({ query, mode: initialMode = "dark", now = Date.now, tab: in
         ) : null}
         {tab === "metrics" ? <MetricsView query={query} range={range} service={service} theme={theme} reload={reload} first={metricsQuery} onRun={setMetricsQuery} /> : null}
         {tab === "profiles" ? <ProfilesView query={query} range={range} service={service} theme={theme} reload={reload} /> : null}
+        </ChartRangeContext.Provider>
       </div>
     </ThemeContext.Provider>
   );

@@ -32,7 +32,7 @@
 import { LoggerProvider, type LogRecordExporter } from "@opentelemetry/sdk-logs";
 import { MeterProvider, type PushMetricExporter } from "@opentelemetry/sdk-metrics";
 import type { SpanExporter, SpanProcessor } from "@opentelemetry/sdk-trace";
-import { contextMetricViews } from "./context-processors.js";
+import { contextMetricViews, serviceVersionOf } from "./context-processors.js";
 import { histogramAggregation, nodeLogRecordProcessors, nodeSpanProcessors } from "./node-exporters.js";
 export { preloadOtlpExporters } from "./node-exporters.js";
 import type { NodeLoggerProviderFactory } from "./node-logger.js";
@@ -76,13 +76,15 @@ export interface ExportMetricOptions {
   env?: NodeJS.ProcessEnv;
   /** The metric exporter. With it, the meter provider exports to it, also with no endpoint. Default: the exporters of the variables. */
   exporter?: PushMetricExporter;
+  /** Copy the context keys of low cardinality to each metric point. Default: true. A key of high cardinality goes on no point. */
+  contextAttributes?: boolean;
 }
 
 /**
  * The meter provider that exports the metrics, for the option `meterProvider` of `startNodeContext()`. It has the
- * resource of the spans, the views of the entry `/node` (no attribute of a context key with `cardinality: "high"`,
- * and the histograms of `OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION`), and one periodic reader for each
- * exporter of `OTEL_METRICS_EXPORTER`. A reader exports each `OTEL_METRIC_EXPORT_INTERVAL` ms (default 60000).
+ * resource of the spans, the views of the entry `/node` (the `service.version` of the resource and the context keys with
+ * `cardinality: "low"` on each point, no key with `cardinality: "high"`, and the histograms of
+ * `OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION`), and one periodic reader for each exporter of `OTEL_METRICS_EXPORTER`. A reader exports each `OTEL_METRIC_EXPORT_INTERVAL` ms (default 60000).
  *
  * With no value in `OTEL_EXPORTER_OTLP_ENDPOINT` and no `exporter`, it gives `undefined`, and the meters of the API
  * record nothing. `OTEL_METRICS_EXPORTER=none` also gives `undefined`. A bad variable is an error here. The
@@ -94,7 +96,13 @@ export function exportMeterProvider(options: ExportMetricOptions = {}): NodeMete
   const settings = metricReaderSettings(env);
   if (options.exporter === undefined && settings.names.length === 0) return undefined;
   const aggregation = histogramAggregation(env);
-  return (resource) => new MeterProvider({ resource, readers: nodeMetricReaders(settings, options.exporter), views: contextMetricViews(aggregation) });
+  const contextAttributes = options.contextAttributes ?? true;
+  return (resource) =>
+    new MeterProvider({
+      resource,
+      readers: nodeMetricReaders(settings, options.exporter),
+      views: contextMetricViews(aggregation, { serviceVersion: serviceVersionOf(resource), contextAttributes }),
+    });
 }
 
 /** The options of `exportLoggerProvider()` */

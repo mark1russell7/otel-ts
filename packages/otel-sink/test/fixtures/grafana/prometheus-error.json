@@ -1,0 +1,4 @@
+{
+  "source": "https://prometheus.io/docs/prometheus/latest/querying/api/#format-overview",
+  "body": { "status": "error", "errorType": "bad_data", "error": "invalid parameter \"query\": 1:1: parse error" }
+}

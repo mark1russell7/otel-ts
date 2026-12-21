@@ -246,6 +246,7 @@ TracesExport: dist/otlp-json.d.ts#TracesExport
 BROWSER_NOTICES: dist/page-health.d.ts#BROWSER_NOTICES
 PAGE_HEALTH_EVENTS: dist/page-health.d.ts#PAGE_HEALTH_EVENTS
 PAGE_HEALTH_SCOPE: dist/page-health.d.ts#PAGE_HEALTH_SCOPE
+PAGE_SPAN_MAX_VALUE_CHARS: dist/page-health.d.ts#PAGE_SPAN_MAX_VALUE_CHARS
 PageErrorBasis: dist/page-health.d.ts#PageErrorBasis
 PageErrorCapture: dist/page-health.d.ts#PageErrorCapture
 PageErrorCaptureOptions: dist/page-health.d.ts#PageErrorCaptureOptions
@@ -254,6 +255,8 @@ PageHealthBasis: dist/page-health.d.ts#PageHealthBasis
 PageHealthEvent: dist/page-health.d.ts#PageHealthEvent
 PageHealthRecord: dist/page-health.d.ts#PageHealthRecord
 PageHealthWatch: dist/page-health.d.ts#PageHealthWatch
+PageSpan: dist/page-health.d.ts#PageSpan
+PageSpanOptions: dist/page-health.d.ts#PageSpanOptions
 WatchPageHealthOptions: dist/page-health.d.ts#WatchPageHealthOptions
 browserNotice: dist/page-health.d.ts#browserNotice
 capturePageErrors: dist/page-health.d.ts#capturePageErrors
@@ -261,6 +264,7 @@ revivedRecord: dist/page-health.d.ts#revivedRecord
 staleMarkRecord: dist/page-health.d.ts#staleMarkRecord
 toOtlpLogRecord: dist/page-health.d.ts#toOtlpLogRecord
 toOtlpLogs: dist/page-health.d.ts#toOtlpLogs
+toOtlpSpans: dist/page-health.d.ts#toOtlpSpans
 watchPageHealth: dist/page-health.d.ts#watchPageHealth
 
 ## ./log (dist/log.d.ts): names
@@ -843,6 +847,7 @@ export interface ExportLogOptions {
 export interface ExportMetricOptions {
     env?: NodeJS.ProcessEnv;
     exporter?: PushMetricExporter;
+    contextAttributes?: boolean;
 }
 
 ### dist/node-export.d.ts#ExportSpanOptions
@@ -1272,6 +1277,9 @@ export declare const PAGE_HEALTH_EVENTS: {
 ### dist/page-health.d.ts#PAGE_HEALTH_SCOPE
 export declare const PAGE_HEALTH_SCOPE = "@mark1russell7/otel-ts/page-health";
 
+### dist/page-health.d.ts#PAGE_SPAN_MAX_VALUE_CHARS
+export declare const PAGE_SPAN_MAX_VALUE_CHARS = 200;
+
 ### dist/page-health.d.ts#PageErrorBasis
 export type PageErrorBasis = "error" | "unhandledrejection";
 
@@ -1336,6 +1344,26 @@ export interface PageHealthWatch {
     stop(): void;
 }
 
+### dist/page-health.d.ts#PageSpan
+export interface PageSpan {
+    readonly traceId: string;
+    readonly spanId: string;
+    readonly parentSpanId?: string | undefined;
+    readonly name: string;
+    readonly kind: "internal" | "client";
+    readonly start: number;
+    readonly end: number;
+    readonly error?: boolean | undefined;
+    readonly attributes?: Readonly<Record<string, unknown>> | undefined;
+}
+
+### dist/page-health.d.ts#PageSpanOptions
+export interface PageSpanOptions {
+    readonly attributes: ReadonlySet<string>;
+    readonly resource?: Readonly<Record<string, string | number | boolean>>;
+    readonly scope?: string;
+}
+
 ### dist/page-health.d.ts#WatchPageHealthOptions
 export interface WatchPageHealthOptions {
     readonly send: (records: readonly PageHealthRecord[]) => unknown;
@@ -1361,6 +1389,9 @@ export declare function toOtlpLogRecord(record: PageHealthRecord): OtlpLogRecord
 
 ### dist/page-health.d.ts#toOtlpLogs
 export declare function toOtlpLogs(records: readonly PageHealthRecord[], resource?: Readonly<Record<string, string | number | boolean>>): LogsExport;
+
+### dist/page-health.d.ts#toOtlpSpans
+export declare function toOtlpSpans(spans: readonly PageSpan[], options: PageSpanOptions): TracesExport;
 
 ### dist/page-health.d.ts#watchPageHealth
 export declare function watchPageHealth(options: WatchPageHealthOptions): PageHealthWatch;

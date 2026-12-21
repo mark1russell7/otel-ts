@@ -1,5 +1,37 @@
 # @mark1russell7/otel-sink-ui
 
+## 0.1.11
+
+### Patch Changes
+
+- 1ec4b02: The LogQL mode of the logs view has a label browser. It shows the label `service` and the attribute keys of the log records with their counts, from the route `GET /api/names?of=labels` of the sink. Pick a key, then values: the browser writes the stream selector, and "Use the selector" puts it into the query. The sample answers the route `names` with `of=labels`, and its LogQL takes a stream selector of more labels. The root entry has the new exports `labelParams`, `readLabelRows`, `labelNameOf`, `labelSelector`, `withSelector`, `LABEL_LIMIT`, `SERVICE_LABEL` and the types `LabelRow` and `LabelPick`. `@mark1russell7/text` is now a dependency. PATCH: a new feature before 1.0.0.
+- 03e467d: The filter mode of the logs view has a live tail. The button Live polls the route `logs` of the sink each 2 s from the newest record, and new records show at the top. Pause holds the list still, and Resume polls again at once. The list keeps the newest 1000 records. A failed poll keeps the records and shows a warning. The root entry has the new exports `startTail`, `mergeTail`, `tailParams`, `tailKey`, `TAIL_POLL_MS`, `TAIL_CAP` and the types `Tail`, `TailState`, `TailFilter`, `TailMerge`, `TailOptions` and `TailTimers`. PATCH: a new feature before 1.0.0.
+- ef72a66: The details of a log record have the buttons "filter for" and "filter out" at each value that a label of LogQL reads: the service, each attribute with a label name, and `service.name` of the resource. A button adds the label filter `label="value"` or `label!="value"` to the LogQL query and runs it. The filter mode then changes to the LogQL mode. The LogQL of the sample takes label filters. PATCH: a new feature before 1.0.0.
+- ef72a66: The logs view has display options above its list: newest or oldest first, wrap lines, show time, and dedup. Dedup shows the records with an equal body as one line with their count. The options stay when the tab changes. PATCH: a new feature before 1.0.0.
+- 23d80b1: The logs view and the trace search show the count of all the matches, for example "500 of 2,000 records", and a button "Load older records" (or "Load older traces") under the list. The button reads the next page from the new routes `logs/page` and `traces/page` of otel-sink, by the cursor of the page before. A query function that does not answer the page routes gets the old routes `logs` and `traces`, as before. The sample answers the page routes. The root entry has the new exports `Page`, `PageRead`, `readPage`, `readLogPage`, `readTracePage`, `queryPage`, `queryLogPage`, `queryTracePage`, `withCursor` and `countText`. `SinkRoute` has the new routes `logs/page` and `traces/page`. PATCH: a new feature before 1.0.0.
+- 3048c0f: The views have a query inspector. The button "Inspector" opens a panel with the last 20 queries: the route, the params, the time of the answer, the time that it took, the count of rows and the raw JSON. A failed query shows its problem and the body of the refusal. The root entry has no new export. PATCH: a new feature before 1.0.0.
+- ef72a66: The time range of the views has more controls next to the presets. "Earlier range" and "Later range" move the range by half its width, and a move forward stops at now. "Zoom out" gives two times the range with the same center. "From / to" opens a form of an absolute range: type the local time `YYYY-MM-DD HH:mm:ss` or an ISO time with a zone. A drag over the log volume or a series chart sets the range to the dragged times, and a double click on a chart zooms out. The link and the options of `mount` have the new fields `from` and `to` for an absolute range. The root entry has the new exports `zoomOut`, `shiftRange`, `dragRange`, `notAfter`, `absoluteRange`, `parseInstant`, `instantText`, `rangeText`, `MIN_RANGE_MS` and the type `RangeProblem`. PATCH: a new feature before 1.0.0.
+- ef72a66: A click on a bar of the log volume sets the time range of the page to the bucket of that bar. The bucket is an absolute range: the page shows its two times, a preset leaves it, and the link holds it in `from` and `to`. A bar of less than 1 s gives no range. The button Live is off in each absolute range. The root entry has the new export `barRange`. PATCH: a new feature before 1.0.0.
+
+## 0.1.10
+
+### Patch Changes
+
+- 9afbfd3: The traces view has a person menu. It shows when the traces carry persons (`endusers` of otel-sink), and a pick sends `enduser` to the route `traces`, so a reader finds the errors of one person. Each trace line shows its persons. `TraceRow` has `endusers`, `TraceFilter` has `enduser`, and `personChoices`, `personText` and `spanPerson` are new. PATCH: a new feature before 1.0.0.
+
+## 0.1.9
+
+### Patch Changes
+
+- 1a37d35: The views have a shareable link: the tab, the service, the time range, the saved view, the query texts and the open trace are in the URL. `mount` has the new options `link`, `onLink`, `service` and `range`. With `link: true`, the views open the view of the URL and write each change into the URL. The logs view keeps its last LogQL query when the tab changes. The demo keeps its URL current. The root entry has the new exports `readLink`, `linkSearch`, `withLink`, `LINK_KEYS` and `ViewLink`. PATCH: a new feature before 1.0.0.
+
+## 0.1.8
+
+### Patch Changes
+
+- b992f56: The shape gate fails a service that stops its traces. Before, a service with no spans in the newest runs kept the state of its older readings, so the gate did not fail. Each verdict of `traceShapeRatchet` has the new fields `silentRuns`, `longestGap` and `quiet`. A measure is quiet when its ratchet has a level and its silence is longer than each gap of the record. Thus a silence that the record already shows, for example a weekend with no load, does not fail the gate. `traceShapeLosses`, the route `GET /api/trace-shape/ratchet` and the metric `otel_sink.shape.losses` count each quiet measure as a loss. The view "Shape" of the UI shows a quiet measure with a red badge and counts it as a loss. PATCH: a fix and new fields of an output type before 1.0.0.
+- 78b38fc: The traces view has the saved view "TraceQL": a query box for the route `GET /api/traceql` of the sink, with example queries. Each trace of the answer shows its root, the count of its matched spans, the first of these spans and the fields of `select`. A press on a matched span opens its trace at that span. A refused query shows its problem and the mark of its position. `mount` has the new option `traceql`, and its option `saved` takes `"traceql"`. The root entry has the new exports `traceqlParams`, `readTraceql`, `traceqlCountText`, `spanSetText`, `selectedEntries`, `TRACEQL_SPANS` and `TRACEQL_EXAMPLES`. PATCH: a new feature before 1.0.0.
+
 ## 0.1.7
 
 ### Patch Changes

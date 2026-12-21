@@ -8,6 +8,7 @@ import { sinkMetrics } from "./metrics.ts";
 import { coverage, coverageWindowProblems, type CoverageWindow } from "./coverage.ts";
 import {
   errors,
+  errorWindowProblems,
   eventWindowProblems,
   events,
   logs,
@@ -23,6 +24,7 @@ import {
   traceSearch,
   traceWindowProblems,
   windowProblems,
+  type ErrorWindow,
   type EventWindow,
   type LogWindow,
   type NameWindow,
@@ -30,6 +32,7 @@ import {
   type TraceWindow,
   type Window,
 } from "./query.ts";
+import { logPage, logPageWindowProblems, tracePage, tracePageWindowProblems, type LogPageWindow, type TracePageWindow } from "./pages.ts";
 import { LINKS } from "./links.ts";
 import { budget, type Slo } from "./slo.ts";
 import { logql, LogqlError, logqlWindowProblems, type LogqlWindow } from "./logql.ts";
@@ -37,7 +40,8 @@ import { promql, PromqlError, promqlWindowProblems, type PromqlWindow } from "./
 import { traceql, TraceqlError, traceqlWindowProblems, type TraceqlWindow } from "./traceql.ts";
 import { profileRows, type ProfilesExport } from "./profile-otlp.ts";
 import { flame, flameWindowProblems, profiles, type FlameWindow } from "./profiles.ts";
-import { QUERY_ROUTES } from "./routes.ts";
+import { GRAFANA_ROUTES, QUERY_ROUTES } from "./routes.ts";
+import { grafanaAnswer, grafanaRouteOf, type GrafanaReply } from "./grafana.ts";
 import { traceShape } from "./shape.ts";
 import { shapeRecord } from "./shape-check.ts";
 import type { Rows, Store } from "./store.ts";
@@ -88,7 +92,7 @@ export const DEFAULT_WINDOW_MS: number = 60 * 60 * 1000;
 /** The most rows of a query without `limit` */
 export const DEFAULT_LIMIT = 50;
 
-export { QUERY_ROUTES };
+export { GRAFANA_ROUTES, QUERY_ROUTES };
 
 const s = (value: number) => ({ value, unit: "s" });
 
@@ -241,7 +245,28 @@ export const logWindowOf = (url: string | undefined, nowMs: number): LogWindow =
   return { ...windowOf(url, nowMs), ...(severity === null ? {} : { severity: Number(severity) }), ...(text === null ? {} : { text }) };
 };
 
-/** This function gives the window of a trace search: the window, `name`, `minMs` and `status` of the query string. */
+/** This function gives the cursor of a page: the parameter `cursor`. An empty text gives no cursor, so the first page. */
+const cursorOf = (url: string | undefined): { readonly cursor?: string } => {
+  const cursor = new URL(url ?? "/", "http://sink").searchParams.get("cursor");
+  return cursor === null || cursor === "" ? {} : { cursor };
+};
+
+/** This function gives the window of a page of logs: the window of logs and the `cursor` of the query string. */
+export const logPageWindowOf = (url: string | undefined, nowMs: number): LogPageWindow => ({ ...logWindowOf(url, nowMs), ...cursorOf(url) });
+
+/** This function gives the person of a query string: the parameter `enduser`. An empty text gives no person. */
+const enduserOf = (query: URLSearchParams): { readonly enduser?: string } => {
+  const enduser = query.get("enduser");
+  return enduser === null || enduser === "" ? {} : { enduser };
+};
+
+/** This function gives the window of a query of errors: the window and `enduser` (a person) of the query string. */
+export const errorWindowOf = (url: string | undefined, nowMs: number): ErrorWindow => ({
+  ...windowOf(url, nowMs),
+  ...enduserOf(new URL(url ?? "/", "http://sink").searchParams),
+});
+
+/** This function gives the window of a trace search: the window, `name`, `minMs`, `status` and `enduser` of the query string. */
 export const traceWindowOf = (url: string | undefined, nowMs: number): TraceWindow => {
   const query = new URL(url ?? "/", "http://sink").searchParams;
   const name = query.get("name");
@@ -252,8 +277,12 @@ export const traceWindowOf = (url: string | undefined, nowMs: number): TraceWind
     ...(name === null || name === "" ? {} : { name }),
     ...(minMs === null || minMs === "" ? {} : { minMs: Number(minMs) }),
     ...(status === null || status === "" ? {} : { status: Number(status) }),
+    ...enduserOf(query),
   };
 };
+
+/** This function gives the window of a page of the trace search: the window of the search and the `cursor` of the query string. */
+export const tracePageWindowOf = (url: string | undefined, nowMs: number): TracePageWindow => ({ ...traceWindowOf(url, nowMs), ...cursorOf(url) });
 
 /** This function gives the window of a LogQL query: the window, `query` and `step` (in milliseconds) of the query string. */
 export const logqlWindowOf = (url: string | undefined, nowMs: number): LogqlWindow => {
@@ -303,11 +332,12 @@ export const flameWindowOf = (url: string | undefined, nowMs: number): FlameWind
   return { ...windowOf(url, nowMs), ...(type === null ? {} : { type }), ...(unit === null ? {} : { unit }) };
 };
 
-/** This function gives the window of a query of names: the window and `of` of the query string. */
-export const nameWindowOf = (url: string | undefined, nowMs: number): NameWindow => ({
-  ...windowOf(url, nowMs),
-  signal: new URL(url ?? "/", "http://sink").searchParams.get("of") ?? "",
-});
+/** This function gives the window of a query of names: the window, `of` and `label` of the query string. */
+export const nameWindowOf = (url: string | undefined, nowMs: number): NameWindow => {
+  const query = new URL(url ?? "/", "http://sink").searchParams;
+  const label = query.get("label");
+  return { ...windowOf(url, nowMs), signal: query.get("of") ?? "", ...(label === null ? {} : { label }) };
+};
 
 /**
  * This function gives the window of a coverage query: the window and `keys` of the query string. `keys` is a list of
@@ -321,10 +351,13 @@ export const coverageWindowOf = (url: string | undefined, nowMs: number): Covera
 /** This function gives the problems of the parameters of a query route. */
 const problemsOf = (route: (typeof QUERY_ROUTES)[number], url: string | undefined, window: Window, nowMs: number): string[] => {
   if (route === "GET /api/trace") return TRACE_ID.test(traceIdOf(url)) ? [] : ["id must be a trace id of 32 hex digits"];
+  if (route === "GET /api/errors") return errorWindowProblems(errorWindowOf(url, nowMs));
   if (route === "GET /api/events") return eventWindowProblems(eventWindowOf(url, nowMs));
   if (route === "GET /api/points") return pointWindowProblems(pointWindowOf(url, nowMs));
   if (route === "GET /api/logs") return logWindowProblems(logWindowOf(url, nowMs));
   if (route === "GET /api/traces") return traceWindowProblems(traceWindowOf(url, nowMs));
+  if (route === "GET /api/logs/page") return logPageWindowProblems(logPageWindowOf(url, nowMs));
+  if (route === "GET /api/traces/page") return tracePageWindowProblems(tracePageWindowOf(url, nowMs));
   if (route === "GET /api/names") return nameWindowProblems(nameWindowOf(url, nowMs));
   if (route === "GET /api/coverage") return coverageWindowProblems(coverageWindowOf(url, nowMs));
   if (route === "GET /api/logql") return logqlWindowProblems(logqlWindowOf(url, nowMs), nowMs);
@@ -364,6 +397,53 @@ const query = (
     asJson,
   );
 
+/** The most bytes of the form body of a `POST` of the Prometheus API: 64 KiB */
+const MAX_FORM_BYTES = 64 * 1024;
+
+/** This function reads the form body of a `POST` up to `MAX_FORM_BYTES`. A body of another type gives no parameters. */
+const formOf = async (req: IncomingMessage): Promise<URLSearchParams> => {
+  if (req.method !== "POST") return new URLSearchParams();
+  const type = String(req.headers["content-type"] ?? "").split(";")[0]?.trim().toLowerCase();
+  if (type !== "application/x-www-form-urlencoded") {
+    await discard(req);
+    return new URLSearchParams();
+  }
+  const parts: Buffer[] = [];
+  let size = 0;
+  for await (const part of req as AsyncIterable<Buffer>) {
+    size += part.length;
+    if (size > MAX_FORM_BYTES) throw new TooLargeError();
+    parts.push(part);
+  }
+  return new URLSearchParams(Buffer.concat(parts).toString("utf8"));
+};
+
+/** This function gives the name of the Grafana route of a request, or null for a request of another handler. */
+const grafanaRouteName = (req: IncomingMessage): string | null => grafanaRouteOf(req.method ?? "GET", pathOf(req.url))?.route ?? null;
+
+/**
+ * This function gives the handler of the query APIs of Loki, Prometheus and Tempo (`./grafana.ts`). A `POST` of the
+ * Prometheus API can give its parameters in a form body, as Grafana sends them. Each query goes through the service.
+ */
+export const grafana = (store: () => Store, now: () => number): RequestHandler =>
+  handle<GrafanaReply>(
+    "grafana",
+    grafanaRouteName,
+    async (req) => {
+      const match = grafanaRouteOf(req.method ?? "GET", pathOf(req.url));
+      if (match === null) throw new Error(`no Grafana route for ${req.method ?? "GET"} ${pathOf(req.url)}`);
+      const params = new URL(req.url ?? "/", "http://sink").searchParams;
+      try {
+        for (const [key, value] of await formOf(req)) params.append(key, value);
+      } catch (error) {
+        if (error instanceof TooLargeError) return { status: 413, contentType: "text/plain; charset=utf-8", body: `the form is larger than ${MAX_FORM_BYTES} bytes` };
+        throw error;
+      }
+      return grafanaAnswer(store().db, match.route, { params, path: match.param, accept: String(req.headers["accept"] ?? "") }, now());
+    },
+    { done: (reply) => ({ status: reply.status, headers: { "content-type": reply.contentType }, body: reply.body }) },
+  );
+
 /**
  * This function gives the API to the service of the entry: an HTTP server with the OTLP/HTTP receiver and the
  * queries. The API is a component. It does not start the server, and it does not use `run()`.
@@ -380,7 +460,7 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   // Each export and each query goes through the service, with its own status. No handler writes a raw response.
   http.mount(receiver(store));
   http.mount(query("GET /api/slowest", (window) => slowest(store().db, window), now));
-  http.mount(query("GET /api/errors", (window) => errors(store().db, window), now));
+  http.mount(query("GET /api/errors", (window, req) => errors(store().db, { ...errorWindowOf(req.url, 0), ...window }), now));
   http.mount(query("GET /api/services", (window) => services(store().db, window), now));
   http.mount(query("GET /api/trace", (_window, req) => trace(store().db, traceIdOf(req.url)), now));
   http.mount(query("GET /api/events", (window, req) => events(store().db, { ...eventWindowOf(req.url, 0), ...window }), now));
@@ -404,6 +484,9 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   http.mount(query("GET /api/logs", (window, req) => logs(store().db, { ...logWindowOf(req.url, 0), ...window }), now));
   // The search of traces by their spans, and the names of each signal for the pickers of a page
   http.mount(query("GET /api/traces", (window, req) => traceSearch(store().db, { ...traceWindowOf(req.url, 0), ...window }), now));
+  // A page of the logs and of the trace search, with the count of all the matches and the cursor of the next page
+  http.mount(query("GET /api/logs/page", (window, req) => logPage(store().db, { ...logPageWindowOf(req.url, 0), ...window }), now));
+  http.mount(query("GET /api/traces/page", (window, req) => tracePage(store().db, { ...tracePageWindowOf(req.url, 0), ...window }), now));
   http.mount(query("GET /api/names", (window, req) => names(store().db, { ...nameWindowOf(req.url, 0), ...window }), now));
   // The coverage of the context keys: the share of the records of each service and each signal that carry each key
   http.mount(query("GET /api/coverage", (window, req) => coverage(store().db, { ...coverageWindowOf(req.url, 0), ...window }), now));
@@ -424,9 +507,13 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   // The identity of the process: its version, its ID and its start time
   const identity: SinkIdentity = options.identity ?? { version: null, pid: process.pid, startedAt: new Date(now()).toISOString() };
   http.mount(query("GET /api/health", () => identity, now));
+  // The query APIs of Loki, Prometheus and Tempo: a Grafana server reads the sink as three data sources.
+  http.mount(grafana(store, now));
   const received = svc.controller("receiver").requires("store");
   for (const route of RECEIVER_ROUTES) received.route(route, { idempotent: false });
   const api = svc.controller("api").requires("store");
   for (const route of QUERY_ROUTES) api.route(route, { idempotent: true });
+  const grafanaApis = svc.controller("grafana").requires("store");
+  for (const route of GRAFANA_ROUTES) grafanaApis.route(route, { idempotent: true });
   return svc.server("http", http.knobs, http);
 };

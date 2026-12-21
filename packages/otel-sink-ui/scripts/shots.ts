@@ -2,16 +2,19 @@
 // (no eval, connect-src 'self'), opens the demo in headless Chrome at 1280 and 390 wide, in dark and light, and writes
 // a PNG of each view (the logs, the trace search, one failed trace with its span details, events and links) to the folder of its
 // argument. It also shows the series of a LogQL metric query and the problem of a refused LogQL query. In the metrics
-// view, it shows the series of a PromQL query and the problem of a refused PromQL query. It fails in these conditions:
+// view, it shows the series of a PromQL query and the problem of a refused PromQL query. In the saved view "TraceQL", it
+// shows the traces of a TraceQL query and the problem of a refused one. It opens a shareable link too. It fails in
+// these conditions:
 //
 // - a view does not render;
+// - the page does not open the view of the link, or does not write its view into the URL;
 // - the page is wider than its screen, or a form control is wider than its box;
 // - the page asks for a file that the bundle does not have, or makes a request to another origin;
 // - the policy refuses anything other than the eval probe of zod (zod catches it).
 //
 // Headless Chrome keeps a window at least 500 px wide. Thus the gate opens the demo in an iframe of the width of the
-// screen, in a frame page of the gate. The frame page copies the DOM of the demo into a template, because --dump-dom
-// gives only the DOM of the top page.
+// screen, in a frame page of the gate. The frame page copies the DOM of the demo and the search part of its URL into a
+// template, because --dump-dom gives only the DOM of the top page.
 //
 // Use: node scripts/shots.ts <out folder>. CHROME names the Chrome binary.
 import { execFile } from "node:child_process";
@@ -24,7 +27,8 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { metricQuery } from "../src/metrics.ts";
 import { sampleSpans } from "../src/sample.ts";
-import { readGate, type GateView } from "./gate.ts";
+import { linkSearch } from "../src/link.ts";
+import { GATE_LINK, readGate, type GateView } from "./gate.ts";
 
 // Chrome runs async: the server of this process answers its requests while it runs.
 const run = promisify(execFile);
@@ -148,7 +152,7 @@ const framePage = (src: string, width: number, height: number): string => `<!doc
 <style>html, body { margin: 0; overflow: hidden; background: #808080; } iframe { display: block; border: 0; }</style></head><body>
 <iframe id="demo" src="${src}" style="width: ${width}px; height: ${height}px"></iframe>
 <template id="demo-dom"></template>
-<script>setInterval(() => { const d = document.getElementById("demo").contentDocument; if (d && d.body) document.getElementById("demo-dom").innerHTML = d.body.innerHTML; }, 250);</script>
+<script>setInterval(() => { const d = document.getElementById("demo").contentDocument; const t = document.getElementById("demo-dom"); if (d && d.body) { t.innerHTML = d.body.innerHTML; t.dataset.url = d.location.search; } }, 250);</script>
 </body></html>`;
 
 /** The fixed clock of the demo, so each run shows the same records */
@@ -170,8 +174,14 @@ const VIEWS: readonly { readonly name: GateView; readonly search: string }[] = [
   { name: "metrics", search: `&promql=${encodeURIComponent(metricQuery("nodejs.eventloop.delay.max"))}` },
   // A sink answers offset, and the sample refuses it: the view shows the problem and marks its position.
   { name: "promql-problem", search: `&promql=${encodeURIComponent("max by (service) (nodejs_eventloop_delay_max offset 1h)")}` },
+  // The failed spans of the sample, with a field of select
+  { name: "traceql", search: `&traceql=${encodeURIComponent("{ status = error } | select(statusMessage, duration)")}` },
+  // No sink answers the descendant operator: the view shows the problem and marks its position.
+  { name: "traceql-problem", search: `&traceql=${encodeURIComponent('{ resource.service.name = "gateway" } >> { status = error }')}` },
   // The flame graph of the sample CPU profiles
   { name: "profiles", search: "&tab=profiles" },
+  // A shareable link: the page opens its tab, service and range, and writes its full view back into the URL.
+  { name: "link", search: `&${linkSearch(GATE_LINK)}` },
 ];
 
 /** The paths that the page asked for and the server did not have */

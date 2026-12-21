@@ -7,9 +7,10 @@
  *   folder. Then it runs the arms with `freshRun()` in the order `arms`. It writes one JSON line for each child, the
  *   rows of each store and the plan of the statement of each case. A last line gives the computer and the skips. The
  *   scale (1 by default) multiplies the rows of the fixture. A smaller scale only checks the code: its times tell nothing.
- * - `node bench/queries.ts verdict <folder>` reads each `records.jsonl` in the folder. The budget and the answer decide
- *   the check. The margin of the growth claim comes from the variable `QUERIES_GROWTH_MARGIN`: a ratio of 1 or more,
- *   for example `1.5`. Without it, the growth claim only reports, and the read prints the margin of 5 jobs or more.
+ * - `node bench/queries.ts verdict <folder>` reads each `records.jsonl` in the folder. The budget, the answer and the
+ *   growth against `GROWTH_MARGIN` decide the check.
+ * - `node bench/queries.ts margin <folder>` prints the growth margin of many runs. Each folder in the folder has the
+ *   records of one run: `gh run download <run> -D <folder>/<run>`. Do not include a run with slower statements.
  */
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -26,6 +27,8 @@ import {
   BUDGET_MS,
   caseQuery,
   fixtureRows,
+  GROWTH_MARGIN,
+  growthLimit,
   isChildRecord,
   LARGE_ARM,
   QUERY_CASES,
@@ -126,19 +129,23 @@ function recordsIn(folder: string): { children: ChildRecord[]; skips: SkipRecord
   return { children, skips, scales };
 }
 
-/** This function reads a margin from a variable: a ratio of 1 or more, as a log. */
-function marginOf(name: string): number | undefined {
-  const text = process.env[name];
-  if (text === undefined || text === "") return undefined;
-  const ratio = Number(text);
-  if (!(Number.isFinite(ratio) && ratio >= 1)) throw new RangeError(`${name} is a ratio of 1 or more, for example 1.5, not ${JSON.stringify(text)}.`);
-  return Math.log(ratio);
+/** This function prints the growth margin of the runs of a folder: one folder for each run. */
+function margin(folder: string): void {
+  const runs = readdirSync(folder, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => recordsIn(join(folder, entry.name)))
+    // A run at a smaller scale only checks the code: its times are no read.
+    .filter(({ children, scales }) => children.length > 0 && scales.every((scale) => scale === 1));
+  const limit = growthLimit(runs.map(({ children }) => children));
+  out.line(JSON.stringify({ record: "growth margin", runs: runs.length, jobs: limit.values.length, limit: limit.limit, worst: limit.worst, spread: limit.spread }));
+  // The ratio rounds up, as the limit does.
+  out.line(`The ${limit.values.length} jobs of ${runs.length} runs give GROWTH_MARGIN = ${(Math.ceil(Math.exp(limit.limit) * 1e4) / 1e4).toFixed(4)}.`);
 }
 
 /** This function reads the records of a folder, prints the read and sets the gate. */
 function verdict(folder: string): void {
   const { children, skips, scales } = recordsIn(folder);
-  const read = queriesRead(children, skips, marginOf("QUERIES_GROWTH_MARGIN"));
+  const read = queriesRead(children, skips);
   const jobs = new Set([...children.map((child) => child.job), ...skips.map((skip) => skip.job)]).size;
   for (const item of read.budgets) {
     out.line(JSON.stringify({ record: "budget", ...item }));
@@ -150,7 +157,6 @@ function verdict(folder: string): void {
     out.line(JSON.stringify({ record: "ratio", ...item }));
     out.line(`${item.case} in job ${item.job}: large / small = ${item.ratio.toFixed(3)} (A/A ${item.aaRatio?.toFixed(3) ?? "no read"}).`);
   }
-  out.line(JSON.stringify({ record: "run limit", jobs, derived: read.derived }));
 
   const cases: { case: string; outcome: string }[] = [
     { case: "budget", outcome: read.budget },
@@ -158,14 +164,10 @@ function verdict(folder: string): void {
   ];
   // A run at a smaller scale only checks the code: its times are no read.
   if (scales.some((scale) => scale !== 1)) cases.push({ case: "scale", outcome: "no read" });
-  if (read.gate === undefined) {
-    const ratio = read.derived === undefined ? undefined : Math.exp(read.derived.limit);
-    const words = ratio === undefined ? "fewer than 5 jobs give no margin" : `the jobs give the margin QUERIES_GROWTH_MARGIN: "${Math.max(1, ratio).toFixed(4)}"`;
-    out.line(`growth: no margin, so the claim only reports: ${words}.`);
-  } else {
-    out.line(`growth: ${read.gate.outcome}. ${read.gate.reason}`);
-    cases.push({ case: "growth", outcome: read.gate.outcome === "pass" ? "within" : read.gate.outcome === "block" ? "beyond" : "cannot decide" });
-  }
+  const growth = read.gate?.outcome ?? "no read";
+  const worstRatio = read.ratios.length === 0 ? "no read" : Math.max(...read.ratios.map((item) => item.ratio)).toFixed(4);
+  out.line(`growth: ${growth}. ${read.gate?.reason ?? "No job has a pair of the two arms."} The worst ratio of a job is ${worstRatio}, and the margin is ${GROWTH_MARGIN}.`);
+  cases.push({ case: "growth", outcome: growth === "pass" ? "within" : growth === "block" ? "beyond" : "cannot decide" });
   const timed = read.budgets.filter((item) => item.ms !== undefined);
   const worst = timed.length === 0 ? undefined : Math.max(...timed.map((item) => item.ms ?? 0));
   const reason = `the slowest median of the large store (${QUERY_CASES.length} cases) is ${worst === undefined ? "no read" : `${worst.toFixed(2)} ms`}, and the budget is ${BUDGET_MS} ms, over ${jobs} jobs`;
@@ -181,4 +183,5 @@ function verdict(folder: string): void {
 const [mode, first, second, third] = process.argv.slice(2);
 if (mode === "measure" && first !== undefined) await measure(first, second === undefined ? DEFAULT_ROUNDS : Number(second), third === undefined ? 1 : Number(third));
 else if (mode === "verdict" && first !== undefined) verdict(first);
-else throw new Error("Usage: node bench/queries.ts measure <job> [rounds] [scale] | verdict <folder>");
+else if (mode === "margin" && first !== undefined) margin(first);
+else throw new Error("Usage: node bench/queries.ts measure <job> [rounds] [scale] | verdict <folder> | margin <folder>");

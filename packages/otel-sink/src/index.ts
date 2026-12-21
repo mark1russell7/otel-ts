@@ -7,7 +7,7 @@ import { type ShapeCheck, type ShapeCheckOptions, shapeCheck } from "./shape-che
 import { sloProblems, type Slo } from "./slo.ts";
 import { openStore, type Store } from "./store.ts";
 
-export { attachApi, coverageWindowOf, eventWindowOf, flameWindowOf, logqlWindowOf, nameWindowOf, pointWindowOf, promqlWindowOf, receiver, traceqlWindowOf, traceWindowOf, windowOf, MAX_BODY_BYTES, QUERY_ROUTES, RECEIVER_ROUTES, type ApiOptions, type SinkIdentity } from "./api.ts";
+export { attachApi, coverageWindowOf, errorWindowOf, eventWindowOf, flameWindowOf, grafana, logqlWindowOf, nameWindowOf, pointWindowOf, promqlWindowOf, receiver, traceqlWindowOf, traceWindowOf, windowOf, GRAFANA_ROUTES, MAX_BODY_BYTES, QUERY_ROUTES, RECEIVER_ROUTES, type ApiOptions, type SinkIdentity } from "./api.ts";
 export * from "./coverage.ts";
 export * from "./metrics.ts";
 // The names one by one: `resourceOf` and `scopeOf` of the module are for the converter of profiles only.
@@ -46,6 +46,7 @@ export {
 export * from "./profile-otlp.ts";
 export * from "./profiles.ts";
 export * from "./query.ts";
+export * from "./pages.ts";
 export * from "./links.ts";
 export * from "./logql.ts";
 export * from "./promql.ts";
@@ -55,6 +56,7 @@ export * from "./slo.ts";
 export * from "./shape.ts";
 export * from "./shape-ratchet.ts";
 export * from "./shape-check.ts";
+export * from "./shape-floor.ts";
 export * from "./store.ts";
 
 const s = (value: number) => ({ value, unit: "s" });

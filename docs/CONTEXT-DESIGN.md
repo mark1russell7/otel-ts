@@ -84,6 +84,8 @@ contextValue("enduser.id");
 | Metric attributes | Yes | **No** |
 | Metric exemplars | (none) | (none: see below) |
 
+Each metric point also has the `service.version` of its resource.
+
 - A span processor copies each named key of the baggage to each new span. A log record processor does the same for each log record. These are the same processors as the `session.id` processors (`session-processors.ts`), made general.
 - Each start installs them by default: `init()`, `startNodeTelemetry()` (with export on or off) and `startNodeContext()`. The option `contextAttributes: false` installs none. `startNodeContext()` puts the span processor first, unless the processors of the program have one. A logger provider of the program gets the keys on each record before its processors see the record.
 - In the browser, one processor writes `session.id` and the context keys. A `session.id` of `withContext` wins over the session of the page. An attribute that the caller set wins over both.
@@ -91,7 +93,8 @@ contextValue("enduser.id");
 - OpenTelemetry JS has two logs APIs: the logs API of `@opentelemetry/api` (from 1.10) and the package `@opentelemetry/api-logs`. Each API has its own global logger provider. Each start gives its logger provider to the two (`src/logs-api.ts`). Thus a log record of each API has the same processors, the same trace context and the same keys.
 - The global of `@opentelemetry/api-logs` has a `Symbol.for` key, so one write serves each copy of the package in the program. A provider that the program set there first stays. The stop removes only the provider of the start.
 - A limit: a logger that a module took from `@opentelemetry/api-logs` before the start stays a no-op logger. Take that logger at the call or after the start. A logger of `@opentelemetry/api` or of `diagnostics()` has no such limit.
-- A metric attribute of high cardinality makes one time series for each value. Mimir then stores one series for each user. So a view of the meter provider removes each high cardinality key from the metric attributes, and a test holds it.
+- A metric attribute of high cardinality makes one time series for each value. Mimir then stores one series for each user. So a view of the meter provider removes each high cardinality key from the metric attributes, and a test holds it. The view also removes `client.address`.
+- The same view adds each low cardinality key of the context to each measurement, and the `service.version` of the resource. An attribute that the caller set wins. An observable instrument has no context, so its points get only the version. `contextAttributes: false` adds no context key.
 - **Exemplars: none in the SDK.** `@opentelemetry/sdk-metrics` 2.6.1 and 2.12.0 have the reservoir classes (`build/src/exemplar/`), but no aggregator or exporter uses them (read on 2026-11-08). 3.1.1 has no exemplar code (read on 2026-11-18). So no metric point carries a trace id. The link from a metric to a trace comes from the storage: the metrics generator of Tempo makes the request rate, error and duration metrics from the spans, with exemplars. This is the link of a metric to its trace, and a part of item C9. Item C16 stays open: when an aggregator of the SDK records exemplars, the meter provider turns them on, and the gate reads one.
 
 ### 5. Baggage crosses only trusted calls
@@ -120,7 +123,8 @@ The flip test: a transport that drops the header turns the gate red, and a clean
 ### 7. Sampling
 
 - The root of a trace decides: the browser page, or the first service of a call with no `traceparent`. The default is all traces (ratio 1.0). `OTEL_TRACES_SAMPLER_ARG` sets a ratio.
-- Each other part follows its parent (`ParentBased`), so a trace is never cut in the middle.
+- Each other part follows its parent (`ParentBased`), so a trace is never cut in the middle. The exception is a caller that is not trusted.
+- A server does not follow the sampled flag of a caller that it reads with trust `"trace"` (section 5). An outside caller can set the flag on each request, and each sampled trace costs money at its store. The sampler of `/node` with export on decides as for a new trace of the service. The input of that decision is a random id, not the trace id that the caller chose. The span keeps the trace id of the caller. `/node/context` has no ratio and keeps the default of the SDK.
 - A log record keeps its trace id and its context keys also when its trace is not sampled. Thus a log line always leads to its request.
 - Tail sampling (keep each trace with an error) is a part of the collector, in item C9.
 

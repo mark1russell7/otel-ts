@@ -7,7 +7,8 @@
  *   is done, and the event loop turns between two prunes. The arm `budget` has the worker of checkpoints of the service.
  *   It does each prune as a `pruneStep`: in a pause of the worker, with a hold after a prune with work left.
  *
- * The line has `ms` (the sum of the times of the prunes), `rows`, `vacuumMs`, `longestMs`, `calls` and `loopMaxMs`. It
+ * The line has `ms` (the sum of the times of the prunes and of the starts of the log), `rows`, `vacuumMs`, `longestMs`
+ * (the longest prune or start of the log), `logStartMs` (the longest start of the log), `calls` and `loopMaxMs`. It
  * also has `steps` (the longest step of each kind over the prunes), `firstMs` (the time of the first prune) and
  * `walBytes` (the size of the write-ahead log after the prunes). Its `checkpoints` gives the place and the notes of the
  * checkpoints. Its `holds` gives the sum of the times of the holds and the count of their ends.
@@ -37,13 +38,20 @@ if (arm.checkpoints === "worker" && store.checkpointStats().place !== "worker") 
 // The resolution of 1 ms is the smallest. The histogram gives the longest delay of a timer of the event loop.
 const delay = monitorEventLoopDelay({ resolution: 1 });
 const calls: Pruned[] = [];
+/** The time of the write that started the log before each prune of the loop `step` */
+const logStarts: number[] = [];
 delay.enable();
 if (arm.mode === "full") calls.push(store.prune(PRUNE_NOW_MS));
 else
   for (;;) {
     const limits = { batches: BUDGET_BATCHES, budgetMs: BUDGET_MS };
-    // The time of a step is the time of its prune: the pause and the hold do not stop the event loop.
-    const pruned = arm.loop === "step" ? (await store.pruneStep(PRUNE_NOW_MS, limits)).pruned : store.prune(PRUNE_NOW_MS, limits);
+    // A step stops the event loop two times: for the start of the log, and for the prune. The pause and the hold do not stop it.
+    let pruned: Pruned;
+    if (arm.loop === "step") {
+      const step = await store.pruneStep(PRUNE_NOW_MS, limits);
+      logStarts.push(step.logStartMs);
+      pruned = step.pruned;
+    } else pruned = store.prune(PRUNE_NOW_MS, limits);
     calls.push(pruned);
     if (pruned.done) break;
     await turn();
@@ -60,12 +68,14 @@ await store.closed;
 
 const rows = calls.reduce((sum, pruned) => sum + pruned.spans.aged, 0);
 if (rows !== AGED_SPANS) throw new Error(`the arm ${id} deleted ${rows} spans, not the ${AGED_SPANS} spans past their age of the fixture`);
-const ms = calls.reduce((sum, pruned) => sum + pruned.ms, 0);
+const logStartMs = logStarts.length === 0 ? undefined : Math.max(...logStarts);
+// The time of the loop holds the starts of the log, so the time gate still reads each write of the loop.
+const ms = calls.reduce((sum, pruned) => sum + pruned.ms, 0) + logStarts.reduce((sum, start) => sum + start, 0);
 const vacuumMs = calls.reduce((sum, pruned) => sum + pruned.vacuumMs, 0);
-const longestMs = Math.max(...calls.map((pruned) => pruned.ms));
+const longestMs = Math.max(...calls.map((pruned) => pruned.ms), ...logStarts);
 // A histogram with no sample gives 0 as its max.
 const loopMaxMs = delay.max / 1e6;
 const kinds = ["statement", "commit", "sweep", "vacuum"] as const;
 const steps = Object.fromEntries(kinds.map((kind) => [kind, Math.max(...calls.map((pruned) => pruned.steps[kind]))])) as unknown as PruneSteps;
 const firstMs = calls[0]?.ms ?? 0;
-createPrinter({ out: process.stdout, err: process.stderr }).line(JSON.stringify({ ms, rows, vacuumMs, longestMs, calls: calls.length, loopMaxMs, steps, firstMs, walBytes, checkpoints: { place, notes }, holds }));
+createPrinter({ out: process.stdout, err: process.stderr }).line(JSON.stringify({ ms, rows, vacuumMs, longestMs, calls: calls.length, loopMaxMs, steps, logStartMs, firstMs, walBytes, checkpoints: { place, notes }, holds }));

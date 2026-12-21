@@ -7,9 +7,13 @@
 ## . (dist/index.d.ts): names
 
 CONTEXT_FIRST: dist/model.d.ts#CONTEXT_FIRST
+LABEL_LIMIT: dist/labels.d.ts#LABEL_LIMIT
 LINK_CHECKS: dist/traces.d.ts#LINK_CHECKS
+LINK_KEYS: dist/link.d.ts#LINK_KEYS
 LOGQL_EXAMPLES: dist/model.d.ts#LOGQL_EXAMPLES
 LOG_LIMIT: dist/model.d.ts#LOG_LIMIT
+LabelPick: dist/labels.d.ts#LabelPick
+LabelRow: dist/labels.d.ts#LabelRow
 LinkTarget: dist/traces.d.ts#LinkTarget
 LinkedBy: dist/traces.d.ts#LinkedBy
 LogFilter: dist/model.d.ts#LogFilter
@@ -20,11 +24,14 @@ LogqlLogsResult: dist/model.d.ts#LogqlLogsResult
 LogqlResult: dist/model.d.ts#LogqlResult
 LogqlSeriesResult: dist/model.d.ts#LogqlSeriesResult
 METRIC_NAME_LIMIT: dist/metrics.d.ts#METRIC_NAME_LIMIT
+MIN_RANGE_MS: dist/range.d.ts#MIN_RANGE_MS
 MetricName: dist/metrics.d.ts#MetricName
 OpenTrace: dist/traces.d.ts#OpenTrace
 POINT_LIMIT: dist/metrics.d.ts#POINT_LIMIT
 POINT_METRICS: dist/metrics.d.ts#POINT_METRICS
 PROMQL_EXAMPLES: dist/metrics.d.ts#PROMQL_EXAMPLES
+Page: dist/model.d.ts#Page
+PageRead: dist/model.d.ts#PageRead
 PointHistogram: dist/metrics.d.ts#PointHistogram
 PointRow: dist/metrics.d.ts#PointRow
 PromqlFilter: dist/metrics.d.ts#PromqlFilter
@@ -34,9 +41,11 @@ RANGE_PRESETS: dist/model.d.ts#RANGE_PRESETS
 RESOURCE_FIRST: dist/model.d.ts#RESOURCE_FIRST
 RESOURCE_FOLD: dist/model.d.ts#RESOURCE_FOLD
 RangePreset: dist/model.d.ts#RangePreset
+RangeProblem: dist/range.d.ts#RangeProblem
 RecordEntries: dist/model.d.ts#RecordEntries
 Resource: dist/model.d.ts#Resource
 SERIES_LIMIT: dist/metrics.d.ts#SERIES_LIMIT
+SERVICE_LABEL: dist/labels.d.ts#SERVICE_LABEL
 SEVERITY_LEVELS: dist/model.d.ts#SEVERITY_LEVELS
 SHAPE_STALE_MS: dist/shape.d.ts#SHAPE_STALE_MS
 SPAN_KINDS: dist/traces.d.ts#SPAN_KINDS
@@ -60,46 +69,83 @@ SinkRoute: dist/model.d.ts#SinkRoute
 SpanEvent: dist/traces.d.ts#SpanEvent
 SpanLink: dist/traces.d.ts#SpanLink
 SpanRow: dist/traces.d.ts#SpanRow
+TAIL_CAP: dist/tail.d.ts#TAIL_CAP
+TAIL_POLL_MS: dist/tail.d.ts#TAIL_POLL_MS
+TRACEQL_EXAMPLES: dist/traceql.d.ts#TRACEQL_EXAMPLES
+TRACEQL_SPANS: dist/traceql.d.ts#TRACEQL_SPANS
 TRACE_LIMIT: dist/traces.d.ts#TRACE_LIMIT
 TabId: dist/model.d.ts#TabId
+Tail: dist/tail.d.ts#Tail
+TailFilter: dist/tail.d.ts#TailFilter
+TailMerge: dist/tail.d.ts#TailMerge
+TailOptions: dist/tail.d.ts#TailOptions
+TailState: dist/tail.d.ts#TailState
+TailTimers: dist/tail.d.ts#TailTimers
 ThemeMode: dist/model.d.ts#ThemeMode
 TimeRange: dist/model.d.ts#TimeRange
 TraceDetail: dist/traces.d.ts#TraceDetail
 TraceFilter: dist/traces.d.ts#TraceFilter
 TraceRow: dist/traces.d.ts#TraceRow
+TraceqlFilter: dist/traceql.d.ts#TraceqlFilter
+TraceqlResult: dist/traceql.d.ts#TraceqlResult
+TraceqlRow: dist/traceql.d.ts#TraceqlRow
+TraceqlSpanRow: dist/traceql.d.ts#TraceqlSpanRow
+ViewLink: dist/link.d.ts#ViewLink
 VolumeBucket: dist/model.d.ts#VolumeBucket
 Waterfall: dist/traces.d.ts#Waterfall
 WaterfallRow: dist/traces.d.ts#WaterfallRow
+absoluteRange: dist/range.d.ts#absoluteRange
 attributeEntries: dist/model.d.ts#attributeEntries
 attributeText: dist/model.d.ts#attributeText
+barRange: dist/model.d.ts#barRange
 bucketsText: dist/metrics.d.ts#bucketsText
+countText: dist/model.d.ts#countText
+dragRange: dist/range.d.ts#dragRange
 durationText: dist/traces.d.ts#durationText
 eventPlace: dist/traces.d.ts#eventPlace
 histogramQueries: dist/metrics.d.ts#histogramQueries
+instantText: dist/range.d.ts#instantText
+labelNameOf: dist/labels.d.ts#labelNameOf
+labelParams: dist/labels.d.ts#labelParams
+labelSelector: dist/labels.d.ts#labelSelector
 levelOf: dist/model.d.ts#levelOf
+linkSearch: dist/link.d.ts#linkSearch
 linkTarget: dist/traces.d.ts#linkTarget
 linkedTraces: dist/traces.d.ts#linkedTraces
 logParams: dist/model.d.ts#logParams
 logVolume: dist/model.d.ts#logVolume
 logqlParams: dist/model.d.ts#logqlParams
+mergeTail: dist/tail.d.ts#mergeTail
 metricDetail: dist/metrics.d.ts#metricDetail
 metricNameParams: dist/metrics.d.ts#metricNameParams
 metricOfQuery: dist/metrics.d.ts#metricOfQuery
 metricQuery: dist/metrics.d.ts#metricQuery
 metricSelector: dist/metrics.d.ts#metricSelector
 metricsOfQuery: dist/metrics.d.ts#metricsOfQuery
+notAfter: dist/range.d.ts#notAfter
+parseInstant: dist/range.d.ts#parseInstant
+personChoices: dist/traces.d.ts#personChoices
+personText: dist/traces.d.ts#personText
 pointParams: dist/metrics.d.ts#pointParams
 pointText: dist/metrics.d.ts#pointText
 positionOf: dist/model.d.ts#positionOf
 problemOf: dist/model.d.ts#problemOf
 promqlParams: dist/metrics.d.ts#promqlParams
 promqlSeriesName: dist/metrics.d.ts#promqlSeriesName
+queryLogPage: dist/model.d.ts#queryLogPage
+queryPage: dist/model.d.ts#queryPage
+queryTracePage: dist/traces.d.ts#queryTracePage
 rangeOf: dist/model.d.ts#rangeOf
+rangeText: dist/range.d.ts#rangeText
+readLabelRows: dist/labels.d.ts#readLabelRows
+readLink: dist/link.d.ts#readLink
+readLogPage: dist/model.d.ts#readLogPage
 readLogql: dist/model.d.ts#readLogql
 readLogqlLogs: dist/model.d.ts#readLogqlLogs
 readLogqlSeries: dist/model.d.ts#readLogqlSeries
 readLogs: dist/model.d.ts#readLogs
 readMetricNames: dist/metrics.d.ts#readMetricNames
+readPage: dist/model.d.ts#readPage
 readPoints: dist/metrics.d.ts#readPoints
 readPromql: dist/metrics.d.ts#readPromql
 readResource: dist/model.d.ts#readResource
@@ -108,6 +154,8 @@ readSeries: dist/model.d.ts#readSeries
 readServices: dist/model.d.ts#readServices
 readShapeRecord: dist/shape.d.ts#readShapeRecord
 readTrace: dist/traces.d.ts#readTrace
+readTracePage: dist/traces.d.ts#readTracePage
+readTraceql: dist/traceql.d.ts#readTraceql
 readTraces: dist/traces.d.ts#readTraces
 recordEntries: dist/model.d.ts#recordEntries
 resourceEntries: dist/model.d.ts#resourceEntries
@@ -118,6 +166,7 @@ sampleShapeRecord: dist/sample.d.ts#sampleShapeRecord
 sampleSpans: dist/sample.d.ts#sampleSpans
 sampleTraces: dist/sample.d.ts#sampleTraces
 scopeText: dist/model.d.ts#scopeText
+selectedEntries: dist/traceql.d.ts#selectedEntries
 seriesName: dist/model.d.ts#seriesName
 seriesTable: dist/model.d.ts#seriesTable
 serviceParams: dist/model.d.ts#serviceParams
@@ -126,10 +175,22 @@ shapeAge: dist/shape.d.ts#shapeAge
 shapeLosses: dist/shape.d.ts#shapeLosses
 shapeServices: dist/shape.d.ts#shapeServices
 shapeValueText: dist/shape.d.ts#shapeValueText
+shiftRange: dist/range.d.ts#shiftRange
 shortId: dist/traces.d.ts#shortId
+spanPerson: dist/traces.d.ts#spanPerson
+spanSetText: dist/traceql.d.ts#spanSetText
+startTail: dist/tail.d.ts#startTail
+tailKey: dist/tail.d.ts#tailKey
+tailParams: dist/tail.d.ts#tailParams
 traceParams: dist/traces.d.ts#traceParams
+traceqlCountText: dist/traceql.d.ts#traceqlCountText
+traceqlParams: dist/traceql.d.ts#traceqlParams
 valueText: dist/model.d.ts#valueText
 waterfall: dist/traces.d.ts#waterfall
+withCursor: dist/model.d.ts#withCursor
+withLink: dist/link.d.ts#withLink
+withSelector: dist/labels.d.ts#withSelector
+zoomOut: dist/range.d.ts#zoomOut
 
 ## ./mount (dist/mount.d.ts): names
 
@@ -139,6 +200,7 @@ type SinkQuery: dist/model.d.ts#SinkQuery
 type SinkRoute: dist/model.d.ts#SinkRoute
 type TabId: dist/model.d.ts#TabId
 type ThemeMode: dist/model.d.ts#ThemeMode
+type ViewLink: dist/link.d.ts#ViewLink
 mount: dist/mount.d.ts#mount
 
 ## ./bundle: no declaration file for ./dist/bundle/otel-sink-ui.js
@@ -146,6 +208,63 @@ mount: dist/mount.d.ts#mount
 file ./bundle: dist/bundle/otel-sink-ui.js
 
 ## Declarations
+
+### dist/labels.d.ts#LABEL_LIMIT
+export declare const LABEL_LIMIT = 1000;
+
+### dist/labels.d.ts#LabelPick
+export interface LabelPick {
+    readonly label: string;
+    readonly values: readonly string[];
+}
+
+### dist/labels.d.ts#LabelRow
+export type LabelRow = MetricName;
+
+### dist/labels.d.ts#SERVICE_LABEL
+export declare const SERVICE_LABEL = "service";
+
+### dist/labels.d.ts#labelNameOf
+export declare const labelNameOf: (key: string) => string | undefined;
+
+### dist/labels.d.ts#labelParams
+export declare const labelParams: (range: TimeRange, label?: string, service?: string) => SinkParams;
+
+### dist/labels.d.ts#labelSelector
+export declare const labelSelector: (picks: readonly LabelPick[]) => string;
+
+### dist/labels.d.ts#readLabelRows
+export declare const readLabelRows: (answer: unknown) => readonly LabelRow[];
+
+### dist/labels.d.ts#withSelector
+export declare const withSelector: (query: string, selector: string) => string;
+
+### dist/link.d.ts#LINK_KEYS
+export declare const LINK_KEYS: readonly (keyof ViewLink)[];
+
+### dist/link.d.ts#ViewLink
+export interface ViewLink {
+    readonly tab?: TabId | undefined;
+    readonly service?: string | undefined;
+    readonly range?: string | undefined;
+    readonly from?: number | undefined;
+    readonly to?: number | undefined;
+    readonly saved?: SavedView | undefined;
+    readonly logql?: string | undefined;
+    readonly promql?: string | undefined;
+    readonly traceql?: string | undefined;
+    readonly trace?: string | undefined;
+    readonly span?: string | undefined;
+}
+
+### dist/link.d.ts#linkSearch
+export declare const linkSearch: (link: ViewLink) => string;
+
+### dist/link.d.ts#readLink
+export declare const readLink: (search: string) => ViewLink;
+
+### dist/link.d.ts#withLink
+export declare const withLink: (search: string, link: ViewLink) => string;
 
 ### dist/metrics.d.ts#METRIC_NAME_LIMIT
 export declare const METRIC_NAME_LIMIT = 1000;
@@ -288,6 +407,24 @@ export type LogqlResult = LogqlLogsResult | LogqlSeriesResult;
 export interface LogqlSeriesResult extends SeriesResult {
 }
 
+### dist/model.d.ts#Page
+export interface Page<T> {
+    readonly rows: readonly T[];
+    readonly total: number | undefined;
+    readonly next: string | null;
+}
+
+### dist/model.d.ts#PageRead
+export interface PageRead<T> {
+    readonly route: SinkRoute;
+    readonly field: string;
+    readonly fallback: SinkRoute;
+    readonly readRows: (answer: unknown) => readonly T[];
+    readonly readRow: (value: unknown) => T | undefined;
+    readonly params: SinkParams;
+    readonly cursor: string | undefined;
+}
+
 ### dist/model.d.ts#QueryExample
 export interface QueryExample {
     readonly label: string;
@@ -332,7 +469,7 @@ export type Resource = Readonly<Record<string, unknown>>;
 export declare const SEVERITY_LEVELS: readonly SeverityLevel[];
 
 ### dist/model.d.ts#SavedView
-export type SavedView = "search" | "shape";
+export type SavedView = "search" | "traceql" | "shape";
 
 ### dist/model.d.ts#Scope
 export interface Scope {
@@ -386,7 +523,7 @@ export type SinkParams = Readonly<Record<string, string | number>>;
 export type SinkQuery = (route: SinkRoute, params: SinkParams) => Promise<unknown>;
 
 ### dist/model.d.ts#SinkRoute
-export type SinkRoute = "logs" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "flame" | "trace-shape/ratchet";
+export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "traceql" | "flame" | "trace-shape/ratchet";
 
 ### dist/model.d.ts#TabId
 export type TabId = "logs" | "traces" | "metrics" | "profiles";
@@ -412,6 +549,12 @@ export declare const attributeEntries: (attributes: Readonly<Record<string, unkn
 ### dist/model.d.ts#attributeText
 export declare const attributeText: (value: unknown) => string;
 
+### dist/model.d.ts#barRange
+export declare const barRange: (rows: readonly LogRow[], range: TimeRange, buckets: number, timeMs: number) => TimeRange | undefined;
+
+### dist/model.d.ts#countText
+export declare const countText: (shown: number, total: number | undefined, noun: string, limit?: number) => string;
+
 ### dist/model.d.ts#levelOf
 export declare const levelOf: (severity: number | null) => SeverityLevel | undefined;
 
@@ -430,8 +573,17 @@ export declare const positionOf: (error: unknown) => number | undefined;
 ### dist/model.d.ts#problemOf
 export declare const problemOf: (error: unknown) => string;
 
+### dist/model.d.ts#queryLogPage
+export declare const queryLogPage: (query: SinkQuery, filter: LogFilter, cursor: string | undefined) => Promise<Page<LogRow>>;
+
+### dist/model.d.ts#queryPage
+export declare const queryPage: <T>(query: SinkQuery, read: PageRead<T>) => Promise<Page<T>>;
+
 ### dist/model.d.ts#rangeOf
 export declare const rangeOf: (presetId: string, nowMs: number) => TimeRange;
+
+### dist/model.d.ts#readLogPage
+export declare const readLogPage: (answer: unknown) => Page<LogRow>;
 
 ### dist/model.d.ts#readLogql
 export declare const readLogql: (answer: unknown) => LogqlResult | undefined;
@@ -444,6 +596,9 @@ export declare const readLogqlSeries: (answer: unknown) => LogqlSeriesResult;
 
 ### dist/model.d.ts#readLogs
 export declare const readLogs: (answer: unknown) => LogRow[];
+
+### dist/model.d.ts#readPage
+export declare const readPage: <T>(answer: unknown, field: string, item: (value: unknown) => T | undefined) => Page<T>;
 
 ### dist/model.d.ts#readResource
 export declare const readResource: (value: unknown) => Resource | null;
@@ -481,6 +636,9 @@ export declare const severityName: (severity: number | null) => string;
 ### dist/model.d.ts#valueText
 export declare const valueText: (value: number) => string;
 
+### dist/model.d.ts#withCursor
+export declare const withCursor: (params: SinkParams, cursor: string | undefined) => SinkParams;
+
 ### dist/mount.d.ts#MountOptions
 export interface MountOptions {
     readonly query: SinkQuery;
@@ -492,10 +650,50 @@ export interface MountOptions {
     readonly now?: (() => number) | undefined;
     readonly logql?: string | undefined;
     readonly promql?: string | undefined;
+    readonly traceql?: string | undefined;
+    readonly service?: string | undefined;
+    readonly range?: string | undefined;
+    readonly from?: number | undefined;
+    readonly to?: number | undefined;
+    readonly link?: boolean | undefined;
+    readonly onLink?: ((link: ViewLink) => void) | undefined;
 }
 
 ### dist/mount.d.ts#mount
 export declare const mount: (element: Element, options: MountOptions) => (() => void);
+
+### dist/range.d.ts#MIN_RANGE_MS
+export declare const MIN_RANGE_MS = 1000;
+
+### dist/range.d.ts#RangeProblem
+export interface RangeProblem {
+    readonly field: "from" | "to";
+    readonly message: string;
+}
+
+### dist/range.d.ts#absoluteRange
+export declare const absoluteRange: (fromText: string, toText: string) => Result<TimeRange, RangeProblem>;
+
+### dist/range.d.ts#dragRange
+export declare const dragRange: (aMs: number, bMs: number, nowMs: number) => TimeRange | null;
+
+### dist/range.d.ts#instantText
+export declare const instantText: (ms: number) => string;
+
+### dist/range.d.ts#notAfter
+export declare const notAfter: (range: TimeRange, nowMs: number) => TimeRange;
+
+### dist/range.d.ts#parseInstant
+export declare const parseInstant: (text: string) => number | null;
+
+### dist/range.d.ts#rangeText
+export declare const rangeText: (range: TimeRange) => string;
+
+### dist/range.d.ts#shiftRange
+export declare const shiftRange: (range: TimeRange, direction: -1 | 1, nowMs: number) => TimeRange;
+
+### dist/range.d.ts#zoomOut
+export declare const zoomOut: (range: TimeRange, nowMs: number, factor?: number) => TimeRange;
 
 ### dist/sample.d.ts#sampleLogs
 export declare const sampleLogs: (nowMs: number) => LogRow[];
@@ -572,6 +770,127 @@ export declare const shapeServices: (verdicts: readonly ShapeVerdict[]) => Shape
 
 ### dist/shape.d.ts#shapeValueText
 export declare const shapeValueText: (value: number | null, unit: string) => string;
+
+### dist/tail.d.ts#TAIL_CAP
+export declare const TAIL_CAP = 1000;
+
+### dist/tail.d.ts#TAIL_POLL_MS
+export declare const TAIL_POLL_MS = 2000;
+
+### dist/tail.d.ts#Tail
+export interface Tail {
+    readonly pause: () => void;
+    readonly resume: () => void;
+    readonly stop: () => void;
+    readonly state: () => TailState;
+}
+
+### dist/tail.d.ts#TailFilter
+export interface TailFilter {
+    readonly service?: string | undefined;
+    readonly severity?: number | undefined;
+    readonly limit?: number | undefined;
+}
+
+### dist/tail.d.ts#TailMerge
+export interface TailMerge {
+    readonly rows: readonly LogRow[];
+    readonly added: number;
+}
+
+### dist/tail.d.ts#TailOptions
+export interface TailOptions {
+    readonly query: SinkQuery;
+    readonly filter: TailFilter;
+    readonly rows?: readonly LogRow[] | undefined;
+    readonly sinceMs: number;
+    readonly onChange: (state: TailState) => void;
+    readonly pollMs?: number | undefined;
+    readonly cap?: number | undefined;
+    readonly timers?: TailTimers | undefined;
+}
+
+### dist/tail.d.ts#TailState
+export interface TailState {
+    readonly rows: readonly LogRow[];
+    readonly paused: boolean;
+    readonly dropped: number;
+    readonly problem: string | undefined;
+}
+
+### dist/tail.d.ts#TailTimers
+export interface TailTimers {
+    readonly setTimeout: (run: () => void, ms: number) => unknown;
+    readonly clearTimeout: (handle: unknown) => void;
+}
+
+### dist/tail.d.ts#mergeTail
+export declare const mergeTail: (rows: readonly LogRow[], poll: readonly LogRow[], cap: number) => TailMerge;
+
+### dist/tail.d.ts#startTail
+export declare const startTail: (options: TailOptions) => Tail;
+
+### dist/tail.d.ts#tailKey
+export declare const tailKey: (row: LogRow) => string;
+
+### dist/tail.d.ts#tailParams
+export declare const tailParams: (filter: TailFilter, sinceMs: number) => SinkParams;
+
+### dist/traceql.d.ts#TRACEQL_EXAMPLES
+export declare const TRACEQL_EXAMPLES: readonly QueryExample[];
+
+### dist/traceql.d.ts#TRACEQL_SPANS
+export declare const TRACEQL_SPANS = 3;
+
+### dist/traceql.d.ts#TraceqlFilter
+export interface TraceqlFilter {
+    readonly range: TimeRange;
+    readonly query: string;
+    readonly service?: string | undefined;
+    readonly limit?: number | undefined;
+    readonly spans?: number | undefined;
+}
+
+### dist/traceql.d.ts#TraceqlResult
+export interface TraceqlResult {
+    readonly traces: readonly TraceqlRow[];
+    readonly scannedSpans: number;
+    readonly scannedTraces: number;
+    readonly complete: boolean;
+}
+
+### dist/traceql.d.ts#TraceqlRow
+export interface TraceqlRow extends TraceRow {
+    readonly matched: number;
+    readonly spanSet: readonly TraceqlSpanRow[];
+    readonly partial: boolean;
+}
+
+### dist/traceql.d.ts#TraceqlSpanRow
+export interface TraceqlSpanRow {
+    readonly spanId: string;
+    readonly service: string;
+    readonly name: string;
+    readonly startMs: number;
+    readonly durationMs: number;
+    readonly status: number;
+    readonly selected: Readonly<Record<string, unknown>>;
+}
+
+### dist/traceql.d.ts#readTraceql
+export declare const readTraceql: (answer: unknown) => TraceqlResult | undefined;
+
+### dist/traceql.d.ts#selectedEntries
+export declare const selectedEntries: (selected: Readonly<Record<string, unknown>>) => (readonly [string, string])[];
+
+### dist/traceql.d.ts#spanSetText
+export declare const spanSetText: (row: Pick<TraceqlRow, "matched" | "spanSet" | "partial">) => string;
+
+### dist/traceql.d.ts#traceqlCountText
+export declare const traceqlCountText: (result: TraceqlResult, limit?: number) => string;
+
+### dist/traceql.d.ts#traceqlParams
+export declare const traceqlParams: (filter: TraceqlFilter) => SinkParams;
 
 ### dist/traces.d.ts#LINK_CHECKS
 export declare const LINK_CHECKS = 20;
@@ -653,6 +972,7 @@ export interface TraceFilter {
     readonly name?: string | undefined;
     readonly minMs?: number | undefined;
     readonly status?: number | undefined;
+    readonly enduser?: string | undefined;
     readonly limit?: number | undefined;
 }
 
@@ -666,6 +986,7 @@ export interface TraceRow {
     readonly spans: number;
     readonly failed: number;
     readonly services: readonly string[];
+    readonly endusers: readonly string[];
 }
 
 ### dist/traces.d.ts#Waterfall
@@ -697,14 +1018,29 @@ export declare const linkTarget: (traceId: string, spanId: string, open: OpenTra
 ### dist/traces.d.ts#linkedTraces
 export declare const linkedTraces: (spans: readonly SpanRow[], traceId: string, max?: number) => string[];
 
+### dist/traces.d.ts#personChoices
+export declare const personChoices: (known: readonly string[], rows: readonly Pick<TraceRow, "endusers">[]) => readonly string[];
+
+### dist/traces.d.ts#personText
+export declare const personText: (endusers: readonly string[]) => string;
+
+### dist/traces.d.ts#queryTracePage
+export declare const queryTracePage: (query: SinkQuery, filter: TraceFilter, cursor: string | undefined) => Promise<Page<TraceRow>>;
+
 ### dist/traces.d.ts#readTrace
 export declare const readTrace: (answer: unknown) => TraceDetail;
+
+### dist/traces.d.ts#readTracePage
+export declare const readTracePage: (answer: unknown) => Page<TraceRow>;
 
 ### dist/traces.d.ts#readTraces
 export declare const readTraces: (answer: unknown) => readonly TraceRow[];
 
 ### dist/traces.d.ts#shortId
 export declare const shortId: (id: string) => string;
+
+### dist/traces.d.ts#spanPerson
+export declare const spanPerson: (span: Pick<SpanRow, "attributes" | "resource">) => string | undefined;
 
 ### dist/traces.d.ts#traceParams
 export declare const traceParams: (filter: TraceFilter) => SinkParams;

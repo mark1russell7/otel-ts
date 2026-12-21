@@ -1,0 +1,960 @@
+[
+  {
+    "log": {
+      "event_name": "",
+      "severity_number": 0,
+      "severity_text": "",
+      "body": "x",
+      "attributes": [
+        {
+          "name": "enduser.id",
+          "value": "x"
+        },
+        {
+          "name": "record.id",
+          "value": "x"
+        },
+        {
+          "name": "request.id",
+          "value": "x"
+        },
+        {
+          "name": "session.id",
+          "value": "x"
+        }
+      ]
+    }
+  },
+  {
+    "log": {
+      "event_name": "",
+      "severity_number": 17,
+      "severity_text": "ERROR",
+      "body": "x",
+      "attributes": [
+        {
+          "name": "enduser.id",
+          "value": "x"
+        },
+        {
+          "name": "error.causes",
+          "value": [
+            "x"
+          ]
+        },
+        {
+          "name": "error.code",
+          "value": "x"
+        },
+        {
+          "name": "error.record.id",
+          "value": "x"
+        },
+        {
+          "name": "exception.message",
+          "value": "x"
+        },
+        {
+          "name": "exception.type",
+          "value": "x"
+        },
+        {
+          "name": "record.id",
+          "value": "x"
+        },
+        {
+          "name": "request.id",
+          "value": "x"
+        },
+        {
+          "name": "session.id",
+          "value": "x"
+        }
+      ]
+    }
+  },
+  {
+    "log": {
+      "event_name": "browser.web_vital",
+      "severity_number": 9,
+      "severity_text": "INFO",
+      "body": "x",
+      "attributes": [
+        {
+          "name": "browser.web_vital.delta",
+          "value": 0.5
+        },
+        {
+          "name": "browser.web_vital.id",
+          "value": "x"
+        },
+        {
+          "name": "browser.web_vital.name",
+          "value": "x"
+        },
+        {
+          "name": "browser.web_vital.navigation_type",
+          "value": "x"
+        },
+        {
+          "name": "browser.web_vital.rating",
+          "value": "x"
+        },
+        {
+          "name": "browser.web_vital.value",
+          "value": 0.5
+        },
+        {
+          "name": "lag.page_view.id",
+          "value": "x"
+        },
+        {
+          "name": "lag.page_view.url",
+          "value": "x"
+        },
+        {
+          "name": "lag.web_vital.input_delay_ms",
+          "value": 0.5
+        },
+        {
+          "name": "lag.web_vital.interaction_target",
+          "value": "x"
+        },
+        {
+          "name": "lag.web_vital.interaction_type",
+          "value": "x"
+        },
+        {
+          "name": "lag.web_vital.presentation_delay_ms",
+          "value": 0.5
+        },
+        {
+          "name": "lag.web_vital.processing_duration_ms",
+          "value": 0.5
+        },
+        {
+          "name": "session.id",
+          "value": "x"
+        }
+      ]
+    }
+  },
+  {
+    "log": {
+      "event_name": "browser.web_vital",
+      "severity_number": 9,
+      "severity_text": "INFO",
+      "body": "x",
+      "attributes": [
+        {
+          "name": "browser.web_vital.delta",
+          "value": 0.5
+        },
+        {
+          "name": "browser.web_vital.id",
+          "value": "x"
+        },
+        {
+          "name": "browser.web_vital.name",
+          "value": "x"
+        },
+        {
+          "name": "browser.web_vital.navigation_type",
+          "value": "x"
+        },
+        {
+          "name": "browser.web_vital.rating",
+          "value": "x"
+        },
+        {
+          "name": "browser.web_vital.value",
+          "value": 0.5
+        },
+        {
+          "name": "lag.page_view.id",
+          "value": "x"
+        },
+        {
+          "name": "lag.page_view.url",
+          "value": "x"
+        },
+        {
+          "name": "session.id",
+          "value": "x"
+        }
+      ]
+    }
+  },
+  {
+    "log": {
+      "event_name": "lag.lifecycle.transition",
+      "severity_number": 9,
+      "severity_text": "INFO",
+      "body": "x",
+      "attributes": [
+        {
+          "name": "from",
+          "value": "x"
+        },
+        {
+          "name": "lag.page_view.id",
+          "value": "x"
+        },
+        {
+          "name": "session.id",
+          "value": "x"
+        },
+        {
+          "name": "to",
+          "value": "x"
+        },
+        {
+          "name": "trigger",
+          "value": "x"
+        }
+      ]
+    }
+  },
+  {
+    "log": {
+      "event_name": "lag.long_animation_frame",
+      "severity_number": 9,
+      "severity_text": "INFO",
+      "body": "x",
+      "attributes": [
+        {
+          "name": "blocking_duration_ms",
+          "value": 0.5
+        },
+        {
+          "name": "duration_ms",
+          "value": 0.5
+        },
+        {
+          "name": "lag.page_view.id",
+          "value": "x"
+        },
+        {
+          "name": "script.duration_ms",
+          "value": 0.5
+        },
+        {
+          "name": "script.invoker",
+          "value": "x"
+        },
+        {
+          "name": "script.invoker_type",
+          "value": "x"
+        },
+        {
+          "name": "script.source_url",
+          "value": "x"
+        },
+        {
+          "name": "session.id",
+          "value": "x"
+        }
+      ]
+    }
+  },
+  {
+    "log": {
+      "event_name": "lag.page_view.start",
+      "severity_number": 9,
+      "severity_text": "INFO",
+      "body": "x",
+      "attributes": [
+        {
+          "name": "lag.page_view.id",
+          "value": "x"
+        },
+        {
+          "name": "lag.page_view.span_id",
+          "value": "x"
+        },
+        {
+          "name": "lag.page_view.trace_id",
+          "value": "x"
+        },
+        {
+          "name": "lag.page_view.url",
+          "value": "x"
+        },
+        {
+          "name": "navigation_type",
+          "value": "x"
+        },
+        {
+          "name": "session.id",
+          "value": "x"
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "lag_event_duration_histogram",
+      "instrument": "histogram",
+      "unit": "ms",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "interaction",
+              "value": "x"
+            },
+            {
+              "name": "service.version",
+              "value": "x"
+            },
+            {
+              "name": "url.template",
+              "value": "x"
+            }
+          ],
+          "count": 1,
+          "sum": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "lag_event_input_delay_histogram",
+      "instrument": "histogram",
+      "unit": "ms",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "interaction",
+              "value": "x"
+            },
+            {
+              "name": "service.version",
+              "value": "x"
+            },
+            {
+              "name": "url.template",
+              "value": "x"
+            }
+          ],
+          "count": 1,
+          "sum": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "lag_event_presentation_delay_histogram",
+      "instrument": "histogram",
+      "unit": "ms",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "interaction",
+              "value": "x"
+            },
+            {
+              "name": "service.version",
+              "value": "x"
+            },
+            {
+              "name": "url.template",
+              "value": "x"
+            }
+          ],
+          "count": 1,
+          "sum": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "lag_event_processing_histogram",
+      "instrument": "histogram",
+      "unit": "ms",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "interaction",
+              "value": "x"
+            },
+            {
+              "name": "service.version",
+              "value": "x"
+            },
+            {
+              "name": "url.template",
+              "value": "x"
+            }
+          ],
+          "count": 1,
+          "sum": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "lag_layout_shift_histogram",
+      "instrument": "histogram",
+      "unit": "1",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "service.version",
+              "value": "x"
+            },
+            {
+              "name": "url.template",
+              "value": "x"
+            }
+          ],
+          "count": 1,
+          "sum": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "lag_lifecycle_transitions",
+      "instrument": "counter",
+      "unit": "{transition}",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "from",
+              "value": "x"
+            },
+            {
+              "name": "service.version",
+              "value": "x"
+            },
+            {
+              "name": "to",
+              "value": "x"
+            },
+            {
+              "name": "trigger",
+              "value": "x"
+            },
+            {
+              "name": "url.template",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "lag_loaf_blocking_histogram",
+      "instrument": "histogram",
+      "unit": "ms",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "service.version",
+              "value": "x"
+            },
+            {
+              "name": "url.template",
+              "value": "x"
+            }
+          ],
+          "count": 1,
+          "sum": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "lag_loaf_duration_histogram",
+      "instrument": "histogram",
+      "unit": "ms",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "service.version",
+              "value": "x"
+            },
+            {
+              "name": "url.template",
+              "value": "x"
+            }
+          ],
+          "count": 1,
+          "sum": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "lag_web_vital_cls_histogram",
+      "instrument": "histogram",
+      "unit": "1",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "navigation_type",
+              "value": "x"
+            },
+            {
+              "name": "service.version",
+              "value": "x"
+            },
+            {
+              "name": "url.template",
+              "value": "x"
+            }
+          ],
+          "count": 1,
+          "sum": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "lag_web_vital_fcp_histogram",
+      "instrument": "histogram",
+      "unit": "ms",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "navigation_type",
+              "value": "x"
+            },
+            {
+              "name": "service.version",
+              "value": "x"
+            },
+            {
+              "name": "url.template",
+              "value": "x"
+            }
+          ],
+          "count": 1,
+          "sum": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "lag_web_vital_inp_histogram",
+      "instrument": "histogram",
+      "unit": "ms",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "navigation_type",
+              "value": "x"
+            },
+            {
+              "name": "service.version",
+              "value": "x"
+            },
+            {
+              "name": "url.template",
+              "value": "x"
+            }
+          ],
+          "count": 1,
+          "sum": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "lag_web_vital_lcp_histogram",
+      "instrument": "histogram",
+      "unit": "ms",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "navigation_type",
+              "value": "x"
+            },
+            {
+              "name": "service.version",
+              "value": "x"
+            },
+            {
+              "name": "url.template",
+              "value": "x"
+            }
+          ],
+          "count": 1,
+          "sum": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "lag_web_vital_ttfb_histogram",
+      "instrument": "histogram",
+      "unit": "ms",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "navigation_type",
+              "value": "x"
+            },
+            {
+              "name": "service.version",
+              "value": "x"
+            },
+            {
+              "name": "url.template",
+              "value": "x"
+            }
+          ],
+          "count": 1,
+          "sum": 0
+        }
+      ]
+    }
+  },
+  {
+    "resource": {
+      "attributes": [
+        {
+          "name": "browser.brands",
+          "value": [
+            "x"
+          ]
+        },
+        {
+          "name": "browser.language",
+          "value": "x"
+        },
+        {
+          "name": "browser.mobile",
+          "value": false
+        },
+        {
+          "name": "browser.platform",
+          "value": "x"
+        },
+        {
+          "name": "service.instance.id",
+          "value": "x"
+        },
+        {
+          "name": "service.name",
+          "value": "x"
+        },
+        {
+          "name": "service.version",
+          "value": "x"
+        },
+        {
+          "name": "user_agent.original",
+          "value": "x"
+        }
+      ]
+    }
+  },
+  {
+    "span": {
+      "name": "click",
+      "kind": "internal",
+      "attributes": [
+        {
+          "name": "event_type",
+          "value": "x"
+        },
+        {
+          "name": "session.id",
+          "value": "x"
+        },
+        {
+          "name": "target_element",
+          "value": "x"
+        },
+        {
+          "name": "target_xpath",
+          "value": "x"
+        },
+        {
+          "name": "url.full",
+          "value": "x"
+        }
+      ]
+    }
+  },
+  {
+    "span": {
+      "name": "documentFetch",
+      "kind": "internal",
+      "attributes": [
+        {
+          "name": "session.id",
+          "value": "x"
+        },
+        {
+          "name": "url.full",
+          "value": "x"
+        }
+      ]
+    }
+  },
+  {
+    "span": {
+      "name": "documentLoad",
+      "kind": "internal",
+      "attributes": [
+        {
+          "name": "session.id",
+          "value": "x"
+        },
+        {
+          "name": "url.full",
+          "value": "x"
+        },
+        {
+          "name": "user_agent.original",
+          "value": "x"
+        }
+      ]
+    }
+  },
+  {
+    "span": {
+      "name": "GET",
+      "kind": "client",
+      "attributes": [
+        {
+          "name": "http.request.method",
+          "value": "x"
+        },
+        {
+          "name": "http.response.status_code",
+          "value": 0
+        },
+        {
+          "name": "server.address",
+          "value": "x"
+        },
+        {
+          "name": "server.port",
+          "value": 0
+        },
+        {
+          "name": "session.id",
+          "value": "x"
+        },
+        {
+          "name": "url.full",
+          "value": "x"
+        }
+      ]
+    }
+  },
+  {
+    "span": {
+      "name": "lag.long_animation_frame",
+      "kind": "internal",
+      "attributes": [
+        {
+          "name": "blocking_duration_ms",
+          "value": 0.5
+        },
+        {
+          "name": "duration_ms",
+          "value": 0.5
+        },
+        {
+          "name": "script.duration_ms",
+          "value": 0.5
+        },
+        {
+          "name": "script.invoker",
+          "value": "x"
+        },
+        {
+          "name": "script.invoker_type",
+          "value": "x"
+        },
+        {
+          "name": "script.source_url",
+          "value": "x"
+        },
+        {
+          "name": "session.id",
+          "value": "x"
+        }
+      ]
+    }
+  },
+  {
+    "span": {
+      "name": "lag.page_view",
+      "kind": "internal",
+      "attributes": [
+        {
+          "name": "lag.page_view.id",
+          "value": "x"
+        },
+        {
+          "name": "lag.page_view.url",
+          "value": "x"
+        },
+        {
+          "name": "lag.web_vital.cls",
+          "value": 0.5
+        },
+        {
+          "name": "lag.web_vital.fcp",
+          "value": 0.5
+        },
+        {
+          "name": "lag.web_vital.inp",
+          "value": 0.5
+        },
+        {
+          "name": "lag.web_vital.lcp",
+          "value": 0.5
+        },
+        {
+          "name": "lag.web_vital.ttfb",
+          "value": 0.5
+        },
+        {
+          "name": "navigation_type",
+          "value": "x"
+        },
+        {
+          "name": "session.id",
+          "value": "x"
+        }
+      ]
+    }
+  },
+  {
+    "span": {
+      "name": "lag.page.hidden",
+      "kind": "internal",
+      "attributes": [
+        {
+          "name": "session.id",
+          "value": "x"
+        },
+        {
+          "name": "trigger",
+          "value": "x"
+        }
+      ]
+    }
+  },
+  {
+    "span": {
+      "name": "longtask",
+      "kind": "internal",
+      "attributes": [
+        {
+          "name": "longtask.attribution.container_id",
+          "value": "x"
+        },
+        {
+          "name": "longtask.attribution.container_name",
+          "value": "x"
+        },
+        {
+          "name": "longtask.attribution.container_src",
+          "value": "x"
+        },
+        {
+          "name": "longtask.attribution.container_type",
+          "value": "x"
+        },
+        {
+          "name": "longtask.attribution.entry_type",
+          "value": "x"
+        },
+        {
+          "name": "longtask.attribution.name",
+          "value": "x"
+        },
+        {
+          "name": "longtask.duration",
+          "value": 0.5
+        },
+        {
+          "name": "longtask.entry_type",
+          "value": "x"
+        },
+        {
+          "name": "longtask.name",
+          "value": "x"
+        },
+        {
+          "name": "session.id",
+          "value": "x"
+        }
+      ]
+    }
+  },
+  {
+    "span": {
+      "name": "resourceFetch",
+      "kind": "internal",
+      "attributes": [
+        {
+          "name": "session.id",
+          "value": "x"
+        },
+        {
+          "name": "url.full",
+          "value": "x"
+        }
+      ]
+    }
+  },
+  {
+    "span": {
+      "name": "work",
+      "kind": "internal",
+      "attributes": [
+        {
+          "name": "enduser.id",
+          "value": "x"
+        },
+        {
+          "name": "record.id",
+          "value": "x"
+        },
+        {
+          "name": "request.id",
+          "value": "x"
+        },
+        {
+          "name": "session.id",
+          "value": "x"
+        }
+      ]
+    }
+  }
+]

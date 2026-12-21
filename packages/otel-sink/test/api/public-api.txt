@@ -14,6 +14,7 @@ BudgetView: dist/slo.d.ts#BudgetView
 CHECKPOINT_NOTE_KINDS: dist/store.d.ts#CHECKPOINT_NOTE_KINDS
 CONVENTION_NAMESPACES: dist/shape.d.ts#CONVENTION_NAMESPACES
 COVERAGE_SIGNALS: dist/coverage.d.ts#COVERAGE_SIGNALS
+CROSS_SERVICE_TRACES: dist/shape-floor.d.ts#CROSS_SERVICE_TRACES
 CheckpointNoteKind: dist/store.d.ts#CheckpointNoteKind
 CheckpointPlace: dist/store.d.ts#CheckpointPlace
 CheckpointStats: dist/store.d.ts#CheckpointStats
@@ -24,6 +25,7 @@ DEFAULT_COVERAGE_KEYS: dist/coverage.d.ts#DEFAULT_COVERAGE_KEYS
 DEFAULT_PROFILE_RULE: dist/retention.d.ts#DEFAULT_PROFILE_RULE
 DEFAULT_RETENTION: dist/retention.d.ts#DEFAULT_RETENTION
 ERROR_SEVERITY: dist/query.d.ts#ERROR_SEVERITY
+ErrorWindow: dist/query.d.ts#ErrorWindow
 EventRule: dist/retention.d.ts#EventRule
 EventWindow: dist/query.d.ts#EventWindow
 FAST_BURN: dist/slo.d.ts#FAST_BURN
@@ -35,6 +37,7 @@ FlameWindow: dist/profiles.d.ts#FlameWindow
 Flip: dist/slo.d.ts#Flip
 FlipIndicator: dist/slo.d.ts#FlipIndicator
 Frame: dist/profile-otlp.d.ts#Frame
+GRAFANA_ROUTES: dist/routes.d.ts#GRAFANA_ROUTES
 HARD_LIMIT_BYTES: dist/retention.d.ts#HARD_LIMIT_BYTES
 HOLD_ENDS: dist/store.d.ts#HOLD_ENDS
 HOLD_MAX_MS: dist/store.d.ts#HOLD_MAX_MS
@@ -52,6 +55,8 @@ Link: dist/links.d.ts#Link
 LinkKey: dist/links.d.ts#LinkKey
 LinkSignal: dist/links.d.ts#LinkSignal
 LinkedByView: dist/query.d.ts#LinkedByView
+LogPage: dist/pages.d.ts#LogPage
+LogPageWindow: dist/pages.d.ts#LogPageWindow
 type LogRow: dist/otlp.d.ts#LogRow
 LogView: dist/query.d.ts#LogView
 LogWindow: dist/query.d.ts#LogWindow
@@ -66,6 +71,7 @@ type LogsExport: @mark1russell7/otel-ts/otlp#LogsExport (external)
 MAX_BODY_BYTES: dist/api.d.ts#MAX_BODY_BYTES
 MAX_COVERAGE_KEYS: dist/coverage.d.ts#MAX_COVERAGE_KEYS
 MAX_COVERAGE_KEY_LENGTH: dist/coverage.d.ts#MAX_COVERAGE_KEY_LENGTH
+MAX_ENDUSER: dist/query.d.ts#MAX_ENDUSER
 MAX_LIMIT: dist/query.d.ts#MAX_LIMIT
 MAX_PATTERN: dist/logql.d.ts#MAX_PATTERN
 MAX_POINTS: dist/logql.d.ts#MAX_POINTS
@@ -96,6 +102,7 @@ PROFILES: dist/index.d.ts#PROFILES
 PROMQL_LOOKBACK_MS: dist/promql.d.ts#PROMQL_LOOKBACK_MS
 PRUNE_BATCHES: dist/index.d.ts#PRUNE_BATCHES
 PRUNE_BUDGET_MS: dist/index.d.ts#PRUNE_BUDGET_MS
+PageWindow: dist/pages.d.ts#PageWindow
 type PointRow: dist/otlp.d.ts#PointRow
 PointView: dist/query.d.ts#PointView
 PointWindow: dist/query.d.ts#PointWindow
@@ -123,6 +130,7 @@ type RowContext: dist/otlp.d.ts#RowContext
 RowCosts: dist/store.d.ts#RowCosts
 Rows: dist/store.d.ts#Rows
 SECRET_ANCHORS: dist/shape.d.ts#SECRET_ANCHORS
+SERVICE_LABEL: dist/query.d.ts#SERVICE_LABEL
 SHAPE_CHECK_EVERY_MS: dist/shape-check.d.ts#SHAPE_CHECK_EVERY_MS
 SHAPE_CHECK_LAG_MS: dist/shape-check.d.ts#SHAPE_CHECK_LAG_MS
 SHAPE_CHECK_WINDOW_MS: dist/shape-check.d.ts#SHAPE_CHECK_WINDOW_MS
@@ -171,9 +179,15 @@ TRACEQL_STATUSES: dist/traceql.d.ts#TRACEQL_STATUSES
 TRACEQL_TRACE_SPANS: dist/traceql.d.ts#TRACEQL_TRACE_SPANS
 TRACE_ID: dist/query.d.ts#TRACE_ID
 TRACE_ID_KEY: dist/coverage.d.ts#TRACE_ID_KEY
+TRACE_SHAPE_FLOOR_MEASURES: dist/shape-floor.d.ts#TRACE_SHAPE_FLOOR_MEASURES
 TRACE_SHAPE_MEASURES: dist/shape.d.ts#TRACE_SHAPE_MEASURES
 TraceDetail: dist/query.d.ts#TraceDetail
+TracePage: dist/pages.d.ts#TracePage
+TracePageWindow: dist/pages.d.ts#TracePageWindow
 TraceShape: dist/shape.d.ts#TraceShape
+TraceShapeBreak: dist/shape-floor.d.ts#TraceShapeBreak
+TraceShapeFloor: dist/shape-floor.d.ts#TraceShapeFloor
+TraceShapeFloors: dist/shape-floor.d.ts#TraceShapeFloors
 TraceShapeMeasure: dist/shape.d.ts#TraceShapeMeasure
 TraceShapeOptions: dist/shape.d.ts#TraceShapeOptions
 TraceShapeRatchetOptions: dist/shape-ratchet.d.ts#TraceShapeRatchetOptions
@@ -212,6 +226,9 @@ coverageWindowOf: dist/api.d.ts#coverageWindowOf
 coverageWindowProblems: dist/coverage.d.ts#coverageWindowProblems
 declare: dist/index.d.ts#declare
 downTime: dist/slo.d.ts#downTime
+enduserProblems: dist/query.d.ts#enduserProblems
+errorWindowOf: dist/api.d.ts#errorWindowOf
+errorWindowProblems: dist/query.d.ts#errorWindowProblems
 errors: dist/query.d.ts#errors
 eventRuleOf: dist/retention.d.ts#eventRuleOf
 eventSizeKey: dist/store.d.ts#eventSizeKey
@@ -222,10 +239,16 @@ flame: dist/profiles.d.ts#flame
 flameWindowOf: dist/api.d.ts#flameWindowOf
 flameWindowProblems: dist/profiles.d.ts#flameWindowProblems
 framePath: dist/profile-otlp.d.ts#framePath
+grafana: dist/api.d.ts#grafana
 isOwnEndpoint: dist/index.d.ts#isOwnEndpoint
+labelNameOf: dist/logql.d.ts#labelNameOf
 labelPaths: dist/logql.d.ts#labelPaths
+labelsQuery: dist/query.d.ts#labelsQuery
 lastShapeRun: dist/shape-check.d.ts#lastShapeRun
 linkTarget: dist/links.d.ts#linkTarget
+logFilter: dist/query.d.ts#logFilter
+logPage: dist/pages.d.ts#logPage
+logPageWindowProblems: dist/pages.d.ts#logPageWindowProblems
 logRows: dist/otlp.d.ts#logRows
 logWindowProblems: dist/query.d.ts#logWindowProblems
 logfmtValue: dist/logql.d.ts#logfmtValue
@@ -266,8 +289,13 @@ sloProblems: dist/slo.d.ts#sloProblems
 slowest: dist/query.d.ts#slowest
 spanRows: dist/otlp.d.ts#spanRows
 trace: dist/query.d.ts#trace
+traceFilter: dist/query.d.ts#traceFilter
+tracePage: dist/pages.d.ts#tracePage
+tracePageWindowProblems: dist/pages.d.ts#tracePageWindowProblems
 traceSearch: dist/query.d.ts#traceSearch
 traceShape: dist/shape.d.ts#traceShape
+traceShapeBreaks: dist/shape-floor.d.ts#traceShapeBreaks
+traceShapeGains: dist/shape-floor.d.ts#traceShapeGains
 traceShapeLosses: dist/shape-ratchet.d.ts#traceShapeLosses
 traceShapeRatchet: dist/shape-ratchet.d.ts#traceShapeRatchet
 traceShapeReadings: dist/shape.d.ts#traceShapeReadings
@@ -321,11 +349,17 @@ export declare const attachApi: (svc: ServiceBuilder, options: ApiOptions) => Se
 ### dist/api.d.ts#coverageWindowOf
 export declare const coverageWindowOf: (url: string | undefined, nowMs: number) => CoverageWindow;
 
+### dist/api.d.ts#errorWindowOf
+export declare const errorWindowOf: (url: string | undefined, nowMs: number) => ErrorWindow;
+
 ### dist/api.d.ts#eventWindowOf
 export declare const eventWindowOf: (url: string | undefined, nowMs: number) => EventWindow;
 
 ### dist/api.d.ts#flameWindowOf
 export declare const flameWindowOf: (url: string | undefined, nowMs: number) => FlameWindow;
+
+### dist/api.d.ts#grafana
+export declare const grafana: (store: () => Store, now: () => number) => RequestHandler;
 
 ### dist/api.d.ts#logqlWindowOf
 export declare const logqlWindowOf: (url: string | undefined, nowMs: number) => LogqlWindow;
@@ -564,6 +598,9 @@ export type SqlValue = string | number | bigint;
 ### dist/logql.d.ts#compileLogql
 export declare const compileLogql: (query: string) => LogqlPlan;
 
+### dist/logql.d.ts#labelNameOf
+export declare const labelNameOf: (key: string) => string;
+
 ### dist/logql.d.ts#labelPaths
 export declare const labelPaths: (name: string, position?: number) => readonly string[];
 
@@ -591,6 +628,7 @@ export declare const SINK_METRICS: {
     readonly prunes: "otel_sink.prune.count";
     readonly pruneTime: "otel_sink.prune.time";
     readonly pruneLongest: "otel_sink.prune.longest";
+    readonly pruneLogStartLongest: "otel_sink.prune.log_start.longest";
     readonly pruneBehind: "otel_sink.prune.behind";
     readonly rowCost: "otel_sink.prune.row.cost";
     readonly checkpointWorker: "otel_sink.checkpoint.worker";
@@ -704,6 +742,45 @@ export declare const spanRows: (body: TracesExport) => SpanRow[];
 
 ### dist/otlp.d.ts#valueOf
 export declare const valueOf: (value: AnyValue | undefined) => Value;
+
+### dist/pages.d.ts#LogPage
+export interface LogPage {
+    readonly logs: LogView[];
+    readonly total: number;
+    readonly next: string | null;
+}
+
+### dist/pages.d.ts#LogPageWindow
+export interface LogPageWindow extends LogWindow, PageWindow {
+}
+
+### dist/pages.d.ts#PageWindow
+export interface PageWindow {
+    readonly cursor?: string | undefined;
+}
+
+### dist/pages.d.ts#TracePage
+export interface TracePage {
+    readonly traces: TraceView[];
+    readonly total: number;
+    readonly next: string | null;
+}
+
+### dist/pages.d.ts#TracePageWindow
+export interface TracePageWindow extends TraceWindow, PageWindow {
+}
+
+### dist/pages.d.ts#logPage
+export declare const logPage: (db: DatabaseSync, window: LogPageWindow) => LogPage;
+
+### dist/pages.d.ts#logPageWindowProblems
+export declare const logPageWindowProblems: (window: LogPageWindow) => string[];
+
+### dist/pages.d.ts#tracePage
+export declare const tracePage: (db: DatabaseSync, window: TracePageWindow) => TracePage;
+
+### dist/pages.d.ts#tracePageWindowProblems
+export declare const tracePageWindowProblems: (window: TracePageWindow) => string[];
 
 ### dist/profile-otlp.d.ts#Frame
 export interface Frame {
@@ -838,6 +915,11 @@ export declare const promqlWindowProblems: (window: PromqlWindow, nowMs: number)
 ### dist/query.d.ts#ERROR_SEVERITY
 export declare const ERROR_SEVERITY = 17;
 
+### dist/query.d.ts#ErrorWindow
+export interface ErrorWindow extends Window {
+    readonly enduser?: string | undefined;
+}
+
 ### dist/query.d.ts#EventWindow
 export interface EventWindow extends Window {
     readonly name: string;
@@ -883,6 +965,9 @@ export interface LogWindow extends Window {
     readonly text?: string | undefined;
 }
 
+### dist/query.d.ts#MAX_ENDUSER
+export declare const MAX_ENDUSER = 256;
+
 ### dist/query.d.ts#MAX_LIMIT
 export declare const MAX_LIMIT = 1000;
 
@@ -890,7 +975,7 @@ export declare const MAX_LIMIT = 1000;
 export declare const MAX_TEXT = 200;
 
 ### dist/query.d.ts#NAME_SIGNALS
-export declare const NAME_SIGNALS: readonly ["metrics", "spans", "events"];
+export declare const NAME_SIGNALS: readonly ["metrics", "spans", "events", "labels"];
 
 ### dist/query.d.ts#NameSignal
 export type NameSignal = (typeof NAME_SIGNALS)[number];
@@ -906,6 +991,7 @@ export interface NameView {
 ### dist/query.d.ts#NameWindow
 export interface NameWindow extends Window {
     readonly signal: string;
+    readonly label?: string | undefined;
 }
 
 ### dist/query.d.ts#PointView
@@ -932,6 +1018,9 @@ export type ResourceView = {
     readonly [key: string]: Value;
 };
 
+### dist/query.d.ts#SERVICE_LABEL
+export declare const SERVICE_LABEL = "service";
+
 ### dist/query.d.ts#ScopeView
 export interface ScopeView {
     readonly name: string;
@@ -945,6 +1034,7 @@ export interface ServiceView {
     readonly failed: number;
     readonly errorRate: number;
     readonly slowestMs: number;
+    readonly lastMs: number;
 }
 
 ### dist/query.d.ts#SpanEventView
@@ -1006,6 +1096,7 @@ export interface TraceView {
     readonly spans: number;
     readonly failed: number;
     readonly services: readonly string[];
+    readonly endusers: readonly string[];
 }
 
 ### dist/query.d.ts#TraceWindow
@@ -1013,6 +1104,7 @@ export interface TraceWindow extends Window {
     readonly name?: string | undefined;
     readonly minMs?: number | undefined;
     readonly status?: number | undefined;
+    readonly enduser?: string | undefined;
 }
 
 ### dist/query.d.ts#Window
@@ -1023,8 +1115,14 @@ export interface Window {
     readonly untilMs?: number | undefined;
 }
 
+### dist/query.d.ts#enduserProblems
+export declare const enduserProblems: (enduser: string | undefined) => string[];
+
+### dist/query.d.ts#errorWindowProblems
+export declare const errorWindowProblems: (window: ErrorWindow) => string[];
+
 ### dist/query.d.ts#errors
-export declare const errors: (db: DatabaseSync, window: Window) => {
+export declare const errors: (db: DatabaseSync, window: ErrorWindow) => {
     readonly spans: SpanView[];
     readonly logs: LogView[];
 };
@@ -1034,6 +1132,12 @@ export declare const eventWindowProblems: (window: EventWindow) => string[];
 
 ### dist/query.d.ts#events
 export declare const events: (db: DatabaseSync, window: EventWindow) => LogView[];
+
+### dist/query.d.ts#labelsQuery
+export declare const labelsQuery: (window: NameWindow) => SqlPart;
+
+### dist/query.d.ts#logFilter
+export declare const logFilter: (window: LogWindow) => SqlPart;
 
 ### dist/query.d.ts#logWindowProblems
 export declare const logWindowProblems: (window: LogWindow) => string[];
@@ -1067,6 +1171,9 @@ export declare const slowest: (db: DatabaseSync, window: Window) => SpanView[];
 
 ### dist/query.d.ts#trace
 export declare const trace: (db: DatabaseSync, traceId: string) => TraceDetail;
+
+### dist/query.d.ts#traceFilter
+export declare const traceFilter: (window: TraceWindow) => SqlPart;
 
 ### dist/query.d.ts#traceSearch
 export declare const traceSearch: (db: DatabaseSync, window: TraceWindow) => TraceView[];
@@ -1126,8 +1233,11 @@ export declare const retentionOf: (json: string) => RetentionRules;
 ### dist/retention.d.ts#retentionProblems
 export declare const retentionProblems: (rules: RetentionRules) => string[];
 
+### dist/routes.d.ts#GRAFANA_ROUTES
+export declare const GRAFANA_ROUTES: readonly ["GET /loki/api/v1/query_range", "GET /loki/api/v1/query", "GET /loki/api/v1/labels", "GET /loki/api/v1/label/{name}/values", "GET /api/v1/query", "POST /api/v1/query", "GET /api/v1/query_range", "POST /api/v1/query_range", "GET /api/v1/labels", "POST /api/v1/labels", "GET /api/v1/label/{name}/values", "GET /api/v1/series", "POST /api/v1/series", "GET /api/v1/metadata", "GET /api/v1/query_exemplars", "POST /api/v1/query_exemplars", "GET /api/v1/status/buildinfo", "GET /api/echo", "GET /api/status/buildinfo", "GET /api/traces/{id}", "GET /api/v2/traces/{id}", "GET /api/search", "GET /api/search/tags", "GET /api/v2/search/tags", "GET /api/search/tag/{name}/values", "GET /api/v2/search/tag/{name}/values"];
+
 ### dist/routes.d.ts#QUERY_ROUTES
-export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/traceql", "GET /api/coverage", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/profiles", "GET /api/flame", "GET /api/health"];
+export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/logs/page", "GET /api/traces/page", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/traceql", "GET /api/coverage", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/profiles", "GET /api/flame", "GET /api/health"];
 
 ### dist/shape-check.d.ts#SHAPE_CHECK_EVERY_MS
 export declare const SHAPE_CHECK_EVERY_MS: number;
@@ -1178,6 +1288,40 @@ export declare const shapeRecord: (db: DatabaseSync, options?: ShapeCheckOptions
 
 ### dist/shape-check.d.ts#shapeRuns
 export declare const shapeRuns: (db: DatabaseSync, limit?: number) => TraceShapeRun[];
+
+### dist/shape-floor.d.ts#CROSS_SERVICE_TRACES
+export declare const CROSS_SERVICE_TRACES = "cross_service.traces";
+
+### dist/shape-floor.d.ts#TRACE_SHAPE_FLOOR_MEASURES
+export declare const TRACE_SHAPE_FLOOR_MEASURES: readonly TraceShapeMeasure[];
+
+### dist/shape-floor.d.ts#TraceShapeBreak
+export interface TraceShapeBreak {
+    readonly service: string | null;
+    readonly measure: string;
+    readonly better: ShapeDirection;
+    readonly limit: number;
+    readonly value: number | null;
+}
+
+### dist/shape-floor.d.ts#TraceShapeFloor
+export interface TraceShapeFloor {
+    readonly service: string;
+    readonly measure: string;
+    readonly limit: number;
+}
+
+### dist/shape-floor.d.ts#TraceShapeFloors
+export interface TraceShapeFloors {
+    readonly services?: readonly TraceShapeFloor[] | undefined;
+    readonly crossService?: number | undefined;
+}
+
+### dist/shape-floor.d.ts#traceShapeBreaks
+export declare const traceShapeBreaks: (shape: TraceShape, floors: TraceShapeFloors, measures?: readonly TraceShapeMeasure[]) => TraceShapeBreak[];
+
+### dist/shape-floor.d.ts#traceShapeGains
+export declare const traceShapeGains: (shape: TraceShape, floors: TraceShapeFloors, measures?: readonly TraceShapeMeasure[]) => TraceShapeBreak[];
 
 ### dist/shape-ratchet.d.ts#TraceShapeRatchetOptions
 export type TraceShapeRatchetOptions = Pick<RatchetOptions, "window" | "recent" | "k">;
@@ -1268,6 +1412,8 @@ export interface TraceShapeView {
     readonly orphans: ShapeCount;
     readonly conventions: ShapeCount;
     readonly secrets: number;
+    readonly linked: ShapeCount;
+    readonly danglingLinks: ShapeCount;
 }
 
 ### dist/shape.d.ts#traceShape
@@ -1421,6 +1567,7 @@ export interface PruneStats {
     readonly prunes: number;
     readonly totalMs: number;
     readonly longestMs: number;
+    readonly longestLogStartMs: number;
     readonly lastMs: number;
     readonly behind: boolean;
     readonly rowCostMs: RowCosts;
@@ -1428,6 +1575,7 @@ export interface PruneStats {
 
 ### dist/store.d.ts#PruneStep
 export interface PruneStep {
+    readonly logStartMs: number;
     readonly pruned: Pruned;
     readonly hold: Hold;
 }

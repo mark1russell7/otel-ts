@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { context, trace } from "@opentelemetry/api";
 import { AsyncContextManager } from "async-browser-context/opentelemetry";
+import { seedOf } from "@mark1russell7/rigor-generators";
+import fc from "fast-check";
 import type { LiveMarkStorage, LiveMarkTimers } from "page-lifecycle-tracker/live-mark";
 import {
   BROWSER_NOTICES,
@@ -12,6 +14,9 @@ import {
   staleMarkRecord,
   toOtlpLogRecord,
   toOtlpLogs,
+  toOtlpSpans,
+  PAGE_SPAN_MAX_VALUE_CHARS,
+  type PageSpan,
   watchPageHealth,
   type PageErrorBasis,
   type PageErrorTarget,
@@ -425,5 +430,87 @@ describe("watchPageHealth", () => {
     await watch.ready;
     expect([watch.liveMark, watch.errors, sent]).toEqual([undefined, undefined, []]);
     watch.stop();
+  });
+});
+
+describe("toOtlpSpans", () => {
+  const ROOT: PageSpan = { traceId: TRACE, spanId: SPAN, name: "user.click", kind: "internal", start: T0, end: T0 + 250, attributes: { "ui.action": "click", "url.path": "/map" } };
+  const CHILD: PageSpan = {
+    traceId: TRACE,
+    spanId: "c".repeat(16),
+    parentSpanId: SPAN,
+    name: "map/tiles",
+    kind: "client",
+    start: T0 + 10,
+    end: T0 + 200.5,
+    error: true,
+    attributes: { "rpc.method": "map/tiles", "url.path": "/map?q=secret#part", "user.text": "a private note", "http.request.body": "{}" },
+  };
+  const allow = new Set(["rpc.method", "ui.action", "url.path"]);
+  const spansOf = (body: ReturnType<typeof toOtlpSpans>) => body.resourceSpans?.[0]?.scopeSpans?.[0]?.spans ?? [];
+  const attributesOf = (attributes: Record<string, unknown>) => spansOf(toOtlpSpans([{ ...ROOT, attributes }], { attributes: allow }))[0]?.attributes;
+
+  it("gives the body of POST /v1/traces with the ids, the parent, the kind, the times and the status of each span", () => {
+    const body = toOtlpSpans([ROOT, CHILD], { attributes: allow, resource: { "service.name": "web" }, scope: "web-shim" });
+    expect(body.resourceSpans?.[0]?.resource?.attributes).toEqual([{ key: "service.name", value: { stringValue: "web" } }]);
+    expect(body.resourceSpans?.[0]?.scopeSpans?.[0]?.scope).toEqual({ name: "web-shim" });
+    const [root, child] = spansOf(body);
+    expect(root).toEqual({
+      traceId: TRACE,
+      spanId: SPAN,
+      name: "user.click",
+      kind: 1,
+      startTimeUnixNano: nanosOf(T0),
+      endTimeUnixNano: nanosOf(T0 + 250),
+      attributes: [
+        { key: "ui.action", value: { stringValue: "click" } },
+        { key: "url.path", value: { stringValue: "/map" } },
+      ],
+      status: { code: 0 },
+    });
+    expect(child).toMatchObject({ traceId: TRACE, parentSpanId: SPAN, kind: 3, endTimeUnixNano: `${T0 + 200}500000`, status: { code: 2 } });
+  });
+
+  it("drops each attribute that is not on the allow-list, and cuts the query and the fragment of the path", () => {
+    const body = toOtlpSpans([CHILD], { attributes: allow });
+    expect(spansOf(body)[0]?.attributes).toEqual([
+      { key: "rpc.method", value: { stringValue: "map/tiles" } },
+      { key: "url.path", value: { stringValue: "/map" } },
+    ]);
+    expect(JSON.stringify(body)).not.toMatch(/private note|secret|http\.request\.body/);
+    expect(spansOf(toOtlpSpans([CHILD], { attributes: new Set() }))[0]?.attributes).toEqual([]);
+    expect(body.resourceSpans?.[0]?.scopeSpans?.[0]?.scope).toEqual({ name: PAGE_HEALTH_SCOPE });
+  });
+
+  it("keeps only text, finite numbers and booleans, and cuts a long text", () => {
+    expect(attributesOf({ "rpc.method": "x".repeat(PAGE_SPAN_MAX_VALUE_CHARS + 50), "ui.action": 3, "url.path": true })).toEqual([
+      { key: "rpc.method", value: { stringValue: "x".repeat(PAGE_SPAN_MAX_VALUE_CHARS) } },
+      { key: "ui.action", value: { intValue: 3 } },
+      { key: "url.path", value: { boolValue: true } },
+    ]);
+    expect(attributesOf({ "ui.action": 1.5 })).toEqual([{ key: "ui.action", value: { doubleValue: 1.5 } }]);
+    expect(attributesOf({ "rpc.method": { nested: 1 }, "ui.action": Number.NaN, "url.path": ["/a"] })).toEqual([]);
+  });
+
+  it("ends a span that ends before its start at its start, and leaves out a span with a time that is not finite", () => {
+    const [early] = spansOf(toOtlpSpans([{ ...ROOT, end: T0 - 5 }], { attributes: allow }));
+    expect(early?.endTimeUnixNano).toBe(early?.startTimeUnixNano);
+    const bad = [{ ...ROOT, start: Number.NaN }, { ...ROOT, end: Number.POSITIVE_INFINITY }, { ...ROOT, start: Number.MAX_VALUE }];
+    expect(spansOf(toOtlpSpans([...bad, CHILD], { attributes: allow })).map((span) => span.spanId)).toEqual([CHILD.spanId]);
+  });
+
+  it("property: no key outside the allow-list and no long text leaves the page", () => {
+    const key = fc.constantFrom("rpc.method", "url.path", "ui.action", "user.text", "__proto__", "constructor");
+    const attributes = fc.dictionary(key, fc.oneof(fc.anything(), fc.string({ minLength: 190, maxLength: 260 })));
+    fc.assert(
+      fc.property(attributes, fc.subarray(["rpc.method", "url.path", "ui.action"]), (given, listed) => {
+        const [span] = spansOf(toOtlpSpans([{ ...ROOT, attributes: given }], { attributes: new Set(listed) }));
+        for (const pair of span?.attributes ?? []) {
+          expect(listed).toContain(pair.key);
+          expect(pair.value?.stringValue?.length ?? 0).toBeLessThanOrEqual(PAGE_SPAN_MAX_VALUE_CHARS);
+        }
+      }),
+      { seed: seedOf("page-health toOtlpSpans allow-list") },
+    );
   });
 });

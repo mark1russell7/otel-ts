@@ -11,10 +11,12 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { parser } from "@prometheus-io/lezer-promql";
+import { ATTR_DB_COLLECTION_NAME, ATTR_DB_OPERATION_NAME, ATTR_DB_QUERY_SUMMARY, ATTR_DB_SYSTEM_NAME, ATTR_ERROR_TYPE, DB_SYSTEM_NAME_VALUE_SQLITE } from "@mark1russell7/otel-ts/semconv";
+import { SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
 import type { RE2JS } from "re2js";
 import { MAX_PATTERN, MAX_POINTS, MAX_PROGRAM, MAX_QUERY, MAX_RANGE_MS, type LogqlSeries, type SeriesView, type SqlPart, type SqlValue } from "./logql.ts";
 import { windowProblems, type Window } from "./query.ts";
-import { defaultStepMs, nanosOf, pointCount, re2Of } from "./tables.ts";
+import { defaultStepMs, jsonPathOf, nanosOf, pointCount, re2Of } from "./tables.ts";
 
 /** The lookback of an instant selector: the newest point of a series in the last 5 minutes, as in Prometheus */
 export const PROMQL_LOOKBACK_MS = 300_000;
@@ -85,9 +87,6 @@ const LABEL_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** The label name of an attribute key: each character that is not a letter, a digit or `_` becomes `_` */
 const labelNameOf = (key: string): string => key.replace(/[^A-Za-z0-9_]/g, "_");
-
-/** The JSON path of a label in the text of the labels */
-const pathOf = (label: string): string => `$."${label}"`;
 
 const childrenOf = (node: Node): Node[] => {
   const list: Node[] = [];
@@ -274,7 +273,7 @@ const nameCondition = (suffix: string, matcher: Matcher): SqlPart | null | "none
 /** The condition of a matcher on the text of the labels. A missing label has the value "". */
 const labelCondition = (matcher: Matcher): SqlPart => {
   const value = "COALESCE(json_extract(labels, ?), '')";
-  const path = pathOf(matcher.label);
+  const path = jsonPathOf(matcher.label);
   if (matcher.op === "=") return part(`${value} = ?`, path, matcher.value);
   if (matcher.op === "!=") return part(`${value} != ?`, path, matcher.value);
   return part(`promql_match(?, ${value}) = ${matcher.op === "=~" ? 1 : 0}`, matcher.value, path);
@@ -468,9 +467,9 @@ const aggregationOf = (c: Compile, node: Node): Expr => {
   if (modifier?.by === true && modifier.labels.length > 0) {
     // The keys of a JSON object in the order of their names, and no key for a missing label: json_patch drops each null.
     const names = [...new Set(modifier.labels)].sort();
-    key = part(`json_patch('{}', json_object(${names.map(() => "?, json_extract(labels, ?)").join(", ")}))`, ...names.flatMap((n) => [n, pathOf(n)]));
+    key = part(`json_patch('{}', json_object(${names.map(() => "?, json_extract(labels, ?)").join(", ")}))`, ...names.flatMap((n) => [n, jsonPathOf(n)]));
   } else if (modifier?.by === false) {
-    const paths = [...modifier.labels.map(pathOf), "$.__name__"];
+    const paths = [...modifier.labels.map(jsonPathOf), "$.__name__"];
     key = part(`json_remove(labels, ${paths.map(() => "?").join(", ")})`, ...paths);
   }
   const value = op === "COUNT" ? "COUNT(*)" : `${op}(value)`;
@@ -680,12 +679,10 @@ const addFunctions = (db: DatabaseSync): void => {
   withFunctions.add(db);
 };
 
-/**
- * This function runs a PromQL query on the metric points of the store. It gives at most `limit` series, with a point
- * at each step from `since` to the end. The end is `until`, or `nowMs` without it. With `time`, it gives one point for
- * each series at that time, and `stepMs` is 0. It throws a `PromqlError` for a query that the sink cannot run.
- */
-export const promql = (db: DatabaseSync, window: PromqlWindow, nowMs: number): PromqlAnswer => {
+const tracer = () => trace.getTracer("@mark1russell7/otel-sink");
+
+/** This function runs a PromQL query with no span. `promql` gives it its span. */
+const run = (db: DatabaseSync, window: PromqlWindow, nowMs: number): PromqlAnswer => {
   const plan = compilePromql(window.query);
   addFunctions(db);
   const { startMs, endMs } = spanOf(window, nowMs);
@@ -703,3 +700,45 @@ export const promql = (db: DatabaseSync, window: PromqlWindow, nowMs: number): P
   }
   return { kind: "series", stepMs, series: series.slice(0, window.limit) as SeriesView[], truncated: series.length > window.limit };
 };
+
+/**
+ * This function runs a PromQL query on the metric points of the store. It gives at most `limit` series, with a point
+ * at each step from `since` to the end. The end is `until`, or `nowMs` without it. With `time`, it gives one point for
+ * each series at that time, and `stepMs` is 0. Each query is one span `promql points` with the names of the semantic
+ * conventions of databases. It throws a `PromqlError` for a query that the sink cannot run.
+ */
+export const promql = (db: DatabaseSync, window: PromqlWindow, nowMs: number): PromqlAnswer =>
+  tracer().startActiveSpan(
+    "promql points",
+    {
+      kind: SpanKind.CLIENT,
+      attributes: {
+        [ATTR_DB_SYSTEM_NAME]: DB_SYSTEM_NAME_VALUE_SQLITE,
+        [ATTR_DB_OPERATION_NAME]: "promql",
+        [ATTR_DB_COLLECTION_NAME]: "points",
+        [ATTR_DB_QUERY_SUMMARY]: "promql points",
+      },
+    },
+    (span) => {
+      try {
+        const answer = run(db, window, nowMs);
+        span.setAttributes({
+          "otel_sink.promql.series": answer.series.length,
+          "otel_sink.promql.points": answer.series.reduce((sum, s) => sum + s.points.length, 0),
+          "otel_sink.promql.step_ms": answer.stepMs,
+          "otel_sink.promql.truncated": answer.truncated,
+        });
+        return answer;
+      } catch (error) {
+        const name = error instanceof Error ? error.name : "Error";
+        span.setAttribute(ATTR_ERROR_TYPE, name);
+        // The position of a refused query is a number on the span, thus a view can point at the problem.
+        if (error instanceof PromqlError) span.setAttribute("otel_sink.promql.error_position", error.position);
+        span.recordException(error instanceof Error ? error : String(error));
+        span.setStatus({ code: SpanStatusCode.ERROR, message: error instanceof Error ? error.message : String(error) });
+        throw error;
+      } finally {
+        span.end();
+      }
+    },
+  );

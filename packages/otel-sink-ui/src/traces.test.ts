@@ -1,7 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { rangeOf } from "./model.ts";
 import { sampleQuery, sampleSpans, sampleTraces } from "./sample.ts";
-import { durationText, eventPlace, linkedTraces, linkTarget, readTrace, readTraces, shortId, traceParams, waterfall, type SpanLink, type SpanRow } from "./traces.ts";
+import {
+  durationText,
+  eventPlace,
+  linkedTraces,
+  linkTarget,
+  personChoices,
+  personText,
+  readTrace,
+  readTraces,
+  shortId,
+  spanPerson,
+  traceParams,
+  waterfall,
+  type SpanLink,
+  type SpanRow,
+} from "./traces.ts";
 
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
 
@@ -38,12 +53,47 @@ describe("trace search parameters", () => {
     expect(traceParams({ range, service: "", minMs: 250 })).toMatchObject({ minMs: 250 });
     expect(traceParams({ range, service: "", minMs: Number.NaN })).not.toHaveProperty("minMs");
   });
+
+  it("sends the person of the person menu, and no person for the empty text", () => {
+    const range = rangeOf("1h", NOW);
+    expect(traceParams({ range, service: "", status: 2, enduser: "ana" })).toMatchObject({ status: 2, enduser: "ana" });
+    expect(traceParams({ range, service: "", enduser: "" })).not.toHaveProperty("enduser");
+  });
+});
+
+describe("the person menu", () => {
+  it("lists the known persons and the persons of the traces, once each and in order, and none for a reader with no persons", () => {
+    expect(personChoices([], [{ endusers: ["bo", "ana"] }, { endusers: ["ana", ""] }, { endusers: [] }])).toEqual(["ana", "bo"]);
+    // A pick of ana gives only the traces of ana: the menu still lists bo.
+    expect(personChoices(["ana", "bo"], [{ endusers: ["ana"] }])).toEqual(["ana", "bo"]);
+    // A guest gets the traces with no persons, so the view shows no menu.
+    expect(personChoices([], [{ endusers: [] }, { endusers: [] }])).toEqual([]);
+  });
+
+  it("keeps the traces of one person in the sample search", async () => {
+    const query = sampleQuery(NOW);
+    expect(((await query("traces", { since: NOW - 3_600_000 })) as unknown[]).length).toBeGreaterThan(0);
+    expect(await query("traces", { since: NOW - 3_600_000, enduser: "ana" })).toEqual([]);
+  });
+
+  it("gives the short text of the persons of a trace", () => {
+    expect([personText([]), personText(["ana"]), personText(["ana", "bo", "cy"])]).toEqual(["", "ana", "ana +2"]);
+  });
+
+  it("reads the person of a span from its attributes, else from its resource", () => {
+    const base = span("a", null, 0, 1);
+    expect(spanPerson(base)).toBeUndefined();
+    expect(spanPerson({ ...base, resource: { "enduser.id": "ana", "enduser.source": "tailnet" } })).toBe("ana");
+    expect(spanPerson({ ...base, attributes: { "enduser.id": "bo" }, resource: { "enduser.id": "ana" } })).toBe("bo");
+    expect(spanPerson({ ...base, attributes: { "enduser.id": 7 }, resource: { "enduser.id": "" } })).toBeUndefined();
+  });
 });
 
 describe("the decoders of the trace routes", () => {
   it("reads an array of traces or the field traces, and skips a row that is not a trace", () => {
     const row = { traceId: "a", service: "gateway", name: "GET /", startMs: 5, durationMs: 9, spans: 3, failed: 1, services: ["gateway", 7, "checkout"] };
-    expect(readTraces([row, { name: "no id" }, null])).toEqual([{ ...row, services: ["gateway", "checkout"] }]);
+    expect(readTraces([row, { name: "no id" }, null])).toEqual([{ ...row, services: ["gateway", "checkout"], endusers: [] }]);
+    expect(readTraces([{ ...row, endusers: ["ana", 3, "bo"] }])[0]?.endusers).toEqual(["ana", "bo"]);
     expect(readTraces({ traces: [row] })).toHaveLength(1);
     expect(readTraces("nope")).toEqual([]);
   });

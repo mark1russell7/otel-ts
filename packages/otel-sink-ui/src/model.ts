@@ -7,14 +7,17 @@ import { arrayOf, fieldOf, isRecord, numberOf, readArray, readText, recordOf, te
 /** The tabs of the page */
 export type TabId = "logs" | "traces" | "metrics" | "profiles";
 
-/** The saved views of the traces tab: the search of the traces, and the record of the daily checks of their shape */
-export type SavedView = "search" | "shape";
+/**
+ * The saved views of the traces tab: the search of the traces, the traces of a TraceQL query, and the record of the daily
+ * checks of their shape
+ */
+export type SavedView = "search" | "traceql" | "shape";
 
 /** The light or dark theme of Grafana */
 export type ThemeMode = "light" | "dark";
 
 /** The query routes of an otel-sink that the views read */
-export type SinkRoute = "logs" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "flame" | "trace-shape/ratchet";
+export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "traceql" | "flame" | "trace-shape/ratchet";
 
 /** The parameters of one query: the query string of the route */
 export type SinkParams = Readonly<Record<string, string | number>>;
@@ -237,6 +240,88 @@ const rowsOf = <T>(answer: unknown, item: (value: unknown) => T | undefined): T[
 /** This function decodes the answer of the logs route. It skips a row that is not a log record. */
 export const readLogs = (answer: unknown): LogRow[] => rowsOf(answer, readLog);
 
+/** One page of rows: the rows, the count of all the matches, and the cursor of the next page */
+export interface Page<T> {
+  readonly rows: readonly T[];
+  /** The count of all the matches on all the pages, or undefined when the answer has no count */
+  readonly total: number | undefined;
+  /** The cursor of the next page, or null when this page is the last */
+  readonly next: string | null;
+}
+
+/** This function decodes a page of rows in the field `field` of an answer, with its fields `total` and `next`. */
+export const readPage = <T>(answer: unknown, field: string, item: (value: unknown) => T | undefined): Page<T> => {
+  const total = numberOf(answer, "total");
+  const next = textOf(answer, "next");
+  return {
+    rows: rowsOf(fieldOf(answer, field), item),
+    total: total === undefined || !Number.isSafeInteger(total) || total < 0 ? undefined : total,
+    next: next === undefined || next === "" ? null : next,
+  };
+};
+
+/** This function decodes the answer of the route `logs/page`: `{ logs, total, next }`. */
+export const readLogPage = (answer: unknown): Page<LogRow> => readPage(answer, "logs", readLog);
+
+/** This function reads a page of the logs route of a filter: the route `logs/page`, or the route `logs` for a query function with no pages. */
+export const queryLogPage = (query: SinkQuery, filter: LogFilter, cursor: string | undefined): Promise<Page<LogRow>> =>
+  queryPage(query, { route: "logs/page", field: "logs", fallback: "logs", readRows: readLogs, readRow: readLog, params: logParams(filter), cursor });
+
+/** This function adds the cursor of a page to the parameters of a query. No cursor gives the first page. */
+export const withCursor = (params: SinkParams, cursor: string | undefined): SinkParams => (cursor === undefined ? params : { ...params, cursor });
+
+/** The page routes that each query function did not answer. A later first page reads the old route at once. */
+const missingPages = new WeakMap<SinkQuery, Set<SinkRoute>>();
+
+/** A read of one page through a page route, with the old route of the same list for a query function that has no page route */
+export interface PageRead<T> {
+  /** The page route, for example `logs/page`, and the field of its rows, for example `logs` */
+  readonly route: SinkRoute;
+  readonly field: string;
+  /** The old route of the list with no pages, for example `logs`, and the decoder of its rows */
+  readonly fallback: SinkRoute;
+  readonly readRows: (answer: unknown) => readonly T[];
+  /** The decoder of one row */
+  readonly readRow: (value: unknown) => T | undefined;
+  readonly params: SinkParams;
+  /** The cursor of the page, or undefined for the first page */
+  readonly cursor: string | undefined;
+}
+
+/**
+ * This function reads one page of a list. A query function of an older sink, or of a page that does not serve the page
+ * route, fails or gives no page. Then the first page comes from the old route, with no total and no next page, as before
+ * the pages. An older page has no such fallback: its problem goes to the view.
+ */
+export const queryPage = async <T>(query: SinkQuery, read: PageRead<T>): Promise<Page<T>> => {
+  const old = async (): Promise<Page<T>> => ({ rows: read.readRows(await query(read.fallback, read.params)), total: undefined, next: null });
+  const missing = missingPages.get(query);
+  if (read.cursor === undefined && missing?.has(read.route) === true) return old();
+  let answer: unknown;
+  try {
+    answer = await query(read.route, withCursor(read.params, read.cursor));
+  } catch (error) {
+    if (read.cursor !== undefined) throw error;
+    answer = undefined;
+  }
+  if (readArray(fieldOf(answer, read.field), (value) => value) !== undefined) return readPage(answer, read.field, read.readRow);
+  if (read.cursor !== undefined) throw new Error(`The route ${read.route} gave no page.`);
+  const page = await old();
+  missingPages.set(query, new Set([...(missing ?? []), read.route]));
+  return page;
+};
+
+/**
+ * This function gives the text of the count of a list: for example "500 of 2,000 records". When the list has all the
+ * matches, it gives only the count of the list, for example "37 records". When the count of the matches is not known
+ * and the list has `limit` rows, it adds "(the newest 500)".
+ */
+export const countText = (shown: number, total: number | undefined, noun: string, limit?: number): string => {
+  const count = `${shown.toLocaleString("en-US")} ${noun}`;
+  if (total === undefined) return limit !== undefined && shown >= limit ? `${count} (the newest ${limit.toLocaleString("en-US")})` : count;
+  return total <= shown ? count : `${shown.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} ${noun}`;
+};
+
 /** This function decodes the answer of the services route. It skips a row that is not a service. */
 export const readServices = (answer: unknown): ServiceRow[] =>
   rowsOf(answer, (value) => {
@@ -252,20 +337,36 @@ export interface VolumeBucket {
 
 const emptyCounts = (): Record<SeverityLevel["name"] | "UNSET", number> => ({ TRACE: 0, DEBUG: 0, INFO: 0, WARN: 0, ERROR: 0, FATAL: 0, UNSET: 0 });
 
+/** The equal buckets of a range: their count, their width and the bucket of a time of the range */
+const bucketsOf = (range: TimeRange, buckets: number): { readonly n: number; readonly width: number; readonly at: (timeMs: number) => number | undefined } => {
+  const n = Math.max(1, Math.floor(buckets));
+  const width = Math.max(1, (range.toMs - range.fromMs) / n);
+  return { n, width, at: (timeMs) => (timeMs < range.fromMs || timeMs > range.toMs ? undefined : Math.min(n - 1, Math.floor((timeMs - range.fromMs) / width))) };
+};
+
 /**
  * This function gives the log volume: `buckets` equal buckets over the range, each with the count of the records of
  * each level. A record outside the range is not counted.
  */
 export const logVolume = (rows: readonly LogRow[], range: TimeRange, buckets: number): VolumeBucket[] => {
-  const n = Math.max(1, Math.floor(buckets));
-  const width = Math.max(1, (range.toMs - range.fromMs) / n);
+  const { n, width, at } = bucketsOf(range, buckets);
   const out = Array.from({ length: n }, (_, i) => ({ startMs: range.fromMs + i * width, counts: emptyCounts() }));
   for (const row of rows) {
-    if (row.timeMs < range.fromMs || row.timeMs > range.toMs) continue;
-    const bucket = out[Math.min(n - 1, Math.floor((row.timeMs - range.fromMs) / width))];
+    const bucket = out[at(row.timeMs) ?? -1];
     if (bucket !== undefined) bucket.counts[levelOf(row.severity)?.name ?? "UNSET"] += 1;
   }
   return out;
+};
+
+/**
+ * This function gives the range of the bar of the log volume at a time: the bucket of `logVolume` that holds the time. A
+ * bucket with no record has no bar, so it gives `undefined`, as a time out of the range does.
+ */
+export const barRange = (rows: readonly LogRow[], range: TimeRange, buckets: number, timeMs: number): TimeRange | undefined => {
+  const { n, width, at } = bucketsOf(range, buckets);
+  const index = at(timeMs);
+  if (index === undefined || !rows.some((row) => at(row.timeMs) === index)) return undefined;
+  return { fromMs: range.fromMs + index * width, toMs: index === n - 1 ? range.toMs : Math.min(range.toMs, range.fromMs + (index + 1) * width) };
 };
 
 /** This function gives the problem text of a failed query: the `problems` of a 400 answer, or the text of the error. */
@@ -276,9 +377,9 @@ export const problemOf = (error: unknown): string => {
 };
 
 /**
- * This function gives the position of the problem in a failed LogQL or PromQL query: the field `position` of a 400
- * answer of the route `logql` or `promql`. It is the index of a character of the query, from 0. Other errors give
- * `undefined`.
+ * This function gives the position of the problem in a failed LogQL, PromQL or TraceQL query: the field `position`
+ * of a 400 answer of the route `logql`, `promql` or `traceql`. It is the index of a character of the query, from 0.
+ * Other errors give `undefined`.
  */
 export const positionOf = (error: unknown): number | undefined => {
   const position = isRecord(error) ? numberOf(error, "position") : undefined;

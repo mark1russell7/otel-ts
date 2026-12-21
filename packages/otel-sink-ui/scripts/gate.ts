@@ -3,10 +3,23 @@
 
 /**
  * The views that the gate shows. They are the logs, the trace search and one trace with the details of one span. They
- * are also the series of a LogQL metric query and the problem of a refused LogQL query. The last two are the metrics
- * view with the series of a PromQL query, and the problem of a refused PromQL query.
+ * are also the series of a LogQL metric query and the problem of a refused LogQL query. The metrics view shows the
+ * series of a PromQL query, and the problem of a refused PromQL query. The saved view "TraceQL" shows the traces of a
+ * TraceQL query, and the problem of a refused TraceQL query. The view "link" opens a shareable link.
  */
-export type GateView = "logs" | "traces" | "trace" | "logql" | "logql-problem" | "metrics" | "promql-problem" | "profiles";
+export type GateView = "logs" | "traces" | "trace" | "logql" | "logql-problem" | "metrics" | "promql-problem" | "traceql" | "traceql-problem" | "profiles" | "link";
+
+/**
+ * The shareable link that the view "link" opens: the logs of one service in the last 6 hours, and a TraceQL query of
+ * the traces tab. It names no saved view.
+ */
+export const GATE_LINK = { tab: "logs", service: "checkout", range: "6h", traceql: "{ status = error }" } as const;
+
+/**
+ * The keys that the URL of the view "link" holds after the page opens it. The page keeps the keys of the link, and it
+ * adds the saved view "TraceQL" of its TraceQL query. Only a page that writes its view into the URL adds that key.
+ */
+const LINK_URL: Readonly<Record<string, string>> = { ...GATE_LINK, saved: "traceql" };
 
 /** A part that a view must show, and the problem when it does not */
 interface GatePart {
@@ -26,6 +39,13 @@ const TRACE_PARTS: readonly GatePart[] = [
   { re: /data-testid="linked-by"/g, missing: "the trace shows no spans that link to it" },
 ];
 
+/** The parts of the page that open the view of the link: the tab, the service and the time range of the link */
+const LINK_PARTS: readonly GatePart[] = [
+  { re: /data-tab="logs"/g, missing: "the page did not open the tab of the link" },
+  { re: /data-service="checkout"/g, missing: "the page did not open the service of the link" },
+  { re: /data-range="6h"/g, missing: "the page did not open the time range of the link" },
+];
+
 /** The parts of the metrics view that each of its states shows: the view and its metric picker */
 const METRIC_PARTS: readonly GatePart[] = [
   { re: /data-view="metrics"/g, missing: "the metrics view did not render" },
@@ -37,6 +57,12 @@ const POINT_PARTS: readonly GatePart[] = [
   { re: /<li data-point=/g, missing: "the metrics view shows no metric point" },
   { re: /data-testid="point-details"/g, missing: "the details of the newest point are not open" },
   { re: /data-testid="resource"/g, missing: "the point details show no resource" },
+];
+
+/** The parts of each result of a TraceQL query: the first matched spans, and the fields of `select` */
+const TRACEQL_PARTS: readonly GatePart[] = [
+  { re: /data-set-span=/g, missing: "the TraceQL results show no matched span" },
+  { re: /data-selected=/g, missing: "the matched spans show no field of select" },
 ];
 
 /**
@@ -59,7 +85,10 @@ const COUNTS: Readonly<
     noCharts: "the metrics view shows no problem",
     parts: METRIC_PARTS,
   },
+  traceql: { records: /<li [^>]*data-trace=/g, charts: /data-testid="span-set"/g, noRecords: "the TraceQL view shows no trace", noCharts: "the TraceQL view shows no span set", parts: TRACEQL_PARTS },
+  "traceql-problem": { records: /<mark[ >]/g, charts: /data-testid="traceql-problem"/g, noRecords: "the TraceQL problem has no mark at its position", noCharts: "the TraceQL view shows no problem" },
   profiles: { records: /role="treeitem"/g, charts: /aria-label="Flame graph"/g, noRecords: "the flame graph shows no function", noCharts: "the flame graph did not render" },
+  link: { records: /<li data-severity=/g, charts: /class="u-over"/g, noRecords: "the logs of the link show no record", noCharts: "the log volume of the link did not render", parts: LINK_PARTS },
 };
 
 /** The facts of one screenshot of the demo, and the GATE lines of its catcher */
@@ -84,8 +113,10 @@ const ACCEPTED = /^GATE csp script-src eval$/;
  * `view` is the view that the demo shows.
  */
 export function readGate(top: string, name: string, width: number, view: GateView = "logs"): GateRead {
-  // Only the copy of the demo DOM in the template.
-  const dom = /<template id="demo-dom">([\s\S]*)<\/template>/.exec(top)?.[1] ?? "";
+  // Only the copy of the demo DOM in the template. The template also holds the search part of the URL of the demo.
+  const template = /<template id="demo-dom"(?: data-url="([^"]*)")?>([\s\S]*)<\/template>/.exec(top);
+  const dom = template?.[2] ?? "";
+  const url = new URLSearchParams((template?.[1] ?? "").replaceAll("&amp;", "&"));
   const count = (re: RegExp): number => (dom.match(re) ?? []).length;
   const expect = COUNTS[view];
   const records = count(expect.records);
@@ -110,6 +141,7 @@ export function readGate(top: string, name: string, width: number, view: GateVie
   if (charts === 0) problems.push(`${name}: ${expect.noCharts}`);
   if (tabs < 4) problems.push(`${name}: the tabs did not render`);
   for (const part of expect.parts ?? []) if (count(part.re) === 0) problems.push(`${name}: ${part.missing}`);
+  if (view === "link") for (const [key, value] of Object.entries(LINK_URL)) if (url.get(key) !== value) problems.push(`${name}: the URL of the page does not hold ${key}=${value}`);
   for (const line of lines) if (!ACCEPTED.test(line)) problems.push(`${name}: ${line}`);
   return { records, charts, tabs, viewport, page, lines, problems };
 }

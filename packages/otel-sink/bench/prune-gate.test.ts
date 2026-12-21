@@ -51,7 +51,7 @@ function children(jobs: number, rounds: number, stopMs: number): ChildRecord[] {
           longestMs: budget ? stop : deleteMs + 100,
           calls: budget ? 900 : 1,
           loopMaxMs: budget ? stop : 0,
-          ...(budget ? { steps, firstMs: stop / 2, walBytes: 2 ** 20 * (round + 1) } : {}),
+          ...(budget ? { steps, logStartMs: stop / 5 + round, firstMs: stop / 2, walBytes: 2 ** 20 * (round + 1) } : {}),
         });
       }
   return records;
@@ -85,7 +85,7 @@ describe("pruneRead", () => {
     const within = pruneRead(children(2, 3, STOP_LIMIT_MS));
     expect(within.stop).toBe("within");
     const other = within.stops.find((item) => item.arm === "budget-commit" && item.job === "2");
-    expect(other).toMatchObject({ longestMs: 2 * STOP_LIMIT_MS, firstMs: STOP_LIMIT_MS, walBytes: 3 * 2 ** 20 });
+    expect(other).toMatchObject({ longestMs: 2 * STOP_LIMIT_MS, logStartMs: (2 * STOP_LIMIT_MS) / 5 + 2, firstMs: STOP_LIMIT_MS, walBytes: 3 * 2 ** 20 });
     // The longest step of each kind is the most over the rounds of the job.
     expect(other?.steps).toEqual({ statement: STOP_LIMIT_MS + 2, commit: STOP_LIMIT_MS / 2 + 2, sweep: 1, vacuum: 0.5 });
     // A child with no steps gives no read of the steps.

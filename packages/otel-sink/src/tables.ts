@@ -22,6 +22,15 @@ export const serviceParam = (window: Window): (string | bigint)[] => [
   ...(window.untilMs === undefined ? [] : [nanosOf(window.untilMs)]),
 ];
 
+/**
+ * This function gives the JSON path of an attribute key in a JSON object of SQLite: `$."key"`. Each read of the sink
+ * uses it, thus the sink has one rule for the quotes: the label is the key as `JSON.stringify` writes it. A dot is a
+ * part of the key, and a key with a backslash selects itself. An older SQLite, for example 3.46, cannot read a `"` in
+ * a label. There the path of a key with a `"` selects nothing. SQLite ends a label at U+0000, thus no path can name
+ * a key with that character.
+ */
+export const jsonPathOf = (key: string): string => `$.${JSON.stringify(key)}`;
+
 /** The LIKE pattern of a text: each character of LIKE in the text is a literal, with the escape character `\` */
 export const containsOf = (text: string): string => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
@@ -122,9 +131,28 @@ export const logsOf = (db: DatabaseSync, rows: readonly Row[]): LogView[] => {
 export const hiddenFilter = (hidden: readonly string[], column = "service"): { readonly sql: string; readonly params: string[] } =>
   hidden.length === 0 ? { sql: "", params: [] } : { sql: ` AND ${column} NOT IN (SELECT value FROM json_each(?))`, params: [JSON.stringify(hidden)] };
 
+/** The JSON path of the person of a record in its attributes and in the attributes of its resource: `enduser.id` of the semantic conventions */
+const ENDUSER_PATH = jsonPathOf("enduser.id");
+
+/**
+ * This function gives the SQL of the person filter, and its parameters. A row matches when the attribute `enduser.id` of the row
+ * or of its resource is `enduser`. The row needs the columns `attributes` and `resource_id`. No person gives no filter.
+ */
+export const enduserFilter = (enduser: string | undefined): { readonly sql: string; readonly params: string[] } =>
+  enduser === undefined
+    ? { sql: "", params: [] }
+    : {
+        sql: ` AND (json_extract(attributes, '${ENDUSER_PATH}') = ? OR resource_id IN (SELECT id FROM resources WHERE json_extract(attributes, '${ENDUSER_PATH}') = ?))`,
+        params: [enduser, enduser],
+      };
+
+/** This function gives the texts of a JSON list of values, with no null, no other type and no repeat, in their order. */
+const textsOf = (json: unknown): string[] => [...new Set((JSON.parse(String(json)) as unknown[]).filter((value): value is string => typeof value === "string"))];
+
 /**
  * This function gives the view of each trace of the ids, the newest first. The spans of the services of `hidden` are
- * not in the view: not in the counts, not in the services and not the root. A trace with only hidden spans has no view.
+ * not in the view: not in the counts, not in the services, not in the persons and not the root. A trace with only hidden spans has no view.
+ * The persons of a trace are the values of `enduser.id` of its spans, from the span or else from its resource.
  */
 export const tracesOf = (db: DatabaseSync, ids: readonly string[], hidden: readonly string[] = []): TraceView[] => {
   if (ids.length === 0) return [];
@@ -137,8 +165,9 @@ export const tracesOf = (db: DatabaseSync, ids: readonly string[], hidden: reado
     .prepare(
       `SELECT t.trace_id AS traceId, ${root("service")} AS service, ${root("name")} AS name, MIN(t.start_ns) / 1000000 AS startMs,
          (MAX(t.end_ns) - MIN(t.start_ns)) / 1e6 AS durationMs, COUNT(*) AS spans, SUM(t.status = 2) AS failed,
-         json_group_array(DISTINCT t.service) AS services
-       FROM spans t WHERE t.trace_id IN (SELECT value FROM json_each(?))${cut.sql}
+         json_group_array(DISTINCT t.service) AS services,
+         json_group_array(DISTINCT COALESCE(json_extract(t.attributes, '${ENDUSER_PATH}'), json_extract(rs.attributes, '${ENDUSER_PATH}'))) AS endusers
+       FROM spans t LEFT JOIN resources rs ON rs.id = t.resource_id WHERE t.trace_id IN (SELECT value FROM json_each(?))${cut.sql}
        GROUP BY t.trace_id ORDER BY startMs DESC`,
     )
     .all(...rootCut.params, ...rootCut.params, JSON.stringify(ids), ...cut.params)
@@ -151,5 +180,6 @@ export const tracesOf = (db: DatabaseSync, ids: readonly string[], hidden: reado
       spans: Number(row["spans"]),
       failed: Number(row["failed"]),
       services: (JSON.parse(String(row["services"])) as string[]).sort(),
+      endusers: textsOf(row["endusers"]).sort(),
     }));
 };

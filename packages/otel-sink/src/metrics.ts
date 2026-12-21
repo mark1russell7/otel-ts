@@ -28,6 +28,8 @@ export const SINK_METRICS = {
   pruneTime: "otel_sink.prune.time",
   /** The longest prune after the store opened, in seconds: the longest stop of the intake by a prune */
   pruneLongest: "otel_sink.prune.longest",
+  /** The longest write that started the write-ahead log before a prune, in seconds: the intake stops for it too */
+  pruneLogStartLongest: "otel_sink.prune.log_start.longest",
   /** 1 when the last prune stopped at a limit with work left, else 0 */
   pruneBehind: "otel_sink.prune.behind",
   /** The measured time of the delete of one row, in seconds, by signal: the work of the triggers and the indexes of the row */
@@ -78,6 +80,7 @@ export function sinkMetrics(store: () => Store, now: () => number = Date.now): S
   const prunes = meter.createObservableCounter(SINK_METRICS.prunes, { description: "The prunes after the store opened", unit: "{prune}" });
   const pruneTime = meter.createObservableCounter(SINK_METRICS.pruneTime, { description: "The sum of the times of the prunes", unit: "s" });
   const pruneLongest = meter.createObservableGauge(SINK_METRICS.pruneLongest, { description: "The longest prune: the longest stop of the intake by a prune", unit: "s" });
+  const pruneLogStartLongest = meter.createObservableGauge(SINK_METRICS.pruneLogStartLongest, { description: "The longest write that started the log before a prune", unit: "s" });
   const pruneBehind = meter.createObservableGauge(SINK_METRICS.pruneBehind, { description: "1 when the last prune stopped at a limit with work left", unit: "1" });
   const rowCost = meter.createObservableGauge(SINK_METRICS.rowCost, { description: "The measured time of the delete of one row", unit: "s" });
   const checkpointWorker = meter.createObservableGauge(SINK_METRICS.checkpointWorker, { description: "1 when only a worker thread does the checkpoints of the log", unit: "1" });
@@ -103,6 +106,7 @@ export function sinkMetrics(store: () => Store, now: () => number = Date.now): S
       result.observe(prunes, stats.prunes);
       result.observe(pruneTime, stats.totalMs / 1000);
       result.observe(pruneLongest, stats.longestMs / 1000);
+      result.observe(pruneLogStartLongest, stats.longestLogStartMs / 1000);
       result.observe(pruneBehind, stats.behind ? 1 : 0);
       // A part with no delete of rows yet has no measure, thus no reading.
       for (const [attributes, cost] of partsOf<number | undefined>(stats.rowCostMs)) if (cost !== undefined) result.observe(rowCost, cost / 1000, attributes);
@@ -117,7 +121,7 @@ export function sinkMetrics(store: () => Store, now: () => number = Date.now): S
       result.observe(shapeLosses, shape.losses.length);
       if (shape.lastMs !== null) result.observe(shapeAge, Math.max(0, (now() - shape.lastMs) / 1000));
     },
-    [rows, bytes, fileSize, deleted, prunes, pruneTime, pruneLongest, pruneBehind, rowCost, checkpointWorker, checkpointNotes, checkpointBehind, pruneHolds, pruneHoldTime, shapeLosses, shapeAge],
+    [rows, bytes, fileSize, deleted, prunes, pruneTime, pruneLongest, pruneLogStartLongest, pruneBehind, rowCost, checkpointWorker, checkpointNotes, checkpointBehind, pruneHolds, pruneHoldTime, shapeLosses, shapeAge],
   );
   return { reader, readings: (at) => collectReadings(reader, at) };
 }

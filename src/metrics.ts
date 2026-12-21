@@ -1,4 +1,4 @@
-import { contextMetricViews } from "./context-processors.js";
+import { contextMetricViews, serviceVersionOf } from "./context-processors.js";
 import type { Resource } from "@opentelemetry/resources";
 import {
   AggregationType,
@@ -12,6 +12,7 @@ import {
   OTLPMetricExporter,
   type OTLPMetricExporterOptions,
 } from "@opentelemetry/exporter-metrics-otlp-http";
+import { DEFAULT_SERVICE_VERSION } from "./constants.js";
 import type { MetricsTemporality, ResolvedConfig } from "./types.js";
 
 const TEMPORALITY_PREFERENCES: Record<
@@ -51,11 +52,14 @@ export function setupMetrics(
   }
 
   const exporter = new OTLPMetricExporter(options);
+  // The default version is no version of the app, so a point does not carry it
+  const version = serviceVersionOf(resource);
+  const serviceVersion = version === DEFAULT_SERVICE_VERSION ? undefined : version;
 
   return new MeterProvider({
     resource,
-    // Removes each context key of high cardinality from each metric
-    views: contextMetricViews(options.aggregationPreference),
+    // Each point: service.version, the context keys of low cardinality, and no key of high cardinality
+    views: contextMetricViews(options.aggregationPreference, { serviceVersion, contextAttributes: config.contextAttributes }),
     readers: [
       new PeriodicExportingMetricReader({
         exporter,

@@ -1,10 +1,12 @@
 /**
  * The parts of the details of a span, a log record and a metric point. They are a list of keys and values, the context
- * keys and the other attributes, the resource with a fold, and the target of a link to a trace. The details of a log
- * record are here too, because the logs view and the trace view show them.
+ * keys and the other attributes, the resource with a fold, a value with its filter buttons, and the target of a link to
+ * a trace. The details of a log record are here too, because the logs view and the trace view show them.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
+import { IconButton } from "@grafana/ui";
 import { useState, type ReactNode } from "react";
+import { attributeLabel, filterValue, resourceLabel, type LabelFilter } from "./log-filter.ts";
 import { recordEntries, RESOURCE_FOLD, resourceEntries, scopeText, severityName, type LogRow, type Resource } from "./model.ts";
 import { colorsOf, timeText } from "./shared.ts";
 import type { LinkTarget } from "./traces.ts";
@@ -43,15 +45,17 @@ interface ResourceProps {
   readonly resource: Resource | null;
   readonly theme: GrafanaTheme2;
   readonly narrow: boolean;
+  /** This function gives the element of the value of a key, for example with its filter buttons. The default is the text. */
+  readonly renderValue?: ((key: string, text: string) => ReactNode) | undefined;
 }
 
 /**
  * The resource of a record: the keys that tell which process made it first, then the others. It shows
  * `RESOURCE_FOLD` keys and a button for the others. A record with no resource shows nothing.
  */
-export const ResourceBlock = ({ resource, theme, narrow }: ResourceProps): ReactNode => {
+export const ResourceBlock = ({ resource, theme, narrow, renderValue }: ResourceProps): ReactNode => {
   const [all, setAll] = useState(false);
-  const entries = resourceEntries(resource);
+  const entries: readonly Pair[] = resourceEntries(resource).map(([key, text]) => [key, renderValue === undefined ? text : renderValue(key, text)]);
   if (entries.length === 0) return null;
   const hidden = entries.length - RESOURCE_FOLD;
   const shown = all || hidden <= 0 ? entries : entries.slice(0, RESOURCE_FOLD);
@@ -72,14 +76,20 @@ export const ResourceBlock = ({ resource, theme, narrow }: ResourceProps): React
 
 interface RecordProps extends ResourceProps {
   readonly attributes: Readonly<Record<string, unknown>>;
+  /** This function gives the element of the value of an attribute, for example with its filter buttons. The default is the text. */
+  readonly renderAttribute?: ((key: string, text: string) => ReactNode) | undefined;
 }
 
 /**
  * The parts that each record has after its own facts: its context keys, its other attributes and its resource. A span, a
  * log record and a metric point show them with this one component. An empty part does not show.
  */
-export const RecordBlocks = ({ attributes, resource, theme, narrow }: RecordProps): ReactNode => {
-  const { context, others } = recordEntries(attributes);
+export const RecordBlocks = ({ attributes, resource, theme, narrow, renderValue, renderAttribute }: RecordProps): ReactNode => {
+  const entries = recordEntries(attributes);
+  const shown = (pairs: readonly (readonly [string, string])[]): readonly Pair[] =>
+    renderAttribute === undefined ? pairs : pairs.map(([key, text]): Pair => [key, renderAttribute(key, text)]);
+  const context = shown(entries.context);
+  const others = shown(entries.others);
   return (
     <>
       {context.length === 0 ? null : (
@@ -94,7 +104,7 @@ export const RecordBlocks = ({ attributes, resource, theme, narrow }: RecordProp
           <Pairs pairs={others} theme={theme} narrow={narrow} label="Attributes" />
         </section>
       )}
-      <ResourceBlock resource={resource} theme={theme} narrow={narrow} />
+      <ResourceBlock resource={resource} theme={theme} narrow={narrow} renderValue={renderValue} />
     </>
   );
 };
@@ -105,6 +115,11 @@ interface LogDetailsProps {
   readonly narrow: boolean;
   /** This function opens the trace of the record. With no function, the ids are plain text: their trace is open. */
   readonly onTrace?: ((traceId: string, spanId?: string) => void) | undefined;
+  /**
+   * This function adds a label filter to the query of the logs view. With it, the service, each attribute that a sink
+   * reads as a label and the service of the resource have the buttons "filter for" and "filter out".
+   */
+  readonly onFilter?: ((filter: LabelFilter) => void) | undefined;
 }
 
 /**
@@ -112,11 +127,15 @@ interface LogDetailsProps {
  * scope, its context keys, its attributes and its resource. A record from a sink before 0.4.10 has no resource and no
  * scope.
  */
-export const LogDetails = ({ row, theme, narrow, onTrace }: LogDetailsProps): ReactNode => {
+export const LogDetails = ({ row, theme, narrow, onTrace, onFilter }: LogDetailsProps): ReactNode => {
   const { traceId, spanId } = row;
+  const keys = Object.keys(row.attributes);
+  /** The value of a key with its filter buttons, when a label reads it. Else the text of the value. */
+  const filtered = (name: string, text: string, label: string | undefined, value: string | undefined): ReactNode =>
+    onFilter === undefined || label === undefined || value === undefined ? text : <FilterValue text={text} name={name} filter={{ label, value }} onFilter={onFilter} />;
   const pairs: Pair[] = [
     ["Time", timeText(row.timeMs)],
-    ["Service", row.service],
+    ["Service", filtered("service", row.service, "service", row.service)],
     ["Severity", row.severity === null ? severityName(null) : `${severityName(row.severity)} (${row.severity})`],
     [
       "Trace id",
@@ -143,7 +162,14 @@ export const LogDetails = ({ row, theme, narrow, onTrace }: LogDetailsProps): Re
   return (
     <div data-testid="log-details" style={{ gridColumn: "1 / -1", display: "grid", gap: 8, padding: "4px 0 8px", minWidth: 0 }}>
       <Pairs pairs={pairs} theme={theme} narrow={narrow} label="Details of the record" />
-      <RecordBlocks attributes={row.attributes} resource={row.resource} theme={theme} narrow={narrow} />
+      <RecordBlocks
+        attributes={row.attributes}
+        resource={row.resource}
+        theme={theme}
+        narrow={narrow}
+        renderAttribute={(key, text) => filtered(key, text, attributeLabel(key, keys), filterValue(row.attributes[key]))}
+        renderValue={(key, text) => filtered(key, text, resourceLabel(key), text)}
+      />
     </div>
   );
 };
@@ -195,6 +221,42 @@ export const RecordButton = ({ open, onToggle, theme, children }: RecordButtonPr
   >
     {children}
   </button>
+);
+
+interface FilterValueProps {
+  /** The text of the value */
+  readonly text: ReactNode;
+  /** The key of the value, for the labels of a screen reader */
+  readonly name: string;
+  /** The label and the value of the filters. The operator comes from the button. */
+  readonly filter: Omit<LabelFilter, "op">;
+  readonly onFilter: (filter: LabelFilter) => void;
+}
+
+/**
+ * A value with two buttons: "filter for" adds the filter `label="value"` to the query, and "filter out" adds the
+ * filter `label!="value"`.
+ */
+export const FilterValue = ({ text, name, filter, onFilter }: FilterValueProps): ReactNode => (
+  <span data-filter-value="" style={{ display: "flex", alignItems: "flex-start", gap: 4 }}>
+    <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{text}</span>
+    <IconButton
+      name="search-plus"
+      size="sm"
+      aria-label={`Filter for ${name} = ${filter.value}`}
+      title="Filter for value"
+      data-filter-op="="
+      onClick={() => onFilter({ ...filter, op: "=" })}
+    />
+    <IconButton
+      name="search-minus"
+      size="sm"
+      aria-label={`Filter out ${name} = ${filter.value}`}
+      title="Filter out value"
+      data-filter-op="!="
+      onClick={() => onFilter({ ...filter, op: "!=" })}
+    />
+  </span>
 );
 
 interface LinkButtonProps {

@@ -1,24 +1,27 @@
 /**
  * The traces view. It searches the traces by span name, least duration and status, and shows a bar of each duration.
+ * A person menu shows when the traces carry persons (`enduser.id`): it keeps the traces of one person, for example the errors of one reader.
  * One trace shows as a waterfall of its spans, with a mark at each event of a span. A span opens its details: its times,
  * its attributes, its resource, its events, its links and its log records. A link opens the trace that it names, and the
- * trace view lists the spans of other traces that link to it. The saved view "Shape" shows the daily checks of the shape.
+ * trace view lists the spans of other traces that link to it. The saved view "TraceQL" shows the traces of a query, and
+ * the saved view "Shape" shows the daily checks of the shape.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
-import { Alert, Badge, type BadgeColor, Button, EmptyState, Input, RadioButtonGroup, Tooltip } from "@grafana/ui";
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { Alert, Badge, type BadgeColor, Button, Combobox, EmptyState, Input, RadioButtonGroup, Tooltip } from "@grafana/ui";
+import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   durationText,
   eventPlace,
   linkedTraces,
   linkTarget,
+  personChoices,
+  personText,
   readTrace,
-  readTraces,
+  queryTracePage,
+  TRACE_LIMIT,
   shortId,
   SPAN_KINDS,
   SPAN_STATUS,
-  TRACE_LIMIT,
-  traceParams,
   waterfall,
   type LinkedBy,
   type OpenTrace,
@@ -27,10 +30,12 @@ import {
   type TraceRow,
   type WaterfallRow,
 } from "./traces.ts";
-import { attributeEntries, scopeText, type LogRow, type SavedView, type SinkQuery, type TimeRange } from "./model.ts";
+import { attributeEntries, countText, scopeText, type LogRow, type SavedView, type SinkQuery, type TimeRange } from "./model.ts";
 import { DetailHeading, LinkTo, Pairs, RecordBlocks, SpanLogs, type Pair } from "./details.tsx";
-import { colorsOf, timeText, useLoad, useWidth } from "./shared.ts";
+import { colorsOf, timeText, useLoad, usePages, useWidth } from "./shared.ts";
+import { OlderButton } from "./older-button.tsx";
 import { ShapeView } from "./shape-view.tsx";
+import { TraceqlView } from "./traceql-view.tsx";
 
 /** The status filters of the search */
 const STATUS_FILTERS = [
@@ -54,8 +59,13 @@ interface TracesProps {
   readonly reload: number;
   /** The clock of the age of the record of the shape checks. The default is `Date.now`. */
   readonly now?: (() => number) | undefined;
-  /** The first saved view of the search: the traces (the default) or the shape */
-  readonly saved?: SavedView | undefined;
+  /** The saved view. The page keeps it while a trace is open. */
+  readonly saved: SavedView;
+  readonly onSaved: (saved: SavedView) => void;
+  /** The TraceQL query that the view "TraceQL" runs first, when it is given */
+  readonly traceql?: string | undefined;
+  /** This function gets each TraceQL query that runs, so the page keeps it while a trace is open */
+  readonly onTraceql: (text: string) => void;
   /** The open trace, or undefined for the search */
   readonly traceId: string | undefined;
   /** This function opens a trace, with the details of one of its spans when `spanId` is given, or the search for undefined. */
@@ -66,6 +76,7 @@ interface TracesProps {
 
 const SAVED_VIEWS: { readonly label: string; readonly value: SavedView }[] = [
   { label: "Search", value: "search" },
+  { label: "TraceQL", value: "traceql" },
   { label: "Shape", value: "shape" },
 ];
 
@@ -73,18 +84,31 @@ const SAVED_VIEWS: { readonly label: string; readonly value: SavedView }[] = [
 export const TracesView = (props: TracesProps): ReactNode =>
   props.traceId === undefined ? <TraceSearch {...props} /> : <TraceDetailView key={props.traceId} {...props} traceId={props.traceId} />;
 
-/** The search: the filters and the traces, newest first */
+/** The traces view with no open trace: the switch of the saved views, and the selected one */
 const TraceSearch = (props: TracesProps): ReactNode => {
-  const [saved, setSaved] = useState<SavedView>(props.saved ?? "search");
+  const { saved, theme } = props;
   const [ref, width] = useWidth();
   const narrow = width > 0 && width < 640;
   return (
     <div ref={ref}>
       <div style={{ marginTop: 12 }}>
-        <RadioButtonGroup aria-label="Saved view" options={SAVED_VIEWS} value={saved} onChange={setSaved} size="sm" />
+        <RadioButtonGroup aria-label="Saved view" options={SAVED_VIEWS} value={saved} onChange={props.onSaved} size="sm" />
       </div>
       {saved === "shape" ? (
-        <ShapeView query={props.query} theme={props.theme} reload={props.reload} now={props.now ?? Date.now} narrow={narrow} />
+        <ShapeView query={props.query} theme={theme} reload={props.reload} now={props.now ?? Date.now} narrow={narrow} />
+      ) : saved === "traceql" ? (
+        <TraceqlView
+          query={props.query}
+          range={props.range}
+          service={props.service}
+          theme={theme}
+          reload={props.reload}
+          narrow={narrow}
+          first={props.traceql}
+          onRun={props.onTraceql}
+          onTrace={props.onTrace}
+          traceList={(rows, below) => <TraceRows rows={rows} theme={theme} narrow={narrow} onTrace={props.onTrace} below={below} />}
+        />
       ) : (
         <TraceList {...props} narrow={narrow} />
       )}
@@ -97,14 +121,19 @@ const TraceList = ({ query, range, service, theme, reload, onTrace, narrow }: Tr
   const [draft, setDraft] = useState({ name: "", minMs: "" });
   const [filter, setFilter] = useState({ name: "", minMs: "" });
   const [status, setStatus] = useState(-1);
+  const [person, setPerson] = useState("");
   const minMs = filter.minMs === "" ? undefined : Number(filter.minMs);
-  const load = useLoad(
-    async () => readTraces(await query("traces", traceParams({ range, service, name: filter.name, minMs, status: status < 0 ? undefined : status }))),
-    [query, range.fromMs, range.toMs, service, filter.name, filter.minMs, status, reload],
+  // A page of the newest traces first, then an older page at each "Load older traces"
+  const pages = usePages(
+    (cursor) => queryTracePage(query, { range, service, name: filter.name, minMs, status: status < 0 ? undefined : status, enduser: person }, cursor),
+    [query, range.fromMs, range.toMs, service, filter.name, filter.minMs, status, person, reload],
   );
-  const rows = load.state === "done" ? load.data : [];
-  const longest = Math.max(1, ...rows.map((r) => r.durationMs));
-  const colors = useMemo(() => serviceColors(rows.flatMap((r) => r.services), theme), [rows, theme]);
+  const load = pages.load;
+  const rows = pages.rows;
+  // The menu keeps each person that a search found, so a pick does not empty the list of the other persons.
+  const known = useRef<readonly string[]>([]);
+  const persons = useMemo(() => (known.current = personChoices(known.current, rows)), [rows]);
+  const personOptions = useMemo(() => [{ label: "All persons", value: "" }, ...persons.map((id) => ({ label: id, value: id }))], [persons]);
   const apply = (): void => setFilter(draft);
   const muted: CSSProperties = { color: colorsOf(theme).muted };
   return (
@@ -123,11 +152,16 @@ const TraceList = ({ query, range, service, theme, reload, onTrace, narrow }: Tr
           <Input aria-label="Least duration in ms" placeholder="Min ms" type="number" min={0} value={draft.minMs} onChange={(e) => setDraft({ ...draft, minMs: e.currentTarget.value })} onBlur={apply} />
         </div>
         <RadioButtonGroup aria-label="Span status" options={STATUS_FILTERS} value={status} onChange={setStatus} size="sm" />
+        {persons.length > 0 || person !== "" ? (
+          <div style={{ width: narrow ? "100%" : 180 }} data-testid="person-menu">
+            <Combobox aria-label="Person" options={personOptions} value={person} onChange={(option) => setPerson(option.value)} />
+          </div>
+        ) : null}
         <Button size="sm" type="submit" variant="secondary">
           Search
         </Button>
         <span style={muted} data-testid="trace-count">
-          {load.state === "loading" ? "Loading…" : load.state === "done" ? `${rows.length} traces${rows.length >= TRACE_LIMIT ? ` (the newest ${TRACE_LIMIT})` : ""}` : ""}
+          {load.state === "loading" ? "Loading…" : load.state === "done" ? countText(rows.length, pages.total, "traces", TRACE_LIMIT) : ""}
         </span>
       </form>
       {load.state === "failed" ? <Alert severity="error" title="The trace search failed">{load.problem}</Alert> : null}
@@ -136,12 +170,33 @@ const TraceList = ({ query, range, service, theme, reload, onTrace, narrow }: Tr
           Pick a longer range, another service or fewer filters.
         </EmptyState>
       ) : null}
-      <ol style={{ listStyle: "none", margin: 0, padding: 0, fontSize: theme.typography.bodySmall.fontSize }} aria-label="Traces">
-        {rows.map((row) => (
-          <TraceLine key={row.traceId} row={row} longest={longest} theme={theme} narrow={narrow} color={colors.get(row.service) ?? colorsOf(theme).muted} onOpen={() => onTrace(row.traceId)} />
-        ))}
-      </ol>
+      <TraceRows rows={rows} theme={theme} narrow={narrow} onTrace={onTrace} />
+      <OlderButton pages={pages} noun="traces" />
     </div>
+  );
+};
+
+interface TraceRowsProps<R extends TraceRow> {
+  readonly rows: readonly R[];
+  readonly theme: GrafanaTheme2;
+  readonly narrow: boolean;
+  readonly onTrace: (traceId: string) => void;
+  /** This function gives the part under the line of a trace, for example its matched spans */
+  readonly below?: ((row: R) => ReactNode) | undefined;
+}
+
+/** The list of traces of the search and of a TraceQL query. The bars of the durations have one scale. */
+const TraceRows = <R extends TraceRow>({ rows, theme, narrow, onTrace, below }: TraceRowsProps<R>): ReactNode => {
+  const longest = Math.max(1, ...rows.map((r) => r.durationMs));
+  const colors = useMemo(() => serviceColors(rows.flatMap((r) => r.services), theme), [rows, theme]);
+  return (
+    <ol style={{ listStyle: "none", margin: 0, padding: 0, fontSize: theme.typography.bodySmall.fontSize }} aria-label="Traces">
+      {rows.map((row) => (
+        <TraceLine key={row.traceId} row={row} longest={longest} theme={theme} narrow={narrow} color={colors.get(row.service) ?? colorsOf(theme).muted} onOpen={() => onTrace(row.traceId)}>
+          {below?.(row)}
+        </TraceLine>
+      ))}
+    </ol>
   );
 };
 
@@ -152,6 +207,8 @@ interface TraceLineProps {
   readonly narrow: boolean;
   readonly color: string;
   readonly onOpen: () => void;
+  /** The part under the line */
+  readonly children?: ReactNode;
 }
 
 /**
@@ -162,7 +219,7 @@ const ROW_LINE = "20px";
 const BADGE: CSSProperties = { lineHeight: "16px" };
 
 /** One trace of the search: the time, the root span, a bar of its duration and its counts */
-const TraceLine = ({ row, longest, theme, narrow, color, onOpen }: TraceLineProps): ReactNode => {
+const TraceLine = ({ row, longest, theme, narrow, color, onOpen, children }: TraceLineProps): ReactNode => {
   const c = colorsOf(theme);
   const failed = row.failed > 0;
   const grid: CSSProperties = narrow
@@ -186,10 +243,16 @@ const TraceLine = ({ row, longest, theme, narrow, color, onOpen }: TraceLineProp
           <span style={{ fontFamily: theme.typography.fontFamilyMonospace, minWidth: 64, textAlign: "right" }}>{durationText(row.durationMs)}</span>
         </span>
         <span style={{ display: "flex", gap: 6, alignItems: "center", justifyContent: "flex-end", whiteSpace: "nowrap" }}>
+          {row.endusers.length > 0 ? (
+            <span style={{ color: c.muted, overflow: "hidden", textOverflow: "ellipsis" }} title={`Person: ${row.endusers.join(", ")}`} data-persons={row.endusers.join(" ")}>
+              {personText(row.endusers)}
+            </span>
+          ) : null}
           {failed ? <Badge color={"red" as BadgeColor} text={`${row.failed} failed`} style={BADGE} /> : null}
           <span style={{ color: c.muted, flex: "0 0 auto" }}>{row.spans} spans</span>
         </span>
       </button>
+      {children}
     </li>
   );
 };
