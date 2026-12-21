@@ -6,7 +6,16 @@
 
 ## . (dist/index.d.ts): names
 
+ALERT_EVENT_NAMES: dist/annotations.d.ts#ALERT_EVENT_NAMES
+ANNOTATION_ROUTES: dist/routes.d.ts#ANNOTATION_ROUTES
+ATTR_ALERT_PREVIOUS: dist/annotations.d.ts#ATTR_ALERT_PREVIOUS
+ATTR_ALERT_STATE: dist/annotations.d.ts#ATTR_ALERT_STATE
+ATTR_ANNOTATION_TAGS: dist/annotations.d.ts#ATTR_ANNOTATION_TAGS
+ATTR_ANNOTATION_TIME_END: dist/annotations.d.ts#ATTR_ANNOTATION_TIME_END
 Aggregation: dist/logql.d.ts#Aggregation
+AnnotationAnswer: dist/annotations.d.ts#AnnotationAnswer
+AnnotationView: dist/annotations.d.ts#AnnotationView
+AnnotationWindow: dist/annotations.d.ts#AnnotationWindow
 type AnyValue: @mark1russell7/otel-ts/otlp#AnyValue (external)
 type ApiOptions: dist/api.d.ts#ApiOptions
 BURN_WINDOWS: dist/slo.d.ts#BURN_WINDOWS
@@ -38,7 +47,9 @@ FlameWindow: dist/profiles.d.ts#FlameWindow
 Flip: dist/slo.d.ts#Flip
 FlipIndicator: dist/slo.d.ts#FlipIndicator
 Frame: dist/profile-otlp.d.ts#Frame
+GRAFANA_ANNOTATION_LIMIT: dist/annotations.d.ts#GRAFANA_ANNOTATION_LIMIT
 GRAFANA_ROUTES: dist/routes.d.ts#GRAFANA_ROUTES
+GrafanaAnnotation: dist/annotations.d.ts#GrafanaAnnotation
 HARD_LIMIT_BYTES: dist/retention.d.ts#HARD_LIMIT_BYTES
 HOLD_ENDS: dist/store.d.ts#HOLD_ENDS
 HOLD_MAX_MS: dist/store.d.ts#HOLD_MAX_MS
@@ -49,7 +60,9 @@ HoldEnd: dist/store.d.ts#HoldEnd
 Indicator: dist/slo.d.ts#Indicator
 KeyCoverage: dist/coverage.d.ts#KeyCoverage
 type KeyValue: @mark1russell7/otel-ts/otlp#KeyValue (external)
+KindCount: dist/annotations.d.ts#KindCount
 LINKS: dist/links.d.ts#LINKS
+LINK_ATTRIBUTES: dist/annotations.d.ts#LINK_ATTRIBUTES
 LINK_SIGNALS: dist/links.d.ts#LINK_SIGNALS
 LINK_WINDOW_MS: dist/links.d.ts#LINK_WINDOW_MS
 Link: dist/links.d.ts#Link
@@ -73,22 +86,34 @@ MAX_BODY_BYTES: dist/api.d.ts#MAX_BODY_BYTES
 MAX_COVERAGE_KEYS: dist/coverage.d.ts#MAX_COVERAGE_KEYS
 MAX_COVERAGE_KEY_LENGTH: dist/coverage.d.ts#MAX_COVERAGE_KEY_LENGTH
 MAX_ENDUSER: dist/query.d.ts#MAX_ENDUSER
+MAX_KINDS: dist/annotations.d.ts#MAX_KINDS
 MAX_LIMIT: dist/query.d.ts#MAX_LIMIT
+MAX_NAMES: dist/annotations.d.ts#MAX_NAMES
+MAX_NOTES: dist/annotations.d.ts#MAX_NOTES
+MAX_NOTE_TEXT: dist/annotations.d.ts#MAX_NOTE_TEXT
 MAX_PATTERN: dist/logql.d.ts#MAX_PATTERN
 MAX_POINTS: dist/logql.d.ts#MAX_POINTS
 MAX_PROGRAM: dist/logql.d.ts#MAX_PROGRAM
 MAX_QUERY: dist/logql.d.ts#MAX_QUERY
 MAX_RANGE_MS: dist/logql.d.ts#MAX_RANGE_MS
 MAX_SERVICE_GRAPH_MS: dist/service-graph.d.ts#MAX_SERVICE_GRAPH_MS
+MAX_TAG: dist/annotations.d.ts#MAX_TAG
+MAX_TAGS: dist/annotations.d.ts#MAX_TAGS
 MAX_TEXT: dist/query.d.ts#MAX_TEXT
 MIGRATIONS: dist/store.d.ts#MIGRATIONS
 Measure: dist/slo.d.ts#Measure
 type MetricsExport: @mark1russell7/otel-ts/otlp#MetricsExport (external)
 NAME_SIGNALS: dist/query.d.ts#NAME_SIGNALS
+NOTE_KIND: dist/annotations.d.ts#NOTE_KIND
 NameSignal: dist/query.d.ts#NameSignal
 NameView: dist/query.d.ts#NameView
 NameWindow: dist/query.d.ts#NameWindow
 type Nanos: @mark1russell7/otel-ts/otlp#Nanos (external)
+type NoteAction: dist/api.d.ts#NoteAction
+NoteInput: dist/annotations.d.ts#NoteInput
+NotePatch: dist/annotations.d.ts#NotePatch
+type NoteWriter: dist/api.d.ts#NoteWriter
+NotesFullError: dist/annotations.d.ts#NotesFullError
 Options: dist/index.d.ts#Options
 type OtlpExemplar: @mark1russell7/otel-ts/otlp#OtlpExemplar (external)
 type OtlpHistogramPoint: @mark1russell7/otel-ts/otlp#OtlpHistogramPoint (external)
@@ -222,9 +247,17 @@ UNKNOWN_SERVICE: dist/otlp.d.ts#UNKNOWN_SERVICE
 type Value: dist/otlp.d.ts#Value
 WORKING_DIRECTORY: dist/profile-otlp.d.ts#WORKING_DIRECTORY
 Window: dist/query.d.ts#Window
+addNote: dist/annotations.d.ts#addNote
+annotationApi: dist/api.d.ts#annotationApi
+annotationOfEvent: dist/annotations.d.ts#annotationOfEvent
+annotationRouteOf: dist/api.d.ts#annotationRouteOf
+annotationWindowOf: dist/api.d.ts#annotationWindowOf
+annotationWindowProblems: dist/annotations.d.ts#annotationWindowProblems
+annotations: dist/annotations.d.ts#annotations
 attachApi: dist/api.d.ts#attachApi
 attributesOf: dist/otlp.d.ts#attributesOf
 budget: dist/slo.d.ts#budget
+changeNote: dist/annotations.d.ts#changeNote
 compileLogql: dist/logql.d.ts#compileLogql
 compilePromql: dist/promql.d.ts#compilePromql
 compileTraceql: dist/traceql.d.ts#compileTraceql
@@ -232,6 +265,7 @@ coverage: dist/coverage.d.ts#coverage
 coverageWindowOf: dist/api.d.ts#coverageWindowOf
 coverageWindowProblems: dist/coverage.d.ts#coverageWindowProblems
 declare: dist/index.d.ts#declare
+deleteNote: dist/annotations.d.ts#deleteNote
 downTime: dist/slo.d.ts#downTime
 enduserProblems: dist/query.d.ts#enduserProblems
 errorWindowOf: dist/api.d.ts#errorWindowOf
@@ -247,6 +281,8 @@ flameWindowOf: dist/api.d.ts#flameWindowOf
 flameWindowProblems: dist/profiles.d.ts#flameWindowProblems
 framePath: dist/profile-otlp.d.ts#framePath
 grafana: dist/api.d.ts#grafana
+grafanaAnnotationOf: dist/annotations.d.ts#grafanaAnnotationOf
+grafanaAnnotationWindow: dist/annotations.d.ts#grafanaAnnotationWindow
 isOwnEndpoint: dist/index.d.ts#isOwnEndpoint
 labelNameOf: dist/logql.d.ts#labelNameOf
 labelPaths: dist/logql.d.ts#labelPaths
@@ -282,9 +318,11 @@ promql: dist/promql.d.ts#promql
 promqlSql: dist/promql.d.ts#promqlSql
 promqlWindowOf: dist/api.d.ts#promqlWindowOf
 promqlWindowProblems: dist/promql.d.ts#promqlWindowProblems
+readNote: dist/annotations.d.ts#readNote
 receiver: dist/api.d.ts#receiver
 retentionOf: dist/retention.d.ts#retentionOf
 retentionProblems: dist/retention.d.ts#retentionProblems
+safeUrl: dist/annotations.d.ts#safeUrl
 seriesSql: dist/logql.d.ts#seriesSql
 serviceGraph: dist/service-graph.d.ts#serviceGraph
 serviceGraphQuery: dist/service-graph.d.ts#serviceGraphQuery
@@ -331,6 +369,178 @@ otel-sink: ./dist/main.js
 
 ## Declarations
 
+### dist/annotations.d.ts#ALERT_EVENT_NAMES
+export declare const ALERT_EVENT_NAMES: readonly string[];
+
+### dist/annotations.d.ts#ATTR_ALERT_PREVIOUS
+export declare const ATTR_ALERT_PREVIOUS = "otel_sink.alert.previous";
+
+### dist/annotations.d.ts#ATTR_ALERT_STATE
+export declare const ATTR_ALERT_STATE = "otel_sink.alert.state";
+
+### dist/annotations.d.ts#ATTR_ANNOTATION_TAGS
+export declare const ATTR_ANNOTATION_TAGS = "annotation.tags";
+
+### dist/annotations.d.ts#ATTR_ANNOTATION_TIME_END
+export declare const ATTR_ANNOTATION_TIME_END = "annotation.time_end";
+
+### dist/annotations.d.ts#AnnotationAnswer
+export interface AnnotationAnswer {
+    readonly annotations: readonly AnnotationView[];
+    readonly kinds: readonly KindCount[];
+    readonly truncated: boolean;
+}
+
+### dist/annotations.d.ts#AnnotationView
+export interface AnnotationView {
+    readonly id: number | null;
+    readonly kind: string;
+    readonly timeMs: number;
+    readonly timeEndMs: number | null;
+    readonly text: string;
+    readonly tags: readonly string[];
+    readonly service: string | null;
+    readonly url: string | null;
+    readonly traceId: string | null;
+    readonly spanId: string | null;
+    readonly login: string | null;
+    readonly attributes: {
+        readonly [key: string]: Value;
+    };
+    readonly createdMs: number;
+    readonly updatedMs: number;
+}
+
+### dist/annotations.d.ts#AnnotationWindow
+export interface AnnotationWindow extends Window {
+    readonly names?: readonly string[] | undefined;
+    readonly notes?: boolean | undefined;
+    readonly tags?: readonly string[] | undefined;
+    readonly matchAny?: boolean | undefined;
+}
+
+### dist/annotations.d.ts#GRAFANA_ANNOTATION_LIMIT
+export declare const GRAFANA_ANNOTATION_LIMIT = 100;
+
+### dist/annotations.d.ts#GrafanaAnnotation
+export interface GrafanaAnnotation {
+    readonly id: number;
+    readonly alertId: number;
+    readonly dashboardId: number;
+    readonly dashboardUID: string;
+    readonly panelId: number;
+    readonly userId: number;
+    readonly newState: string;
+    readonly prevState: string;
+    readonly created: number;
+    readonly updated: number;
+    readonly time: number;
+    readonly timeEnd: number;
+    readonly text: string;
+    readonly tags: readonly string[];
+    readonly login: string;
+    readonly email: string;
+    readonly avatarUrl: string;
+    readonly data: {
+        readonly kind: string;
+        readonly service: string | null;
+        readonly url: string | null;
+        readonly traceId: string | null;
+        readonly spanId: string | null;
+    };
+}
+
+### dist/annotations.d.ts#KindCount
+export interface KindCount {
+    readonly kind: string;
+    readonly count: number;
+}
+
+### dist/annotations.d.ts#LINK_ATTRIBUTES
+export declare const LINK_ATTRIBUTES: readonly string[];
+
+### dist/annotations.d.ts#MAX_KINDS
+export declare const MAX_KINDS = 100;
+
+### dist/annotations.d.ts#MAX_NAMES
+export declare const MAX_NAMES = 32;
+
+### dist/annotations.d.ts#MAX_NOTES
+export declare const MAX_NOTES = 100000;
+
+### dist/annotations.d.ts#MAX_NOTE_TEXT
+export declare const MAX_NOTE_TEXT = 4000;
+
+### dist/annotations.d.ts#MAX_TAG
+export declare const MAX_TAG = 100;
+
+### dist/annotations.d.ts#MAX_TAGS
+export declare const MAX_TAGS = 16;
+
+### dist/annotations.d.ts#NOTE_KIND
+export declare const NOTE_KIND = "note";
+
+### dist/annotations.d.ts#NoteInput
+export interface NoteInput {
+    readonly timeMs: number;
+    readonly timeEndMs?: number | null | undefined;
+    readonly text: string;
+    readonly tags?: readonly string[] | undefined;
+    readonly login?: string | undefined;
+}
+
+### dist/annotations.d.ts#NotePatch
+export type NotePatch = Partial<Omit<NoteInput, "login">>;
+
+### dist/annotations.d.ts#NotesFullError
+export declare class NotesFullError extends Error {
+    readonly name = "NotesFullError";
+}
+
+### dist/annotations.d.ts#addNote
+export declare const addNote: (db: DatabaseSync, note: NoteInput, nowMs: number) => number;
+
+### dist/annotations.d.ts#annotationOfEvent
+export declare const annotationOfEvent: (record: {
+    readonly timeMs: number;
+    readonly service: string;
+    readonly body: string | null;
+    readonly traceId: string | null;
+    readonly spanId: string | null;
+    readonly eventName: string;
+    readonly attributes: {
+        readonly [key: string]: Value;
+    };
+}) => AnnotationView;
+
+### dist/annotations.d.ts#annotationWindowProblems
+export declare const annotationWindowProblems: (window: AnnotationWindow) => string[];
+
+### dist/annotations.d.ts#annotations
+export declare const annotations: (db: DatabaseSync, window: AnnotationWindow) => AnnotationAnswer;
+
+### dist/annotations.d.ts#changeNote
+export declare const changeNote: (db: DatabaseSync, id: number, patch: NotePatch, nowMs: number) => boolean;
+
+### dist/annotations.d.ts#deleteNote
+export declare const deleteNote: (db: DatabaseSync, id: number) => boolean;
+
+### dist/annotations.d.ts#grafanaAnnotationOf
+export declare const grafanaAnnotationOf: (event: AnnotationView) => GrafanaAnnotation;
+
+### dist/annotations.d.ts#grafanaAnnotationWindow
+export declare const grafanaAnnotationWindow: (params: URLSearchParams, nowMs: number) => AnnotationWindow;
+
+### dist/annotations.d.ts#readNote
+export declare const readNote: (body: unknown, partial: boolean) => {
+    readonly note: NotePatch;
+} | {
+    readonly problems: string[];
+};
+
+### dist/annotations.d.ts#safeUrl
+export declare const safeUrl: (value: unknown) => string | null;
+
 ### dist/api.d.ts#ApiOptions
 export interface ApiOptions {
     readonly port: number;
@@ -338,10 +548,17 @@ export interface ApiOptions {
     readonly now?: (() => number) | undefined;
     readonly slos?: readonly Slo[] | undefined;
     readonly identity?: SinkIdentity | undefined;
+    readonly noteWriter?: NoteWriter | undefined;
 }
 
 ### dist/api.d.ts#MAX_BODY_BYTES
 export declare const MAX_BODY_BYTES: number;
+
+### dist/api.d.ts#NoteAction
+export type NoteAction = "add" | "change" | "delete";
+
+### dist/api.d.ts#NoteWriter
+export type NoteWriter = (req: IncomingMessage, action: NoteAction) => Principal | null | Promise<Principal | null>;
 
 ### dist/api.d.ts#RECEIVER_ROUTES
 export declare const RECEIVER_ROUTES: readonly ["POST /v1/traces", "POST /v1/logs", "POST /v1/metrics", "POST /v1development/profiles"];
@@ -352,6 +569,18 @@ export interface SinkIdentity {
     readonly pid: number;
     readonly startedAt: string;
 }
+
+### dist/api.d.ts#annotationApi
+export declare const annotationApi: (store: () => Store, now: () => number, writer?: NoteWriter) => RequestHandler;
+
+### dist/api.d.ts#annotationRouteOf
+export declare const annotationRouteOf: (method: string, path: string) => {
+    readonly route: (typeof ANNOTATION_ROUTES)[number];
+    readonly id: string;
+} | null;
+
+### dist/api.d.ts#annotationWindowOf
+export declare const annotationWindowOf: (url: string | undefined, nowMs: number) => AnnotationWindow;
 
 ### dist/api.d.ts#attachApi
 export declare const attachApi: (svc: ServiceBuilder, options: ApiOptions) => ServiceBuilder;
@@ -459,6 +688,7 @@ export interface Options {
     readonly onShapeCheckError?: ((error: unknown, failures: number) => void) | undefined;
     readonly discovery?: DependencyHandle | undefined;
     readonly identity?: SinkIdentity | undefined;
+    readonly noteWriter?: NoteWriter | undefined;
 }
 
 ### dist/index.d.ts#PROFILES
@@ -1259,6 +1489,9 @@ export declare const retentionOf: (json: string) => RetentionRules;
 ### dist/retention.d.ts#retentionProblems
 export declare const retentionProblems: (rules: RetentionRules) => string[];
 
+### dist/routes.d.ts#ANNOTATION_ROUTES
+export declare const ANNOTATION_ROUTES: readonly ["GET /api/annotations", "POST /api/annotations", "PUT /api/annotations/{id}", "PATCH /api/annotations/{id}", "DELETE /api/annotations/{id}"];
+
 ### dist/routes.d.ts#GRAFANA_ROUTES
 export declare const GRAFANA_ROUTES: readonly ["GET /loki/api/v1/query_range", "GET /loki/api/v1/query", "GET /loki/api/v1/labels", "GET /loki/api/v1/label/{name}/values", "GET /api/v1/query", "POST /api/v1/query", "GET /api/v1/query_range", "POST /api/v1/query_range", "GET /api/v1/labels", "POST /api/v1/labels", "GET /api/v1/label/{name}/values", "GET /api/v1/series", "POST /api/v1/series", "GET /api/v1/metadata", "GET /api/v1/query_exemplars", "POST /api/v1/query_exemplars", "GET /api/v1/status/buildinfo", "GET /api/echo", "GET /api/status/buildinfo", "GET /api/traces/{id}", "GET /api/v2/traces/{id}", "GET /api/search", "GET /api/search/tags", "GET /api/v2/search/tags", "GET /api/search/tag/{name}/values", "GET /api/v2/search/tag/{name}/values"];
 
@@ -1308,6 +1541,7 @@ export declare const serviceGraphQuery: (window: Window) => SqlPart;
 
 ### dist/service-graph.d.ts#serviceGraphWindowProblems
 export declare const serviceGraphWindowProblems: (window: Window, nowMs: number) => string[];
+export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/logs/page", "GET /api/traces/page", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/traceql", "GET /api/coverage", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/profiles", "GET /api/flame", "GET /api/health", "GET /api/chart-events"];
 
 ### dist/shape-check.d.ts#SHAPE_CHECK_EVERY_MS
 export declare const SHAPE_CHECK_EVERY_MS: number;

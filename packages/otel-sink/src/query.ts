@@ -7,7 +7,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { readTransaction } from "@mark1russell7/sqlite";
 import type { SqlPart } from "./logql.ts";
 import type { Value } from "./otlp.ts";
-import { ALL_LOGS, containsOf, contextsOf, enduserFilter, jsonPathOf, LOG_COLUMNS, logsOf, serviceFilter, serviceParam, sinceNs, tracesOf, type Contexts } from "./tables.ts";
+import { ALL_LOGS, containsOf, contextsOf, enduserFilter, globOf, jsonPathOf, LOG_COLUMNS, logsOf, patternProblems, serviceFilter, serviceParam, sinceNs, tracesOf, type Contexts } from "./tables.ts";
 
 /** The attributes of the resource of a record, for example `service.name`, `service.version` and `host.name` */
 export type ResourceView = { readonly [key: string]: Value };
@@ -315,9 +315,6 @@ export interface EventWindow extends Window {
   readonly distinct?: string | undefined;
 }
 
-/** The problem of a name pattern: one name, or a prefix with a last `*` */
-const patternProblems = (name: string, kind: string): string[] =>
-  name === "" || name.slice(0, -1).includes("*") ? [`name must be ${kind}, or a prefix with a last *`] : [];
 
 /** This function gives the problems of a window of events. The receiver answers a window with problems with 400. */
 export const eventWindowProblems = (window: EventWindow): string[] => {
@@ -326,12 +323,6 @@ export const eventWindowProblems = (window: EventWindow): string[] => {
   return problems;
 };
 
-/** The GLOB pattern of an event name pattern: each character of GLOB in the name is a literal, and a last `*` matches the rest */
-const globOf = (name: string): string => {
-  const prefix = name.endsWith("*");
-  const literal = (prefix ? name.slice(0, -1) : name).replace(/[*?[]/g, (c) => `[${c}]`);
-  return prefix ? `${literal}*` : literal;
-};
 
 /**
  * This function gives the events of the window, the newest first. They are the log records whose event name matches

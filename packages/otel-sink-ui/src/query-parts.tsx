@@ -12,6 +12,7 @@ import { colorsOf, ZoneContext } from "./shared.ts";
 import { DownloadButtons } from "./download-buttons.tsx";
 import { seriesDownloadTable } from "./download.ts";
 import { durationText } from "./traces.ts";
+import { EventsOnChart } from "./chart-events-view.tsx";
 import { ChartZoom } from "./zoom.tsx";
 import { grafanaUnit, unitValueText } from "./units.ts";
 
@@ -284,16 +285,18 @@ export const SeriesChart = ({ series, range, theme, width, narrow, name, testId,
   return (
     <div data-testid={testId}>
       {width > 0 ? (
-        <TimeSeries
-          frames={frames}
-          width={width}
-          height={narrow ? 180 : 240}
-          timeRange={{ from: dateTime(range.fromMs), to: dateTime(range.toMs), raw: { from: dateTime(range.fromMs), to: dateTime(range.toMs) } }}
-          timeZone={zone}
-          legend={{ showLegend: false, displayMode: LegendDisplayMode.List, placement: "bottom", calcs: [] }}
-        >
-          {(config) => <ChartZoom config={config} />}
-        </TimeSeries>
+        <EventsOnChart range={range} theme={theme}>
+          <TimeSeries
+            frames={frames}
+            width={width}
+            height={narrow ? 180 : 240}
+            timeRange={{ from: dateTime(range.fromMs), to: dateTime(range.toMs), raw: { from: dateTime(range.fromMs), to: dateTime(range.toMs) } }}
+            timeZone={zone}
+            legend={{ showLegend: false, displayMode: LegendDisplayMode.List, placement: "bottom", calcs: [] }}
+          >
+            {(config) => <ChartZoom config={config} />}
+          </TimeSeries>
+        </EventsOnChart>
       ) : null}
       <DownloadButtons name="series" table={() => seriesDownloadTable(series, name)} json={() => series} />
       {unit === undefined ? null : (

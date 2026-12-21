@@ -142,6 +142,10 @@ export const MIGRATIONS: readonly Migration[] = [
   // the index, not a read of each span of the trace. The service graph reads the parent of each call in this way. The
   // index keeps its name, so the count of the indexes of a row stays the same.
   "DROP INDEX spans_trace; CREATE INDEX spans_trace ON spans (trace_id, span_id);",
+  // The notes of persons on the charts (`./annotations.ts`). The retention rules do not apply: a person deletes a note.
+  `CREATE TABLE notes (id INTEGER PRIMARY KEY, time_ms INTEGER NOT NULL, time_end_ms INTEGER, text TEXT NOT NULL, tags TEXT NOT NULL,
+     login TEXT, created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL);
+   CREATE INDEX notes_time ON notes (time_ms);`,
 ];
 
 /** The key of the size of the events of a rule in the table `sizes`: `event:` and the pattern of the rule */

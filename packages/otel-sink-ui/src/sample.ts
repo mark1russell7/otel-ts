@@ -5,6 +5,7 @@
  * links. The oldest records are as a sink before 0.4.10 gives them: no resource, no scope, no events and no links.
  * The metrics are in `sample-metrics.ts`.
  */
+import { NOTE_KIND } from "./chart-events.ts";
 import { attributeText, type LogRow, type Resource, type Scope, type SeriesRow, type ServiceRow, type SinkParams, type SinkQuery, type SinkRoute } from "./model.ts";
 import { sampleMetricNames, samplePromql, sampleSeries } from "./sample-metrics.ts";
 import { sampleFlame } from "./sample-profiles.ts";
@@ -265,6 +266,7 @@ export const sampleServiceGraph = (params: SinkParams = {}): unknown => {
  * The route `trace-shape/ratchet` answers a record of daily checks with one loss and one quiet measure.
  * The route `service-graph` answers a graph of five services with errors on one edge.
  * The routes `logs/page` and `traces/page` answer pages with a total and a cursor, as the sink does.
+ * The route `chart-events` answers a deploy with a region, a CI run with a link, a restart, an alert and a note.
  * A route with no sample data answers an empty array.
  */
 export const sampleQuery = (nowMs: number): SinkQuery => {
@@ -292,9 +294,46 @@ export const sampleQuery = (nowMs: number): SinkQuery => {
     if (route === "flame") return sampleFlame(params);
     if (route === "trace-shape/ratchet") return sampleShapeRecord(nowMs);
     if (route === "service-graph") return sampleServiceGraph(params);
+    if (route === "chart-events") return sampleChartEvents(nowMs, params);
     if (route !== "logs") return [];
     return filterLogs(nowMs, logs, params).slice(0, numberParam(params, "limit") ?? 100);
   };
+};
+
+/**
+ * This function gives the sample events of the charts in the range of `since` and `until`, with the filter `service`:
+ * a deploy with a region, a CI run with a link, a restart, an alert and a note. The answer has the shape of the route
+ * `chart-events` of the sink.
+ */
+export const sampleChartEvents = (nowMs: number, params: SinkParams): unknown => {
+  const since = numberParam(params, "since") ?? nowMs - 3_600_000;
+  const until = numberParam(params, "until") ?? nowMs;
+  const service = params["service"];
+  const minute = 60_000;
+  const event = (kind: string, ago: number, text: string, more: Record<string, unknown> = {}): Record<string, unknown> => ({
+    id: null,
+    kind,
+    timeMs: nowMs - ago * minute,
+    timeEndMs: null,
+    text,
+    tags: [kind],
+    service: "checkout",
+    url: null,
+    traceId: null,
+    spanId: null,
+    login: null,
+    attributes: {},
+    ...more,
+  });
+  const all = [
+    event("alert.fired", 9, "checkout error rate over 5%", { service: "api" }),
+    event(NOTE_KIND, 22, "Load test starts", { id: 1, service: null, login: "sample", tags: [NOTE_KIND, "test"] }),
+    event("restart.service", 31, "checkout restarted after the deploy"),
+    event("ci.run", 44, "CI run 812 passed", { service: "ci", url: "https://example.com/ci/812", timeEndMs: nowMs - 39 * minute }),
+    event("deploy.site", 52, "checkout 2.4.0 deployed", { url: "https://example.com/deploys/2.4.0", timeEndMs: nowMs - 50 * minute, tags: ["deploy.site", "prod"] }),
+  ].filter((e) => (e["timeEndMs"] === null ? Number(e["timeMs"]) : Number(e["timeEndMs"])) >= since && Number(e["timeMs"]) < until && (service === undefined || e["service"] === null || e["service"] === service));
+  const kinds = [...new Set(all.map((e) => String(e["kind"])))].map((kind) => ({ kind, count: all.filter((e) => e["kind"] === kind).length }));
+  return { annotations: all, kinds, truncated: false };
 };
 
 /** The sample log records that match the filters `since`, `until`, `service` and `severity` of the route `logs`, newest first */

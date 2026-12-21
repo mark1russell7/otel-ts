@@ -55,6 +55,8 @@ import { refreshInterval, refreshMs, startRefresh } from "./refresh.ts";
 import { QuickRanges, RefreshPicker, ZonePicker } from "./time-pickers.tsx";
 import { BROWSER_ZONE, isZoneChoice, zonedClock, type ZoneChoice } from "./time-zone.ts";
 import { realClock, type Clock } from "@mark1russell7/algebra/clock";
+import { ChartEventsContext, EventsOnChart, type ChartEventSettings } from "./chart-events-view.tsx";
+import type { NoteWrite } from "./chart-events.ts";
 import { ChartRangeContext, ChartZoom } from "./zoom.tsx";
 
 /** The properties of the page */
@@ -107,6 +109,13 @@ export interface AppProps {
    * after `trace_id=` or `traceId:` in a body. An empty list turns them off.
    */
   readonly derivedFields?: readonly DerivedField[] | undefined;
+  /**
+   * The function that sends a change of a note on a chart, in the shape of the annotations API of Grafana. With it, a
+   * person adds, changes and deletes notes. Without it, the charts show the notes, and a person cannot change them.
+   */
+  readonly writeNote?: NoteWrite | undefined;
+  /** The patterns of the event names that the charts show: a name, or a prefix with a last `*`. The default is each name. */
+  readonly eventNames?: readonly string[] | undefined;
 }
 
 const TABS: readonly { readonly id: TabId; readonly label: string }[] = [
@@ -372,16 +381,18 @@ const LogRecords = ({ rows, range, theme, width, narrow, onTrace, onFilter, opti
     <>
       {width > 0 && rows.length > 0 ? (
         <div data-testid="log-volume" title="Click a bar to set the time range to it" onClick={clickBar}>
-          <TimeSeries
-            frames={frames}
-            width={width}
-            height={narrow ? 120 : 150}
-            timeRange={{ from: dateTime(range.fromMs), to: dateTime(range.toMs), raw: { from: dateTime(range.fromMs), to: dateTime(range.toMs) } }}
-            timeZone={zone}
-            legend={{ showLegend: !narrow, displayMode: LegendDisplayMode.List, placement: "right", calcs: [] }}
-          >
-            {(config) => <ChartZoom config={config} />}
-          </TimeSeries>
+          <EventsOnChart range={range} theme={theme}>
+            <TimeSeries
+              frames={frames}
+              width={width}
+              height={narrow ? 120 : 150}
+              timeRange={{ from: dateTime(range.fromMs), to: dateTime(range.toMs), raw: { from: dateTime(range.fromMs), to: dateTime(range.toMs) } }}
+              timeZone={zone}
+              legend={{ showLegend: !narrow, displayMode: LegendDisplayMode.List, placement: "right", calcs: [] }}
+            >
+              {(config) => <ChartZoom config={config} />}
+            </TimeSeries>
+          </EventsOnChart>
         </div>
       ) : null}
       {rows.length > 0 ? <LogOptionsBar options={options} onChange={onOptions} /> : null}
@@ -618,10 +629,14 @@ interface PaneProps {
   readonly openRange: (view: ViewLink) => void;
   /** The derived fields of the log records */
   readonly derivedFields: readonly DerivedField[];
+  /** The patterns of the event names that the charts show, joined by commas, or undefined for each name */
+  readonly eventNames: string | undefined;
+  /** The function that sends a change of a note on a chart */
+  readonly writeNote: NoteWrite | undefined;
 }
 
 /** One pane: its tabs and the selected view, with its own service and queries */
-const Pane = ({ pane, query, range, theme, reload, now, fixed, setPanes, links, page, openRange, derivedFields }: PaneProps): ReactNode => {
+const Pane = ({ pane, query, range, theme, reload, now, fixed, setPanes, links, page, openRange, derivedFields, eventNames, writeNote }: PaneProps): ReactNode => {
   const { id, tab, service } = pane;
   // The display options of the logs view of this pane stay when the tab changes.
   const [logOptions, setLogOptions] = useState(DEFAULT_LOG_OPTIONS);
@@ -646,8 +661,21 @@ const Pane = ({ pane, query, range, theme, reload, now, fixed, setPanes, links, 
     return { ...page, scope: { ...page.scope, variables: { ...page.scope.variables, service, tab } }, open };
   }, [page, service, tab, change, openRange, pane]);
   const panelLinks = panelLinksOf(links, tab);
+  // The events of the charts of this pane read the range of each chart, with the service of the pane and the reload of the page.
+  const chartEvents = useMemo<ChartEventSettings>(
+    () => ({
+      query,
+      service,
+      reload,
+      names: eventNames === undefined ? undefined : eventNames.split(","),
+      write: writeNote,
+      onTrace: (trace: string) => change({ trace, span: undefined, tab: "traces" }),
+    }),
+    [query, service, reload, eventNames, writeNote, change],
+  );
   return (
     <LinksContext.Provider value={paneLinks}>
+    <ChartEventsContext.Provider value={chartEvents}>
       <TabsBar>
         {TABS.map((t) => (
           <Tab key={t.id} label={t.label} active={tab === t.id} onChangeTab={() => change({ tab: t.id })} />
@@ -680,6 +708,7 @@ const Pane = ({ pane, query, range, theme, reload, now, fixed, setPanes, links, 
       ) : null}
       {tab === "metrics" ? <MetricsView key={jump} query={query} range={range} service={service} theme={theme} reload={reload} first={pane.promql} onRun={onPromql} onOpen={paneLinks.open} /> : null}
       {tab === "profiles" ? <ProfilesView query={query} range={range} service={service} theme={theme} reload={reload} /> : null}
+    </ChartEventsContext.Provider>
     </LinksContext.Provider>
   );
 };
@@ -814,6 +843,9 @@ export const App = (props: AppProps): ReactNode => {
   const serviceMenu = (pane: PaneState, label: string): ReactNode => (
     <ServiceMenu label={label} options={serviceOptions} value={pane.service} loading={services.state === "loading"} onChange={(service) => setPanes((all) => changePane(all, pane.id, { service }))} />
   );
+  // The events of the charts: the names and the write of the page. Each pane reads them with its own service.
+  const eventNames = props.eventNames?.join(",");
+  const writeNote = props.writeNote;
   return (
     <ThemeContext.Provider value={theme}>
       <ZoneContext.Provider value={zone}>
@@ -904,7 +936,7 @@ export const App = (props: AppProps): ReactNode => {
                   </Button>
                 </div>
               ) : null}
-              <Pane pane={pane} query={query} range={range} theme={theme} reload={reload} now={now} fixed={fixed} setPanes={setPanes} links={links} page={pageLinks} openRange={openRange} derivedFields={derivedFields} />
+              <Pane pane={pane} query={query} range={range} theme={theme} reload={reload} now={now} fixed={fixed} setPanes={setPanes} links={links} page={pageLinks} openRange={openRange} derivedFields={derivedFields} eventNames={eventNames} writeNote={writeNote} />
             </section>
           ))}
         </div>
