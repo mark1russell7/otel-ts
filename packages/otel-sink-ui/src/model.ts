@@ -8,16 +8,16 @@ import { arrayOf, fieldOf, isRecord, numberOf, readArray, readText, recordOf, te
 export type TabId = "logs" | "traces" | "metrics" | "profiles";
 
 /**
- * The saved views of the traces tab: the search of the traces, the traces of a TraceQL query, and the record of the daily
- * checks of their shape
+ * The saved views of the traces tab: the search of the traces, the traces of a TraceQL query, the record of the daily
+ * checks of their shape, and the service graph
  */
-export type SavedView = "search" | "traceql" | "shape";
+export type SavedView = "search" | "traceql" | "shape" | "graph";
 
 /** The light or dark theme of Grafana */
 export type ThemeMode = "light" | "dark";
 
 /** The query routes of an otel-sink that the views read */
-export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "traceql" | "flame" | "trace-shape/ratchet";
+export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "traceql" | "flame" | "trace-shape/ratchet" | "service-graph";
 
 /** The parameters of one query: the query string of the route */
 export type SinkParams = Readonly<Record<string, string | number>>;

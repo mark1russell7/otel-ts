@@ -40,7 +40,7 @@ export type PaneLink = Omit<ViewLink, "range" | "from" | "to" | "split">;
 export const LINK_KEYS: readonly (keyof ViewLink)[] = ["tab", "service", "range", "from", "to", "saved", "logql", "promql", "traceql", "trace", "span", "split"];
 
 const TABS: readonly TabId[] = ["logs", "traces", "metrics", "profiles"];
-const SAVED_VIEWS: readonly SavedView[] = ["search", "traceql", "shape"];
+const SAVED_VIEWS: readonly SavedView[] = ["search", "traceql", "shape", "graph"];
 const TRACE_ID = /^[0-9a-f]{32}$/i;
 const SPAN_ID = /^[0-9a-f]{16}$/i;
 

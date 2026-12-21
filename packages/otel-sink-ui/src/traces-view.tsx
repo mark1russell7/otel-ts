@@ -3,8 +3,8 @@
  * A person menu shows when the traces carry persons (`enduser.id`): it keeps the traces of one person, for example the errors of one reader.
  * One trace shows as a waterfall of its spans, with a mark at each event of a span. A span opens its details: its times,
  * its attributes, its resource, its events, its links and its log records. A link opens the trace that it names, and the
- * trace view lists the spans of other traces that link to it. The saved view "TraceQL" shows the traces of a query, and
- * the saved view "Shape" shows the daily checks of the shape.
+ * trace view lists the spans of other traces that link to it. The saved view "TraceQL" shows the traces of a query,
+ * the saved view "Shape" shows the daily checks of the shape, and the saved view "Graph" shows the calls between the services.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
 import { Alert, Badge, type BadgeColor, Button, Combobox, EmptyState, Input, RadioButtonGroup, Tooltip } from "@grafana/ui";
@@ -36,6 +36,7 @@ import { colorsOf, timeText, useLoad, usePages, useWidth } from "./shared.ts";
 import { OlderButton } from "./older-button.tsx";
 import { DownloadButtons } from "./download-buttons.tsx";
 import { spanTable, traceTable } from "./download.ts";
+import { ServiceGraphPanel } from "./service-graph-view.tsx";
 import { ShapeView } from "./shape-view.tsx";
 import { TraceqlView } from "./traceql-view.tsx";
 
@@ -80,6 +81,7 @@ const SAVED_VIEWS: { readonly label: string; readonly value: SavedView }[] = [
   { label: "Search", value: "search" },
   { label: "TraceQL", value: "traceql" },
   { label: "Shape", value: "shape" },
+  { label: "Graph", value: "graph" },
 ];
 
 /** The traces view: the search, or the open trace */
@@ -96,7 +98,9 @@ const TraceSearch = (props: TracesProps): ReactNode => {
       <div style={{ marginTop: 12 }}>
         <RadioButtonGroup aria-label="Saved view" options={SAVED_VIEWS} value={saved} onChange={props.onSaved} size="sm" />
       </div>
-      {saved === "shape" ? (
+      {saved === "graph" ? (
+        <ServiceGraphPanel query={props.query} range={props.range} service={props.service} theme={theme} reload={props.reload} narrow={narrow} />
+      ) : saved === "shape" ? (
         <ShapeView query={props.query} theme={theme} reload={props.reload} now={props.now ?? Date.now} narrow={narrow} />
       ) : saved === "traceql" ? (
         <TraceqlView

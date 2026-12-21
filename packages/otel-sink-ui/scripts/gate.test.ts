@@ -82,6 +82,17 @@ describe("readGate", () => {
     expect(readGate(frame(FIT, [], tabs), "x", 390, "profiles").problems.slice(0, 2)).toEqual(["x: the flame graph shows no function", "x: the flame graph did not render"]);
   });
 
+  it("counts the edges of the service graph, and fails a graph with no edge or no service", () => {
+    const tabs = 'role="tab" role="tab" role="tab" role="tab"';
+    const drawn = `${tabs} <g data-node="a" transform="x"> <g data-node="b" transform="x"> <g data-edge="a>b"> <tr data-row="a>b" style="x">`;
+    expect(readGate(frame(FIT, [], drawn), "graph-390-dark", 390, "graph")).toMatchObject({ records: 1, charts: 1, problems: [] });
+    expect(readGate(frame(FIT, [], tabs), "x", 390, "graph").problems.slice(0, 3)).toEqual([
+      "x: the service graph shows no edge in its table",
+      "x: the service graph draws no edge",
+      "x: the service graph draws no service",
+    ]);
+  });
+
   it("counts the series of a LogQL metric query, and the mark and problem of a refused LogQL query", () => {
     const tabs = 'role="tab" role="tab" role="tab" role="tab"';
     const series = readGate(frame(FIT, [], `${tabs} class="u-over" <li data-series="a" style="x"> <li data-series="b" style="x">`), "logql-390-dark", 390, "logql");

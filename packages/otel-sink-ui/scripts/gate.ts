@@ -8,9 +8,10 @@ import { SPLIT_MIN_WIDTH } from "../src/panes.ts";
  * are also the series of a LogQL metric query and the problem of a refused LogQL query. The metrics view shows the
  * series of a PromQL query, and the problem of a refused PromQL query. The saved view "TraceQL" shows the traces of a
  * TraceQL query, and the problem of a refused TraceQL query. The view "link" opens a shareable link. The view "split"
- * opens the link of a split view: two panes on a wide screen, and one pane on a phone.
+ * opens the link of a split view: two panes on a wide screen, and one pane on a phone. The view "graph" shows the
+ * service graph of the saved view "Graph".
  */
-export type GateView = "logs" | "traces" | "trace" | "logql" | "logql-problem" | "metrics" | "promql-problem" | "traceql" | "traceql-problem" | "profiles" | "link" | "split";
+export type GateView = "logs" | "traces" | "trace" | "logql" | "logql-problem" | "metrics" | "promql-problem" | "traceql" | "traceql-problem" | "profiles" | "link" | "split" | "graph";
 
 /**
  * The shareable link that the view "link" opens: the logs of one service in the last 6 hours, and a TraceQL query of
@@ -96,6 +97,13 @@ const COUNTS: Readonly<
   traceql: { records: /<li [^>]*data-trace=/g, charts: /data-testid="span-set"/g, noRecords: "the TraceQL view shows no trace", noCharts: "the TraceQL view shows no span set", parts: TRACEQL_PARTS },
   "traceql-problem": { records: /<mark[ >]/g, charts: /data-testid="traceql-problem"/g, noRecords: "the TraceQL problem has no mark at its position", noCharts: "the TraceQL view shows no problem" },
   profiles: { records: /role="treeitem"/g, charts: /aria-label="Flame graph"/g, noRecords: "the flame graph shows no function", noCharts: "the flame graph did not render" },
+  graph: {
+    records: /<tr [^>]*data-row=/g,
+    charts: /<g [^>]*data-edge=/g,
+    noRecords: "the service graph shows no edge in its table",
+    noCharts: "the service graph draws no edge",
+    parts: [{ re: /<g [^>]*data-node=/g, missing: "the service graph draws no service" }],
+  },
   link: { records: /<li data-severity=/g, charts: /class="u-over"/g, noRecords: "the logs of the link show no record", noCharts: "the log volume of the link did not render", parts: LINK_PARTS },
   split: { records: /<li data-severity=/g, charts: /class="u-over"/g, noRecords: "the left pane shows no record", noCharts: "the log volume of the left pane did not render" },
 };
