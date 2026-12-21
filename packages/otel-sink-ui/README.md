@@ -7,7 +7,8 @@ server.
 
 The views have the page frame, the logs view, the traces view, the metrics view and the profiles view:
 
-- the frame: the time range, the service, the light or dark theme, and the tabs Logs, Traces, Metrics and Profiles.
+- the frame: the time range, the service, the light or dark theme, and the tabs Logs, Traces, Metrics, Profiles and Alerts.
+- the alerts tab: the alert rules of the sink, the firing rules first, with the state of each instance, the silences, the contact points and the state history of the time range.
 - the time range: the presets from 15m to 7d, a move back or forward by half the range, a zoom out to two times the
   range, and a form of an absolute range from one time to another. A drag over the log volume or a series chart sets
   the range to the dragged times. A double click on a chart zooms out.

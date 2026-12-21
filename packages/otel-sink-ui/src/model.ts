@@ -5,7 +5,7 @@
 import { arrayOf, fieldOf, isRecord, numberOf, readArray, readText, recordOf, textOf } from "@mark1russell7/optional/read";
 
 /** The tabs of the page */
-export type TabId = "logs" | "traces" | "metrics" | "profiles";
+export type TabId = "logs" | "traces" | "metrics" | "profiles" | "alerts";
 
 /**
  * The saved views of the traces tab: the search of the traces, the traces of a TraceQL query, and the record of the daily
@@ -17,7 +17,7 @@ export type SavedView = "search" | "traceql" | "shape";
 export type ThemeMode = "light" | "dark";
 
 /** The query routes of an otel-sink that the views read */
-export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "traceql" | "flame" | "trace-shape/ratchet";
+export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "traceql" | "flame" | "trace-shape/ratchet" | "alerts";
 
 /** The parameters of one query: the query string of the route */
 export type SinkParams = Readonly<Record<string, string | number>>;

@@ -462,10 +462,10 @@ export type SinkParams = Readonly<Record<string, string | number>>;
 export type SinkQuery = (route: SinkRoute, params: SinkParams) => Promise<unknown>;
 
 ### dist/model.d.ts#SinkRoute
-export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "traceql" | "flame" | "trace-shape/ratchet";
+export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "traceql" | "flame" | "trace-shape/ratchet" | "alerts";
 
 ### dist/model.d.ts#TabId
-export type TabId = "logs" | "traces" | "metrics" | "profiles";
+export type TabId = "logs" | "traces" | "metrics" | "profiles" | "alerts";
 
 ### dist/model.d.ts#ThemeMode
 export type ThemeMode = "light" | "dark";

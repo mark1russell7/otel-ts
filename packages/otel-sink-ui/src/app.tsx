@@ -38,6 +38,7 @@ import { LogOptionsBar } from "./log-options-bar.tsx";
 import { Inspector } from "./inspector-view.tsx";
 import { queryLog } from "./inspector.ts";
 import { ProfilesView } from "./profiles-view.tsx";
+import { AlertsView } from "./alerts-view.tsx";
 import { MetricsView } from "./metrics-view.tsx";
 import { linkSearch, type ViewLink } from "./link.ts";
 import { firstSaved, firstTab } from "./start.ts";
@@ -86,6 +87,7 @@ const TABS: readonly { readonly id: TabId; readonly label: string }[] = [
   { id: "traces", label: "Traces" },
   { id: "metrics", label: "Metrics" },
   { id: "profiles", label: "Profiles" },
+  { id: "alerts", label: "Alerts" },
 ];
 
 const SEVERITY_FILTERS = [
@@ -644,6 +646,7 @@ export const App = (props: AppProps): ReactNode => {
         ) : null}
         {tab === "metrics" ? <MetricsView query={query} range={range} service={service} theme={theme} reload={reload} first={metricsQuery} onRun={setMetricsQuery} /> : null}
         {tab === "profiles" ? <ProfilesView query={query} range={range} service={service} theme={theme} reload={reload} /> : null}
+        {tab === "alerts" ? <AlertsView query={query} range={range} theme={theme} reload={reload} now={now} /> : null}
         </ChartRangeContext.Provider>
       </div>
     </ThemeContext.Provider>
