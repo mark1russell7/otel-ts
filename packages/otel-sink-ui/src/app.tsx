@@ -40,6 +40,8 @@ import { queryLog } from "./inspector.ts";
 import { ProfilesView } from "./profiles-view.tsx";
 import { MetricsView } from "./metrics-view.tsx";
 import { linkSearch, type ViewLink } from "./link.ts";
+import { logFields, panelLinksOf, type LinkOptions } from "./data-links.ts";
+import { LinkBar, LinksContext, WithLinks, type PageLinks } from "./data-links-view.tsx";
 import { firstSaved, firstTab } from "./start.ts";
 import { TracesView } from "./traces-view.tsx";
 import { RangeControls } from "./range-controls.tsx";
@@ -79,6 +81,10 @@ export interface AppProps {
   readonly to?: number | undefined;
   /** This function gets the view of the page as a link: first, and then after each change of the view. */
   readonly onLink?: ((link: ViewLink) => void) | undefined;
+  /** The data links, the panel links and the page links */
+  readonly links?: LinkOptions | undefined;
+  /** The variables of the link templates. The page adds `service` (the service filter) and `tab`, and they win. */
+  readonly variables?: Readonly<Record<string, string>> | undefined;
 }
 
 const TABS: readonly { readonly id: TabId; readonly label: string }[] = [
@@ -435,42 +441,55 @@ const LogLine = ({ row, count, options, theme, narrow, onTrace, onFilter }: Line
 const LogDetails = ({ row, theme, narrow, onTrace, onFilter }: DetailsProps): ReactNode => {
   const { traceId, spanId } = row;
   const keys = Object.keys(row.attributes);
+  const fields = useMemo(() => logFields(row), [row]);
+  /** The value of a field with its data links under it */
+  const linked = (field: string, value: string, element: ReactNode): ReactNode => (
+    <WithLinks field={field} value={value} row={fields} theme={theme}>
+      {element}
+    </WithLinks>
+  );
   /** The value of a key with its filter buttons, when a label reads it. Else the text of the value. */
   const filtered = (name: string, text: string, label: string | undefined, value: string | undefined): ReactNode =>
     label === undefined || value === undefined ? text : <FilterValue text={text} name={name} filter={{ label, value }} onFilter={onFilter} />;
   const pairs: Pair[] = [
     ["Time", timeText(row.timeMs)],
-    ["Service", filtered("service", row.service, "service", row.service)],
+    ["Service", linked("service", row.service, filtered("service", row.service, "service", row.service))],
     ["Severity", row.severity === null ? severityName(null) : `${severityName(row.severity)} (${row.severity})`],
     [
       "Trace id",
-      traceId === null ? (
-        "none"
-      ) : (
-        <LinkButton theme={theme} onClick={() => onTrace(traceId)} title={`Open trace ${traceId}`}>
-          {traceId}
-        </LinkButton>
-      ),
+      traceId === null
+        ? "none"
+        : linked(
+            "trace_id",
+            traceId,
+            <LinkButton theme={theme} onClick={() => onTrace(traceId)} title={`Open trace ${traceId}`}>
+              {traceId}
+            </LinkButton>,
+          ),
     ],
     [
       "Span id",
-      spanId === null ? (
-        "none"
-      ) : traceId === null ? (
-        spanId
-      ) : (
-        <LinkButton theme={theme} onClick={() => onTrace(traceId, spanId)} title={`Open span ${spanId} of trace ${traceId}`}>
-          {spanId}
-        </LinkButton>
-      ),
+      spanId === null
+        ? "none"
+        : linked(
+            "span_id",
+            spanId,
+            traceId === null ? (
+              spanId
+            ) : (
+              <LinkButton theme={theme} onClick={() => onTrace(traceId, spanId)} title={`Open span ${spanId} of trace ${traceId}`}>
+                {spanId}
+              </LinkButton>
+            ),
+          ),
     ],
     ...(row.scope === null ? [] : [["Scope", scopeText(row.scope)] as const]),
-    ...attributeEntries(row.attributes).map(([key, text]): Pair => [key, filtered(key, text, attributeLabel(key, keys), filterValue(row.attributes[key]))]),
+    ...attributeEntries(row.attributes).map(([key, text]): Pair => [key, linked(key, text, filtered(key, text, attributeLabel(key, keys), filterValue(row.attributes[key])))]),
   ];
   return (
     <div data-testid="log-details" style={{ gridColumn: "1 / -1", display: "grid", gap: 8, padding: "4px 0 8px" }}>
       <Pairs pairs={pairs} theme={theme} narrow={narrow} label="Details of the record" />
-      <ResourceBlock resource={row.resource} theme={theme} narrow={narrow} renderValue={(key, text) => filtered(key, text, resourceLabel(key), text)} />
+      <ResourceBlock resource={row.resource} theme={theme} narrow={narrow} renderValue={(key, text) => linked(key, text, filtered(key, text, resourceLabel(key), text))} />
     </div>
   );
 };
@@ -489,7 +508,7 @@ const BOX_SIZING = [
 
 /** The page: the frame and the selected view */
 export const App = (props: AppProps): ReactNode => {
-  const { query: pageQuery, mode: initialMode = "dark", now = Date.now, tab: initialTab, trace, saved, span, logql, promql, traceql, onLink } = props;
+  const { query: pageQuery, mode: initialMode = "dark", now = Date.now, tab: initialTab, trace, saved, span, logql, promql, traceql, onLink, links, variables } = props;
   // Each view reads through this log, so the inspector has the queries from before it opens. The panel alone reads the
   // records: a new record does not draw the page again.
   const log = useMemo(() => queryLog(pageQuery), [pageQuery]);
@@ -554,8 +573,36 @@ export const App = (props: AppProps): ReactNode => {
     setTarget({ traceId: id, span: spanId });
     setTab("traces");
   };
+  // Each internal link increments it: the views start again with the queries of the link.
+  const [jump, setJump] = useState(0);
+  /**
+   * This function opens the view of an internal link: its tab, its service, its time range, its open trace and the
+   * query of its tab. The queries of the other tabs stay.
+   */
+  const openView = (view: ViewLink): void => {
+    const next = view.tab ?? tab;
+    setTab(next);
+    setService(view.service ?? "");
+    if (view.from !== undefined && view.to !== undefined) setAbsolute({ fromMs: view.from, toMs: view.to });
+    else if (view.range !== undefined) pickPreset(view.range);
+    if (next === "logs") setLogsQuery(view.logql);
+    if (next === "metrics") setMetricsQuery(view.promql);
+    if (next === "traces") {
+      setTracesQuery(view.traceql);
+      setSavedView(firstSaved({ saved: view.saved, traceql: view.traceql }));
+      setTarget({ traceId: view.trace, span: view.trace === undefined ? undefined : view.span });
+    }
+    setJump((n) => n + 1);
+  };
+  const pageLinks: PageLinks = {
+    options: links,
+    scope: { range, preset: absolute === undefined ? preset : undefined, variables: { ...variables, service, tab } },
+    search: globalThis.location?.search ?? "",
+    open: openView,
+  };
   return (
     <ThemeContext.Provider value={theme}>
+      <LinksContext.Provider value={pageLinks}>
       {/* The styles of @grafana/ui assume the border-box sizing that the global styles of Grafana give. The views set
           it only inside their root, so they do not change the page that mounts them. */}
       <style>{BOX_SIZING}</style>
@@ -576,7 +623,10 @@ export const App = (props: AppProps): ReactNode => {
         }}
       >
         <header style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 8 }}>
-          <h1 style={{ fontSize: theme.typography.h3.fontSize, margin: "0 auto 0 0" }}>Observability</h1>
+          <h1 style={{ fontSize: theme.typography.h3.fontSize, margin: 0 }}>Observability</h1>
+          <div style={{ marginRight: "auto" }}>
+            <LinkBar links={links?.page ?? []} label="Links of the page" theme={theme} />
+          </div>
           {/* The Combobox fills its box: a box of fixed width keeps it inside the header. */}
           <div style={{ width: 200, flex: "0 0 auto" }}>
             <Combobox
@@ -623,10 +673,16 @@ export const App = (props: AppProps): ReactNode => {
             <Tab key={t.id} label={t.label} active={tab === t.id} onChangeTab={() => setTab(t.id)} />
           ))}
         </TabsBar>
+        {panelLinksOf(links, tab).length > 0 ? (
+          <div style={{ marginTop: 8 }}>
+            <LinkBar links={panelLinksOf(links, tab)} label={`Links of the ${tab} view`} theme={theme} />
+          </div>
+        ) : null}
         {inspect ? <Inspector log={log} theme={theme} /> : null}
-        {tab === "logs" ? <LogsView query={query} range={range} service={service} theme={theme} reload={reload} onTrace={openTrace} logql={logsQuery} onLogql={setLogsQuery} options={logOptions} onOptions={setLogOptions} fixed={fixed} /> : null}
+        {tab === "logs" ? <LogsView key={jump} query={query} range={range} service={service} theme={theme} reload={reload} onTrace={openTrace} logql={logsQuery} onLogql={setLogsQuery} options={logOptions} onOptions={setLogOptions} fixed={fixed} /> : null}
         {tab === "traces" ? (
           <TracesView
+            key={jump}
             query={query}
             range={range}
             service={service}
@@ -642,10 +698,11 @@ export const App = (props: AppProps): ReactNode => {
             onTrace={(id, spanId) => setTarget({ traceId: id, span: spanId })}
           />
         ) : null}
-        {tab === "metrics" ? <MetricsView query={query} range={range} service={service} theme={theme} reload={reload} first={metricsQuery} onRun={setMetricsQuery} /> : null}
+        {tab === "metrics" ? <MetricsView key={jump} query={query} range={range} service={service} theme={theme} reload={reload} first={metricsQuery} onRun={setMetricsQuery} /> : null}
         {tab === "profiles" ? <ProfilesView query={query} range={range} service={service} theme={theme} reload={reload} /> : null}
         </ChartRangeContext.Provider>
       </div>
+      </LinksContext.Provider>
     </ThemeContext.Provider>
   );
 };

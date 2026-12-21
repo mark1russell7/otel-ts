@@ -32,6 +32,8 @@ import {
 } from "./traces.ts";
 import { attributeEntries, countText, scopeText, severityName, type LogRow, type SavedView, type SinkQuery, type TimeRange } from "./model.ts";
 import { DetailHeading, LinkTo, Pairs, ResourceBlock, type Pair } from "./details.tsx";
+import { spanFields } from "./data-links.ts";
+import { WithLinks } from "./data-links-view.tsx";
 import { colorsOf, timeText, useLoad, usePages, useWidth } from "./shared.ts";
 import { OlderButton } from "./older-button.tsx";
 import { ShapeView } from "./shape-view.tsx";
@@ -498,21 +500,29 @@ const LIST: CSSProperties = { listStyle: "none", margin: 0, padding: 0, display:
  */
 const SpanDetails = ({ span, offsetMs, theme, narrow, logs, here, stored, onFollow }: DetailsProps): ReactNode => {
   const c = colorsOf(theme);
+  const fields = spanFields(span);
+  /** The value of a field with its data links under it */
+  const linked = (field: string, value: string): ReactNode => (
+    <WithLinks field={field} value={value} row={fields} theme={theme}>
+      {value}
+    </WithLinks>
+  );
   const facts: Pair[] = [
-    ["Service", span.service],
+    ["Service", linked("service", span.service)],
     ["Kind", span.kind === null ? "?" : (SPAN_KINDS[span.kind] ?? String(span.kind))],
     ["Status", span.status === SPAN_STATUS.error ? "error" : span.status === SPAN_STATUS.ok ? "ok" : "unset"],
     ...(span.statusMessage === null || span.statusMessage === "" ? [] : [["Status message", span.statusMessage] as const]),
     ["Start", `${timeText(span.startMs)} (+${durationText(offsetMs)})`],
     ["Duration", durationText(span.durationMs)],
-    ["Span id", span.spanId],
-    ["Parent id", span.parentId ?? "none"],
+    ["Trace id", linked("trace_id", span.traceId)],
+    ["Span id", linked("span_id", span.spanId)],
+    ["Parent id", span.parentId === null ? "none" : linked("parent_id", span.parentId)],
     ...(span.scope === null ? [] : [["Scope", scopeText(span.scope)] as const]),
   ];
   return (
     <div data-testid="span-details" style={{ padding: "8px 8px 12px", display: "grid", gap: 8 }}>
-      <Pairs pairs={[...facts, ...attributeEntries(span.attributes)]} theme={theme} narrow={narrow} />
-      <ResourceBlock resource={span.resource} theme={theme} narrow={narrow} />
+      <Pairs pairs={[...facts, ...attributeEntries(span.attributes).map(([key, text]): Pair => [key, linked(key, text)])]} theme={theme} narrow={narrow} />
+      <ResourceBlock resource={span.resource} theme={theme} narrow={narrow} renderValue={linked} />
       {span.events.length > 0 ? (
         <section data-testid="span-events" style={{ display: "grid", gap: 4 }}>
           <DetailHeading theme={theme}>Events ({span.events.length})</DetailHeading>

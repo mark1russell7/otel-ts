@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./app.tsx";
 import { readLink, withLink, type ViewLink } from "./link.ts";
 import type { SavedView, SinkQuery, TabId, ThemeMode } from "./model.ts";
+import type { LinkOptions } from "./data-links.ts";
 
 /** The options of a mount */
 export interface MountOptions {
@@ -49,6 +50,13 @@ export interface MountOptions {
   readonly link?: boolean | undefined;
   /** This function gets the view as a link: first, and then after each change of the view. */
   readonly onLink?: ((link: ViewLink) => void) | undefined;
+  /**
+   * The links of the views: data links on the values of the details, panel links of each view and page links in the
+   * header. Each link is a template, and an internal link opens a view of the page with the same time range.
+   */
+  readonly links?: LinkOptions | undefined;
+  /** The variables of the link templates, for example `{ env: "prod" }`. The page adds `service` and `tab`, and they win. */
+  readonly variables?: Readonly<Record<string, string>> | undefined;
 }
 
 /** This function puts the link of the view into the URL of the page, and keeps its path, its other keys and its hash. */
@@ -89,6 +97,8 @@ export const mount = (element: Element, options: MountOptions): (() => void) => 
         from={first.from}
         to={first.to}
         onLink={onLink}
+        links={first.links}
+        variables={first.variables}
       />
     </StrictMode>,
   );
@@ -97,3 +107,4 @@ export const mount = (element: Element, options: MountOptions): (() => void) => 
 
 export type { SinkParams, SinkQuery, SinkRoute, TabId, ThemeMode } from "./model.ts";
 export type { ViewLink } from "./link.ts";
+export type { DataLink, ExploreTemplate, LinkOptions, LinkTemplate, PanelLink } from "./data-links.ts";
