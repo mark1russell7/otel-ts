@@ -292,3 +292,39 @@ export const samplePromql = (nowMs: number, all: readonly SampleSeries[], params
     .sort((a, b) => byText(JSON.stringify(a.labels), JSON.stringify(b.labels)));
   return seriesAnswer(window, series);
 };
+
+/** The time between two sample exemplars of one series: one exemplar each 8 points */
+const EXEMPLAR_EACH = 8;
+
+/**
+ * The route `exemplars` of the sample. It reads the query as the route `promql` of the sample does, and refuses the
+ * same queries. Each series of the query has an exemplar each 4 minutes, with the value of its point. The exemplar is 5
+ * seconds before the point, and 6 seconds more for each next service, so two services do not name one request. `traceAt` gives the trace and the span of a sample request at a time, so a click on a mark opens a sample
+ * trace.
+ */
+export const sampleExemplars = (
+  nowMs: number,
+  all: readonly SampleSeries[],
+  params: SinkParams,
+  traceAt: (timeMs: number) => { readonly traceId: string; readonly spanId: string },
+): unknown => {
+  const query = String(params["query"] ?? "");
+  if (query.trim() === "") throw { problems: ["query must be a PromQL query of 1 to 4096 characters"] } satisfies SampleProblem;
+  const plan = promqlPlan(query);
+  const window = sampleWindow(nowMs, params);
+  const series = all
+    .filter((one) => (window.service === undefined || one.service === window.service) && nameReads(plan.name, one.name))
+    .map((one) => ({ labels: labelsOf(one), points: one.points }))
+    .filter((one) => plan.matchers.every((m) => m.test(labelOf(one.labels, m.label))))
+    .map((one) => ({
+      labels: Object.fromEntries(Object.keys(one.labels).sort(byText).map((name) => [name, labelOf(one.labels, name)] as const)),
+      exemplars: one.points
+        .filter((_, i) => i % EXEMPLAR_EACH === EXEMPLAR_EACH - 1)
+        .map((p) => p.timeMs - 5_000 - 6_000 * Math.max(0, (SAMPLE_SERVICES as readonly string[]).indexOf(labelOf(one.labels, "service"))))
+        .map((timeMs, k) => ({ timeMs, value: one.points[k * EXEMPLAR_EACH + EXEMPLAR_EACH - 1]?.value ?? 0, ...traceAt(timeMs), attributes: {} }))
+        .filter((e) => e.timeMs >= window.since && e.timeMs <= window.until),
+    }))
+    .filter((one) => one.exemplars.length > 0)
+    .sort((a, b) => byText(JSON.stringify(a.labels), JSON.stringify(b.labels)));
+  return { kind: "exemplars", series: series.slice(0, window.limit), truncated: series.length > window.limit };
+};

@@ -555,7 +555,7 @@ const Pane = ({ pane, query, range, theme, reload, now, fixed, setPanes }: PaneP
           onTrace={(trace, span) => change({ trace, span })}
         />
       ) : null}
-      {tab === "metrics" ? <MetricsView query={query} range={range} service={service} theme={theme} reload={reload} first={pane.promql} onRun={onPromql} /> : null}
+      {tab === "metrics" ? <MetricsView query={query} range={range} service={service} theme={theme} reload={reload} first={pane.promql} onRun={onPromql} onTrace={openTrace} /> : null}
       {tab === "profiles" ? <ProfilesView query={query} range={range} service={service} theme={theme} reload={reload} /> : null}
     </>
   );

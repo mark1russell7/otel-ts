@@ -6,13 +6,15 @@
 import { applyFieldOverrides, dateTime, FieldColorModeId, FieldType, toDataFrame, type DataFrame, type GrafanaTheme2 } from "@grafana/data";
 import { GraphDrawStyle, LegendDisplayMode, VisibilityMode } from "@grafana/schema";
 import { Button, EmptyState, Input, TimeSeries } from "@grafana/ui";
-import { useId, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useCallback, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { seriesStats, seriesTable, type QueryExample, type SeriesResult, type SeriesRow, type TimeRange } from "./model.ts";
 import { colorsOf } from "./shared.ts";
 import { DownloadButtons } from "./download-buttons.tsx";
 import { seriesDownloadTable } from "./download.ts";
 import { durationText } from "./traces.ts";
 import { ChartZoom } from "./zoom.tsx";
+import { ExemplarMarks } from "./exemplar-marks.tsx";
+import { exemplarText, type ExemplarMark } from "./exemplars.ts";
 import { grafanaUnit, unitValueText } from "./units.ts";
 
 /** This function gives the name of a series from its labels, in the form of the query language of a view. */
@@ -253,15 +255,26 @@ interface SeriesProps {
   readonly unit?: string | undefined;
   /** More help under the text of an answer with no series */
   readonly children?: ReactNode;
+  /** The marks of the exemplars on the chart, when the view shows them */
+  readonly exemplars?: readonly ExemplarMark[] | undefined;
+  /** This function gets the trace and the span of a mark that the user clicks. With no function, the chart shows no marks. */
+  readonly onExemplar?: ((traceId: string, spanId?: string) => void) | undefined;
 }
 
 /**
  * The series of a query: one chart, and the list of the series as its legend. Each series shows its color, its labels,
- * and its smallest, largest and last values. With a unit, the axis and each value show it.
+ * and its smallest, largest and last values. With a unit, the axis and each value show it. With exemplars, a diamond
+ * in the color of its series marks each one, and a click on it opens its trace.
  */
-export const SeriesChart = ({ series, range, theme, width, narrow, name, testId, unit, children }: SeriesProps): ReactNode => {
+export const SeriesChart = ({ series, range, theme, width, narrow, name, testId, unit, children, exemplars, onExemplar }: SeriesProps): ReactNode => {
   const frames = useMemo(() => seriesFrames(series, theme, name, unit), [series, theme, name, unit]);
   const c = colorsOf(theme);
+  const markColor = useCallback((i: number) => (i < 0 ? c.text : theme.visualization.getColorByName(colorOf(i))), [theme, c.text]);
+  const markText = useCallback((mark: ExemplarMark) => {
+    const labels = series[mark.series]?.labels;
+    return exemplarText(mark, unit, labels === undefined ? undefined : name(labels));
+  }, [series, unit, name]);
+  const openMark = useCallback((mark: ExemplarMark) => onExemplar?.(mark.traceId, mark.spanId), [onExemplar]);
   if (series.length === 0) {
     return (
       <>
@@ -283,7 +296,14 @@ export const SeriesChart = ({ series, range, theme, width, narrow, name, testId,
           timeZone="browser"
           legend={{ showLegend: false, displayMode: LegendDisplayMode.List, placement: "bottom", calcs: [] }}
         >
-          {(config) => <ChartZoom config={config} />}
+          {(config) => (
+            <>
+              <ChartZoom config={config} />
+              {exemplars === undefined || exemplars.length === 0 || onExemplar === undefined ? null : (
+                <ExemplarMarks config={config} marks={exemplars} color={markColor} text={markText} onOpen={openMark} />
+              )}
+            </>
+          )}
         </TimeSeries>
       ) : null}
       <DownloadButtons name="series" table={() => seriesDownloadTable(series, name)} json={() => series} />
