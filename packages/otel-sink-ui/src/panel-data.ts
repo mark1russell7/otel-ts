@@ -5,7 +5,7 @@
  * blocks of a text in Markdown. Each draw of a panel only draws this data.
  */
 import { arrayOf, numberOf, textOf } from "@mark1russell7/optional/read";
-import { mean } from "@mark1russell7/rigor-statistics";
+import { mean, median } from "@mark1russell7/rigor-statistics";
 import type { SeriesPoint, SeriesRow } from "./model.ts";
 import { LEVELS, type Level, type Reducer, REDUCERS } from "./panel-types.ts";
 
@@ -30,9 +30,24 @@ export const reduceSeries = (points: readonly SeriesPoint[], reducer: Reducer): 
   const values = points.map((p) => p.value);
   if (reducer === "mean") return mean(values);
   if (reducer === "sum") return values.reduce((a, b) => a + b, 0);
-  if (reducer === "max") return Math.max(...values);
-  if (reducer === "min") return Math.min(...values);
+  if (reducer === "max") return extentOf(values)?.high;
+  if (reducer === "min") return extentOf(values)?.low;
   return values.at(-1);
+};
+
+/**
+ * This function gives the smallest and the largest value of a list, or undefined for an empty list. It reads the list
+ * in a loop, because a spread of a long list into `Math.min` or `Math.max` passes the limit of the stack.
+ */
+export const extentOf = (values: readonly number[]): { readonly low: number; readonly high: number } | undefined => {
+  if (values.length === 0) return undefined;
+  let low = Number.POSITIVE_INFINITY;
+  let high = Number.NEGATIVE_INFINITY;
+  for (const value of values) {
+    low = Math.min(low, value);
+    high = Math.max(high, value);
+  }
+  return { low, high };
 };
 
 /** A threshold: from `value` up, a value has the level `level`. */
@@ -110,9 +125,8 @@ export const stepOf = (points: readonly SeriesPoint[]): number => {
   const gaps = points
     .slice(1)
     .map((p, i) => p.timeMs - (points[i]?.timeMs ?? p.timeMs))
-    .filter((gap) => gap > 0)
-    .sort((a, b) => a - b);
-  return gaps[Math.floor(gaps.length / 2)] ?? 0;
+    .filter((gap) => gap > 0);
+  return gaps.length === 0 ? 0 : median(gaps);
 };
 
 /** This function tells if two states are the same. */
@@ -176,9 +190,9 @@ export interface Bin {
  */
 export const binsOf = (values: readonly number[], count: number): Bin[] => {
   const finite = values.filter((v) => Number.isFinite(v));
-  if (finite.length === 0) return [];
-  const low = Math.min(...finite);
-  const high = Math.max(...finite);
+  const extent = extentOf(finite);
+  if (extent === undefined) return [];
+  const { low, high } = extent;
   const bins = Math.max(1, Math.floor(count));
   if (high === low) return [{ from: low, to: high, count: finite.length }];
   const width = (high - low) / bins;
@@ -304,12 +318,19 @@ export type MarkdownBlock =
 /** This function tells if a link address is safe: `http`, `https`, a path of the site or a fragment. */
 export const safeHref = (href: string): boolean => /^(https?:\/\/|\/(?!\/)|#)/i.test(href.trim());
 
+/**
+ * The rule of the parts of a line of Markdown. Each part has a bound: a text of at most 500 characters, an address of
+ * at most 2048 characters. Without the bounds, each open `[` of a long line reads to the end of the line, and the time
+ * grows with the square of the length.
+ */
+const INLINE_RULE = /\*\*([^*]{1,500})\*\*|`([^`]{1,500})`|\[([^\]]{1,500})\]\(([^)\s]{1,2048})\)|\*([^*]{1,500})\*|_([^_]{1,500})_/g;
+
 /** This function reads the parts of one line of Markdown: `**strong**`, `*em*` or `_em_`, `` `code` `` and `[text](address)`. */
 export const inlineOf = (line: string): Inline[] => {
   const parts: Inline[] = [];
-  const rule = /\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|\*([^*]+)\*|_([^_]+)_/g;
   let at = 0;
-  for (const match of line.matchAll(rule)) {
+  // `matchAll` reads a copy of the rule, so the `lastIndex` of the shared rule does not change.
+  for (const match of line.matchAll(INLINE_RULE)) {
     const index = match.index;
     if (index > at) parts.push({ text: line.slice(at, index) });
     if (match[1] !== undefined) parts.push({ text: match[1], strong: true });

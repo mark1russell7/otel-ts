@@ -5,6 +5,8 @@ import {
   binsOf,
   callGraphOf,
   cellsOf,
+  extentOf,
+  inlineOf,
   markdownBlocks,
   NODES_MAX,
   panelSeriesName,
@@ -14,6 +16,7 @@ import {
   slicesOf,
   SLICES_MAX,
   stateOf,
+  stepOf,
   thresholdLevel,
   thresholdsOf,
   valueNamesOf,
@@ -187,5 +190,75 @@ describe("the data of the panel types", () => {
       { type: "list", ordered: false, items: [[{ text: "one" }], [{ text: "two" }]] },
       { type: "code", text: "raw <b>" },
     ]);
+  });
+
+  it("reads a long line with many open links in a time that grows with the length, not with its square", () => {
+    // Each `[` starts a link that never closes. A rule with no bound reads to the end of the line from each of them, so
+    // its time grows with the square of the length: about 0.7 s for 20000 repeats and 7 s for 60000. With the bounds,
+    // 60000 repeats take about 0.2 s.
+    for (const repeats of [20_000, 60_000]) {
+      const line = "[\\](" + "[!](!".repeat(repeats);
+      const start = performance.now();
+      const parts = inlineOf(line);
+      expect(performance.now() - start, `${repeats} repeats`).toBeLessThan(2_000);
+      expect(parts.map((p) => p.text).join("")).toBe(line);
+    }
+  }, 30_000);
+
+  it("keeps a link, a bold text and a code text at the longest length that the rule reads", () => {
+    const text = "a".repeat(500);
+    const href = `https://x.org/${"p".repeat(2048 - 14)}`;
+    expect(inlineOf(`**${text}** [${text}](${href}) \`${text}\``)).toEqual([
+      { text, strong: true },
+      { text: " " },
+      { text, href },
+      { text: " " },
+      { text, code: true },
+    ]);
+  });
+});
+
+describe("the data of a large series", () => {
+  // A spread of 200000 values into Math.min or Math.max passes the limit of the stack of some engines.
+  const COUNT = 200_000;
+  const big: SeriesPoint[] = Array.from({ length: COUNT }, (_, i) => ({ timeMs: i * 1_000, value: (i * 7919) % COUNT }));
+  const values = big.map((p) => p.value);
+
+  it("reduces 200000 points to their largest and smallest value", () => {
+    expect(reduceSeries(big, "max")).toBe(COUNT - 1);
+    expect(reduceSeries(big, "min")).toBe(0);
+  });
+
+  it("puts 200000 values into bins", () => {
+    const bins = binsOf(values, 10);
+    expect(bins.reduce((sum, b) => sum + b.count, 0)).toBe(COUNT);
+    expect(bins[0]?.from).toBe(0);
+    expect(bins.at(-1)?.to).toBe(COUNT - 1);
+  });
+
+  it("gives the smallest and the largest of 200000 values, and undefined with no value", () => {
+    expect(extentOf(values)).toEqual({ low: 0, high: COUNT - 1 });
+    expect(extentOf([])).toBeUndefined();
+  });
+
+  it("agrees with Math.min and Math.max on short lists", () => {
+    fc.assert(
+      fc.property(fc.array(fc.double({ noNaN: true }), { minLength: 1, maxLength: 50 }), (list) => {
+        expect(extentOf(list)).toEqual({ low: Math.min(...list), high: Math.max(...list) });
+      }),
+      { seed: seedOf("otel-sink-ui panel extent"), numRuns: 300 },
+    );
+  });
+});
+
+describe("the step of a series", () => {
+  const at = (times: readonly number[]): SeriesPoint[] => times.map((timeMs) => ({ timeMs, value: 0 }));
+
+  it("is the median gap between two points", () => {
+    expect(stepOf(at([0, 10, 20, 50]))).toBe(10);
+    // Two middle gaps (10 and 30) give their midpoint.
+    expect(stepOf(at([0, 10, 20, 50, 100]))).toBe(20);
+    expect(stepOf(at([0]))).toBe(0);
+    expect(stepOf(at([5, 5]))).toBe(0);
   });
 });

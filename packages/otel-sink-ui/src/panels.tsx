@@ -26,6 +26,7 @@ import {
   binsOf,
   callGraphOf,
   cellsOf,
+  extentOf,
   LEVEL_WORD,
   markdownBlocks,
   panelSeriesName,
@@ -471,8 +472,7 @@ const HeatmapPanel = ({ panel, series, range, theme, width, height }: Omit<Panel
   const columns = numberOption(panel, "columns", 40);
   const cells = shown.map((one) => cellsOf(one.points, range.fromMs, range.toMs, columns));
   const values = cells.flat().map((cell) => cell.value);
-  const low = Math.min(...values);
-  const high = Math.max(...values);
+  const { low, high } = extentOf(values) ?? { low: 0, high: 0 };
   const c = colorsOf(theme);
   const left = nameWidth(width);
   const band = width - left - 4;
@@ -522,7 +522,7 @@ const HistogramPanel = ({ panel, series, theme, width, height }: Omit<PanelDrawP
   );
   if (bins.length === 0) return <Empty theme={theme}>The query gives no values in this range.</Empty>;
   const c = colorsOf(theme);
-  const most = Math.max(...bins.map((b) => b.count));
+  const most = extentOf(bins.map((b) => b.count))?.high ?? 0;
   const plot = Math.max(20, height - 22);
   const w = width / bins.length;
   const unit = unitOf(panel);
@@ -554,9 +554,8 @@ const XyPanel = ({ panel, series, theme, width, height }: Omit<PanelDrawProps, "
   const pairs = sets.flatMap((s) => s.pairs);
   if (pairs.length === 0) return <Empty theme={theme}>An XY chart needs two series with points at the same times.</Empty>;
   const c = colorsOf(theme);
-  const xs = pairs.map((p) => p[0]);
-  const ys = pairs.map((p) => p[1]);
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const { low: x0, high: x1 } = extentOf(pairs.map((p) => p[0])) ?? { low: 0, high: 0 };
+  const { low: y0, high: y1 } = extentOf(pairs.map((p) => p[1])) ?? { low: 0, high: 0 };
   const pad = 28;
   const sx = (x: number): number => pad + scaleShare(x, x0, x1) * (width - pad - 8);
   const sy = (y: number): number => height - pad - scaleShare(y, y0, y1) * (height - pad - 8);
