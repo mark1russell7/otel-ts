@@ -130,6 +130,16 @@
       "types": "./dist/node-profile.d.ts",
       "import": "./dist/node-profile.js",
       "default": "./dist/node-profile.js"
+    },
+    "./inspector": {
+      "types": "./dist/inspector.d.ts",
+      "import": "./dist/inspector.js",
+      "default": "./dist/inspector.js"
+    },
+    "./inspector-view": {
+      "types": "./dist/inspector-view.d.ts",
+      "import": "./dist/inspector-view.js",
+      "default": "./dist/inspector-view.js"
     }
   },
   "files": [
