@@ -57,6 +57,8 @@ export interface DashboardViewProps {
   readonly now?: (() => number) | undefined;
   /** True opens the dashboard in the edit mode */
   readonly editing?: boolean | undefined;
+  /** True shows only the panels and the rows, with no title bar, for a screen on a wall */
+  readonly kiosk?: boolean | undefined;
 }
 
 /** The state of the load of a panel */
@@ -118,7 +120,7 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
   const panelWidth = (w: number): number => (narrow ? width : Math.floor(w * column + (w - 1) * GRID_GAP_PX));
   return (
     <div ref={ref} data-view="dashboard" style={{ display: "grid", gap: GRID_GAP_PX }}>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+      <div data-testid="dashboard-bar" hidden={props.kiosk === true} style={{ display: props.kiosk === true ? "none" : "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
         <h2 style={{ margin: 0, fontSize: theme.typography.h4.fontSize, flex: "1 1 auto" }}>{dashboard.title}</h2>
         {dashboard.refreshMs > 0 ? (
           <span data-testid="refresh-state" style={{ color: c.muted, fontSize: theme.typography.bodySmall.fontSize }}>
@@ -161,7 +163,7 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
                         width={panelWidth(panel.gridPos.w)}
                         height={panelHeightPx(panel.gridPos.h)}
                         reload={reload}
-                        editing={editing}
+                        editing={editing && props.kiosk !== true}
                         traceparent={traceparent}
                         now={now}
                         onLoading={onLoading}
