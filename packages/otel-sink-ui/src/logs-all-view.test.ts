@@ -115,4 +115,23 @@ describe("a range of 50,000 log records", () => {
     expect(lines().length).toBeLessThanOrEqual(MOST_LINES);
     expect(lines().at(-1)?.getAttribute("aria-setsize")).toBe("2000");
   });
+
+  it("loads no page at the end of the list in the order oldest first, because the older records go to the top", async () => {
+    const calls: SinkParams[] = [];
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    act(() => root?.render(createElement(App, { query: queryOf(calls), now: () => NOW, tab: "logs", range: "1h" })));
+    await until(() => text("log-count") === "1,000 of 50,000 records");
+    const oldest = await until(() => [...document.querySelectorAll<HTMLElement>("button, label")].find((element) => element.textContent?.trim() === "Oldest first"));
+    await act(async () => oldest.click());
+    const box = await until(() => document.querySelector<HTMLElement>('[data-testid="virtual-list"]'));
+    await act(async () => {
+      box.scrollTop = 1000 * ROW_ESTIMATE;
+      box.dispatchEvent(new Event("scroll"));
+    });
+    await act(() => new Promise((ok) => setTimeout(ok, 100)));
+    expect(text("log-count")).toBe("1,000 of 50,000 records");
+    expect(calls.length).toBe(1);
+  });
 });

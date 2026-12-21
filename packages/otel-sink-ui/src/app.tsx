@@ -359,7 +359,8 @@ const LogRecords = ({ rows, range, theme, width, narrow, onTrace, onFilter, opti
         style={{ listStyle: "none", margin: "12px 0 0", padding: 0, fontSize: theme.typography.bodySmall.fontSize }}
         estimate={narrow ? NARROW_ROW_ESTIMATE : ROW_ESTIMATE}
         layout={`${width}-${String(narrow)}-${String(options.wrap)}-${String(options.time)}`}
-        onNearEnd={onMore}
+        // With "Oldest first", the older records go to the top, so only the button loads them.
+        onNearEnd={options.order === "newest" ? onMore : undefined}
         render={({ row, count }, i) => (
           <LogLine key={`${row.timeMs}-${i}`} row={row} count={count} position={i + 1} setSize={entries.length} options={options} theme={theme} narrow={narrow} onTrace={onTrace} onFilter={onFilter} />
         )}
