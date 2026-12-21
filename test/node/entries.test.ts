@@ -157,9 +157,11 @@ describe("the module graph of each entry", () => {
   });
 
   it("@mark1russell7/otel-ts/node/profile imports the inspector of Node and the API only, and no other entry loads it", () => {
-    // The collector needs no SDK and no native package. A service that does not profile pays nothing for it.
+    // The collector of CPU and heap profiles needs no SDK and no native package. A service that does not profile pays nothing for it.
     expect(runtimePackages("src/node-profile.ts")).toEqual(["@opentelemetry/api", "node:inspector/promises"]);
     expect(runtimePackages("src/cpu-profile.ts")).toEqual([]);
+    expect(runtimePackages("src/heap-profile.ts")).toEqual([]);
+    expect(runtimePackages("src/profile-dictionary.ts")).toEqual([]);
     for (const entry of ["src/node.ts", "src/node-context.ts", "src/node-export.ts", "src/index.ts"]) {
       expect(runtimeFiles(entry)).not.toContain("node-profile.ts");
     }

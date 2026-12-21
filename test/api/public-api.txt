@@ -354,14 +354,27 @@ type CpuProfile: dist/cpu-profile.d.ts#CpuProfile
 type CpuProfileCallFrame: dist/cpu-profile.d.ts#CpuProfileCallFrame
 type CpuProfileNode: dist/cpu-profile.d.ts#CpuProfileNode
 type CpuProfileOptions: dist/cpu-profile.d.ts#CpuProfileOptions
+DEFAULT_HEAP_INTERVAL_BYTES: dist/node-profile.d.ts#DEFAULT_HEAP_INTERVAL_BYTES
 DEFAULT_PROFILE_EVERY_MS: dist/node-profile.d.ts#DEFAULT_PROFILE_EVERY_MS
 DEFAULT_PROFILE_INTERVAL_US: dist/node-profile.d.ts#DEFAULT_PROFILE_INTERVAL_US
 DEFAULT_PROFILE_WINDOW_MS: dist/node-profile.d.ts#DEFAULT_PROFILE_WINDOW_MS
+HEAP_SAMPLE_TYPES: dist/heap-profile.d.ts#HEAP_SAMPLE_TYPES
+HEAP_SAMPLE_UNIT: dist/heap-profile.d.ts#HEAP_SAMPLE_UNIT
+HeapCapture: dist/node-profile.d.ts#HeapCapture
+HeapCaptureOptions: dist/node-profile.d.ts#HeapCaptureOptions
+type HeapProfile: dist/heap-profile.d.ts#HeapProfile
+type HeapProfileKind: dist/heap-profile.d.ts#HeapProfileKind
+type HeapProfileNode: dist/heap-profile.d.ts#HeapProfileNode
+type HeapProfileOptions: dist/heap-profile.d.ts#HeapProfileOptions
+type HeapProfileSample: dist/heap-profile.d.ts#HeapProfileSample
 NodeProfiles: dist/node-profile.d.ts#NodeProfiles
 NodeProfilesOptions: dist/node-profile.d.ts#NodeProfilesOptions
 PROFILES_PATH: dist/node-profile.d.ts#PROFILES_PATH
+type V8CallFrame: dist/profile-dictionary.d.ts#V8CallFrame
 captureCpuProfile: dist/node-profile.d.ts#captureCpuProfile
+captureHeapProfile: dist/node-profile.d.ts#captureHeapProfile
 cpuProfileToOtlp: dist/cpu-profile.d.ts#cpuProfileToOtlp
+heapProfileToOtlp: dist/heap-profile.d.ts#heapProfileToOtlp
 postProfiles: dist/node-profile.d.ts#postProfiles
 profilesEndpoint: dist/node-profile.d.ts#profilesEndpoint
 profilesHeaders: dist/node-profile.d.ts#profilesHeaders
@@ -703,6 +716,50 @@ export declare function errorView(record: ErrorRecord, options?: ErrorViewOption
 ### dist/error-view.d.ts#traceLink
 export declare function traceLink(template: string | null | undefined, record: ErrorRecord, base?: string): string | undefined;
 
+### dist/heap-profile.d.ts#HEAP_SAMPLE_TYPES
+export declare const HEAP_SAMPLE_TYPES: Readonly<Record<HeapProfileKind, string>>;
+
+### dist/heap-profile.d.ts#HEAP_SAMPLE_UNIT
+export declare const HEAP_SAMPLE_UNIT = "bytes";
+
+### dist/heap-profile.d.ts#HeapProfile
+export interface HeapProfile {
+    readonly head: HeapProfileNode;
+    readonly samples?: readonly HeapProfileSample[];
+}
+
+### dist/heap-profile.d.ts#HeapProfileKind
+export type HeapProfileKind = "alloc" | "inuse";
+
+### dist/heap-profile.d.ts#HeapProfileNode
+export interface HeapProfileNode {
+    readonly id?: number;
+    readonly callFrame: V8CallFrame;
+    readonly selfSize: number;
+    readonly children?: readonly HeapProfileNode[];
+}
+
+### dist/heap-profile.d.ts#HeapProfileOptions
+export interface HeapProfileOptions {
+    readonly startTimeMs: number;
+    readonly durationMs: number;
+    readonly intervalBytes: number;
+    readonly kind?: HeapProfileKind;
+    readonly resource?: readonly KeyValue[];
+    readonly scope?: OtlpScope;
+    readonly profileId?: string;
+}
+
+### dist/heap-profile.d.ts#HeapProfileSample
+export interface HeapProfileSample {
+    readonly size: number;
+    readonly nodeId: number;
+    readonly ordinal: number;
+}
+
+### dist/heap-profile.d.ts#heapProfileToOtlp
+export declare function heapProfileToOtlp(profile: HeapProfile, options: HeapProfileOptions): ProfilesExport;
+
 ### dist/id.d.ts#createInstanceId
 export declare function createInstanceId(): string;
 
@@ -920,6 +977,9 @@ export interface CpuCaptureOptions {
     unref?: boolean;
 }
 
+### dist/node-profile.d.ts#DEFAULT_HEAP_INTERVAL_BYTES
+export declare const DEFAULT_HEAP_INTERVAL_BYTES = 524288;
+
 ### dist/node-profile.d.ts#DEFAULT_PROFILE_EVERY_MS
 export declare const DEFAULT_PROFILE_EVERY_MS = 60000;
 
@@ -928,6 +988,24 @@ export declare const DEFAULT_PROFILE_INTERVAL_US = 10000;
 
 ### dist/node-profile.d.ts#DEFAULT_PROFILE_WINDOW_MS
 export declare const DEFAULT_PROFILE_WINDOW_MS = 10000;
+
+### dist/node-profile.d.ts#HeapCapture
+export interface HeapCapture {
+    readonly profile: HeapProfile;
+    readonly startTimeMs: number;
+    readonly durationMs: number;
+    readonly intervalBytes: number;
+    readonly kind: HeapProfileKind;
+}
+
+### dist/node-profile.d.ts#HeapCaptureOptions
+export interface HeapCaptureOptions {
+    durationMs: number;
+    intervalBytes?: number;
+    kind?: HeapProfileKind;
+    signal?: AbortSignal;
+    unref?: boolean;
+}
 
 ### dist/node-profile.d.ts#NodeProfiles
 export interface NodeProfiles {
@@ -941,6 +1019,11 @@ export interface NodeProfilesOptions {
     windowMs?: number;
     everyMs?: number;
     intervalUs?: number;
+    cpu?: boolean;
+    heap?: boolean | {
+        readonly intervalBytes?: number;
+        readonly kind?: HeapProfileKind;
+    };
     env?: NodeJS.ProcessEnv;
     send?: (body: ProfilesExport) => Promise<void>;
     onError?: (error: unknown) => void;
@@ -951,6 +1034,9 @@ export declare const PROFILES_PATH = "/v1development/profiles";
 
 ### dist/node-profile.d.ts#captureCpuProfile
 export declare function captureCpuProfile(options: CpuCaptureOptions): Promise<CpuCapture>;
+
+### dist/node-profile.d.ts#captureHeapProfile
+export declare function captureHeapProfile(options: HeapCaptureOptions): Promise<HeapCapture>;
 
 ### dist/node-profile.d.ts#postProfiles
 export declare function postProfiles(body: ProfilesExport, endpoint: string, headers?: Record<string, string>, fetchFunction?: typeof fetch): Promise<void>;
@@ -1395,6 +1481,15 @@ export declare function toOtlpSpans(spans: readonly PageSpan[], options: PageSpa
 
 ### dist/page-health.d.ts#watchPageHealth
 export declare function watchPageHealth(options: WatchPageHealthOptions): PageHealthWatch;
+
+### dist/profile-dictionary.d.ts#V8CallFrame
+export interface V8CallFrame {
+    readonly functionName: string;
+    readonly scriptId?: string;
+    readonly url: string;
+    readonly lineNumber: number;
+    readonly columnNumber: number;
+}
 
 ### dist/pull.d.ts#MetricReading
 export interface MetricReading {
