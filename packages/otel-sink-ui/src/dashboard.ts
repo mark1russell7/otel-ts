@@ -68,6 +68,14 @@ export interface DashboardPanel {
   readonly scopedVars?: Readonly<Record<string, string>> | undefined;
   /** The id of the panel of a copy. Only a copy of a repeat has it. */
   readonly repeatOf?: string | undefined;
+  /** The library panel of the panel, as in the JSON model of Grafana. `resolveLibrary` puts its type, title, query and options into the panel. */
+  readonly libraryPanel?: LibraryPanelRef | undefined;
+}
+
+/** The link of a panel to a library panel: its uid and its name */
+export interface LibraryPanelRef {
+  readonly uid: string;
+  readonly name: string;
 }
 
 /** A row of a dashboard: a title over the panels under it, up to the next row. A folded row keeps its panels in `panels`. */
@@ -159,6 +167,8 @@ const readPanel = (value: unknown, index: number, problems: string[]): Dashboard
   const rawConfig = fieldOf(value, "fieldConfig");
   const transforms = readTransformations(fieldOf(value, "transformations"));
   for (const problem of transforms.problems) problems.push(`${where}: ${problem}`);
+  const libraryUid = textOf(fieldOf(value, "libraryPanel"), "uid");
+  const libraryPanel = libraryUid === undefined ? undefined : { uid: libraryUid, name: textOf(fieldOf(value, "libraryPanel"), "name") ?? "" };
   return {
     id: id ?? `panel-${index + 1}`,
     type,
@@ -170,6 +180,7 @@ const readPanel = (value: unknown, index: number, problems: string[]): Dashboard
     ...(rawConfig === undefined ? {} : { fieldConfig: fieldConfigOf({ options: {}, fieldConfig: rawConfig }) }),
     ...(transforms.transformations.length === 0 ? {} : { transformations: transforms.transformations }),
     ...readRepeat(value),
+    ...(libraryPanel === undefined ? {} : { libraryPanel }),
   };
 };
 

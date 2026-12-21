@@ -3,9 +3,10 @@
  * time range and the severity levels. It also has the decoders of the answers, the PromQL query of a metric, the stream
  * selector of the label browser and the sample data. It also has the model of a dashboard, the catalog of the panel
  * types, the data of each panel type, the transformations, the field options, the checks of a query, the changes of
- * the panel editor, the variables of a dashboard and the repeat of panels and rows. The views are in the entry
- * `./mount`, the dashboards and the panel editor in the entry `./dashboards`, and the browser bundle in the entry
- * `./bundle`.
+ * the panel editor, the variables of a dashboard and the repeat of panels and rows. It has the model of many
+ * dashboards too: the search, the folders, the tags and the stars. It has the change algebra of the versions, the
+ * Grafana JSON model, the library panels, the playlists and the snapshots. The views are in the entry `./mount`, the
+ * dashboards and the panel editor in the entry `./dashboards`, and the browser bundle in the entry `./bundle`.
  */
 export * from "./model.ts";
 export * from "./metrics.ts";
@@ -26,4 +27,7 @@ export * from "./panel-query.ts";
 export * from "./panel-edit.ts";
 export * from "./variables.ts";
 export * from "./repeat.ts";
+export * from "./dashboard-manage.ts";
+export * from "./dashboard-versions.ts";
+export * from "./dashboard-grafana.ts";
 export { sampleDashboard } from "./sample-dashboard.ts";

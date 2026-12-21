@@ -159,9 +159,9 @@ export const namesIn = (text: string): string[] => {
 /** The units of an interval, in milliseconds */
 const INTERVAL_UNITS: Readonly<Record<string, number>> = { ms: 1, s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 };
 
-/** This function gives the milliseconds of an interval text, for example 300000 for `5m`, or undefined. */
+/** This function gives the milliseconds of an interval text (a Grafana interval), for example 300000 for `5m`, or undefined. */
 export const intervalMs = (text: string): number | undefined => {
-  const match = /^(\d{1,6})(ms|s|m|h|d|w)$/.exec(text);
+  const match = /^(\d{1,9})(ms|s|m|h|d|w)$/.exec(text.trim());
   return match === null ? undefined : Number(match[1]) * (INTERVAL_UNITS[match[2] ?? ""] ?? 0);
 };
 

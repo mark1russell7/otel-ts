@@ -4,13 +4,18 @@
  * an input: a preset id or an absolute range. The time picker, the zone and the refresh choices of the views of the
  * page frame are not part of this entry. In the edit mode, the button "Edit" of a panel opens the panel editor. The
  * variables of the dashboard (the list `templating.list` of the JSON model of Grafana) show in a bar over the panels,
- * and their values go into the link as `var-<name>` keys.
+ * and their values go into the link as `var-<name>` keys. The mount of the manager of many dashboards takes a store
+ * adapter too. The manager has the list, the search, the folders, the tags, the stars and the import and export of
+ * Grafana JSON. It has the versions, the snapshots, the kiosk mode and the playlists too. A snapshot draws with
+ * `snapshotQuery`.
  */
 import { createTheme } from "@grafana/data";
 import { Alert, ThemeContext } from "@grafana/ui";
 import { StrictMode, useMemo, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { readDashboard, type Dashboard, type DashboardQuery, type PanelFailure, type VariableFailure } from "./dashboard.ts";
+import { DashboardManager } from "./dashboard-manager.tsx";
+import type { DashboardStore, StoreFailure } from "./dashboard-store.ts";
 import { DashboardView } from "./dashboard-view.tsx";
 import { rangeOf, type ThemeMode, type TimeRange } from "./model.ts";
 import { BOX_SIZING, colorsOf } from "./shared.ts";
@@ -39,6 +44,8 @@ export interface DashboardMountOptions {
   readonly onChange?: ((dashboard: Dashboard) => void) | undefined;
   /** True opens the dashboard in the edit mode */
   readonly editing?: boolean | undefined;
+  /** True shows only the panels and the rows, with no title bar, for a screen on a wall */
+  readonly kiosk?: boolean | undefined;
 }
 
 /** The props of the page of a dashboard */
@@ -84,6 +91,7 @@ export const DashboardPage = (props: DashboardPageProps): ReactNode => {
           onSearch={props.onSearch}
           now={props.now}
           editing={props.editing}
+          kiosk={props.kiosk}
         />
       </div>
     </ThemeContext.Provider>
@@ -101,6 +109,77 @@ export const mount = (element: Element, options: DashboardMountOptions): (() => 
   return () => root.unmount();
 };
 
+/** The options of the mount of the manager of many dashboards */
+export interface ManagerMountOptions {
+  /** The store adapter: the list, the load and the save of the dashboards, and the other parts that the store has */
+  readonly store: DashboardStore;
+  /** The function that answers each query of the panels. Its third argument has the `traceparent` of the call. */
+  readonly query: DashboardQuery;
+  /** The theme. The default is dark. */
+  readonly mode?: ThemeMode | undefined;
+  /** The time range: the id of a preset (`15m`, `1h`, `6h`, `24h` or `7d`) or an absolute range. The default is `1h`. */
+  readonly range?: string | TimeRange | undefined;
+  /** The uid of the dashboard to open first */
+  readonly open?: string | undefined;
+  /** The clock of a preset range, of the failure records and of the snapshots. The default is `Date.now`. */
+  readonly now?: (() => number) | undefined;
+  /** This function gives the `traceparent` of each call. The default is a new trace for each call. */
+  readonly traceparent?: (() => string) | undefined;
+  /** This function gets the record of each failed call of the store, of a panel or of a variable, for example to log it with its trace. */
+  readonly onFailure?: ((failure: StoreFailure | PanelFailure | VariableFailure) => void) | undefined;
+  /** This function gives the file of an export to the person. The default is a download in the browser. */
+  readonly download?: ((name: string, text: string) => void) | undefined;
+}
+
+/** The page of the manager of many dashboards: the theme, the root of the styles and the manager */
+export const DashboardManagerPage = (props: ManagerMountOptions): ReactNode => {
+  const mode = props.mode ?? "dark";
+  const theme = useMemo(() => createTheme({ colors: { mode } }), [mode]);
+  const range = useMemo((): TimeRange => {
+    const given = props.range;
+    if (typeof given === "object") return given;
+    return rangeOf(given ?? "1h", (props.now ?? Date.now)());
+  }, [props.range, props.now]);
+  const c = colorsOf(theme);
+  return (
+    <ThemeContext.Provider value={theme}>
+      <style>{BOX_SIZING}</style>
+      <div
+        data-otel-sink-ui=""
+        data-mode={mode}
+        style={{ background: c.canvas, color: c.text, fontFamily: theme.typography.fontFamily, fontSize: theme.typography.body.fontSize, minHeight: "100%", padding: 16 }}
+      >
+        <DashboardManager
+          store={props.store}
+          query={props.query}
+          theme={theme}
+          range={range}
+          rangeId={typeof props.range === "string" ? props.range : undefined}
+          open={props.open}
+          traceparent={props.traceparent}
+          now={props.now}
+          onFailure={props.onFailure}
+          download={props.download}
+        />
+      </div>
+    </ThemeContext.Provider>
+  );
+};
+
+/** This function renders the manager of many dashboards into `element` and gives the function that removes it. */
+export const mountManager = (element: Element, options: ManagerMountOptions): (() => void) => {
+  const root = createRoot(element);
+  root.render(
+    <StrictMode>
+      <DashboardManagerPage {...options} />
+    </StrictMode>,
+  );
+  return () => root.unmount();
+};
+
+export type { DashboardSave, DashboardStore, StoreCall, StoredDashboard, StoreFailure, StoreOperation } from "./dashboard-store.ts";
+export type { DashboardCard, DashboardFolder, LibraryPanel, Playlist, PlaylistItem, Snapshot, SnapshotAnswer } from "./dashboard-manage.ts";
+export { snapshotQuery } from "./dashboard-manage.ts";
 export type { Dashboard, DashboardItem, DashboardPanel, DashboardQuery, DashboardRow, PanelFailure, QueryCall, VariableFailure } from "./dashboard.ts";
 export type { AdhocFilter, DashboardVariable, VariableKind, VariableValue } from "./variables.ts";
 export type { PanelTypeId } from "./panel-types.ts";
