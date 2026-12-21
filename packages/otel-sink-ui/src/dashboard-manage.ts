@@ -92,7 +92,10 @@ export interface DashboardSearch {
   readonly tags?: readonly string[] | undefined;
   /** True gives only the dashboards with a star */
   readonly starred?: boolean | undefined;
-  /** The uid of a folder, or `general` for the dashboards with no folder. A folder search also finds the dashboards of its sub-folders. */
+  /**
+   * The uid of a folder, or `general` for the dashboards with no folder or with a folder that is not in the list. A
+   * folder search also finds the dashboards of its sub-folders.
+   */
   readonly folder?: string | undefined;
 }
 
@@ -116,7 +119,9 @@ export const matchesSearch = (card: DashboardCard, search: DashboardSearch, fold
   if (search.starred === true && !card.starred) return false;
   const path = folderPath(card.folder, folders);
   if (search.folder !== undefined && search.folder !== "") {
-    if (search.folder === GENERAL_FOLDER ? card.folder !== undefined : !path.some((folder) => folder.uid === search.folder) && card.folder !== search.folder) return false;
+    // A card of a folder that is not in the list is in "General", as in `groupCards`.
+    const general = card.folder === undefined || !folders.some((folder) => folder.uid === card.folder);
+    if (search.folder === GENERAL_FOLDER ? !general : !path.some((folder) => folder.uid === search.folder) && card.folder !== search.folder) return false;
   }
   if (search.tags !== undefined && !search.tags.every((tag) => card.tags.includes(tag.toLowerCase()))) return false;
   const words = (search.text ?? "").toLowerCase().split(/\s+/).filter((word) => word !== "");
@@ -341,12 +346,21 @@ export interface AnswerRecorder {
   readonly answers: () => Readonly<Record<string, SnapshotAnswer>>;
 }
 
-/** This function wraps a query function, so that it keeps the last answer of each panel. A failed call keeps nothing. */
+/**
+ * This function wraps a query function, so that it keeps the last answer of each panel. A failed call removes the
+ * answer that the panel had, so a snapshot does not show old data as the data of the time of the snapshot.
+ */
 export const recordAnswers = (query: DashboardQuery): AnswerRecorder => {
   const answers = new Map<string, SnapshotAnswer>();
   return {
     query: async (route, params, call) => {
-      const answer = await query(route, params, call);
+      let answer: unknown;
+      try {
+        answer = await query(route, params, call);
+      } catch (error) {
+        answers.delete(call.panel);
+        throw error;
+      }
       answers.set(call.panel, { route, params, answer });
       return answer;
     },

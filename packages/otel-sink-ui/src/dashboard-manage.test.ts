@@ -77,7 +77,8 @@ describe("tags, the search and the folders", () => {
     expect(uids(searchCards(CARDS, { tags: ["nodejs"] }, FOLDERS))).toEqual(["a", "c"]);
     expect(uids(searchCards(CARDS, { starred: true }, FOLDERS))).toEqual(["d", "a"]);
     expect(uids(searchCards(CARDS, { folder: "ops" }, FOLDERS))).toEqual(["a", "b"]);
-    expect(uids(searchCards(CARDS, { folder: "general" }, FOLDERS))).toEqual(["c"]);
+    // "Cart" is in a folder that is not in the list, so it is in "General", as in the groups of the list.
+    expect(uids(searchCards(CARDS, { folder: "general" }, FOLDERS))).toEqual(["d", "c"]);
     expect(uids(searchCards(CARDS, { text: "shop cart" }, FOLDERS))).toEqual(["d"]);
   });
 
@@ -97,6 +98,23 @@ describe("tags, the search and the folders", () => {
         expect(searchCards(cards, {}, FOLDERS)).toHaveLength(cards.length);
       }),
       { seed: seedOf("otel-sink-ui dashboard search"), numRuns: 200 },
+    );
+  });
+
+  it("finds the same dashboards in the folder search \"general\" as in the group \"General\"", () => {
+    const card = fc.record({
+      uid: fc.string({ minLength: 1, maxLength: 4 }),
+      title: fc.string({ maxLength: 10 }),
+      tags: fc.constant([]),
+      folder: fc.option(fc.constantFrom("ops", "ops-db", "team", "gone", "old"), { nil: undefined }),
+      starred: fc.boolean(),
+    });
+    fc.assert(
+      fc.property(fc.uniqueArray(card, { selector: (one) => one.uid, maxLength: 12 }), fc.subarray(FOLDERS), (cards, folders) => {
+        const group = groupCards(cards, folders).find((one) => one.id === "general")?.cards ?? [];
+        expect(uids(searchCards(cards, { folder: "general" }, folders))).toEqual(uids(group));
+      }),
+      { seed: seedOf("otel-sink-ui dashboard general folder"), numRuns: 200 },
     );
   });
 
@@ -199,6 +217,25 @@ describe("the snapshots", () => {
     expect(await replay("promql", {}, { traceparent: "y", panel: "busy" })).toEqual(JSON.parse(JSON.stringify(answer)));
     await expect(replay("promql", {}, { traceparent: "y", panel: "mean" })).rejects.toThrow("no data for this panel");
     expect(calls).toBe(1);
+  });
+
+  it("removes the answer of a panel when its next call fails, so a snapshot shows no old data", async () => {
+    let fail = false;
+    const query: DashboardQuery = async () => {
+      if (fail) throw new Error("The sink is down.");
+      return { rows: [1] };
+    };
+    const recorder = recordAnswers(query);
+    const params = { query: "up", start: "1", end: "2", step: "15" };
+    await recorder.query("promql", params, { traceparent: "x", panel: "busy" });
+    await recorder.query("promql", params, { traceparent: "x", panel: "mean" });
+    expect(Object.keys(recorder.answers()).sort()).toEqual(["busy", "mean"]);
+    fail = true;
+    await expect(recorder.query("promql", params, { traceparent: "x", panel: "busy" })).rejects.toThrow("The sink is down.");
+    expect(Object.keys(recorder.answers())).toEqual(["mean"]);
+    const snapshot = makeSnapshot({ dashboard: sample, range, answers: recorder.answers(), atMs: 5 });
+    if ("problem" in snapshot) throw new Error(snapshot.problem);
+    expect(snapshot.answers["busy"]).toBeUndefined();
   });
 
   it("refuses a snapshot that is too large, and tells its end", () => {
