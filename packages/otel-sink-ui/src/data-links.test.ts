@@ -91,14 +91,60 @@ describe("the templates of the links", () => {
 
 describe("the safe URLs", () => {
   it("keeps http, https, mailto and relative URLs", () => {
-    for (const url of ["https://github.com/o/r/pull/42", "HTTP://h/", "mailto:ops@example.test", "/d/api?x=1", "?tab=logs", "#top", "page.html"]) expect(safeUrl(url)).toBe(url);
+    for (const url of ["https://github.com/o/r/pull/42", "http://h/", "mailto:ops@example.test", "/d/api?x=1", "?tab=logs", "#top", "page.html"]) expect(safeUrl(url)).toBe(url);
     expect(safeUrl("  https://h/")).toBe("https://h/");
+    // An absolute URL is written as `URL.href`, as the sink writes it.
+    expect(safeUrl("HTTP://H")).toBe("http://h/");
   });
 
   it("refuses the other schemes, also with the tricks of a browser", () => {
     for (const url of ["javascript:alert(1)", " JavaScript:alert(1)", "java\tscript:alert(1)", "\u0001javascript:x", "data:text/html,<b>", "vbscript:x", "", "\n"]) {
       expect(safeUrl(url)).toBeUndefined();
     }
+  });
+
+  /**
+   * The inputs and the results of `safeUrl` of `@mark1russell7/otel-sink` (`annotations.ts`: `new URL`, the protocol
+   * `http:` or `https:`, the result `URL.href`, and null for the rest). Each pair is the result of that function for that
+   * input. A null is `undefined` here. The sink and this package must give one result for each absolute `http` or `https`
+   * URL, and refuse the same other schemes.
+   */
+  const SINK_RESULTS: readonly (readonly [string, string | null])[] = [
+    ["https://github.com/o/r/pull/42", "https://github.com/o/r/pull/42"],
+    ["HTTP://h/", "http://h/"],
+    ["HTTP://H", "http://h/"],
+    ["https://a.example/x?y=1", "https://a.example/x?y=1"],
+    ["  https://h/", "https://h/"],
+    ["https://h/ ", "https://h/"],
+    ["ht\ttp://h/x", "http://h/x"],
+    ["https://", null],
+    ["http:foo", "http://foo/"],
+    ["https:///x", "https://x/"],
+    ["https://a b/", null],
+    ["https://exa mple.test/", null],
+    ["https://h/${x}", "https://h/$%7Bx%7D"],
+    ["https://h/a b", "https://h/a%20b"],
+    ["https://h/%zz", "https://h/%zz"],
+    ["http://127.0.0.1:4731/a/", "http://127.0.0.1:4731/a/"],
+    ["https://u:p@h:8080/p#f", "https://u:p@h:8080/p#f"],
+    ["https://h/?q=1&r=\u00e9", "https://h/?q=1&r=%C3%A9"],
+    ["https://[::1]/", "https://[::1]/"],
+    ["javascript:alert(1)", null],
+    ["\tjavascript:x", null],
+    ["\u0001javascript:x", null],
+    ["data:text/html,x", null],
+    ["ftp://h/", null],
+    ["", null],
+    ["\n", null],
+  ];
+
+  it("gives the same result as the safe URL of the sink for each absolute http or https URL and each other scheme", () => {
+    for (const [input, sink] of SINK_RESULTS) expect(safeUrl(input), JSON.stringify(input)).toBe(sink ?? undefined);
+  });
+
+  it("differs from the sink only for a relative URL and a mailto URL, which the sink refuses and a link may use", () => {
+    expect(safeUrl("mailto:a@b.test")).toBe("mailto:a@b.test");
+    expect(safeUrl("/rel")).toBe("/rel");
   });
 
   it("gives no link for a value that makes an unsafe URL", () => {

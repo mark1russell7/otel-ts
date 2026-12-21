@@ -220,7 +220,7 @@ Each title, URL and query is a template. A template uses these variables:
 
 In a URL, the page encodes each value for a URL. The format `raw` (`${__value.raw:raw}`) writes the value as it is. In a
 query, the page writes each value as it is. A template keeps the text of an unknown variable, so a mistake shows in
-the link. The page shows no link for a URL with a scheme other than `http`, `https` and `mailto`.
+the link. The page shows no link for a URL with a scheme other than `http`, `https` and `mailto`. An absolute `http` or `https` URL must parse, and `safeUrl` gives its `URL.href`, as `safeUrl` of the sink does.
 
 A link with `explore` is an internal link. It opens a view of the page with a tab, a service and a query, and with the
 same time range. In a split view, an internal link opens in the pane that has the link, and the other pane stays. A page

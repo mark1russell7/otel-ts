@@ -163,20 +163,26 @@ export const linkText = (template: string, scope: TemplateScope, mode: FillMode)
     return mode === "url" ? encodeURIComponent(value) : value;
   });
 
-/** The schemes of an external link. A URL with no scheme is relative to the page. */
-const SAFE_SCHEMES = new Set(["http", "https", "mailto"]);
-
 /**
- * This function gives the URL of an external link when it is safe to open: a relative URL, or a URL with the scheme
- * `http`, `https` or `mailto`. It gives undefined for another scheme, for example `javascript`. The browser removes tabs
- * and line breaks of a URL, and spaces and control characters at its start, so the check removes them too.
+ * This function gives the URL of an external link when it is safe to open: a relative URL, a `mailto` URL, or a URL
+ * with the scheme `http` or `https`. It gives undefined for another scheme, for example `javascript`. The browser
+ * removes tabs and line breaks of a URL, and spaces and control characters at its start, so the check removes them too.
+ * An absolute `http` or `https` URL follows the rule of `safeUrl` of `@mark1russell7/otel-sink`: the URL must parse,
+ * and the result is `URL.href`. A relative URL and a `mailto` URL are the only extra cases of this function.
  */
 export const safeUrl = (url: string): string | undefined => {
   // eslint-disable-next-line no-control-regex
   const clean = url.replace(/[\t\n\r]/g, "").replace(/^[\u0000-\u0020]+/, "");
   if (clean === "") return undefined;
-  const scheme = /^([A-Za-z][A-Za-z0-9+.-]*):/.exec(clean)?.[1];
-  return scheme === undefined || SAFE_SCHEMES.has(scheme.toLowerCase()) ? clean : undefined;
+  const scheme = /^([A-Za-z][A-Za-z0-9+.-]*):/.exec(clean)?.[1]?.toLowerCase();
+  if (scheme === undefined || scheme === "mailto") return clean;
+  if (scheme !== "http" && scheme !== "https") return undefined;
+  try {
+    const parsed = new URL(clean);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : undefined;
+  } catch {
+    return undefined;
+  }
 };
 
 /** This function adds keys to the query of a URL, before its fragment. Each key and value is percent-encoded. */
