@@ -130,6 +130,29 @@ describe("the panel editor", () => {
     }
   });
 
+  it("applies a query text that the person typed and did not run, also after a change of the part", async () => {
+    const changes: Dashboard[] = [];
+    const remove = render({ query: sampleQuery(NOW), dashboard: DASHBOARD, editing: true, onChange: (d) => changes.push(d), now: () => NOW });
+    try {
+      await click(await until(() => document.querySelector<HTMLElement>('button[aria-label="Edit panel Busy"]'), "the button Edit"));
+      const editor = await until(() => document.querySelector<HTMLElement>('[data-view="panel-editor"]'), "the editor");
+      expect(byText("Apply", editor)?.hasAttribute("disabled")).toBe(true);
+      await type(await until(() => editor.querySelector<HTMLTextAreaElement>('textarea[aria-label="Query"]'), "the query box"), "avg(nodejs_eventloop_utilization)");
+      expect(byText("Apply", editor)?.hasAttribute("disabled")).toBe(false);
+
+      // The text stays when the person goes to another part and comes back.
+      await click(await until(() => byText("Field", editor), "the tab Field"));
+      await click(await until(() => byText("Query", editor), "the tab Query"));
+      expect((await until(() => editor.querySelector<HTMLTextAreaElement>('textarea[aria-label="Query"]'), "the query box")).value).toBe("avg(nodejs_eventloop_utilization)");
+
+      await click(await until(() => byText("Apply", editor), "the button Apply"));
+      await until(() => document.querySelector('[data-panel="p"][data-state="done"]'), "the dashboard again");
+      expect(changes.at(-1)?.panels[0]).toMatchObject({ id: "p", query: { lang: "promql", text: "avg(nodejs_eventloop_utilization)" } });
+    } finally {
+      remove();
+    }
+  });
+
   it("closes with Discard and gives no change", async () => {
     const changes: Dashboard[] = [];
     const remove = render({ query: sampleQuery(NOW), dashboard: DASHBOARD, editing: true, onChange: (d) => changes.push(d), now: () => NOW });

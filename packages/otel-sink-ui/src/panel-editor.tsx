@@ -8,7 +8,7 @@
 import type { GrafanaTheme2 } from "@grafana/data";
 import { Alert, Button, Checkbox, Field, IconButton, Input, RadioButtonGroup, Switch, Tab, TabsBar, TextArea } from "@grafana/ui";
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import type { DashboardPanel, DashboardQuery, PanelFailure } from "./dashboard.ts";
+import type { DashboardPanel, DashboardQuery, PanelFailure, PanelQuery } from "./dashboard.ts";
 import { changeType } from "./dashboard.ts";
 import { PanelBox, panelHeightPx } from "./dashboard-view.tsx";
 import {
@@ -78,16 +78,28 @@ const PREVIEW_UNITS = 9;
 
 const ignore = (): void => undefined;
 
+/** This function gives the draft with the query text that the person typed. A blank text does not replace the query of the draft. */
+const withTypedQuery = (draft: DashboardPanel, typed: PanelQuery | undefined): DashboardPanel =>
+  typed === undefined || typed.text.trim() === "" || (typed.lang === draft.query?.lang && typed.text === draft.query.text) ? draft : { ...draft, query: typed };
+
 /** The panel editor */
 export const PanelEditor = (props: PanelEditorProps): ReactNode => {
   const { theme } = props;
   const [draft, setDraft] = useState(() => editablePanel(props.panel));
+  // The query text that the person typed and did not run yet. The preview draws the draft, and "Apply" also keeps this text.
+  const [typed, setTyped] = useState<PanelQuery | undefined>(undefined);
   const [tab, setTab] = useState<EditorTab>(props.tab ?? "query");
   const [reload, setReload] = useState(0);
   const [ref, width] = useWidth();
   const c = colorsOf(theme);
   const narrow = width > 0 && width < 769;
-  const changed = JSON.stringify(draft) !== JSON.stringify(editablePanel(props.panel));
+  const applied = withTypedQuery(draft, typed);
+  const changed = JSON.stringify(applied) !== JSON.stringify(editablePanel(props.panel));
+  /** This function puts a new draft that has its own query, so the typed text goes. */
+  const replace = (panel: DashboardPanel): void => {
+    setTyped(undefined);
+    setDraft(panel);
+  };
   return (
     <div ref={ref} data-view="panel-editor" role="region" aria-label={`Edit panel ${props.panel.title || props.panel.id}`} style={{ display: "grid", gap: 8 }}>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
@@ -98,7 +110,7 @@ export const PanelEditor = (props: PanelEditorProps): ReactNode => {
         <Button size="sm" variant="secondary" fill="outline" onClick={props.onDiscard}>
           Discard
         </Button>
-        <Button size="sm" variant="primary" icon="check" disabled={!changed} onClick={() => props.onApply(draft)}>
+        <Button size="sm" variant="primary" icon="check" disabled={!changed} onClick={() => props.onApply(applied)}>
           Apply
         </Button>
       </div>
@@ -128,7 +140,7 @@ export const PanelEditor = (props: PanelEditorProps): ReactNode => {
         ))}
       </TabsBar>
       <div data-part={tab} style={{ display: "grid", gap: 8, padding: "4px 0", borderTop: `1px solid ${c.border}` }}>
-        {tab === "query" ? <QueryPart panel={draft} theme={theme} onChange={setDraft} /> : null}
+        {tab === "query" ? <QueryPart panel={draft} typed={typed} theme={theme} onType={setTyped} onChange={replace} /> : null}
         {tab === "transform" ? <TransformPart panel={draft} theme={theme} onChange={setDraft} /> : null}
         {tab === "panel" ? <PanelPart panel={draft} onChange={setDraft} /> : null}
         {tab === "field" ? <FieldPart panel={draft} onChange={setDraft} /> : null}
@@ -136,7 +148,7 @@ export const PanelEditor = (props: PanelEditorProps): ReactNode => {
         {tab === "mappings" ? <MappingsPart panel={draft} theme={theme} onChange={setDraft} /> : null}
         {tab === "overrides" ? <OverridesPart panel={draft} theme={theme} onChange={setDraft} /> : null}
         {tab === "legend" ? <LegendPart panel={draft} onChange={setDraft} /> : null}
-        {tab === "json" ? <JsonPart panel={draft} theme={theme} onChange={setDraft} /> : null}
+        {tab === "json" ? <JsonPart panel={applied} theme={theme} onChange={replace} /> : null}
       </div>
     </div>
   );
@@ -172,12 +184,19 @@ const Choice = ({ label, value, values, names, theme, onPick, empty }: { readonl
 /** This function reads the text of a number input: a number, or undefined for an empty text or a text that is not a number. */
 const numberOrUndefined = (text: string): number | undefined => (text.trim() === "" || !Number.isFinite(Number(text)) ? undefined : Number(text));
 
+interface QueryPartProps extends ThemedPartProps {
+  /** The query text that the person typed and did not run yet */
+  readonly typed: PanelQuery | undefined;
+  /** This function gets the query at each key, so "Apply" keeps a text that the person did not run. */
+  readonly onType: (query: PanelQuery) => void;
+}
+
 /** The query part: the language, the text with its checks, and the example queries */
-const QueryPart = ({ panel, theme, onChange }: ThemedPartProps): ReactNode => {
+const QueryPart = ({ panel, typed, theme, onType, onChange }: QueryPartProps): ReactNode => {
   const data = panelType(panel.type).data;
   const langs: readonly QueryLang[] = data === "traces" ? ["traceql"] : data === "logs" ? ["logql"] : data === "series" ? ["promql", "logql"] : [];
-  const [lang, setLang] = useState<QueryLang>(panel.query?.lang ?? langs[0] ?? "promql");
-  const [text, setText] = useState(panel.query?.text ?? "");
+  const [lang, setLang] = useState<QueryLang>(typed?.lang ?? panel.query?.lang ?? langs[0] ?? "promql");
+  const [text, setText] = useState(typed?.text ?? panel.query?.text ?? "");
   const problems = useMemo(() => (text.trim() === "" ? [] : checkQuery(lang, text)), [lang, text]);
   if (langs.length === 0) return <p style={{ margin: 0 }}>{`A ${panelType(panel.type).name} panel has no query.`}</p>;
   const run = (nextLang: QueryLang, nextText: string): void => onChange({ ...panel, query: { lang: nextLang, text: nextText } });
@@ -195,14 +214,18 @@ const QueryPart = ({ panel, theme, onChange }: ThemedPartProps): ReactNode => {
           }}
         />
       ) : null}
-      <Field label={LANG_TITLES[lang]} description="A query names a variable of the dashboard as $name. Press Ctrl+Enter or Run query to draw the preview.">
+      <Field label={LANG_TITLES[lang]} description="A query names a variable of the dashboard as $name. Press Ctrl+Enter or Run query to draw the preview. Apply also keeps a text that you did not run.">
         <TextArea
           aria-label="Query"
           rows={3}
           value={text}
           spellCheck={false}
           style={{ fontFamily: theme.typography.fontFamilyMonospace }}
-          onChange={(event) => setText(event.currentTarget.value)}
+          onChange={(event) => {
+            const next = event.currentTarget.value;
+            setText(next);
+            onType({ lang, text: next });
+          }}
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
               event.preventDefault();
