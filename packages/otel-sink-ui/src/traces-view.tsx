@@ -31,9 +31,11 @@ import {
   type WaterfallRow,
 } from "./traces.ts";
 import { attributeEntries, countText, scopeText, severityName, type LogRow, type SavedView, type SinkQuery, type TimeRange } from "./model.ts";
-import { DetailHeading, LinkTo, Pairs, ResourceBlock, type Pair } from "./details.tsx";
+import { DetailHeading, LinkTo, Pairs, RelatedButtons, ResourceBlock, type Pair } from "./details.tsx";
 import { colorsOf, timeText, useLoad, usePages, useWidth } from "./shared.ts";
 import { OlderButton } from "./older-button.tsx";
+import { spanLogsLink, spanSignalLink, traceLogsLink } from "./correlations.ts";
+import type { ViewLink } from "./link.ts";
 import { ShapeView } from "./shape-view.tsx";
 import { TraceqlView } from "./traceql-view.tsx";
 
@@ -72,6 +74,8 @@ interface TracesProps {
   readonly onTrace: (traceId: string | undefined, spanId?: string) => void;
   /** The span whose details are open first */
   readonly span?: string | undefined;
+  /** This function opens the view of a link: the logs, the metrics or the profiles of a trace or a span */
+  readonly onOpen?: ((link: ViewLink) => void) | undefined;
 }
 
 const SAVED_VIEWS: { readonly label: string; readonly value: SavedView }[] = [
@@ -261,7 +265,7 @@ const TraceLine = ({ row, longest, theme, narrow, color, onOpen, children }: Tra
 const NO_CHECKS: ReadonlyMap<string, boolean> = new Map();
 
 /** One trace: its header, its waterfall, the details of the open span and the links into the trace */
-const TraceDetailView = ({ query, theme, reload, traceId, onTrace, span: firstSpan }: TracesProps & { readonly traceId: string }): ReactNode => {
+const TraceDetailView = ({ query, theme, reload, traceId, onTrace, span: firstSpan, onOpen }: TracesProps & { readonly traceId: string }): ReactNode => {
   const load = useLoad(async () => readTrace(await query("trace", { id: traceId })), [query, traceId, reload]);
   const [open, setOpen] = useState<string | undefined>(firstSpan);
   const [ref, width] = useWidth();
@@ -282,6 +286,7 @@ const TraceDetailView = ({ query, theme, reload, traceId, onTrace, span: firstSp
   const c = colorsOf(theme);
   const root = fall.rows[0]?.span;
   const failed = spans.filter((s) => s.status === SPAN_STATUS.error).length;
+  const startMs = spans.length === 0 ? 0 : Math.min(...spans.map((s) => s.startMs));
   /** This function opens the target of a link: a span of this trace in place, or another trace with its span open. */
   const follow = (toTrace: string, toSpan: string): void => {
     if (toTrace.toLowerCase() !== traceId.toLowerCase()) return onTrace(toTrace.toLowerCase(), toSpan);
@@ -305,6 +310,11 @@ const TraceDetailView = ({ query, theme, reload, traceId, onTrace, span: firstSp
             {durationText(fall.durationMs)} · {spans.length} spans · {colors.size} services{failed > 0 ? ` · ${failed} failed` : ""}
             {linkedBy.length > 0 ? ` · linked by ${linkedBy.length}` : ""}
           </span>
+        ) : null}
+        {onOpen !== undefined && spans.length > 0 ? (
+          <Button size="sm" variant="secondary" icon="align-left" onClick={() => onOpen(traceLogsLink({ traceId, startMs, durationMs: fall.durationMs }))} title="The log records of this trace, of each service">
+            Logs
+          </Button>
         ) : null}
       </div>
       {load.state === "loading" ? <span style={{ color: c.muted }}>Loading…</span> : null}
@@ -331,6 +341,7 @@ const TraceDetailView = ({ query, theme, reload, traceId, onTrace, span: firstSp
               here={here}
               stored={stored}
               onFollow={follow}
+              onOpen={onOpen}
             />
           ))}
         </div>
@@ -372,6 +383,7 @@ interface SpanLineProps extends LinkProps {
   /** This function opens the details of the span, and does not close them */
   readonly onShow: () => void;
   readonly logs: readonly LogRow[];
+  readonly onOpen?: ((link: ViewLink) => void) | undefined;
 }
 
 /** The most event marks on the bar of one span. The details list each event. */
@@ -385,7 +397,7 @@ const eventText = (event: SpanEvent, span: SpanRow): string => `${event.name || 
  * details when it is open. The name is the button that opens the details. Each mark is a button too: a pointer or the
  * focus shows its name and time, and a press opens the details with the list of the events.
  */
-const SpanLine = ({ row, theme, narrow, color, open, onToggle, onShow, logs, here, stored, onFollow }: SpanLineProps): ReactNode => {
+const SpanLine = ({ row, theme, narrow, color, open, onToggle, onShow, logs, here, stored, onFollow, onOpen }: SpanLineProps): ReactNode => {
   const c = colorsOf(theme);
   const { span } = row;
   const failed = span.status === SPAN_STATUS.error;
@@ -460,7 +472,7 @@ const SpanLine = ({ row, theme, narrow, color, open, onToggle, onShow, logs, her
           ))}
         </span>
       </div>
-      {open ? <SpanDetails span={span} offsetMs={row.offsetMs} theme={theme} narrow={narrow} logs={logs} here={here} stored={stored} onFollow={onFollow} /> : null}
+      {open ? <SpanDetails span={span} offsetMs={row.offsetMs} theme={theme} narrow={narrow} logs={logs} here={here} stored={stored} onFollow={onFollow} onOpen={onOpen} /> : null}
     </div>
   );
 };
@@ -486,6 +498,7 @@ interface DetailsProps extends LinkProps {
   readonly theme: GrafanaTheme2;
   readonly narrow: boolean;
   readonly logs: readonly LogRow[];
+  readonly onOpen?: ((link: ViewLink) => void) | undefined;
 }
 
 /** The style of a list of the details: one item for each row, with no marks */
@@ -494,9 +507,10 @@ const LIST: CSSProperties = { listStyle: "none", margin: 0, padding: 0, display:
 /**
  * The details of one span: its times, ids, status message and scope, its attributes, its resource, its events, its
  * links and its log records. A span from a sink before 0.4.10 has no resource, no scope, no events and no links: these
- * parts do not show.
+ * parts do not show. The buttons at the end open the logs of the span in the logs view, and the metrics and the
+ * profiles of its service at its time.
  */
-const SpanDetails = ({ span, offsetMs, theme, narrow, logs, here, stored, onFollow }: DetailsProps): ReactNode => {
+const SpanDetails = ({ span, offsetMs, theme, narrow, logs, here, stored, onFollow, onOpen }: DetailsProps): ReactNode => {
   const c = colorsOf(theme);
   const facts: Pair[] = [
     ["Service", span.service],
@@ -558,6 +572,19 @@ const SpanDetails = ({ span, offsetMs, theme, narrow, logs, here, stored, onFoll
         </ol>
       ) : (
         <span style={{ color: c.muted }}>No log records of this span.</span>
+      )}
+      {onOpen === undefined ? null : (
+        <RelatedButtons label="Signals of the span">
+          <Button size="sm" variant="secondary" icon="align-left" onClick={() => onOpen(spanLogsLink(span))} title={`The log records of ${span.service} with the trace id of this span, at its time`}>
+            Logs
+          </Button>
+          <Button size="sm" variant="secondary" icon="graph-bar" onClick={() => onOpen(spanSignalLink(span, "metrics"))} title={`The metrics of ${span.service} at the time of this span`}>
+            Metrics
+          </Button>
+          <Button size="sm" variant="secondary" icon="fire" onClick={() => onOpen(spanSignalLink(span, "profiles"))} title={`The profiles of ${span.service} at the time of this span`}>
+            Profiles
+          </Button>
+        </RelatedButtons>
       )}
     </div>
   );

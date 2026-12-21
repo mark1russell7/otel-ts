@@ -165,3 +165,10 @@ export const LinkButton = ({ theme, onClick, children, title, expanded }: LinkBu
     {children}
   </button>
 );
+
+/** A row of buttons that open the other signals of a record or a span */
+export const RelatedButtons = ({ label, children }: { readonly label: string; readonly children: ReactNode }): ReactNode => (
+  <div role="group" aria-label={label} data-testid="related" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+    {children}
+  </div>
+);

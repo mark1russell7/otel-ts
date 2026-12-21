@@ -30,7 +30,7 @@ import {
 import { colorsOf, timeText, useLoad, usePages, useTail, useWidth } from "./shared.ts";
 import { OlderButton } from "./older-button.tsx";
 import { TAIL_CAP } from "./tail.ts";
-import { FilterValue, LinkButton, Pairs, ResourceBlock, type Pair } from "./details.tsx";
+import { FilterValue, LinkButton, Pairs, RelatedButtons, ResourceBlock, type Pair } from "./details.tsx";
 import { attributeLabel, filterValue, resourceLabel, withLabelFilter, type LabelFilter } from "./log-filter.ts";
 import { LogqlView } from "./logql-view.tsx";
 import { DEFAULT_LOG_OPTIONS, logEntries, type LogOptions } from "./log-options.ts";
@@ -40,6 +40,7 @@ import { queryLog } from "./inspector.ts";
 import { ProfilesView } from "./profiles-view.tsx";
 import { MetricsView } from "./metrics-view.tsx";
 import { linkSearch, type ViewLink } from "./link.ts";
+import { DEFAULT_DERIVED_FIELDS, derivedLinks, logSignalLink, recordTrace, type DerivedField } from "./correlations.ts";
 import { firstSaved, firstTab } from "./start.ts";
 import { TracesView } from "./traces-view.tsx";
 import { RangeControls } from "./range-controls.tsx";
@@ -79,6 +80,11 @@ export interface AppProps {
   readonly to?: number | undefined;
   /** This function gets the view of the page as a link: first, and then after each change of the view. */
   readonly onLink?: ((link: ViewLink) => void) | undefined;
+  /**
+   * The derived fields of the log records: each one turns a match in a body into a link. The default finds a trace id
+   * after `trace_id=` or `traceId:` in a body. An empty list turns them off.
+   */
+  readonly derivedFields?: readonly DerivedField[] | undefined;
 }
 
 const TABS: readonly { readonly id: TabId; readonly label: string }[] = [
@@ -161,6 +167,9 @@ interface LogsProps {
   readonly onOptions: (options: LogOptions) => void;
   /** True when the range is absolute. The live tail reads the newest records, so it is off. */
   readonly fixed: boolean;
+  /** This function opens the view of a link: the metrics or the profiles of a record */
+  readonly onOpen: (link: ViewLink) => void;
+  readonly derivedFields: readonly DerivedField[];
 }
 
 /** The modes of the logs view: the filters, or one LogQL query */
@@ -195,7 +204,19 @@ const LogsView = (props: LogsProps): ReactNode => {
   };
   const modeSwitch = <RadioButtonGroup aria-label="Query mode" options={[...LOG_MODES]} value={mode} onChange={setMode} size="sm" />;
   const logList = (rows: readonly LogRow[], range: TimeRange = props.range): ReactNode => (
-    <LogRecords rows={rows} range={range} theme={props.theme} width={width} narrow={narrow} onTrace={props.onTrace} onFilter={addFilter} options={props.options} onOptions={props.onOptions} />
+    <LogRecords
+      rows={rows}
+      range={range}
+      theme={props.theme}
+      width={width}
+      narrow={narrow}
+      onTrace={props.onTrace}
+      onFilter={addFilter}
+      options={props.options}
+      onOptions={props.onOptions}
+      onOpen={props.onOpen}
+      derivedFields={props.derivedFields}
+    />
   );
   return (
     <div ref={ref} data-view="logs">
@@ -298,13 +319,15 @@ interface RecordsProps {
   readonly onFilter: (filter: LabelFilter) => void;
   readonly options: LogOptions;
   readonly onOptions: (options: LogOptions) => void;
+  readonly onOpen: (link: ViewLink) => void;
+  readonly derivedFields: readonly DerivedField[];
 }
 
 /**
  * The log volume, the display options and the list of the records. The filter mode and the LogQL mode show their
  * records with it. The log volume counts each record, also with dedup.
  */
-const LogRecords = ({ rows, range, theme, width, narrow, onTrace, onFilter, options, onOptions }: RecordsProps): ReactNode => {
+const LogRecords = ({ rows, range, theme, width, narrow, onTrace, onFilter, options, onOptions, onOpen, derivedFields }: RecordsProps): ReactNode => {
   const onRange = useContext(ChartRangeContext);
   const buckets = narrow ? 24 : 60;
   const frames = useMemo(() => volumeFrame(rows, range, theme, buckets), [rows, range, theme, buckets]);
@@ -341,7 +364,7 @@ const LogRecords = ({ rows, range, theme, width, narrow, onTrace, onFilter, opti
       {rows.length > 0 ? <LogOptionsBar options={options} onChange={onOptions} /> : null}
       <ol style={{ listStyle: "none", margin: "12px 0 0", padding: 0, fontSize: theme.typography.bodySmall.fontSize }} aria-label="Log records">
         {entries.map(({ row, count }, i) => (
-          <LogLine key={`${row.timeMs}-${i}`} row={row} count={count} options={options} theme={theme} narrow={narrow} onTrace={onTrace} onFilter={onFilter} />
+          <LogLine key={`${row.timeMs}-${i}`} row={row} count={count} options={options} theme={theme} narrow={narrow} onTrace={onTrace} onFilter={onFilter} onOpen={onOpen} derivedFields={derivedFields} />
         ))}
       </ol>
     </>
@@ -354,6 +377,8 @@ interface DetailsProps {
   readonly narrow: boolean;
   readonly onTrace: (traceId: string, spanId?: string) => void;
   readonly onFilter: (filter: LabelFilter) => void;
+  readonly onOpen: (link: ViewLink) => void;
+  readonly derivedFields: readonly DerivedField[];
 }
 
 interface LineProps extends DetailsProps {
@@ -368,14 +393,15 @@ const lineColumns = (narrow: boolean, time: boolean): string =>
 
 /**
  * One line of the list: the time, the level, the service, the body and the link to its trace. The body is a button
- * that opens the details of the record. A line of more than one record shows their count before the body.
+ * that opens the details of the record. A line of more than one record shows their count before the body. A record
+ * with no trace id opens the first trace that a derived field finds in its body.
  */
-const LogLine = ({ row, count, options, theme, narrow, onTrace, onFilter }: LineProps): ReactNode => {
+const LogLine = ({ row, count, options, theme, narrow, onTrace, onFilter, onOpen, derivedFields }: LineProps): ReactNode => {
   const [open, setOpen] = useState(false);
   const level = levelOf(row.severity)?.name ?? "UNSET";
   const bar = theme.visualization.getColorByName(LEVEL_COLORS[level] ?? "text");
   const grid: CSSProperties = { display: "grid", gridTemplateColumns: lineColumns(narrow, options.time), gap: narrow ? "2px 8px" : 12, alignItems: "center" };
-  const traceId = row.traceId;
+  const traceId = useMemo(() => recordTrace(row, derivedFields) ?? null, [row, derivedFields]);
   return (
     <li
       data-severity={level}
@@ -421,7 +447,7 @@ const LogLine = ({ row, count, options, theme, narrow, onTrace, onFilter }: Line
           Trace
         </Button>
       )}
-      {open ? <LogDetails row={row} theme={theme} narrow={narrow} onTrace={onTrace} onFilter={onFilter} /> : null}
+      {open ? <LogDetails row={row} theme={theme} narrow={narrow} onTrace={onTrace} onFilter={onFilter} onOpen={onOpen} derivedFields={derivedFields} /> : null}
     </li>
   );
 };
@@ -430,9 +456,10 @@ const LogLine = ({ row, count, options, theme, narrow, onTrace, onFilter }: Line
  * The details of one log record: its time, its service and level, its trace id and span id (each opens the trace), its
  * scope, its attributes and its resource. A record from a sink before 0.4.10 has no resource and no scope. The service,
  * each attribute that a sink reads as a label, and the service of the resource have the buttons "filter for" and
- * "filter out".
+ * "filter out". The links of the derived fields follow, and then the buttons to the metrics and the profiles of the
+ * service at the time of the record.
  */
-const LogDetails = ({ row, theme, narrow, onTrace, onFilter }: DetailsProps): ReactNode => {
+const LogDetails = ({ row, theme, narrow, onTrace, onFilter, onOpen, derivedFields }: DetailsProps): ReactNode => {
   const { traceId, spanId } = row;
   const keys = Object.keys(row.attributes);
   /** The value of a key with its filter buttons, when a label reads it. Else the text of the value. */
@@ -471,11 +498,42 @@ const LogDetails = ({ row, theme, narrow, onTrace, onFilter }: DetailsProps): Re
     <div data-testid="log-details" style={{ gridColumn: "1 / -1", display: "grid", gap: 8, padding: "4px 0 8px" }}>
       <Pairs pairs={pairs} theme={theme} narrow={narrow} label="Details of the record" />
       <ResourceBlock resource={row.resource} theme={theme} narrow={narrow} renderValue={(key, text) => filtered(key, text, resourceLabel(key), text)} />
+      <DerivedLinks row={row} fields={derivedFields} theme={theme} narrow={narrow} onTrace={onTrace} />
+      <RelatedButtons label="Signals of the record">
+        <Button size="sm" variant="secondary" icon="graph-bar" onClick={() => onOpen(logSignalLink(row, "metrics"))} title={`The metrics of ${row.service} at the time of the record`}>
+          Metrics
+        </Button>
+        <Button size="sm" variant="secondary" icon="fire" onClick={() => onOpen(logSignalLink(row, "profiles"))} title={`The profiles of ${row.service} at the time of the record`}>
+          Profiles
+        </Button>
+      </RelatedButtons>
     </div>
   );
 };
 
-/** The tab of a view that comes in a next version */
+/** The links of the derived fields of a record: a trace link opens the trace, and an outside link opens a new tab. */
+const DerivedLinks = ({ row, fields, theme, narrow, onTrace }: { readonly row: LogRow; readonly fields: readonly DerivedField[]; readonly theme: GrafanaTheme2; readonly narrow: boolean; readonly onTrace: (traceId: string) => void }): ReactNode => {
+  const links = useMemo(() => derivedLinks(row.body, fields), [row.body, fields]);
+  if (links.length === 0) return null;
+  const pairs: Pair[] = links.map((link): Pair => [
+    link.name,
+    link.trace !== undefined ? (
+      <LinkButton theme={theme} onClick={() => onTrace(link.trace!)} title={`Open trace ${link.trace}`}>
+        {link.value}
+      </LinkButton>
+    ) : (
+      <a href={link.href} target="_blank" rel="noopener noreferrer" style={{ color: colorsOf(theme).link }}>
+        {link.value}
+      </a>
+    ),
+  ]);
+  return (
+    <div data-testid="derived-links">
+      <Pairs pairs={pairs} theme={theme} narrow={narrow} label="Links of the record" />
+    </div>
+  );
+};
+
 /**
  * The parts of the global styles of Grafana that @grafana/ui assumes, only inside the root of the views. The first is
  * border-box sizing. The second makes buttons take the text color of their parent: the legend items are buttons.
@@ -489,7 +547,7 @@ const BOX_SIZING = [
 
 /** The page: the frame and the selected view */
 export const App = (props: AppProps): ReactNode => {
-  const { query: pageQuery, mode: initialMode = "dark", now = Date.now, tab: initialTab, trace, saved, span, logql, promql, traceql, onLink } = props;
+  const { query: pageQuery, mode: initialMode = "dark", now = Date.now, tab: initialTab, trace, saved, span, logql, promql, traceql, onLink, derivedFields = DEFAULT_DERIVED_FIELDS } = props;
   // Each view reads through this log, so the inspector has the queries from before it opens. The panel alone reads the
   // records: a new record does not draw the page again.
   const log = useMemo(() => queryLog(pageQuery), [pageQuery]);
@@ -553,6 +611,18 @@ export const App = (props: AppProps): ReactNode => {
   const openTrace = (id: string, spanId?: string): void => {
     setTarget({ traceId: id, span: spanId });
     setTab("traces");
+  };
+  /**
+   * This function opens the view of a link from one signal to another: its tab, its service (all services when it has
+   * none), its absolute range, its LogQL query and its trace. The other parts of the view stay.
+   */
+  const openLink = (to: ViewLink): void => {
+    if (to.tab !== undefined) setTab(to.tab);
+    setService(to.service ?? "");
+    if (to.from !== undefined && to.to !== undefined && to.to > to.from) setAbsolute({ fromMs: to.from, toMs: to.to });
+    if (to.logql !== undefined) setLogsQuery(to.logql);
+    if (to.promql !== undefined) setMetricsQuery(to.promql);
+    if (to.trace !== undefined) setTarget({ traceId: to.trace, span: to.span });
   };
   return (
     <ThemeContext.Provider value={theme}>
@@ -624,7 +694,7 @@ export const App = (props: AppProps): ReactNode => {
           ))}
         </TabsBar>
         {inspect ? <Inspector log={log} theme={theme} /> : null}
-        {tab === "logs" ? <LogsView query={query} range={range} service={service} theme={theme} reload={reload} onTrace={openTrace} logql={logsQuery} onLogql={setLogsQuery} options={logOptions} onOptions={setLogOptions} fixed={fixed} /> : null}
+        {tab === "logs" ? <LogsView query={query} range={range} service={service} theme={theme} reload={reload} onTrace={openTrace} logql={logsQuery} onLogql={setLogsQuery} options={logOptions} onOptions={setLogOptions} fixed={fixed} onOpen={openLink} derivedFields={derivedFields} /> : null}
         {tab === "traces" ? (
           <TracesView
             query={query}
@@ -640,9 +710,10 @@ export const App = (props: AppProps): ReactNode => {
             traceId={target.traceId}
             span={target.span}
             onTrace={(id, spanId) => setTarget({ traceId: id, span: spanId })}
+            onOpen={openLink}
           />
         ) : null}
-        {tab === "metrics" ? <MetricsView query={query} range={range} service={service} theme={theme} reload={reload} first={metricsQuery} onRun={setMetricsQuery} /> : null}
+        {tab === "metrics" ? <MetricsView query={query} range={range} service={service} theme={theme} reload={reload} first={metricsQuery} onRun={setMetricsQuery} onOpen={openLink} /> : null}
         {tab === "profiles" ? <ProfilesView query={query} range={range} service={service} theme={theme} reload={reload} /> : null}
         </ChartRangeContext.Provider>
       </div>

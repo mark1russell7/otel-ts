@@ -5,7 +5,7 @@
  * chart are the parts of `query-parts.tsx`, which the LogQL mode of the logs view also uses.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
-import { Alert, Combobox } from "@grafana/ui";
+import { Alert, Button, Combobox } from "@grafana/ui";
 import { useMemo, type ReactNode } from "react";
 import {
   histogramQueries,
@@ -20,9 +20,11 @@ import {
   readPromql,
   type MetricName,
 } from "./metrics.ts";
-import type { SeriesResult, SinkQuery, TimeRange } from "./model.ts";
+import type { SeriesResult, SeriesRow, SinkQuery, TimeRange } from "./model.ts";
 import { QueryBox, QueryButtons, SeriesChart, seriesCountText, useQueryBox } from "./query-parts.tsx";
 import { colorsOf, useLoad, useWidth } from "./shared.ts";
+import { seriesLink, seriesService } from "./correlations.ts";
+import type { ViewLink } from "./link.ts";
 
 interface MetricsProps {
   readonly query: SinkQuery;
@@ -34,13 +36,15 @@ interface MetricsProps {
   readonly first?: string | undefined;
   /** This function gets each query that runs, so the page keeps it when its tab changes */
   readonly onRun?: ((text: string) => void) | undefined;
+  /** This function opens the view of a link: the traces or the logs of the service of a series near its largest value */
+  readonly onOpen?: ((link: ViewLink) => void) | undefined;
 }
 
 /** The metric names before their load ends: one list, so the options do not change at each render */
 const NO_METRICS: readonly MetricName[] = [];
 
 /** The metrics view: the metric picker, the PromQL box and the series of the answer */
-export const MetricsView = ({ query, range, service, theme, reload, first, onRun }: MetricsProps): ReactNode => {
+export const MetricsView = ({ query, range, service, theme, reload, first, onRun, onOpen }: MetricsProps): ReactNode => {
   const [ref, width] = useWidth();
   const narrow = width > 0 && width < 640;
   const box = useQueryBox(first, onRun);
@@ -57,6 +61,24 @@ export const MetricsView = ({ query, range, service, theme, reload, first, onRun
   const picked = metricOfQuery(metrics, box.run.text);
   const c = colorsOf(theme);
   const result = load.state === "done" ? load.data : null;
+  /** The buttons of a series: the traces and the logs of its service near its largest value */
+  const signals = (series: SeriesRow): ReactNode => {
+    if (onOpen === undefined || result === null) return null;
+    const traces = seriesLink(series, result.stepMs, service, "traces");
+    const logs = seriesLink(series, result.stepMs, service, "logs");
+    if (traces === undefined || logs === undefined) return null;
+    const of = seriesService(series.labels, service) || "each service";
+    return (
+      <span role="group" aria-label="Signals of the series" style={{ display: "flex", gap: 4 }}>
+        <Button size="sm" variant="secondary" fill="text" icon="link" onClick={() => onOpen(traces)} title={`The traces of ${of} near the largest value of the series`}>
+          Traces
+        </Button>
+        <Button size="sm" variant="secondary" fill="text" icon="align-left" onClick={() => onOpen(logs)} title={`The log records of ${of} near the largest value of the series`}>
+          Logs
+        </Button>
+      </span>
+    );
+  };
   const count = load.state === "loading" ? "Running…" : result !== null ? seriesCountText(result) : names.state === "done" ? `${metrics.length} metrics` : "";
   return (
     <div ref={ref} data-view="metrics">
@@ -93,7 +115,7 @@ export const MetricsView = ({ query, range, service, theme, reload, first, onRun
       />
       {load.state === "done" && result === null ? <p style={{ color: c.muted, margin: "12px 0" }}>Pick a metric, or type a PromQL query and press Enter, or pick an example.</p> : null}
       {result === null ? null : (
-        <SeriesChart series={result.series} range={range} theme={theme} width={width} narrow={narrow} name={promqlSeriesName} testId="promql-series">
+        <SeriesChart series={result.series} range={range} theme={theme} width={width} narrow={narrow} name={promqlSeriesName} testId="promql-series" actions={signals}>
           {/* The sink has points of the picked metric in this range, and its plain name gives no series: it is a histogram. */}
           {picked === undefined ? null : <QueryButtons label="A histogram has its series under other names. Try:" queries={histogramQueries(picked)} theme={theme} onPick={box.start} />}
         </SeriesChart>

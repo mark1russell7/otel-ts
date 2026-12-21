@@ -243,10 +243,15 @@ interface SeriesProps {
   readonly testId: string;
   /** More help under the text of an answer with no series */
   readonly children?: ReactNode;
+  /** The controls at the end of the line of a series, for example the links to its traces and its logs */
+  readonly actions?: ((series: SeriesRow) => ReactNode) | undefined;
 }
 
-/** The series of a query: one chart, and the list of the series with their labels, colors, last and largest values */
-export const SeriesChart = ({ series, range, theme, width, narrow, name, testId, children }: SeriesProps): ReactNode => {
+/**
+ * The series of a query: one chart, and the list of the series with their labels, colors, last and largest values,
+ * and the `actions` of each series
+ */
+export const SeriesChart = ({ series, range, theme, width, narrow, name, testId, children, actions }: SeriesProps): ReactNode => {
   const frames = useMemo(() => seriesFrames(series, theme, name), [series, theme, name]);
   const c = colorsOf(theme);
   if (series.length === 0) {
@@ -291,6 +296,7 @@ export const SeriesChart = ({ series, range, theme, width, narrow, name, testId,
               <span style={{ color: c.muted, fontFamily: theme.typography.fontFamilyMonospace }}>
                 last {last === undefined ? "none" : valueText(last)} · max {valueText(largest)}
               </span>
+              {actions?.(s)}
             </li>
           );
         })}
