@@ -22,7 +22,10 @@ export interface CallTrace {
   readonly traceId: string;
   /** The span id that the server gets as its parent, 16 hex digits */
   readonly spanId: string;
-  /** True when the trace is sampled. A server with a parent-based sampler then records its span. */
+  /**
+   * True when the trace is sampled. A server that trusts the caller, with a parent-based sampler, then records its span.
+   * A server of the entry `/node` that reads the call with trust "trace" samples it by its own ratio.
+   */
   readonly sampled: boolean;
   /** The W3C `traceparent` of the call, in the form of version `00` */
   readonly traceparent: string;
@@ -35,8 +38,8 @@ export interface CallTraceOptions {
   /** The context of the call. Default: the active context. A valid span in it gives the trace of the call. */
   readonly from?: Context;
   /**
-   * The sampled flag of a new trace. Default: true, so that the server records the trace of a call that fails. It
-   * has no effect when `from` has a valid span: the call then keeps the flags of that span.
+   * The sampled flag of a new trace. Default: true, so that a server that follows the flag records the trace of a call
+   * that fails. It has no effect when `from` has a valid span: the call then keeps the flags of that span.
    */
   readonly sampled?: boolean;
 }
