@@ -1,6 +1,6 @@
 /**
- * The read of the query gate of the store. It times two queries: the search of the newest traces with no service
- * filter, and the names of the metrics. It times them in a large store and in a small store. The two stores have the
+ * The read of the query gate of the store. It times three queries: the search of the newest traces with no service
+ * filter, the names of the metrics and the service graph (`GET /api/service-graph`). It times them in a large store and in a small store. The two stores have the
  * same rows in each window.
  *
  * Each job of CI runs the arms of `freshRun` of rigor-bench (`bench/queries.ts`) in the order `arms`. Each arm of each
@@ -24,6 +24,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { SqlPart } from "../src/logql.ts";
 import type { PointRow, SpanRow } from "../src/otlp.ts";
 import { names, namesQuery, traceSearch, traceWalk } from "../src/query.ts";
+import { serviceGraph, serviceGraphEdgesQuery } from "../src/service-graph.ts";
 import type { Rows } from "../src/store.ts";
 import { seededPoints, seededSpans } from "./fixture.ts";
 
@@ -81,8 +82,21 @@ export const MIN_MARGIN_RUNS = 30;
 /** The windows of the cases, by name */
 export const WINDOWS = { "15m": 15 * MINUTE_MS, "1h": HOUR_MS, "6h": 6 * HOUR_MS } as const;
 
-/** The cases of the bench: the newest traces with no service filter, and the names of the metrics, in each window */
-export const QUERY_CASES = ["traces-15m", "traces-1h", "traces-6h", "metric-names-15m", "metric-names-1h", "metric-names-6h"] as const;
+/**
+ * The cases of the bench: the newest traces with no service filter, the names of the metrics and the service graph, in
+ * each window. A new case comes last, so the order of the arms of the older cases stays the same.
+ */
+export const QUERY_CASES = [
+  "traces-15m",
+  "traces-1h",
+  "traces-6h",
+  "metric-names-15m",
+  "metric-names-1h",
+  "metric-names-6h",
+  "service-graph-15m",
+  "service-graph-1h",
+  "service-graph-6h",
+] as const;
 
 /** The id of a case */
 export type QueryCase = (typeof QUERY_CASES)[number];
@@ -107,8 +121,20 @@ export interface CaseQuery {
 
 /** This function gives the query of a case. */
 export function caseQuery(id: QueryCase): CaseQuery {
-  const [kind, window] = id.startsWith("traces-") ? (["traces", id.slice("traces-".length)] as const) : (["metric-names", id.slice("metric-names-".length)] as const);
+  const kind = id.slice(0, id.lastIndexOf("-"));
+  const window = id.slice(id.lastIndexOf("-") + 1);
   const sinceMs = QUERY_NOW_MS - WINDOWS[window as keyof typeof WINDOWS];
+  if (kind === "service-graph") {
+    // The route of the service graph: the window ends at the time of the query, and `limit` is the most edges.
+    const graph = { sinceMs, limit: QUERY_LIMIT };
+    return {
+      run: (db) => {
+        const answer = serviceGraph(db, graph, QUERY_NOW_MS);
+        return [...answer.nodes, ...answer.edges];
+      },
+      part: serviceGraphEdgesQuery(graph),
+    };
+  }
   if (kind === "traces") {
     const traces = { sinceMs, limit: QUERY_LIMIT };
     return { run: (db) => traceSearch(db, traces), part: traceWalk(traces) };

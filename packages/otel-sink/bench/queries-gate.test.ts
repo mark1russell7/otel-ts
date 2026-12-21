@@ -49,6 +49,9 @@ interface RecordedRun {
 
 const recorded = JSON.parse(readFileSync(new URL("./queries-run.json", import.meta.url), "utf8")) as RecordedRun;
 
+/** The cases of the recorded run. The run came before the cases of the service graph, so it has the first 6 cases only. */
+const RECORDED_CASES: readonly string[] = Object.keys(recorded.jobs["1"] ?? {});
+
 /**
  * The children of the recorded run. The queries of the run are the queries of the main branch, and 3 of its 6 cases had
  * no outcome at the margin 1.0274. `planted` gives a factor on the times of the large arm for one case.
@@ -72,23 +75,24 @@ function recordedChildren(planted: Readonly<Partial<Record<string, number>>> = {
 describe("the growth claim on a recorded run", () => {
   it("passes the queries of the main branch, where the margin of one run gave no read", () => {
     const records = recordedChildren();
-    expect(records).toHaveLength(5 * QUERY_CASES.length * 24 * 3);
+    expect(RECORDED_CASES).toEqual(QUERY_CASES.slice(0, 6));
+    expect(records).toHaveLength(5 * RECORDED_CASES.length * 24 * 3);
     const old = queriesRead(records, [], 1.0274);
     expect(old.gate?.outcome).toBe("no read");
     expect(old.gate?.cases.filter((item) => item.outcome === "cannot decide").map((item) => item.case)).toEqual(["traces-15m", "traces-1h", "traces-6h"]);
     const read = queriesRead(records);
     expect(read.gate?.outcome).toBe("pass");
-    expect(read.gate?.cases.map((item) => item.outcome)).toEqual(QUERY_CASES.map(() => "within"));
+    expect(read.gate?.cases.map((item) => item.outcome)).toEqual(RECORDED_CASES.map(() => "within"));
   });
 
-  it.each(QUERY_CASES)("blocks a growth of 1.5 times in the case %s only", (name) => {
+  it.each(RECORDED_CASES)("blocks a growth of 1.5 times in the case %s only", (name) => {
     const read = queriesRead(recordedChildren({ [name]: 1.5 }));
     expect(read.gate?.outcome).toBe("block");
     expect(read.gate?.cases.filter((item) => item.outcome === "beyond").map((item) => item.case)).toEqual([name]);
   });
 
   it("blocks a growth of 1.15 times, the smallest growth that the margin promises", () => {
-    for (const name of QUERY_CASES) expect(queriesRead(recordedChildren({ [name]: 1.15 })).gate?.outcome).toBe("block");
+    for (const name of RECORDED_CASES) expect(queriesRead(recordedChildren({ [name]: 1.15 })).gate?.outcome).toBe("block");
   });
 });
 
@@ -198,7 +202,7 @@ describe("the fixture", () => {
         expect(sha256Hex(canonicalJson(query.run(small.db)))).toBe(sha256Hex(canonicalJson(answer)));
         const plan = statementPlan(large.db, id, query.part.sql, query.part.params);
         expect(plan.scans).toEqual([]);
-        expect(plan.steps.join("\n")).toMatch(id.startsWith("traces-") ? /USING INDEX spans_start \(start_ns>\?\)/ : /USING INDEX points_time \(time_ns>\?\)/);
+        expect(plan.steps.join("\n")).toMatch(id.startsWith("metric-names-") ? /USING INDEX points_time \(time_ns>\?\)/ : /USING INDEX spans_start \(start_ns>\?\)/);
       }
     } finally {
       large.close();
