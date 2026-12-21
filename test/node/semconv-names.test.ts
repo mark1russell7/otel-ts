@@ -41,8 +41,8 @@ describe("the names of /semconv", () => {
 
   const constants = Object.entries(names).filter(([name]) => name !== "SEMCONV_VERSION");
 
-  it("has the 39 constants of the HTTP, RPC, database and messaging spans and of the page routes", () => {
-    expect(constants).toHaveLength(39);
+  it("has the 44 constants of the HTTP, RPC, database, messaging and CloudEvents spans and of the page routes", () => {
+    expect(constants).toHaveLength(44);
   });
 
   it.each(constants)("%s has the value of the conventions", (name, value) => {
@@ -55,6 +55,11 @@ describe("the names of /semconv", () => {
     const development = constants.map(([name]) => name).filter((name) => !(name in stable));
     expect(development.sort()).toEqual(
       [
+        "ATTR_CLOUDEVENTS_EVENT_ID",
+        "ATTR_CLOUDEVENTS_EVENT_SOURCE",
+        "ATTR_CLOUDEVENTS_EVENT_SPEC_VERSION",
+        "ATTR_CLOUDEVENTS_EVENT_SUBJECT",
+        "ATTR_CLOUDEVENTS_EVENT_TYPE",
         "ATTR_MESSAGING_BATCH_MESSAGE_COUNT",
         "ATTR_MESSAGING_DESTINATION_NAME",
         "ATTR_MESSAGING_MESSAGE_ID",

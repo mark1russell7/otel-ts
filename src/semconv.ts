@@ -1,6 +1,6 @@
 /**
  * The entry `@mark1russell7/otel-ts/semconv`: the names of the OpenTelemetry semantic conventions that the shared
- * libraries put on their spans, for HTTP, RPC, databases and messaging (docs/CONTEXT-DESIGN.md, section 9).
+ * libraries put on their spans, for HTTP, RPC, databases, messaging and CloudEvents (docs/CONTEXT-DESIGN.md, section 9).
  *
  * Each library had its own copy of these names, because `@opentelemetry/semantic-conventions` is not a dependency of
  * its published code. This entry is the one copy. It imports nothing, so a library pays only for the strings that it
@@ -111,3 +111,16 @@ export const MESSAGING_OPERATION_TYPE_VALUE_RECEIVE = "receive";
 export const MESSAGING_OPERATION_TYPE_VALUE_PROCESS = "process";
 /** The operation that settles a message: an acknowledgement or a rejection. Development. */
 export const MESSAGING_OPERATION_TYPE_VALUE_SETTLE = "settle";
+
+// CloudEvents: the attributes of one event. Development.
+
+/** The id of the event, unique for its source. Development. */
+export const ATTR_CLOUDEVENTS_EVENT_ID = "cloudevents.event_id";
+/** The source of the event: the context in which the event happened. Development. */
+export const ATTR_CLOUDEVENTS_EVENT_SOURCE = "cloudevents.event_source";
+/** The version of the CloudEvents specification that the event uses, for example `1.0`. Development. */
+export const ATTR_CLOUDEVENTS_EVENT_SPEC_VERSION = "cloudevents.event_spec_version";
+/** The subject of the event in the context of its source. Development. */
+export const ATTR_CLOUDEVENTS_EVENT_SUBJECT = "cloudevents.event_subject";
+/** The type of the event, for example `com.example.order.created`. Development. */
+export const ATTR_CLOUDEVENTS_EVENT_TYPE = "cloudevents.event_type";

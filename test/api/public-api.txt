@@ -293,6 +293,11 @@ weaverSamples: dist/weaver.d.ts#weaverSamples
 
 ## ./semconv (dist/semconv.d.ts): names
 
+ATTR_CLOUDEVENTS_EVENT_ID: dist/semconv.d.ts#ATTR_CLOUDEVENTS_EVENT_ID
+ATTR_CLOUDEVENTS_EVENT_SOURCE: dist/semconv.d.ts#ATTR_CLOUDEVENTS_EVENT_SOURCE
+ATTR_CLOUDEVENTS_EVENT_SPEC_VERSION: dist/semconv.d.ts#ATTR_CLOUDEVENTS_EVENT_SPEC_VERSION
+ATTR_CLOUDEVENTS_EVENT_SUBJECT: dist/semconv.d.ts#ATTR_CLOUDEVENTS_EVENT_SUBJECT
+ATTR_CLOUDEVENTS_EVENT_TYPE: dist/semconv.d.ts#ATTR_CLOUDEVENTS_EVENT_TYPE
 ATTR_DB_COLLECTION_NAME: dist/semconv.d.ts#ATTR_DB_COLLECTION_NAME
 ATTR_DB_NAMESPACE: dist/semconv.d.ts#ATTR_DB_NAMESPACE
 ATTR_DB_OPERATION_BATCH_SIZE: dist/semconv.d.ts#ATTR_DB_OPERATION_BATCH_SIZE
@@ -336,13 +341,19 @@ SEMCONV_VERSION: dist/semconv.d.ts#SEMCONV_VERSION
 
 ## ./spans (dist/spans.d.ts): names
 
+EventSpanOptions: dist/spans.d.ts#EventSpanOptions
+EventTraceContext: dist/spans.d.ts#EventTraceContext
 LinkSource: dist/spans.d.ts#LinkSource
 LinkedSpanOptions: dist/spans.d.ts#LinkedSpanOptions
 PropagateTo: dist/spans.d.ts#PropagateTo
+TracedEvent: dist/spans.d.ts#TracedEvent
 TracedFetchOptions: dist/spans.d.ts#TracedFetchOptions
 captureLink: dist/spans.d.ts#captureLink
+eventLink: dist/spans.d.ts#eventLink
+eventTrace: dist/spans.d.ts#eventTrace
 parseTraceparent: dist/spans.d.ts#parseTraceparent
 redactedUrl: dist/spans.d.ts#redactedUrl
+runInEventSpan: dist/spans.d.ts#runInEventSpan
 runInLinkedSpan: dist/spans.d.ts#runInLinkedSpan
 tracedFetch: dist/spans.d.ts#tracedFetch
 
@@ -1435,6 +1446,21 @@ export declare function collectReadings(reader: MetricReader, at: number, option
 ### dist/pull.d.ts#metricReadings
 export declare function metricReadings(metrics: ResourceMetrics, at: number, options?: MetricReadingsOptions): MetricReading[];
 
+### dist/semconv.d.ts#ATTR_CLOUDEVENTS_EVENT_ID
+export declare const ATTR_CLOUDEVENTS_EVENT_ID = "cloudevents.event_id";
+
+### dist/semconv.d.ts#ATTR_CLOUDEVENTS_EVENT_SOURCE
+export declare const ATTR_CLOUDEVENTS_EVENT_SOURCE = "cloudevents.event_source";
+
+### dist/semconv.d.ts#ATTR_CLOUDEVENTS_EVENT_SPEC_VERSION
+export declare const ATTR_CLOUDEVENTS_EVENT_SPEC_VERSION = "cloudevents.event_spec_version";
+
+### dist/semconv.d.ts#ATTR_CLOUDEVENTS_EVENT_SUBJECT
+export declare const ATTR_CLOUDEVENTS_EVENT_SUBJECT = "cloudevents.event_subject";
+
+### dist/semconv.d.ts#ATTR_CLOUDEVENTS_EVENT_TYPE
+export declare const ATTR_CLOUDEVENTS_EVENT_TYPE = "cloudevents.event_type";
+
 ### dist/semconv.d.ts#ATTR_DB_COLLECTION_NAME
 export declare const ATTR_DB_COLLECTION_NAME = "db.collection.name";
 
@@ -1558,6 +1584,20 @@ export declare const SEMCONV_VERSION = "1.45.0";
 ### dist/session.d.ts#getOrCreateSessionId
 export declare function getOrCreateSessionId(ttlMs: number): string;
 
+### dist/spans.d.ts#EventSpanOptions
+export interface EventSpanOptions {
+    readonly name?: string;
+    readonly attributes?: Attributes;
+    readonly root?: boolean;
+    readonly tracer?: Tracer;
+}
+
+### dist/spans.d.ts#EventTraceContext
+export interface EventTraceContext {
+    readonly traceparent: string;
+    readonly tracestate?: string;
+}
+
 ### dist/spans.d.ts#LinkSource
 export type LinkSource = string | SpanContext | Link;
 
@@ -1572,6 +1612,17 @@ export interface LinkedSpanOptions {
 ### dist/spans.d.ts#PropagateTo
 export type PropagateTo = readonly (string | RegExp)[] | ((url: URL) => boolean);
 
+### dist/spans.d.ts#TracedEvent
+export interface TracedEvent {
+    readonly id: string;
+    readonly source: string;
+    readonly type: string;
+    readonly specversion?: string | undefined;
+    readonly subject?: string | undefined;
+    readonly traceparent?: string | undefined;
+    readonly tracestate?: string | undefined;
+}
+
 ### dist/spans.d.ts#TracedFetchOptions
 export interface TracedFetchOptions {
     readonly attributes?: Attributes;
@@ -1583,11 +1634,20 @@ export interface TracedFetchOptions {
 ### dist/spans.d.ts#captureLink
 export declare function captureLink(from?: Context): string | undefined;
 
+### dist/spans.d.ts#eventLink
+export declare function eventLink(event: TracedEvent): Link | undefined;
+
+### dist/spans.d.ts#eventTrace
+export declare function eventTrace(from?: Context): EventTraceContext | undefined;
+
 ### dist/spans.d.ts#parseTraceparent
 export declare function parseTraceparent(value: string): SpanContext | undefined;
 
 ### dist/spans.d.ts#redactedUrl
 export declare function redactedUrl(url: URL): string;
+
+### dist/spans.d.ts#runInEventSpan
+export declare function runInEventSpan<T>(event: TracedEvent, fn: () => T, options?: EventSpanOptions): T;
 
 ### dist/spans.d.ts#runInLinkedSpan
 export declare function runInLinkedSpan<T>(name: string, causes: Iterable<LinkSource | undefined | null>, fn: () => T, options?: LinkedSpanOptions): T;
