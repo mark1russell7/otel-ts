@@ -25,7 +25,7 @@ const edgeKey = (edge: GraphEdge): string => `${edge.client}>${edge.server}`;
 
 /** The saved view of the service graph: the drawing and the table of the edges */
 export const ServiceGraphPanel = ({ query, range, service, theme, reload, narrow }: ServiceGraphProps): ReactNode => {
-  const load = useLoad(async () => readServiceGraph(await query("service-graph", serviceGraphParams(range, service))), [query, range.fromMs, range.toMs, service, reload]);
+  const load = useLoad(async () => readServiceGraph(await query("service-graph", serviceGraphParams(range, service))), [query, range.fromMs, range.toMs, service, reload], "service graph");
   const c = colorsOf(theme);
   if (load.state === "loading") return <p style={{ color: c.muted }}>Loading…</p>;
   if (load.state === "failed") {

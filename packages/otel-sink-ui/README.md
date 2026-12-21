@@ -533,9 +533,32 @@ The root entry has no React. It has the query function type, the time ranges and
 changes of a time range (`zoomOut`, `shiftRange`, `dragRange`, `absoluteRange`, `calendarRange`), the time zone functions (`zonedText`, `parseZoned`, `dayStart`) and the auto refresh timer (`REFRESH_INTERVALS`, `startRefresh`). It also has the decoders of the answers, the query of a metric (`metricQuery`, `promqlParams`, `readPromql`), the TraceQL query
 (`traceqlParams`, `readTraceql`) and the sample data.
 
-The entry `./mount` is the bundle, so the page and the bundle each have their own React. The package depends only on
-@mark1russell7/optional: a page that installs it does not install @grafana/ui and its dependencies. @grafana/ui and React
-are in the bundle.
+The entry `./mount` is the bundle, so the page and the bundle each have their own React. A page that installs the
+package does not install @grafana/ui and its dependencies. @grafana/ui and React are in the bundle.
+
+## Telemetry
+
+The views give their own spans, metrics and log records through the global providers of the OpenTelemetry API. They
+register no SDK, context manager or propagator. The page starts the SDK, for example with `init()` of
+`@mark1russell7/otel-ts`. With no SDK, the views give no telemetry, and they work the same.
+
+| Signal | Name | When |
+| --- | --- | --- |
+| Span, CLIENT | `sink <route>` | Each query, with `db.system.name` `otel-sink`, `db.operation.name` and `db.query.text` |
+| Histogram | `db.client.operation.duration` | Each query, in seconds, with `error.type` for a failed query |
+| Span | `draw <panel>` | Each load of a panel, until React shows its data or its problem |
+| Span | `open trace` | Each open of a trace from a log record, a span link or a list |
+| Span | `change tab`, `reload` | Each change of the tab and each reload |
+| Log record, ERROR | the message of the error | Each failed query, and each answer that a panel cannot read |
+
+The query function of the page runs in the span of its query. Thus the span of a traced fetch of the page is a child
+of that span. The queries of a panel are children of its draw. A failed read gives one error record of
+`@mark1russell7/otel-ts/error`, with the trace id and the span id of the failed span. A failed query and the failed
+draw of its panel give one record, not two.
+
+The scope of each signal is `@mark1russell7/otel-sink-ui`. The bundle has its own copy of `@opentelemetry/api`. That
+copy finds the providers of the page if the API of the page has the same major version and a minor version that is
+not newer.
 
 ## The bundle
 

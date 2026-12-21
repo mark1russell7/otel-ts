@@ -43,7 +43,7 @@ export const TraceqlView = ({ query, range, service, theme, reload, narrow, firs
     const result = readTraceql(await query("traceql", traceqlParams({ range, query: box.run.text, service })));
     if (result === undefined) throw new Error("The answer of the sink is not a TraceQL answer.");
     return result;
-  }, [query, range.fromMs, range.toMs, service, box.run, reload]);
+  }, [query, range.fromMs, range.toMs, service, box.run, reload], "traceql");
   const c = colorsOf(theme);
   const result = load.state === "done" ? load.data : null;
   return (

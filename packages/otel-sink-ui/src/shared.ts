@@ -7,6 +7,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { positionOf, problemOf, type Page } from "./model.ts";
 import { BROWSER_ZONE, zonedClock, type ZoneChoice } from "./time-zone.ts";
 import { startTail, type Tail, type TailOptions, type TailState } from "./tail.ts";
+import { startDraw, type PanelDraw } from "./telemetry.ts";
 
 /**
  * The colors that the views read from a theme. The theme types of @grafana/data 13.3.2 come from its zod schemas.
@@ -54,6 +55,7 @@ export type Load<T> =
   | { readonly state: "failed"; readonly problem: string; readonly position: number | undefined };
 
 /**
+/**
  * The count of the loads that run. The page reads it to skip an auto refresh while a load runs: a query function has
  * no way to cancel a fetch, so a refresh that starts at each tick would pile up slow loads.
  */
@@ -67,40 +69,67 @@ export const LoadGateContext: Context<LoadGate> = createContext<LoadGate>({ pend
 
 /**
  * This hook starts a query again when one of its keys changes. A late answer of an older run is dropped, and it does
- * not count as a load that runs.
+ * not count as a load that runs. Each run is the span `draw <panel>`: its queries are children of it, and it ends after
+ * React commits the data or the problem.
  */
-export const useLoad = <T>(run: () => Promise<T>, keys: readonly unknown[]): Load<T> => {
+export const useLoad = <T>(run: () => Promise<T>, keys: readonly unknown[], panel: string): Load<T> => {
   const [load, setLoad] = useState<Load<T>>({ state: "loading" });
   const gate = useContext(LoadGateContext);
+  // The draw of the load that waits for its commit
+  const settled = useRef<{ readonly load: Load<T>; readonly draw: PanelDraw } | undefined>(undefined);
   useEffect(() => {
     let live = true;
     // The load counts until it ends or the view leaves, whichever comes first.
+    let counted = true;
     gate.pending++;
-    const end = (): void => {
-      if (live) gate.pending--;
-      live = false;
+    const uncount = (): void => {
+      if (counted) gate.pending--;
+      counted = false;
     };
+    const draw = startDraw(panel);
     setLoad({ state: "loading" });
+    const settle = (next: Load<T>): void => {
+      settled.current = { load: next, draw };
+      setLoad(next);
+    };
     let started: Promise<T>;
     try {
-      started = run();
+      started = draw.run(run);
     } catch (error) {
-      end();
+      uncount();
+      draw.drop();
       throw error;
     }
     started.then(
       (data) => {
-        if (live) setLoad({ state: "done", data });
-        end();
+        uncount();
+        if (live) settle({ state: "done", data });
+        else draw.drop();
       },
       (error: unknown) => {
-        if (live) setLoad({ state: "failed", problem: problemOf(error), position: positionOf(error) });
-        end();
+        uncount();
+        if (!live) {
+          draw.drop();
+          return;
+        }
+        draw.fail(error);
+        settle({ state: "failed", problem: problemOf(error), position: positionOf(error) });
       },
     );
-    return end;
+    return () => {
+      live = false;
+      uncount();
+      // A draw whose answer did not come yet, or did not draw yet, is dropped. A drawn draw is ended already.
+      draw.drop();
+    };
     // The keys are the inputs of `run`.
   }, keys);
+  useEffect(() => {
+    const open = settled.current;
+    if (open?.load !== load) return;
+    settled.current = undefined;
+    open.draw.end();
+  }, [load]);
   return load;
 };
 
@@ -131,9 +160,10 @@ interface Older<T> {
 /**
  * This hook loads the first page of a list again when one of its keys changes, and gives the next pages on request.
  * `run` gives the page after a cursor, or the first page with no cursor. An answer for an old first page is dropped.
+ * Each load is a span `draw <panel>`. The load of an older page has `otel_sink_ui.page` `older`.
  */
-export const usePages = <T>(run: (cursor: string | undefined) => Promise<Page<T>>, keys: readonly unknown[]): Pages<T> => {
-  const load = useLoad(() => run(undefined), keys);
+export const usePages = <T>(run: (cursor: string | undefined) => Promise<Page<T>>, keys: readonly unknown[], panel: string): Pages<T> => {
+  const load = useLoad(() => run(undefined), keys, panel);
   const [state, setState] = useState<Older<T> | undefined>(undefined);
   const first = load.state === "done" ? load.data : undefined;
   const older = state !== undefined && state.of === first ? state : undefined;
@@ -146,9 +176,17 @@ export const usePages = <T>(run: (cursor: string | undefined) => Promise<Page<T>
     const of = first;
     const rows = older?.rows ?? [];
     setState({ of, rows, next, older: { state: "loading" } });
-    run(next).then(
-      (page) => setState((now) => (now?.of !== of ? now : { of, rows: [...now.rows, ...page.rows], next: page.next, older: { state: "idle" } })),
-      (error: unknown) => setState((now) => (now?.of !== of ? now : { ...now, older: { state: "failed", problem: problemOf(error) } })),
+    const draw = startDraw(panel, { page: "older" });
+    draw.run(() => run(next)).then(
+      (page) => {
+        setState((now) => (now?.of !== of ? now : { of, rows: [...now.rows, ...page.rows], next: page.next, older: { state: "idle" } }));
+        draw.end();
+      },
+      (error: unknown) => {
+        draw.fail(error);
+        setState((now) => (now?.of !== of ? now : { ...now, older: { state: "failed", problem: problemOf(error) } }));
+        draw.end();
+      },
     );
   };
   return {

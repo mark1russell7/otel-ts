@@ -49,6 +49,7 @@ export const AlertsView = ({ query, range, theme, reload, now }: AlertsViewProps
       return { record: readAlerts(alerts), changes: readAlertChanges(changes) };
     },
     [query, range.fromMs, range.toMs, reload],
+    "alerts",
   );
   const c = colorsOf(theme);
   if (load.state === "loading") return <p style={{ color: c.muted }}>Loading…</p>;

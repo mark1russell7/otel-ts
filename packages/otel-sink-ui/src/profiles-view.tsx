@@ -43,7 +43,7 @@ export const ProfilesView = ({ query, range, service, theme, reload }: ProfilesP
     const graph = readFlame(await query("flame", flameParams(range, service)));
     if (graph === undefined) throw new Error("The answer of the sink is not a flame graph.");
     return graph;
-  }, [query, range.fromMs, range.toMs, service, reload]);
+  }, [query, range.fromMs, range.toMs, service, reload], "flame graph");
   // A new graph starts with no focus: a path into the old graph can name another function.
   useEffect(() => setFocus([]), [range.fromMs, range.toMs, service, reload]);
   const c = colorsOf(theme);

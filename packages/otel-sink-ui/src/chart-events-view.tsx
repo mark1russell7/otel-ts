@@ -123,7 +123,7 @@ const EventLayer = ({ settings, range, theme, children }: LayerProps): ReactNode
     const answer = readChartEvents(await query("chart-events", chartEventParams({ range, service, names })));
     if (answer === undefined) throw new Error("The answer of the sink has no events.");
     return answer;
-  }, [query, range.fromMs, range.toMs, service, names?.join(","), reload, version]);
+  }, [query, range.fromMs, range.toMs, service, names?.join(","), reload, version], "chart events");
   // The filter of the kinds belongs to this chart only.
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [open, setOpen] = useState<ChartEvent | undefined>(undefined);

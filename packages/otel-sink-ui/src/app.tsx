@@ -40,6 +40,7 @@ import { DEFAULT_LOG_OPTIONS, logEntries, type LogEntry, type LogOptions } from 
 import { LogOptionsBar } from "./log-options-bar.tsx";
 import { Inspector } from "./inspector-view.tsx";
 import { queryLog } from "./inspector.ts";
+import { ATTR_TAB, openTraceAction, tracedQuery, userAction } from "./telemetry.ts";
 import { ProfilesView } from "./profiles-view.tsx";
 import { AlertsView } from "./alerts-view.tsx";
 import { MetricsView } from "./metrics-view.tsx";
@@ -287,6 +288,7 @@ const FilterLogs = ({ query, range, service, theme, reload, fixed, narrow, modeS
   const pages = usePages(
     (cursor) => queryLogPage(query, { range, service, severity: severity === 0 ? undefined : severity }, cursor),
     [query, range.fromMs, range.toMs, service, severity, reload],
+    "log list",
   );
   const load = pages.load;
   const loaded = pages.rows;
@@ -677,7 +679,10 @@ const Pane = ({ pane, query, range, theme, reload, now, fixed, setPanes, links, 
   const onTraceql = useCallback((traceql: string) => change({ traceql }), [change]);
   const onSaved = useCallback((saved: SavedView) => change({ saved }), [change]);
   // A link of a log record or of a span changes the open trace and the span whose details open first.
-  const openTrace = (trace: string, span?: string): void => change({ trace, span, tab: "traces" });
+  const openTrace = (trace: string, span?: string): void => {
+    openTraceAction("log", trace, span);
+    change({ trace, span, tab: "traces" });
+  };
   // Each internal link increments it: the views of this pane start again with the queries of the link.
   const [jump, setJump] = useState(0);
   // The links of this pane: an internal link and a link between the signals open their view in this pane, and the other pane stays.
@@ -707,7 +712,15 @@ const Pane = ({ pane, query, range, theme, reload, now, fixed, setPanes, links, 
     <ChartEventsContext.Provider value={chartEvents}>
       <TabsBar>
         {TABS.map((t) => (
-          <Tab key={t.id} label={t.label} active={tab === t.id} onChangeTab={() => change({ tab: t.id })} />
+          <Tab
+            key={t.id}
+            label={t.label}
+            active={tab === t.id}
+            onChangeTab={() => {
+              userAction("change tab", { [ATTR_TAB]: t.id });
+              change({ tab: t.id });
+            }}
+          />
         ))}
       </TabsBar>
       {panelLinks.length > 0 ? (
@@ -750,8 +763,8 @@ const Pane = ({ pane, query, range, theme, reload, now, fixed, setPanes, links, 
 export const App = (props: AppProps): ReactNode => {
   const { query: pageQuery, mode: initialMode = "dark", now = Date.now, onLink, links, variables, derivedFields = DEFAULT_DERIVED_FIELDS } = props;
   // Each view reads through this log, so the inspector has the queries from before it opens. The panel alone reads the
-  // records: a new record does not draw the page again.
-  const log = useMemo(() => queryLog(pageQuery), [pageQuery]);
+  // records: a new record does not draw the page again. Each query has its span, and the query of the page runs in it.
+  const log = useMemo(() => queryLog(tracedQuery(pageQuery)), [pageQuery]);
   const query = log.query;
   const [inspect, setInspect] = useState(false);
   const [mode, setMode] = useState<ThemeMode>(initialMode);
@@ -826,7 +839,7 @@ export const App = (props: AppProps): ReactNode => {
     },
     [now, pickAbsolute],
   );
-  const services = useLoad(async () => readServices(await query("services", serviceParams(range))), [query, range.fromMs, range.toMs]);
+  const services = useLoad(async () => readServices(await query("services", serviceParams(range))), [query, range.fromMs, range.toMs], "services");
   const serviceOptions = [{ label: "All services", value: "" }, ...(services.state === "done" ? services.data.map((s) => ({ label: s.service, value: s.service })) : [])];
   const [left, right] = panes;
   const wide = width >= SPLIT_MIN_WIDTH;
@@ -926,7 +939,14 @@ export const App = (props: AppProps): ReactNode => {
             zone={zone}
           />
           <ZonePicker zone={zone} nowMs={loadedAt} onZone={setZone} />
-          <Button size="sm" variant="secondary" onClick={() => setReload((n) => n + 1)}>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              userAction("reload");
+              setReload((n) => n + 1);
+            }}
+          >
             Reload
           </Button>
           <RefreshPicker value={refresh} onChange={setRefresh} />

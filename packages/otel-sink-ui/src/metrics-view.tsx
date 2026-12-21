@@ -49,13 +49,13 @@ export const MetricsView = ({ query, range, service, theme, reload, first, onRun
   const [ref, width] = useWidth();
   const narrow = width > 0 && width < 640;
   const box = useQueryBox(first, onRun);
-  const names = useLoad(async () => readMetricNames(await query("names", metricNameParams(range, service))), [query, range.fromMs, range.toMs, service, reload]);
+  const names = useLoad(async () => readMetricNames(await query("names", metricNameParams(range, service))), [query, range.fromMs, range.toMs, service, reload], "metric names");
   const load = useLoad(async (): Promise<SeriesResult | null> => {
     if (box.run.text.trim() === "") return null;
     const result = readPromql(await query("promql", promqlParams({ range, query: box.run.text, service })));
     if (result === undefined) throw new Error("The answer of the sink is not a PromQL answer.");
     return result;
-  }, [query, range.fromMs, range.toMs, service, box.run, reload]);
+  }, [query, range.fromMs, range.toMs, service, box.run, reload], "promql");
   const metrics = names.state === "done" ? names.data : NO_METRICS;
   const options = useMemo(() => metrics.map((metric) => ({ label: metric.name, value: metric.name, description: metricDetail(metric) })), [metrics]);
   // The metric of the running query, so the picker shows it also for a query from an example or from the address.

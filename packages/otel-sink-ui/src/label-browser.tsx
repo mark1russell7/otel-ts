@@ -41,8 +41,8 @@ const listStyle: CSSProperties = { display: "flex", flexWrap: "wrap", gap: 6, ma
 export const LabelBrowser = ({ query, range, service, theme, reload, onUse }: LabelBrowserProps): ReactNode => {
   const [open, setOpen] = useState<string>(SERVICE_LABEL);
   const [picks, setPicks] = useState<readonly LabelPick[]>([]);
-  const keys = useLoad(async () => readLabelRows(await query("names", labelParams(range, undefined, service))), [query, range.fromMs, range.toMs, service, reload]);
-  const values = useLoad(async () => readLabelRows(await query("names", labelParams(range, open, service))), [query, range.fromMs, range.toMs, service, reload, open]);
+  const keys = useLoad(async () => readLabelRows(await query("names", labelParams(range, undefined, service))), [query, range.fromMs, range.toMs, service, reload], "label keys");
+  const values = useLoad(async () => readLabelRows(await query("names", labelParams(range, open, service))), [query, range.fromMs, range.toMs, service, reload, open], "label values");
   const c = colorsOf(theme);
   const allKeys = keys.state === "done" ? keys.data : [];
   // A key with a character that a LogQL label cannot have is not in the list.

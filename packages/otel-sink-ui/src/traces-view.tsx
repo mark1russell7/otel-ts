@@ -35,6 +35,7 @@ import { DetailHeading, LinkTo, Pairs, RelatedButtons, ResourceBlock, type Pair 
 import { spanFields } from "./data-links.ts";
 import { WithLinks } from "./data-links-view.tsx";
 import { colorsOf, useTimeText, useLoad, usePages, useWidth } from "./shared.ts";
+import { openTraceAction } from "./telemetry.ts";
 import { OlderButton } from "./older-button.tsx";
 import { DownloadButtons } from "./download-buttons.tsx";
 import { spanTable, traceTable } from "./download.ts";
@@ -98,6 +99,11 @@ export const TracesView = (props: TracesProps): ReactNode =>
 /** The traces view with no open trace: the switch of the saved views, and the selected one */
 const TraceSearch = (props: TracesProps): ReactNode => {
   const { saved, theme } = props;
+  // The open of a trace from a row of a list is a link open with its own span.
+  const fromList = (traceId: string | undefined, spanId?: string): void => {
+    if (traceId !== undefined) openTraceAction("list", traceId, spanId);
+    props.onTrace(traceId, spanId);
+  };
   const [ref, width] = useWidth();
   const narrow = width > 0 && width < 640;
   return (
@@ -119,11 +125,11 @@ const TraceSearch = (props: TracesProps): ReactNode => {
           narrow={narrow}
           first={props.traceql}
           onRun={props.onTraceql}
-          onTrace={props.onTrace}
-          traceList={(rows, below) => <TraceRows rows={rows} theme={theme} narrow={narrow} onTrace={props.onTrace} below={below} />}
+          onTrace={fromList}
+          traceList={(rows, below) => <TraceRows rows={rows} theme={theme} narrow={narrow} onTrace={fromList} below={below} />}
         />
       ) : (
-        <TraceList {...props} narrow={narrow} />
+        <TraceList {...props} onTrace={fromList} narrow={narrow} />
       )}
     </div>
   );
@@ -140,6 +146,7 @@ const TraceList = ({ query, range, service, theme, reload, onTrace, narrow }: Tr
   const pages = usePages(
     (cursor) => queryTracePage(query, { range, service, name: filter.name, minMs, status: status < 0 ? undefined : status, enduser: person }, cursor),
     [query, range.fromMs, range.toMs, service, filter.name, filter.minMs, status, person, reload],
+    "trace list",
   );
   const load = pages.load;
   const rows = pages.rows;
@@ -300,7 +307,7 @@ const NO_CHECKS: ReadonlyMap<string, boolean> = new Map();
 
 /** One trace: its header, its waterfall, the details of the open span and the links into the trace */
 const TraceDetailView = ({ query, theme, reload, traceId, onTrace, span: firstSpan, onOpen }: TracesProps & { readonly traceId: string }): ReactNode => {
-  const load = useLoad(async () => readTrace(await query("trace", { id: traceId })), [query, traceId, reload]);
+  const load = useLoad(async () => readTrace(await query("trace", { id: traceId })), [query, traceId, reload], "trace");
   const [open, setOpen] = useState<string | undefined>(firstSpan);
   const [ref, width] = useWidth();
   const narrow = width > 0 && width < 640;
@@ -315,7 +322,7 @@ const TraceDetailView = ({ query, theme, reload, traceId, onTrace, span: firstSp
   const checks = useLoad(async () => {
     const answers = await Promise.all(others.map(async (id) => [id, await query("trace", { id }).then((a) => readTrace(a).spans.length > 0, () => undefined)] as const));
     return new Map(answers.flatMap(([id, known]) => (known === undefined ? [] : [[id, known] as const])));
-  }, [query, others.join(","), reload]);
+  }, [query, others.join(","), reload], "trace link checks");
   const stored = checks.state === "done" ? checks.data : NO_CHECKS;
   const c = colorsOf(theme);
   const root = fall.rows[0]?.span;
@@ -323,7 +330,10 @@ const TraceDetailView = ({ query, theme, reload, traceId, onTrace, span: firstSp
   const startMs = spans.length === 0 ? 0 : Math.min(...spans.map((s) => s.startMs));
   /** This function opens the target of a link: a span of this trace in place, or another trace with its span open. */
   const follow = (toTrace: string, toSpan: string): void => {
-    if (toTrace.toLowerCase() !== traceId.toLowerCase()) return onTrace(toTrace.toLowerCase(), toSpan);
+    if (toTrace.toLowerCase() !== traceId.toLowerCase()) {
+      openTraceAction("span", toTrace.toLowerCase(), toSpan);
+      return onTrace(toTrace.toLowerCase(), toSpan);
+    }
     setOpen(toSpan);
     requestAnimationFrame(() => {
       const line = ref.current?.querySelector<HTMLElement>(`[data-span="${CSS.escape(toSpan)}"]`);
