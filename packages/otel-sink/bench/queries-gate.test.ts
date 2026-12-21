@@ -210,3 +210,18 @@ describe("the fixture", () => {
     }
   });
 });
+
+describe("statementPlan", () => {
+  it("counts a scan of a table of the store, and not a scan of a table that the statement makes", () => {
+    const store = openStore(":memory:");
+    try {
+      const sql = `WITH win AS MATERIALIZED (SELECT service FROM spans WHERE start_ns >= ?)
+        SELECT service, COUNT(*) FROM win GROUP BY service UNION ALL SELECT service, COUNT(*) FROM spans s WHERE name = 'x' GROUP BY service`;
+      const plan = statementPlan(store.db, "mixed", sql, [0]);
+      expect(plan.steps).toContain("SCAN win");
+      expect(plan.scans).toEqual(["SCAN s USING INDEX spans_service_start"]);
+    } finally {
+      store.close();
+    }
+  });
+});

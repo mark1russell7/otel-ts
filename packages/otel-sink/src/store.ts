@@ -138,6 +138,10 @@ export const MIGRATIONS: readonly Migration[] = [
   "ALTER TABLE points ADD COLUMN unit TEXT;",
   // The exemplars of each metric point, as JSON text. The rows from before this step have none (null).
   "ALTER TABLE points ADD COLUMN exemplars TEXT;",
+  // The index on the trace also holds the span id. The read of one span by its trace and its id is then one step of
+  // the index, not a read of each span of the trace. The service graph reads the parent of each call in this way. The
+  // index keeps its name, so the count of the indexes of a row stays the same.
+  "DROP INDEX spans_trace; CREATE INDEX spans_trace ON spans (trace_id, span_id);",
 ];
 
 /** The key of the size of the events of a rule in the table `sizes`: `event:` and the pattern of the rule */
