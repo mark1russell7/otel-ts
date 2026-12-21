@@ -152,7 +152,7 @@ A chart shows the events of its range (the annotations of Grafana): deploys, res
 - `notes=false`: no notes. A note has no service, so the filter `service` does not remove it.
 - `tags`, with a comma between two tags: only the events with each tag. With `matchAny=true`, only the events with one of the tags.
 
-Each annotation has its `kind` (the event name, or `note`), `timeMs`, `timeEndMs` (the end of a region, or null for a mark), `text`, `tags`, `service`, `url`, `traceId`, `spanId` and `login` (the person who wrote a note). `kinds` gives the count of each kind of the window, also past the limit. A page shows a filter of the kinds with it.
+Each annotation has its `kind` (the event name, or `note`), `timeMs`, `timeEndMs` (the end of a region, or null for a mark), `text`, `tags`, `service`, `url`, `traceId`, `spanId` and `login` (the person who wrote a note). `kinds` gives the count of each kind of the window, also past the limit. It has at most 100 kinds of event records (the largest counts), and the notes. A page shows a filter of the kinds with it.
 
 A producer of an event record can give these attributes:
 
@@ -168,12 +168,14 @@ The sink also gives the events in the shape of the [annotations API of Grafana](
 
 | Route | Result |
 | --- | --- |
-| `GET /api/annotations` | The events of `from` to `to` (milliseconds), at most `limit` (100 by default, 1000 at most), with `tags` and `matchAny`. `type=alert` gives only the kinds that start with `alert`. An event record has the id 0, and `data` has its kind, service, link and trace. |
-| `POST /api/annotations` | A new note from `time`, `timeEnd`, `text`, `tags` and `login`. The answer has its `id`. |
-| `PUT /api/annotations/<id>` | A change of each field of a note |
+| `GET /api/annotations` | The events of `from` to `to` (milliseconds), at most `limit` (100 by default, 1000 at most), with `tags` and `matchAny`. `type=alert` gives only the records of the alert rules (`otel_sink.alert.state` and `otel_sink.alert.notification`), with the states of the instance in `newState` and `prevState`. An event record has the id 0, and `data` has its kind, service, link and trace. |
+| `POST /api/annotations` | A new note from `time`, `timeEnd`, `text` and `tags`. The answer has its `id`. |
+| `PUT /api/annotations/<id>` | A change of each field of a note. The author of the note does not change. |
 | `PATCH /api/annotations/<id>` | A change of the fields of a note that the body gives |
 | `DELETE /api/annotations/<id>` | The delete of a note |
 
+- Each write goes through the request hook `noteWriter` of the sink options. The hook gets the request and the action (`add`, `change` or `delete`). It gives the principal of the request, or null. A null gets 403. With no hook, the sink refuses each write of a note.
+- The login of a note is the id of the principal of the hook. The sink ignores a `login` in the body.
 - A write takes only a JSON body with the type `application/json`. Thus a page of another origin cannot write a note without the preflight of CORS, and the sink answers no preflight.
 - Only a note takes a change. A change of the id 0 gets 404.
 - The retention rules do not apply to the notes. The sink keeps at most 100000 notes.

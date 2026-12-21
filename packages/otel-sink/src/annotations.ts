@@ -73,7 +73,10 @@ export interface KindCount {
 export interface AnnotationAnswer {
   /** The events of the window, the newest first */
   readonly annotations: readonly AnnotationView[];
-  /** The count of each kind in the window, also of the kinds past the limit, the largest count first */
+  /**
+   * The count of each kind in the window, also of the kinds past the limit, the largest count first. It has at most
+   * `MAX_KINDS` kinds of event records, and the notes.
+   */
   readonly kinds: readonly KindCount[];
   /** True when the window has more events than `limit` */
   readonly truncated: boolean;
@@ -89,6 +92,21 @@ export interface AnnotationWindow extends Window {
   readonly tags?: readonly string[] | undefined;
   readonly matchAny?: boolean | undefined;
 }
+
+/**
+ * The event names of the alert rules of the sink: a change of the state of an alert instance, and a notice of an alert.
+ * The type `alert` of the annotations API of Grafana gives the event records with these names.
+ */
+export const ALERT_EVENT_NAMES: readonly string[] = ["otel_sink.alert.state", "otel_sink.alert.notification"];
+
+/** The attribute of an alert record with the new state of the alert instance */
+export const ATTR_ALERT_STATE = "otel_sink.alert.state";
+
+/** The attribute of an alert record with the previous state of the alert instance */
+export const ATTR_ALERT_PREVIOUS = "otel_sink.alert.previous";
+
+/** The most kinds of event records in the counts of one read. The kinds with the largest counts come first. */
+export const MAX_KINDS = 100;
 
 /** The most patterns of event names in one read */
 export const MAX_NAMES = 32;
@@ -253,7 +271,9 @@ export const annotations = (db: DatabaseSync, window: AnnotationWindow): Annotat
         .prepare(`SELECT time_ns / 1000000 AS timeMs, service, body, trace_id AS traceId, span_id AS spanId, attributes, event_name AS eventName FROM ${ALL_LOGS} WHERE ${events.sql} ORDER BY time_ns DESC LIMIT ?`)
         .all(...events.params, read);
       const noteRows = withNotes ? db.prepare(`SELECT * FROM notes WHERE ${notes.sql} ORDER BY time_ms DESC LIMIT ?`).all(...notes.params, read) : [];
-      const kindRows = db.prepare(`SELECT event_name AS kind, COUNT(*) AS count FROM ${ALL_LOGS} WHERE ${events.sql} GROUP BY event_name`).all(...events.params);
+      const kindRows = db
+        .prepare(`SELECT event_name AS kind, COUNT(*) AS count FROM ${ALL_LOGS} WHERE ${events.sql} GROUP BY event_name ORDER BY count DESC, event_name LIMIT ?`)
+        .all(...events.params, MAX_KINDS);
       const noteCount = withNotes ? Number(db.prepare(`SELECT COUNT(*) AS count FROM notes WHERE ${notes.sql}`).get(...notes.params)?.["count"] ?? 0) : 0;
       return { eventRows, noteRows, kindRows, noteCount };
     });
@@ -299,22 +319,23 @@ export interface NoteInput {
   readonly timeEndMs?: number | null | undefined;
   readonly text: string;
   readonly tags?: readonly string[] | undefined;
-  /** The person who wrote the note */
+  /** The person who wrote the note: the id of the principal of the request, from the request hook of the sink */
   readonly login?: string | undefined;
 }
 
-/** The fields of a note that a patch changes. A field that is not in it stays. */
-export type NotePatch = Partial<NoteInput>;
+/** The fields of a note that a patch changes. A field that is not in it stays. A change keeps the author of the note. */
+export type NotePatch = Partial<Omit<NoteInput, "login">>;
 
 /**
- * This function reads a note from a body of the annotations API of Grafana: `time`, `timeEnd`, `text`, `tags` and
- * `login`. With `partial`, each field is optional (a `PATCH`). It gives the note, or the problems of the body.
+ * This function reads a note from a body of the annotations API of Grafana: `time`, `timeEnd`, `text` and `tags`.
+ * With `partial`, each field is optional (a `PATCH`). It gives the note, or the problems of the body. The function
+ * ignores a `login` of the body: the login of a note comes from the request hook of the sink.
  */
 export const readNote = (body: unknown, partial: boolean): { readonly note: NotePatch } | { readonly problems: string[] } => {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return { problems: ["the body must be a JSON object"] };
   const record = body as Record<string, unknown>;
   const problems: string[] = [];
-  const note: { -readonly [K in keyof NoteInput]?: NoteInput[K] } = {};
+  const note: { -readonly [K in keyof NotePatch]?: NotePatch[K] } = {};
   const time = record["time"];
   if (time !== undefined || !partial) {
     if (typeof time === "number" && Number.isSafeInteger(time) && time >= 0) note.timeMs = time;
@@ -336,11 +357,6 @@ export const readNote = (body: unknown, partial: boolean): { readonly note: Note
     if (Array.isArray(tags) && tags.length <= MAX_TAGS && tags.every((tag) => typeof tag === "string" && tag.trim() !== "" && tag.length <= MAX_TAG))
       note.tags = [...new Set((tags as string[]).map((tag) => tag.trim()))];
     else problems.push(`tags must be a list of at most ${MAX_TAGS} texts of 1 to ${MAX_TAG} characters`);
-  }
-  const login = record["login"];
-  if (login !== undefined && login !== null) {
-    if (typeof login === "string" && login !== "" && login.length <= MAX_TAG) note.login = login;
-    else problems.push(`login must have from 1 to ${MAX_TAG} characters`);
   }
   if (note.timeMs !== undefined && typeof note.timeEndMs === "number" && note.timeEndMs < note.timeMs) problems.push("timeEnd must not be before time");
   return problems.length > 0 ? { problems } : { note };
@@ -367,7 +383,7 @@ export const addNote = (db: DatabaseSync, note: NoteInput, nowMs: number): numbe
 
 /**
  * This function changes the fields of a note that `patch` gives, at `nowMs`. It gives false when the sink has no note
- * with the id. A change that puts the end before the start gives a mark.
+ * with the id. A change that puts the end before the start gives a mark. The login of the note does not change.
  */
 export const changeNote = (db: DatabaseSync, id: number, patch: NotePatch, nowMs: number): boolean =>
   inSpan("UPDATE", "notes", (span) => {
@@ -376,12 +392,11 @@ export const changeNote = (db: DatabaseSync, id: number, patch: NotePatch, nowMs
     if (old === undefined) return false;
     const timeMs = patch.timeMs ?? Number(old["time_ms"]);
     const end = patch.timeEndMs === undefined ? (old["time_end_ms"] === null ? null : Number(old["time_end_ms"])) : patch.timeEndMs;
-    db.prepare("UPDATE notes SET time_ms = ?, time_end_ms = ?, text = ?, tags = ?, login = ?, updated_ms = ? WHERE id = ?").run(
+    db.prepare("UPDATE notes SET time_ms = ?, time_end_ms = ?, text = ?, tags = ?, updated_ms = ? WHERE id = ?").run(
       timeMs,
       end !== null && end > timeMs ? end : null,
       patch.text ?? String(old["text"]),
       patch.tags === undefined ? String(old["tags"]) : JSON.stringify(patch.tags),
-      patch.login ?? (old["login"] === null ? null : String(old["login"])),
       nowMs,
       id,
     );
@@ -420,7 +435,16 @@ export interface GrafanaAnnotation {
   readonly data: { readonly kind: string; readonly service: string | null; readonly url: string | null; readonly traceId: string | null; readonly spanId: string | null };
 }
 
-/** This function gives an event of a chart in the shape of the annotations API of Grafana. */
+/** This function gives a text attribute of an event, or an empty text. */
+const textAttribute = (event: AnnotationView, key: string): string => {
+  const value = event.attributes[key];
+  return typeof value === "string" ? value : "";
+};
+
+/**
+ * This function gives an event of a chart in the shape of the annotations API of Grafana. An alert record gives the
+ * new state and the previous state of its alert instance in `newState` and `prevState`.
+ */
 export const grafanaAnnotationOf = (event: AnnotationView): GrafanaAnnotation => ({
   id: event.id ?? 0,
   alertId: 0,
@@ -428,8 +452,8 @@ export const grafanaAnnotationOf = (event: AnnotationView): GrafanaAnnotation =>
   dashboardUID: "",
   panelId: 0,
   userId: 0,
-  newState: "",
-  prevState: "",
+  newState: textAttribute(event, ATTR_ALERT_STATE),
+  prevState: textAttribute(event, ATTR_ALERT_PREVIOUS),
   created: event.createdMs,
   updated: event.updatedMs,
   time: event.timeMs,
@@ -448,7 +472,7 @@ export const GRAFANA_ANNOTATION_LIMIT = 100;
 /**
  * This function gives the window of a read of the annotations API of Grafana: `from` and `to` in milliseconds,
  * `limit`, each `tags`, `matchAny` and `type`. The default range is the last hour. The type `alert` gives only the
- * kinds that start with `alert`, and the type `annotation` gives each kind.
+ * records of the alert rules (`ALERT_EVENT_NAMES`) and no notes. The type `annotation` gives each kind.
  */
 export const grafanaAnnotationWindow = (params: URLSearchParams, nowMs: number): AnnotationWindow => {
   const from = params.get("from");
@@ -462,6 +486,6 @@ export const grafanaAnnotationWindow = (params: URLSearchParams, nowMs: number):
     limit: limit === null || limit === "" ? GRAFANA_ANNOTATION_LIMIT : Math.min(Number(limit), MAX_LIMIT),
     ...(tags.length === 0 ? {} : { tags }),
     ...(params.get("matchAny") === "true" ? { matchAny: true } : {}),
-    ...(params.get("type") === "alert" ? { names: ["alert*"], notes: false } : {}),
+    ...(params.get("type") === "alert" ? { names: [...ALERT_EVENT_NAMES], notes: false } : {}),
   };
 };

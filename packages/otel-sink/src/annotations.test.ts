@@ -13,6 +13,8 @@ import {
   deleteNote,
   grafanaAnnotationOf,
   grafanaAnnotationWindow,
+  ALERT_EVENT_NAMES,
+  MAX_KINDS,
   MAX_NOTE_TEXT,
   NOTE_KIND,
   readNote,
@@ -21,7 +23,7 @@ import {
   type GrafanaAnnotation,
   type NoteInput,
 } from "./annotations.ts";
-import { annotationRouteOf } from "./api.ts";
+import { annotationRouteOf, type NoteWriter } from "./api.ts";
 import { differences, fixture, freePort, logs, type LogSpec } from "./fixtures.test-util.ts";
 import { grafanaRouteOf } from "./grafana.ts";
 import { declare } from "./index.ts";
@@ -148,6 +150,8 @@ describe("the notes", () => {
     expect(readNote({ time: 5, timeEnd: 4, text: "a" }, false)).toEqual({ problems: ["timeEnd must not be before time"] });
     expect(readNote({ time: 5, text: "a", tags: "b" }, false)).toEqual({ problems: ["tags must be a list of at most 16 texts of 1 to 100 characters"] });
     expect(readNote([], false)).toEqual({ problems: ["the body must be a JSON object"] });
+    // The login of a note comes from the request hook of the sink, not from the body.
+    expect(readNote({ time: 5, text: "a", login: "somebody" }, false)).toEqual({ note: { timeMs: 5, text: "a" } });
   });
 
   it("gives back each note that it reads, with the same fields (property)", () => {
@@ -176,6 +180,25 @@ describe("the notes", () => {
         },
       );
       for (const seed of seedsFrom(process.env["SEED"], [seedOf("otel-sink: a note round trip")])) fc.assert(property, { seed, numRuns: 200 });
+    } finally {
+      store.close();
+    }
+  });
+});
+
+describe("the count of the kinds", () => {
+  it("gives at most MAX_KINDS kinds of event records, the largest counts first, and the notes", () => {
+    const store = openStore(":memory:");
+    try {
+      const specs: LogSpec[] = Array.from({ length: MAX_KINDS + 5 }, (_, i) => ({ timeMs: NOW - MINUTE - i, severity: 9, body: "x", eventName: `kind.${String(i).padStart(3, "0")}` }));
+      // The kind 0 has two records, so it has the largest count.
+      specs.push({ timeMs: NOW - 2 * MINUTE, severity: 9, body: "x", eventName: "kind.000" });
+      store.insert({ logs: logRows(logs(specs, "api")) });
+      addNote(store.db, { timeMs: NOW - MINUTE, text: "x" }, NOW);
+      const answer = annotations(store.db, WINDOW);
+      expect(answer.kinds.filter((k) => k.kind !== NOTE_KIND)).toHaveLength(MAX_KINDS);
+      expect(answer.kinds[0]).toEqual({ kind: "kind.000", count: 2 });
+      expect(answer.kinds).toContainEqual({ kind: NOTE_KIND, count: 1 });
     } finally {
       store.close();
     }
@@ -211,8 +234,33 @@ describe("the annotations API of Grafana", () => {
 
   it("reads the window of Grafana: from, to, limit, tags, matchAny and type", () => {
     const params = new URLSearchParams("from=10&to=20&limit=5000&tags=a&tags=b&matchAny=true&type=alert");
-    expect(grafanaAnnotationWindow(params, NOW)).toEqual({ sinceMs: 10, untilMs: 20, limit: 1000, tags: ["a", "b"], matchAny: true, names: ["alert*"], notes: false });
+    expect(grafanaAnnotationWindow(params, NOW)).toEqual({ sinceMs: 10, untilMs: 20, limit: 1000, tags: ["a", "b"], matchAny: true, names: ["otel_sink.alert.state", "otel_sink.alert.notification"], notes: false });
     expect(grafanaAnnotationWindow(new URLSearchParams(), NOW)).toEqual({ sinceMs: NOW - HOUR, limit: 100 });
+  });
+
+  it("gives the alert records of the alert rules for type=alert, with their states", () => {
+    const store = openStore(":memory:");
+    try {
+      const alert = { severity: 13, body: "cpu high firing", attributes: { "otel_sink.alert.state": "firing", "otel_sink.alert.previous": "pending" } };
+      store.insert({
+        logs: logRows(
+          logs([
+            { timeMs: NOW - 5 * MINUTE, eventName: "otel_sink.alert.state", ...alert },
+            { timeMs: NOW - 4 * MINUTE, severity: 13, body: "cpu high", eventName: "otel_sink.alert.notification" },
+            { timeMs: NOW - 3 * MINUTE, severity: 17, body: "a record of another producer", eventName: "alert.fired" },
+          ]),
+        ),
+      });
+      addNote(store.db, { timeMs: NOW - 2 * MINUTE, text: "a note is no alert" }, NOW);
+      const window = grafanaAnnotationWindow(new URLSearchParams({ from: String(NOW - HOUR), to: String(NOW), type: "alert" }), NOW);
+      const body = annotations(store.db, window).annotations.map(grafanaAnnotationOf);
+      expect(body.map((a) => a.data.kind)).toEqual(["otel_sink.alert.notification", "otel_sink.alert.state"]);
+      expect(ALERT_EVENT_NAMES).toEqual(["otel_sink.alert.state", "otel_sink.alert.notification"]);
+      expect(body[1]).toMatchObject({ newState: "firing", prevState: "pending" });
+      expect(body[0]).toMatchObject({ newState: "", prevState: "" });
+    } finally {
+      store.close();
+    }
   });
 
   it("matches the routes, and no Grafana API or query route takes them", () => {
@@ -262,12 +310,22 @@ describe("the events of the charts over HTTP", () => {
   let port = 0;
   let life: Awaited<ReturnType<ReturnType<typeof declare>["run"]>> | undefined;
   const url = (path: string): string => `http://127.0.0.1:${String(port)}${path}`;
-  const send = (method: string, path: string, body?: unknown, type = "application/json"): Promise<Response> =>
-    fetch(url(path), { method, ...(body === undefined ? {} : { headers: { "content-type": type }, body: typeof body === "string" ? body : JSON.stringify(body) }) });
+  /** The test user of a request: `ana` writes each change, `bob` only adds, and a request with no user writes nothing. */
+  const send = (method: string, path: string, body?: unknown, type = "application/json", user: string | null = "ana"): Promise<Response> =>
+    fetch(url(path), {
+      method,
+      headers: { ...(user === null ? {} : { "x-test-user": user }), ...(body === undefined ? {} : { "content-type": type }) },
+      ...(body === undefined ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }),
+    });
+  const noteWriter: NoteWriter = (req, action) => {
+    const user = req.headers["x-test-user"];
+    if (user === "ana" || (user === "bob" && action === "add")) return { id: user, via: "test" };
+    return null;
+  };
 
   beforeAll(async () => {
     port = await freePort();
-    life = await declare({ port, probePort: await freePort(), profile: localDev, path: ":memory:", now: () => NOW }).run({ process: embeddedProcess() });
+    life = await declare({ port, probePort: await freePort(), profile: localDev, path: ":memory:", now: () => NOW, noteWriter }).run({ process: embeddedProcess() });
     const sent = await send("POST", "/v1/logs", logs(RECORDS.filter((r) => r.service === undefined)));
     expect(sent.status).toBe(200);
   });
@@ -303,5 +361,39 @@ describe("the events of the charts over HTTP", () => {
     // An event record has the id 0: it takes no change.
     expect((await send("PUT", "/api/annotations/0", { time: 1, text: "x" })).status).toBe(404);
     expect((await send("GET", "/api/chart-events?name=a*b")).status).toBe(400);
+  });
+
+  it("takes the login of a note from the request hook, and refuses a write that the hook refuses", async () => {
+    const added = await send("POST", "/api/annotations", { time: NOW - 5 * MINUTE, text: "by ana", login: "mallory" });
+    expect(added.status).toBe(200);
+    const { id } = (await added.json()) as { id: number };
+    const read = async (): Promise<GrafanaAnnotation | undefined> =>
+      ((await (await send("GET", `/api/annotations?from=${String(NOW - HOUR)}&to=${String(NOW)}`, undefined, undefined, null)).json()) as GrafanaAnnotation[]).find((a) => a.id === id);
+    expect(await read()).toMatchObject({ login: "ana" });
+    // A change keeps the author of the note.
+    expect((await send("PATCH", `/api/annotations/${String(id)}`, { text: "changed", login: "mallory" })).status).toBe(200);
+    expect(await read()).toMatchObject({ login: "ana", text: "changed" });
+    const anonymous = await send("POST", "/api/annotations", { time: NOW, text: "x" }, "application/json", null);
+    expect(anonymous.status).toBe(403);
+    expect((await send("DELETE", `/api/annotations/${String(id)}`, undefined, undefined, "bob")).status).toBe(403);
+    expect((await send("PATCH", `/api/annotations/${String(id)}`, { text: "y" }, "application/json", "bob")).status).toBe(403);
+    expect((await send("POST", "/api/annotations", { time: NOW, text: "by bob" }, "application/json", "bob")).status).toBe(200);
+    expect((await send("DELETE", `/api/annotations/${String(id)}`)).status).toBe(200);
+  });
+});
+
+describe("a sink with no request hook of the notes", () => {
+  it("reads the events, and refuses each write of a note", async () => {
+    const port = await freePort();
+    const life = await declare({ port, probePort: await freePort(), profile: localDev, path: ":memory:", now: () => NOW }).run({ process: embeddedProcess() });
+    try {
+      const base = `http://127.0.0.1:${String(port)}`;
+      const added = await fetch(`${base}/api/annotations`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ time: NOW, text: "x" }) });
+      expect(added.status).toBe(403);
+      expect((await fetch(`${base}/api/annotations/1`, { method: "DELETE" })).status).toBe(403);
+      expect((await fetch(`${base}/api/annotations?from=${String(NOW - HOUR)}&to=${String(NOW)}`)).status).toBe(200);
+    } finally {
+      await life.shutdown("the test ended");
+    }
   });
 });

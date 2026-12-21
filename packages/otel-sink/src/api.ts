@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage } from "node:http";
 import { gunzip } from "node:zlib";
 import { promisify } from "node:util";
-import type { ServiceBuilder } from "@mark1russell7/service";
+import type { Principal, ServiceBuilder } from "@mark1russell7/service";
 import { handle, httpTransport, pathOf, type RequestHandler } from "@mark1russell7/service/http";
 import { logRows, OtlpShapeError, pointRows, spanRows, type LogsExport, type MetricsExport, type TracesExport } from "./otlp.ts";
 import { sinkMetrics } from "./metrics.ts";
@@ -73,7 +73,19 @@ export interface ApiOptions {
   readonly slos?: readonly Slo[] | undefined;
   /** This record is the answer of `GET /api/health`. The default has no version, the process ID and the time of the attach. */
   readonly identity?: SinkIdentity | undefined;
+  /** This hook gives the principal of a write of a note. With no hook, the sink refuses each write of a note with 403. */
+  readonly noteWriter?: NoteWriter | undefined;
 }
+
+/** The change of a note that a write request asks for */
+export type NoteAction = "add" | "change" | "delete";
+
+/**
+ * The request hook of the writes of notes. It authenticates the request and checks the right of its principal to do
+ * the action. It gives the principal, or null to refuse the write with 403. The login of a new note is the id of the
+ * principal, not a field of the body. The sink gives the hook no body, so the hook reads only the headers.
+ */
+export type NoteWriter = (req: IncomingMessage, action: NoteAction) => Principal | null | Promise<Principal | null>;
 
 /**
  * The identity of the process of the sink: the answer of `GET /api/health`. The command `otel-sink service restart`
@@ -518,8 +530,16 @@ const noteBodyOf = async (req: IncomingMessage): Promise<{ readonly json: unknow
   }
 };
 
+/** The action of each write route of the annotations API */
+const NOTE_ACTIONS: Readonly<Record<Exclude<(typeof ANNOTATION_ROUTES)[number], "GET /api/annotations">, NoteAction>> = {
+  "POST /api/annotations": "add",
+  "PUT /api/annotations/{id}": "change",
+  "PATCH /api/annotations/{id}": "change",
+  "DELETE /api/annotations/{id}": "delete",
+};
+
 /** This function answers one request of the annotations API of Grafana. */
-const annotate = async (req: IncomingMessage, store: () => Store, nowMs: number): Promise<JsonReply> => {
+const annotate = async (req: IncomingMessage, store: () => Store, nowMs: number, writer: NoteWriter | undefined): Promise<JsonReply> => {
   const match = annotationRouteOf(req.method ?? "GET", pathOf(req.url));
   if (match === null) throw new Error(`no annotation route for ${req.method ?? "GET"} ${pathOf(req.url)}`);
   const db = store().db;
@@ -534,6 +554,12 @@ const annotate = async (req: IncomingMessage, store: () => Store, nowMs: number)
     await discard(req);
     return { status: 404, body: { message: "Annotation not found: only a note has an id" } };
   }
+  // The hook decides before the sink reads the body. The login of a note is the id of its principal.
+  const principal = writer === undefined ? null : await writer(req, NOTE_ACTIONS[match.route]);
+  if (principal === null) {
+    await discard(req);
+    return { status: 403, body: { message: writer === undefined ? "This sink takes no write of a note: it has no request hook for notes" : "The request has no right to this change of a note" } };
+  }
   if (match.route === "DELETE /api/annotations/{id}") return deleteNote(db, id) ? { status: 200, body: { message: "Annotation deleted" } } : { status: 404, body: { message: "Annotation not found" } };
   const read = await noteBodyOf(req);
   if (!("json" in read)) return read;
@@ -541,7 +567,7 @@ const annotate = async (req: IncomingMessage, store: () => Store, nowMs: number)
   if ("problems" in note) return { status: 400, body: { message: note.problems.join("; ") } };
   if (match.route === "POST /api/annotations") {
     try {
-      return { status: 200, body: { message: "Annotation added", id: addNote(db, note.note as NoteInput, nowMs) } };
+      return { status: 200, body: { message: "Annotation added", id: addNote(db, { ...(note.note as NoteInput), login: principal.id }, nowMs) } };
     } catch (error) {
       if (error instanceof NotesFullError) return { status: 409, body: { message: error.message } };
       throw error;
@@ -555,9 +581,10 @@ const annotate = async (req: IncomingMessage, store: () => Store, nowMs: number)
 /**
  * This function gives the handler of the annotations API of Grafana: the read of the events of the charts, and the
  * add, the change and the delete of a note. Each request goes through the service. A refusal is a reply with its status.
+ * Each write goes through `writer` first. With no `writer`, the handler refuses each write with 403.
  */
-export const annotationApi = (store: () => Store, now: () => number): RequestHandler =>
-  handle<JsonReply>("annotations", (req) => annotationRouteOf(req.method ?? "GET", pathOf(req.url))?.route ?? null, (req) => annotate(req, store, now()), asJson);
+export const annotationApi = (store: () => Store, now: () => number, writer?: NoteWriter): RequestHandler =>
+  handle<JsonReply>("annotations", (req) => annotationRouteOf(req.method ?? "GET", pathOf(req.url))?.route ?? null, (req) => annotate(req, store, now(), writer), asJson);
 
 /**
  * This function gives the API to the service of the entry: an HTTP server with the OTLP/HTTP receiver and the
@@ -625,7 +652,7 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   // The events of the charts: the event records of the logs and the notes of persons, as marks and regions
   http.mount(query("GET /api/chart-events", (window, req) => annotations(store().db, { ...annotationWindowOf(req.url, 0), ...window }), now));
   // The annotations API of Grafana: the same events, and the add, the change and the delete of a note
-  http.mount(annotationApi(store, now));
+  http.mount(annotationApi(store, now, options.noteWriter));
   // The query APIs of Loki, Prometheus and Tempo: a Grafana server reads the sink as three data sources.
   http.mount(grafana(store, now));
   const received = svc.controller("receiver").requires("store");

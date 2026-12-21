@@ -142,7 +142,8 @@ The other routes do not take `hidden`. For a guest, the page must refuse these r
 their answers.
 
 The option `writeNote` of `mount` sends a change of a note. For a sink on this computer, give
-`fetchNoteWrite("http://127.0.0.1:4318")`. A page with a server of its own gives a function that sends the request
+`fetchNoteWrite("http://127.0.0.1:4318")`. The request hook `noteWriter` of the sink must take the request: with no
+hook, the sink refuses each write of a note. A page with a server of its own gives a function that sends the request
 (`{ method, path, body }`) through that server, with its access rule. The option `eventNames` gives the patterns of the
 event names that the charts show, for example `["deploy.*", "ci.*"]`. The default is each event name.
 

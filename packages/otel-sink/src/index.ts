@@ -1,13 +1,13 @@
 import { kubernetes, localDev, service, workerLoop } from "@mark1russell7/service";
 import type { DependencyHandle, Profile, ServiceBuilder } from "@mark1russell7/service";
 import { probeServer } from "@mark1russell7/service/http";
-import { attachApi, type SinkIdentity } from "./api.ts";
+import { attachApi, type NoteWriter, type SinkIdentity } from "./api.ts";
 import { DEFAULT_RETENTION, type RetentionRules } from "./retention.ts";
 import { type ShapeCheck, type ShapeCheckOptions, shapeCheck } from "./shape-check.ts";
 import { sloProblems, type Slo } from "./slo.ts";
 import { openStore, type Store } from "./store.ts";
 
-export { annotationApi, annotationRouteOf, annotationWindowOf, attachApi, coverageWindowOf, errorWindowOf, eventWindowOf, flameWindowOf, grafana, logqlWindowOf, nameWindowOf, pointWindowOf, promqlWindowOf, receiver, traceqlWindowOf, traceWindowOf, windowOf, ANNOTATION_ROUTES, GRAFANA_ROUTES, MAX_BODY_BYTES, QUERY_ROUTES, RECEIVER_ROUTES, type ApiOptions, type SinkIdentity } from "./api.ts";
+export { annotationApi, annotationRouteOf, annotationWindowOf, attachApi, coverageWindowOf, errorWindowOf, eventWindowOf, flameWindowOf, grafana, logqlWindowOf, nameWindowOf, pointWindowOf, promqlWindowOf, receiver, traceqlWindowOf, traceWindowOf, windowOf, ANNOTATION_ROUTES, GRAFANA_ROUTES, MAX_BODY_BYTES, QUERY_ROUTES, RECEIVER_ROUTES, type ApiOptions, type NoteAction, type NoteWriter, type SinkIdentity } from "./api.ts";
 export * from "./annotations.ts";
 export * from "./coverage.ts";
 export * from "./metrics.ts";
@@ -144,6 +144,8 @@ export interface Options {
   readonly discovery?: DependencyHandle | undefined;
   /** This record is the answer of `GET /api/health`: the version, the process ID and the start time. */
   readonly identity?: SinkIdentity | undefined;
+  /** This hook gives the principal of a write of a note. With no hook, the sink refuses each write of a note with 403. */
+  readonly noteWriter?: NoteWriter | undefined;
 }
 
 /**
@@ -226,7 +228,7 @@ export const declare = (options: Options): ServiceBuilder => {
     },
   );
   return (
-    attachApi(svc, { port: options.port, store, now, slos: options.slos, identity: options.identity })
+    attachApi(svc, { port: options.port, store, now, slos: options.slos, identity: options.identity, noteWriter: options.noteWriter })
       .worker("retention", retention.knobs, retention)
       .worker("shape-check", shape.knobs, shape)
       // The probes have a port of their own. Thus they answer through the whole shutdown.
