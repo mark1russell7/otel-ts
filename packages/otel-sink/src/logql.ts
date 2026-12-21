@@ -115,6 +115,15 @@ type Node = ReturnType<typeof parser.parse>["topNode"];
 const LABEL_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 /** The labels that read the column `service`. The other labels read the attributes. */
 const SERVICE_LABELS = new Set(["service", "service_name"]);
+/**
+ * The labels that read the trace id or the span id of a record first, then the attributes. Loki keeps these ids as the
+ * metadata `trace_id` and `span_id` of an OTLP record. Thus `{service="api"} | trace_id="..."` gives the records of one
+ * trace, as the link from a trace to its logs in Grafana writes it.
+ */
+const ID_LABELS: ReadonlyMap<string, string> = new Map([
+  ["trace_id", "trace_id"],
+  ["span_id", "span_id"],
+]);
 
 /**
  * This function gives the JSON paths of a label name in the attributes: the name, and the name with each `_` as a `.`.
@@ -143,9 +152,13 @@ const coalesce = (values: readonly SqlPart[]): SqlPart => {
   return { ...all, sql: `COALESCE(${all.sql})` };
 };
 
-/** The values of the stream label of a record: the service, or the text of an attribute */
-const streamValues = (name: string, position: number): SqlPart[] =>
-  SERVICE_LABELS.has(name) ? [part("service")] : labelPaths(name, position).map((path) => jsonText("attributes", path));
+/** The values of the stream label of a record: the service, the trace id or span id column, or the text of an attribute */
+const streamValues = (name: string, position: number): SqlPart[] => {
+  if (SERVICE_LABELS.has(name)) return [part("service")];
+  const attributes = labelPaths(name, position).map((path) => jsonText("attributes", path));
+  const column = ID_LABELS.get(name);
+  return column === undefined ? attributes : [part(column), ...attributes];
+};
 
 /** The value of a stream label. It is null when the record does not have the label. */
 const streamLabel = (name: string, position: number): SqlPart => coalesce(streamValues(name, position));

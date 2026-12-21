@@ -107,6 +107,10 @@ check(echo.ok && echoText === "echo", "Grafana reads the echo of sink-tempo thro
 const log = await dsQuery({ datasource: { uid: "sink-loki", type: "loki" }, expr: '{service="grafana-check"}', queryType: "range", maxLines: 10 });
 check(log.status === 200 && log.text.includes(LINE), "Grafana reads one log line from the Loki API", `status ${String(log.status)}: ${log.text.slice(0, 800)}`);
 
+// The link from a span to its logs in Grafana gives this query: the service and the trace id of the span.
+const traced = await dsQuery({ datasource: { uid: "sink-loki", type: "loki" }, expr: `{service="grafana-check"} | trace_id="${TRACE}"`, queryType: "range", maxLines: 10 });
+check(traced.status === 200 && traced.text.includes(LINE), "Grafana reads the log line of one trace by its trace id from the Loki API", `status ${String(traced.status)}: ${traced.text.slice(0, 800)}`);
+
 const series = await dsQuery({ datasource: { uid: "sink-prometheus", type: "prometheus" }, expr: "grafana_check_requests", range: true, instant: false, intervalMs: 15_000, maxDataPoints: 500 });
 check(series.status === 200 && /grafana\.check\.requests/.test(series.text) && /\b5\b/.test(series.text), "Grafana reads one series from the Prometheus API", `status ${String(series.status)}: ${series.text.slice(0, 800)}`);
 
