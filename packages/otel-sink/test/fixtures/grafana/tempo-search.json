@@ -1,0 +1,42 @@
+{
+  "source": "https://grafana.com/docs/tempo/latest/api_docs/#search (the JSON form of tempopb.SearchResponse)",
+  "strict": true,
+  "body": {
+    "traces": [
+      {
+        "traceID": "2f3e0cee77ae5dc9c17ade3689eb2e54",
+        "rootServiceName": "shop-backend",
+        "rootTraceName": "update-billing",
+        "startTimeUnixNano": "1684778327699392724",
+        "durationMs": 557,
+        "spanSet": {
+          "spans": [
+            {
+              "spanID": "563d623c76514f8e",
+              "name": "update-billing",
+              "startTimeUnixNano": "1684778327735077898",
+              "durationNanos": "446979497",
+              "attributes": [{ "key": "status", "value": { "stringValue": "error" } }]
+            }
+          ],
+          "matched": 1
+        },
+        "spanSets": [
+          {
+            "spans": [
+              {
+                "spanID": "563d623c76514f8e",
+                "name": "update-billing",
+                "startTimeUnixNano": "1684778327735077898",
+                "durationNanos": "446979497",
+                "attributes": [{ "key": "status", "value": { "stringValue": "error" } }]
+              }
+            ],
+            "matched": 1
+          }
+        ]
+      }
+    ],
+    "metrics": { "inspectedTraces": 1, "completedJobs": 1, "totalJobs": 1 }
+  }
+}

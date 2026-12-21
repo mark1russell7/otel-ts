@@ -10,6 +10,7 @@ import { useId, useMemo, useRef, useState, type CSSProperties, type ReactNode, t
 import { seriesTable, valueText, type QueryExample, type SeriesResult, type SeriesRow, type TimeRange } from "./model.ts";
 import { colorsOf } from "./shared.ts";
 import { durationText } from "./traces.ts";
+import { ChartZoom } from "./zoom.tsx";
 
 /** This function gives the name of a series from its labels, in the form of the query language of a view. */
 export type SeriesNamer = (labels: Readonly<Record<string, string>>) => string;
@@ -268,7 +269,9 @@ export const SeriesChart = ({ series, range, theme, width, narrow, name, testId,
           timeRange={{ from: dateTime(range.fromMs), to: dateTime(range.toMs), raw: { from: dateTime(range.fromMs), to: dateTime(range.toMs) } }}
           timeZone="browser"
           legend={{ showLegend: false, displayMode: LegendDisplayMode.List, placement: "bottom", calcs: [] }}
-        />
+        >
+          {(config) => <ChartZoom config={config} />}
+        </TimeSeries>
       ) : null}
       <ul aria-label="Series" style={{ listStyle: "none", margin: "8px 0 0", padding: 0, fontSize: theme.typography.bodySmall.fontSize }}>
         {series.map((s, i) => {

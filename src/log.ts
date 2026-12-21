@@ -6,8 +6,8 @@
  * context. Thus each record has the trace id and the span id of the active span. The program sends it with its other
  * logs. With no provider, a record goes to the no-op logger of the API.
  *
- * A library can make its logger when its module loads. The API gives a proxy logger, so the records of a logger go to
- * the provider that the program registers later.
+ * A library can make its logger when its module loads. Each record goes to the global logger provider of that moment.
+ * Thus the records also arrive after the program registers a provider, or replaces one.
  *
  * This module depends on `@opentelemetry/api` and `@mark1russell7/text` only. Each text goes through the redaction of
  * the error record.
@@ -65,15 +65,37 @@ const redactAttributes = (attributes: DiagnosticAttributes): DiagnosticAttribute
   Object.fromEntries(Object.entries(attributes).map(([key, value]) => [key, typeof value === "string" ? redactText(value) : value]));
 
 /**
+ * This function gives the source of the logger of a scope. The logger of the option `provider` stays. With no option,
+ * the source follows the global logger provider: a logger of the API keeps the first provider that it used.
+ */
+function loggerSource(name: string, { provider, version }: DiagnosticsOptions): () => Logger {
+  if (provider !== undefined) {
+    const own = provider.getLogger(name, version);
+    return () => own;
+  }
+  let from: LoggerProvider | undefined;
+  let logger: Logger;
+  return () => {
+    const global = logs.getLoggerProvider();
+    if (global !== from) {
+      logger = global.getLogger(name, version);
+      from = global;
+    }
+    return logger;
+  };
+}
+
+/**
  * This function gives the logger of the diagnostics of the library `name`. The function and its records do not
  * throw: a record that the provider does not take goes nowhere.
  */
 export function diagnostics(name: string, options: DiagnosticsOptions = {}): Diagnostics {
-  const logger: Logger = (options.provider ?? logs).getLogger(name, options.version);
+  const current = loggerSource(name, options);
   const enabled = (level: DiagnosticLevel): boolean =>
-    logger.enabled({ severityNumber: DIAGNOSTIC_SEVERITY[level].number, context: context.active() });
+    current().enabled({ severityNumber: DIAGNOSTIC_SEVERITY[level].number, context: context.active() });
   const emit = (level: DiagnosticLevel, message: string, attributes: DiagnosticAttributes | undefined): void => {
     const from = context.active();
+    const logger = current();
     if (!logger.enabled({ severityNumber: DIAGNOSTIC_SEVERITY[level].number, context: from })) return;
     logger.emit({
       severityNumber: DIAGNOSTIC_SEVERITY[level].number,
@@ -91,7 +113,7 @@ export function diagnostics(name: string, options: DiagnosticsOptions = {}): Dia
     error: (message, cause, attributes) => {
       const from = context.active();
       const record = errorRecord(cause === undefined ? new Error(message) : cause, { from, ...(attributes === undefined ? {} : { attributes }) });
-      logger.emit({
+      current().emit({
         severityNumber: SeverityNumber.ERROR,
         severityText: DIAGNOSTIC_SEVERITY.error.text,
         body: redactText(message),

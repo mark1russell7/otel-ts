@@ -10,7 +10,7 @@ import type { RE2JS } from "re2js";
 import type { LogView, Window } from "./query.ts";
 import { windowProblems } from "./query.ts";
 import { readTransaction } from "@mark1russell7/sqlite";
-import { ALL_LOGS, defaultStepMs, LOG_COLUMNS, logsOf, nanosOf, pointCount, re2Of } from "./tables.ts";
+import { ALL_LOGS, defaultStepMs, jsonPathOf, LOG_COLUMNS, logsOf, nanosOf, pointCount, re2Of } from "./tables.ts";
 
 /** The most characters of a LogQL query */
 export const MAX_QUERY = 4096;
@@ -121,7 +121,7 @@ const SERVICE_LABELS = new Set(["service", "service_name"]);
  * LogQL has no `.` in a label name, thus `http_route` also reads the attribute `http.route`. It throws a `LogqlError`
  * for a name that is not a label name of LogQL. An example is a name with a quote or a path character.
  */
-export const labelPaths = (name: string, position = 0): readonly string[] => keysOf(name, position).map((key) => `$."${key}"`);
+export const labelPaths = (name: string, position = 0): readonly string[] => keysOf(name, position).map(jsonPathOf);
 
 /** The keys of a label name: the name, and the name with each `_` as a `.`. It throws for a name that is not a label name. */
 const keysOf = (name: string, position: number): readonly string[] => {
@@ -157,7 +157,7 @@ type LabelParser = "json" | "logfmt";
 const extracted = (parser: LabelParser, name: string, position: number): SqlPart[] =>
   keysOf(name, position).map((key) => {
     if (parser === "logfmt") return part("logql_logfmt(body, ?)", key);
-    const value = jsonText("body", `$."${key}"`);
+    const value = jsonText("body", jsonPathOf(key));
     return { ...value, sql: `CASE WHEN json_valid(body) THEN ${value.sql} END` };
   });
 
@@ -573,7 +573,7 @@ export const seriesSql = (plan: LogqlPlan, window: Window, nowMs: number, stepMs
 };
 
 /** The label name of an attribute key: each character that is not a letter, a digit or `_` becomes `_`, as in Loki */
-const labelNameOf = (key: string): string => key.replace(/[^A-Za-z0-9_]/g, "_");
+export const labelNameOf = (key: string): string => key.replace(/[^A-Za-z0-9_]/g, "_");
 
 const labelText = (value: unknown): string => (typeof value === "string" ? value : JSON.stringify(value));
 

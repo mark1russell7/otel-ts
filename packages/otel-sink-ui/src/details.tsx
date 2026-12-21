@@ -1,9 +1,11 @@
 /**
  * The parts of the details of a span and of a log record: a list of keys and values, the resource of a record with a
- * fold, and the target of a link to a trace.
+ * fold, a value with its filter buttons, and the target of a link to a trace.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
+import { IconButton } from "@grafana/ui";
 import { useState, type ReactNode } from "react";
+import type { LabelFilter } from "./log-filter.ts";
 import { RESOURCE_FOLD, resourceEntries, type Resource } from "./model.ts";
 import { colorsOf } from "./shared.ts";
 import type { LinkTarget } from "./traces.ts";
@@ -42,15 +44,17 @@ interface ResourceProps {
   readonly resource: Resource | null;
   readonly theme: GrafanaTheme2;
   readonly narrow: boolean;
+  /** This function gives the element of the value of a key, for example with its filter buttons. The default is the text. */
+  readonly renderValue?: ((key: string, text: string) => ReactNode) | undefined;
 }
 
 /**
  * The resource of a record: the keys that tell which process made it first, then the others. It shows
  * `RESOURCE_FOLD` keys and a button for the others. A record with no resource shows nothing.
  */
-export const ResourceBlock = ({ resource, theme, narrow }: ResourceProps): ReactNode => {
+export const ResourceBlock = ({ resource, theme, narrow, renderValue }: ResourceProps): ReactNode => {
   const [all, setAll] = useState(false);
-  const entries = resourceEntries(resource);
+  const entries: readonly Pair[] = resourceEntries(resource).map(([key, text]) => [key, renderValue === undefined ? text : renderValue(key, text)]);
   if (entries.length === 0) return null;
   const hidden = entries.length - RESOURCE_FOLD;
   const shown = all || hidden <= 0 ? entries : entries.slice(0, RESOURCE_FOLD);
@@ -68,6 +72,42 @@ export const ResourceBlock = ({ resource, theme, narrow }: ResourceProps): React
     </section>
   );
 };
+
+interface FilterValueProps {
+  /** The text of the value */
+  readonly text: ReactNode;
+  /** The key of the value, for the labels of a screen reader */
+  readonly name: string;
+  /** The label and the value of the filters. The operator comes from the button. */
+  readonly filter: Omit<LabelFilter, "op">;
+  readonly onFilter: (filter: LabelFilter) => void;
+}
+
+/**
+ * A value with two buttons: "filter for" adds the filter `label="value"` to the query, and "filter out" adds the
+ * filter `label!="value"`.
+ */
+export const FilterValue = ({ text, name, filter, onFilter }: FilterValueProps): ReactNode => (
+  <span data-filter-value="" style={{ display: "flex", alignItems: "flex-start", gap: 4 }}>
+    <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{text}</span>
+    <IconButton
+      name="search-plus"
+      size="sm"
+      aria-label={`Filter for ${name} = ${filter.value}`}
+      title="Filter for value"
+      data-filter-op="="
+      onClick={() => onFilter({ ...filter, op: "=" })}
+    />
+    <IconButton
+      name="search-minus"
+      size="sm"
+      aria-label={`Filter out ${name} = ${filter.value}`}
+      title="Filter out value"
+      data-filter-op="!="
+      onClick={() => onFilter({ ...filter, op: "!=" })}
+    />
+  </span>
+);
 
 interface LinkButtonProps {
   readonly theme: GrafanaTheme2;
