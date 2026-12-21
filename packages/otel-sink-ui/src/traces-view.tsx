@@ -32,7 +32,7 @@ import {
 } from "./traces.ts";
 import { attributeEntries, countText, scopeText, severityName, type LogRow, type SavedView, type SinkQuery, type TimeRange } from "./model.ts";
 import { DetailHeading, LinkTo, Pairs, ResourceBlock, type Pair } from "./details.tsx";
-import { colorsOf, timeText, useLoad, usePages, useWidth } from "./shared.ts";
+import { colorsOf, useTimeText, useLoad, usePages, useWidth } from "./shared.ts";
 import { OlderButton } from "./older-button.tsx";
 import { ShapeView } from "./shape-view.tsx";
 import { TraceqlView } from "./traceql-view.tsx";
@@ -220,6 +220,7 @@ const BADGE: CSSProperties = { lineHeight: "16px" };
 
 /** One trace of the search: the time, the root span, a bar of its duration and its counts */
 const TraceLine = ({ row, longest, theme, narrow, color, onOpen, children }: TraceLineProps): ReactNode => {
+  const at = useTimeText();
   const c = colorsOf(theme);
   const failed = row.failed > 0;
   const grid: CSSProperties = narrow
@@ -233,7 +234,7 @@ const TraceLine = ({ row, longest, theme, narrow, color, onOpen, children }: Tra
         title={`Trace ${row.traceId}`}
         style={{ ...grid, width: "100%", padding: "6px 8px", lineHeight: ROW_LINE, background: "none", border: 0, borderLeft: `3px solid ${failed ? theme.visualization.getColorByName("red") : color}`, cursor: "pointer", textAlign: "left" }}
       >
-        <span style={{ fontFamily: theme.typography.fontFamilyMonospace, color: c.muted }}>{timeText(row.startMs)}</span>
+        <span style={{ fontFamily: theme.typography.fontFamilyMonospace, color: c.muted }}>{at(row.startMs)}</span>
         {narrow ? null : <span style={{ color: c.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{row.service}</span>}
         <span style={{ fontFamily: theme.typography.fontFamilyMonospace, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{row.name}</span>
         <span style={{ display: "flex", alignItems: "center", gap: 6, ...(narrow ? { gridRow: 2, gridColumn: "1 / -1" } : {}) }}>
@@ -497,13 +498,14 @@ const LIST: CSSProperties = { listStyle: "none", margin: 0, padding: 0, display:
  * parts do not show.
  */
 const SpanDetails = ({ span, offsetMs, theme, narrow, logs, here, stored, onFollow }: DetailsProps): ReactNode => {
+  const at = useTimeText();
   const c = colorsOf(theme);
   const facts: Pair[] = [
     ["Service", span.service],
     ["Kind", span.kind === null ? "?" : (SPAN_KINDS[span.kind] ?? String(span.kind))],
     ["Status", span.status === SPAN_STATUS.error ? "error" : span.status === SPAN_STATUS.ok ? "ok" : "unset"],
     ...(span.statusMessage === null || span.statusMessage === "" ? [] : [["Status message", span.statusMessage] as const]),
-    ["Start", `${timeText(span.startMs)} (+${durationText(offsetMs)})`],
+    ["Start", `${at(span.startMs)} (+${durationText(offsetMs)})`],
     ["Duration", durationText(span.durationMs)],
     ["Span id", span.spanId],
     ["Parent id", span.parentId ?? "none"],
@@ -550,7 +552,7 @@ const SpanDetails = ({ span, offsetMs, theme, narrow, logs, here, stored, onFoll
         <ol aria-label="Log records of the span" style={{ listStyle: "none", margin: 0, padding: 0 }}>
           {logs.map((log, i) => (
             <li key={`${log.timeMs}-${i}`} style={{ display: "flex", gap: 8, padding: "2px 8px", fontFamily: theme.typography.fontFamilyMonospace }}>
-              <span style={{ color: c.muted }}>{timeText(log.timeMs)}</span>
+              <span style={{ color: c.muted }}>{at(log.timeMs)}</span>
               <span>{severityName(log.severity)}</span>
               <span style={{ overflowWrap: "anywhere" }}>{log.body}</span>
             </li>

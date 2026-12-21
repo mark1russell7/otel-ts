@@ -36,8 +36,12 @@ export interface MountOptions {
   readonly traceql?: string | undefined;
   /** The first service filter. The default is all services. */
   readonly service?: string | undefined;
-  /** The id of the first time range preset: `15m`, `1h`, `6h`, `24h` or `7d`. The default is `1h`. */
+  /** The id of the first time range preset: `5m`, `15m`, `30m`, `1h`, `3h`, `6h`, `12h`, `24h`, `2d`, `7d` or `30d`. Or the id of a calendar range: `today`, `yesterday`, `day-before`, `week` or `last-week`. The default is `1h`. */
   readonly range?: string | undefined;
+  /** The id of the first auto refresh interval: `off`, or from `5s` to `1d` (see `REFRESH_INTERVALS`). The default is `off`. */
+  readonly refresh?: string | undefined;
+  /** The first time zone: `browser`, `utc` or an IANA name such as `Europe/Berlin`. The default is `browser`. */
+  readonly zone?: string | undefined;
   /** The start of the first absolute range, in milliseconds since the epoch. With `to`, it takes the place of `range`. */
   readonly from?: number | undefined;
   /** The end of the first absolute range, in milliseconds since the epoch */
@@ -94,6 +98,8 @@ export const mount = (element: Element, options: MountOptions): (() => void) => 
         traceql={first.traceql}
         service={first.service}
         range={first.range}
+        refresh={first.refresh}
+        zone={first.zone}
         from={first.from}
         to={first.to}
         onLink={onLink}

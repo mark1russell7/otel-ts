@@ -13,5 +13,7 @@ export * from "./shape.ts";
 export * from "./link.ts";
 export * from "./tail.ts";
 export * from "./range.ts";
+export * from "./refresh.ts";
+export * from "./time-zone.ts";
 export * from "./chart-events.ts";
 export { sampleChartEvents, sampleLogs, sampleQuery, sampleServices, sampleShapeRecord, sampleSpans, sampleTraces } from "./sample.ts";

@@ -8,9 +8,18 @@ server.
 The views have the page frame, the logs view, the traces view, the metrics view and the profiles view:
 
 - the frame: the time range, the service, the light or dark theme, and the tabs Logs, Traces, Metrics and Profiles.
-- the time range: the presets from 15m to 7d, a move back or forward by half the range, a zoom out to two times the
-  range, and a form of an absolute range from one time to another. A drag over the log volume or a series chart sets
-  the range to the dragged times. A double click on a chart zooms out.
+- the time range: the presets 15m, 1h, 6h, 24h and 7d as buttons, and a list of quick ranges with the presets 5m, 30m,
+  3h, 12h, 2d and 30d and the calendar ranges (today so far, yesterday, the day before yesterday, this week so far and
+  the previous week). A calendar range follows the days of the time zone of the page, and it stays relative to now: the refresh moves it. A move back or forward by half the
+  range, a zoom out to two times the range, and a form of an absolute range from one time to another. A drag over the
+  log volume or a series chart sets the range to the dragged times. A double click on a chart zooms out.
+- the time zone: the zone of the browser, UTC or any zone of the IANA database. The times of the absolute range form,
+  the text of the range, the time of each record and the time axis of each chart use the zone. A time that the reader
+  types with `Z` or an offset keeps its own offset.
+- the auto refresh: a picker with off and the intervals 5s, 10s, 30s, 1m, 5m, 15m, 30m, 1h, 2h and 1d. At each interval,
+  each view reads its data again, as the button Reload does. A preset range then moves to the new time, so a panel
+  shows the new records. An absolute range keeps its times. A hidden tab skips the refresh, and reads again at once when it shows again. A tick that comes while a load runs is skipped, so slow loads do not pile up. The logs view also has the
+  live tail. The timer runs on a clock of `@mark1russell7/algebra/clock`, and a test gives it a fake clock.
 - the logs view: a filter by least severity, the log volume by severity as stacked bars, and the records with the newest
   first. A click on a bar sets the time range of the page to the bucket of that bar, and a preset leaves that range.
   A bar of less than 1 s gives no range.
@@ -148,8 +157,8 @@ Traces tab.
 
 ## Shareable link
 
-The URL of the demo is a shareable link of the view. `?service=<name>` and `?range=15m|1h|6h|24h|7d` set the service and
-the time range. `?from=<ms>&to=<ms>` sets an absolute range in milliseconds since the epoch, in place of the preset. After each change of the view, the demo writes the tab, the service, the range, the saved view, the
+The URL of the demo is a shareable link of the view. `?service=<name>` and `?range=5m|15m|30m|1h|3h|6h|12h|24h|2d|7d|30d` set the service and
+the time range. `?refresh=5s|10s|30s|1m|5m|15m|30m|1h|2h|1d` sets the auto refresh, and `?zone=utc` or `?zone=Europe/Berlin` sets the time zone. `?from=<ms>&to=<ms>` sets an absolute range in milliseconds since the epoch, in place of the preset. After each change of the view, the demo writes the tab, the service, the range, the saved view, the
 query texts and the open trace into the URL. A person who opens that URL gets the same view.
 
 A page sets the option `link: true` of `mount` to get the same link. The views then read their first view from the URL,
@@ -181,7 +190,7 @@ mount(element, { query: sampleQuery(Date.now()) });
 ```
 
 The root entry has no React. It has the query function type, the time ranges and the severity levels of OTLP. It has the
-changes of a time range (`zoomOut`, `shiftRange`, `dragRange`, `absoluteRange`). It also has the decoders of the answers, the query of a metric (`metricQuery`, `promqlParams`, `readPromql`), the TraceQL query
+changes of a time range (`zoomOut`, `shiftRange`, `dragRange`, `absoluteRange`, `calendarRange`), the time zone functions (`zonedText`, `parseZoned`, `dayStart`) and the auto refresh timer (`REFRESH_INTERVALS`, `startRefresh`). It also has the decoders of the answers, the query of a metric (`metricQuery`, `promqlParams`, `readPromql`), the TraceQL query
 (`traceqlParams`, `readTraceql`) and the sample data.
 
 The entry `./mount` is the bundle, so the page and the bundle each have their own React. The package depends only on

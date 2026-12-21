@@ -7,7 +7,7 @@ import { Button, ClipboardButton } from "@grafana/ui";
 import { useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { DetailHeading, Pairs, type Pair } from "./details.tsx";
 import { answerJson, answerRows, INSPECTOR_JSON_SHOWN, type QueryLog, type QueryRecord } from "./inspector.ts";
-import { colorsOf, timeText, useWidth } from "./shared.ts";
+import { colorsOf, useTimeText, useWidth } from "./shared.ts";
 import { durationText } from "./traces.ts";
 
 /** The text of the count of rows of a record. A failed query has no rows. */
@@ -27,6 +27,7 @@ interface InspectorProps {
  * of the frame is the default only when it is the one query.
  */
 export const Inspector = ({ log, theme }: InspectorProps): ReactNode => {
+  const at = useTimeText();
   const records = useSyncExternalStore(log.subscribe, log.records);
   // The picked record stays on the panel, also when newer queries drop it from the list.
   const [picked, setPicked] = useState<QueryRecord | undefined>(undefined);
@@ -65,7 +66,7 @@ export const Inspector = ({ log, theme }: InspectorProps): ReactNode => {
                       background: r.id === record.id ? c.border : "none",
                     }}
                   >
-                    {timeText(r.answeredMs)} · {r.route} · {durationText(r.tookMs)}
+                    {at(r.answeredMs)} · {r.route} · {durationText(r.tookMs)}
                     {r.problem === undefined ? "" : " · failed"}
                   </button>
                 </li>
@@ -94,11 +95,12 @@ interface DetailsProps {
 
 /** The details of one record: the query, its params and the raw JSON of its answer */
 const RecordDetails = ({ record, theme, narrow }: DetailsProps): ReactNode => {
+  const at = useTimeText();
   const json = useMemo(() => answerJson(record.answer), [record]);
   const cut = json.length > INSPECTOR_JSON_SHOWN;
   const pairs: Pair[] = [
     ["Route", record.route],
-    ["Answered at", timeText(record.answeredMs)],
+    ["Answered at", at(record.answeredMs)],
     ["Took", durationText(record.tookMs)],
     ["Rows", rowsText(record)],
     ...(record.problem === undefined ? [] : [["Problem", record.problem] as const]),

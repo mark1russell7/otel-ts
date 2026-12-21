@@ -5,6 +5,7 @@
 import { Button, Input } from "@grafana/ui";
 import { useId, useState, type ReactNode } from "react";
 import type { TimeRange } from "./model.ts";
+import { BROWSER_ZONE, type ZoneChoice } from "./time-zone.ts";
 import { absoluteRange, instantText, rangeText, type RangeProblem } from "./range.ts";
 
 /** The properties of the range controls */
@@ -18,10 +19,12 @@ export interface RangeControlsProps {
   readonly onZoomOut: () => void;
   /** This function gets the range of the form */
   readonly onAbsolute: (range: TimeRange) => void;
+  /** The time zone of the typed times and of the text of the range. The default is the zone of the browser. */
+  readonly zone?: ZoneChoice | undefined;
 }
 
 /** The controls of the time range. The form of an absolute range opens with the times of the shown range. */
-export const RangeControls = ({ range, absolute, onBack, onForward, onZoomOut, onAbsolute }: RangeControlsProps): ReactNode => {
+export const RangeControls = ({ range, absolute, onBack, onForward, onZoomOut, onAbsolute, zone = BROWSER_ZONE }: RangeControlsProps): ReactNode => {
   const [open, setOpen] = useState(false);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -29,8 +32,8 @@ export const RangeControls = ({ range, absolute, onBack, onForward, onZoomOut, o
   const problemId = useId();
   const toggle = (): void => {
     if (!open) {
-      setFrom(instantText(range.fromMs));
-      setTo(instantText(range.toMs));
+      setFrom(instantText(range.fromMs, zone));
+      setTo(instantText(range.toMs, zone));
       setProblem(undefined);
     }
     setOpen(!open);
@@ -42,7 +45,7 @@ export const RangeControls = ({ range, absolute, onBack, onForward, onZoomOut, o
         <Button size="sm" variant="secondary" icon="search-minus" aria-label="Zoom out" tooltip="Two times the range" onClick={onZoomOut} />
         <Button size="sm" variant="secondary" icon="angle-right" aria-label="Later range" tooltip="Move forward by half the range" onClick={onForward} />
         <Button size="sm" variant={absolute ? "primary" : "secondary"} aria-expanded={open} onClick={toggle}>
-          {absolute ? rangeText(range) : "From / to"}
+          {absolute ? rangeText(range, zone) : "From / to"}
         </Button>
       </span>
       {open ? (
@@ -51,7 +54,7 @@ export const RangeControls = ({ range, absolute, onBack, onForward, onZoomOut, o
           style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", flex: "1 0 100%", justifyContent: "flex-end" }}
           onSubmit={(event) => {
             event.preventDefault();
-            const read = absoluteRange(from, to);
+            const read = absoluteRange(from, to, zone);
             if (read.tag === "err") {
               setProblem(read.error);
               return;

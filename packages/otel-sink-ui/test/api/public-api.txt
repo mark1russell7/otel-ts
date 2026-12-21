@@ -6,11 +6,9 @@
 
 ## . (dist/index.d.ts): names
 
-CHART_EVENT_LIMIT: dist/chart-events.d.ts#CHART_EVENT_LIMIT
-ChartEvent: dist/chart-events.d.ts#ChartEvent
-ChartEventFilter: dist/chart-events.d.ts#ChartEventFilter
-ChartEvents: dist/chart-events.d.ts#ChartEvents
-KindCount: dist/chart-events.d.ts#KindCount
+BROWSER_ZONE: dist/time-zone.d.ts#BROWSER_ZONE
+CALENDAR_RANGES: dist/range.d.ts#CALENDAR_RANGES
+CalendarRange: dist/range.d.ts#CalendarRange
 LABEL_LIMIT: dist/labels.d.ts#LABEL_LIMIT
 LINK_CHECKS: dist/traces.d.ts#LINK_CHECKS
 LINK_KEYS: dist/link.d.ts#LINK_KEYS
@@ -29,12 +27,8 @@ LogqlResult: dist/model.d.ts#LogqlResult
 LogqlSeriesResult: dist/model.d.ts#LogqlSeriesResult
 METRIC_NAME_LIMIT: dist/metrics.d.ts#METRIC_NAME_LIMIT
 MIN_RANGE_MS: dist/range.d.ts#MIN_RANGE_MS
-MarkPlace: dist/chart-events.d.ts#MarkPlace
 MetricName: dist/metrics.d.ts#MetricName
-NOTE_KIND: dist/chart-events.d.ts#NOTE_KIND
-NoteDraft: dist/chart-events.d.ts#NoteDraft
-NoteRequest: dist/chart-events.d.ts#NoteRequest
-NoteWrite: dist/chart-events.d.ts#NoteWrite
+OPEN_CALENDAR: dist/range.d.ts#OPEN_CALENDAR
 OpenTrace: dist/traces.d.ts#OpenTrace
 PROMQL_EXAMPLES: dist/metrics.d.ts#PROMQL_EXAMPLES
 Page: dist/model.d.ts#Page
@@ -42,11 +36,15 @@ PageRead: dist/model.d.ts#PageRead
 PromqlFilter: dist/metrics.d.ts#PromqlFilter
 QueryExample: dist/model.d.ts#QueryExample
 QueryFilter: dist/model.d.ts#QueryFilter
+RANGE_BUTTONS: dist/model.d.ts#RANGE_BUTTONS
 RANGE_PRESETS: dist/model.d.ts#RANGE_PRESETS
+REFRESH_INTERVALS: dist/refresh.d.ts#REFRESH_INTERVALS
 RESOURCE_FIRST: dist/model.d.ts#RESOURCE_FIRST
 RESOURCE_FOLD: dist/model.d.ts#RESOURCE_FOLD
 RangePreset: dist/model.d.ts#RangePreset
 RangeProblem: dist/range.d.ts#RangeProblem
+RefreshInterval: dist/refresh.d.ts#RefreshInterval
+RefreshOptions: dist/refresh.d.ts#RefreshOptions
 Resource: dist/model.d.ts#Resource
 SERIES_LIMIT: dist/metrics.d.ts#SERIES_LIMIT
 SERVICE_LABEL: dist/labels.d.ts#SERVICE_LABEL
@@ -94,25 +92,27 @@ TraceqlFilter: dist/traceql.d.ts#TraceqlFilter
 TraceqlResult: dist/traceql.d.ts#TraceqlResult
 TraceqlRow: dist/traceql.d.ts#TraceqlRow
 TraceqlSpanRow: dist/traceql.d.ts#TraceqlSpanRow
+UTC_ZONE: dist/time-zone.d.ts#UTC_ZONE
 ViewLink: dist/link.d.ts#ViewLink
 VolumeBucket: dist/model.d.ts#VolumeBucket
 Waterfall: dist/traces.d.ts#Waterfall
 WaterfallRow: dist/traces.d.ts#WaterfallRow
+ZoneChoice: dist/time-zone.d.ts#ZoneChoice
+ZoneOption: dist/time-zone.d.ts#ZoneOption
 absoluteRange: dist/range.d.ts#absoluteRange
 attributeEntries: dist/model.d.ts#attributeEntries
 attributeText: dist/model.d.ts#attributeText
 barRange: dist/model.d.ts#barRange
-chartEventParams: dist/chart-events.d.ts#chartEventParams
+browserZone: dist/time-zone.d.ts#browserZone
+calendarRange: dist/range.d.ts#calendarRange
 countText: dist/model.d.ts#countText
-draftProblems: dist/chart-events.d.ts#draftProblems
-draftTags: dist/chart-events.d.ts#draftTags
+dayStart: dist/time-zone.d.ts#dayStart
 dragRange: dist/range.d.ts#dragRange
 durationText: dist/traces.d.ts#durationText
 eventPlace: dist/traces.d.ts#eventPlace
-fetchNoteWrite: dist/chart-events.d.ts#fetchNoteWrite
 histogramQueries: dist/metrics.d.ts#histogramQueries
 instantText: dist/range.d.ts#instantText
-kindColor: dist/chart-events.d.ts#kindColor
+isZoneChoice: dist/time-zone.d.ts#isZoneChoice
 labelNameOf: dist/labels.d.ts#labelNameOf
 labelParams: dist/labels.d.ts#labelParams
 labelSelector: dist/labels.d.ts#labelSelector
@@ -120,21 +120,19 @@ levelOf: dist/model.d.ts#levelOf
 linkSearch: dist/link.d.ts#linkSearch
 linkTarget: dist/traces.d.ts#linkTarget
 linkedTraces: dist/traces.d.ts#linkedTraces
-localInputOf: dist/chart-events.d.ts#localInputOf
 logParams: dist/model.d.ts#logParams
 logVolume: dist/model.d.ts#logVolume
 logqlParams: dist/model.d.ts#logqlParams
-markPlaces: dist/chart-events.d.ts#markPlaces
 mergeTail: dist/tail.d.ts#mergeTail
 metricDetail: dist/metrics.d.ts#metricDetail
 metricNameParams: dist/metrics.d.ts#metricNameParams
 metricOfQuery: dist/metrics.d.ts#metricOfQuery
 metricQuery: dist/metrics.d.ts#metricQuery
 metricSelector: dist/metrics.d.ts#metricSelector
-msOfLocalInput: dist/chart-events.d.ts#msOfLocalInput
 notAfter: dist/range.d.ts#notAfter
-noteRequest: dist/chart-events.d.ts#noteRequest
+offsetText: dist/time-zone.d.ts#offsetText
 parseInstant: dist/range.d.ts#parseInstant
+parseZoned: dist/time-zone.d.ts#parseZoned
 personChoices: dist/traces.d.ts#personChoices
 personText: dist/traces.d.ts#personText
 positionOf: dist/model.d.ts#positionOf
@@ -146,7 +144,6 @@ queryPage: dist/model.d.ts#queryPage
 queryTracePage: dist/traces.d.ts#queryTracePage
 rangeOf: dist/model.d.ts#rangeOf
 rangeText: dist/range.d.ts#rangeText
-readChartEvents: dist/chart-events.d.ts#readChartEvents
 readLabelRows: dist/labels.d.ts#readLabelRows
 readLink: dist/link.d.ts#readLink
 readLogPage: dist/model.d.ts#readLogPage
@@ -166,9 +163,10 @@ readTrace: dist/traces.d.ts#readTrace
 readTracePage: dist/traces.d.ts#readTracePage
 readTraceql: dist/traceql.d.ts#readTraceql
 readTraces: dist/traces.d.ts#readTraces
+refreshInterval: dist/refresh.d.ts#refreshInterval
+refreshMs: dist/refresh.d.ts#refreshMs
+resolveZone: dist/time-zone.d.ts#resolveZone
 resourceEntries: dist/model.d.ts#resourceEntries
-safeLink: dist/chart-events.d.ts#safeLink
-sampleChartEvents: dist/sample.d.ts#sampleChartEvents
 sampleLogs: dist/sample.d.ts#sampleLogs
 sampleQuery: dist/sample.d.ts#sampleQuery
 sampleServices: dist/sample.d.ts#sampleServices
@@ -187,35 +185,35 @@ shapeServices: dist/shape.d.ts#shapeServices
 shapeValueText: dist/shape.d.ts#shapeValueText
 shiftRange: dist/range.d.ts#shiftRange
 shortId: dist/traces.d.ts#shortId
-shownEvents: dist/chart-events.d.ts#shownEvents
 spanPerson: dist/traces.d.ts#spanPerson
 spanSetText: dist/traceql.d.ts#spanSetText
+startRefresh: dist/refresh.d.ts#startRefresh
 startTail: dist/tail.d.ts#startTail
 tailKey: dist/tail.d.ts#tailKey
 tailParams: dist/tail.d.ts#tailParams
-timeAt: dist/chart-events.d.ts#timeAt
 traceParams: dist/traces.d.ts#traceParams
 traceqlCountText: dist/traceql.d.ts#traceqlCountText
 traceqlParams: dist/traceql.d.ts#traceqlParams
 valueText: dist/model.d.ts#valueText
 waterfall: dist/traces.d.ts#waterfall
+weekdayOf: dist/time-zone.d.ts#weekdayOf
 withCursor: dist/model.d.ts#withCursor
 withLink: dist/link.d.ts#withLink
 withSelector: dist/labels.d.ts#withSelector
+zoneOptions: dist/time-zone.d.ts#zoneOptions
+zonedClock: dist/time-zone.d.ts#zonedClock
+zonedText: dist/time-zone.d.ts#zonedText
 zoomOut: dist/range.d.ts#zoomOut
 
 ## ./mount (dist/mount.d.ts): names
 
 MountOptions: dist/mount.d.ts#MountOptions
-type NoteRequest: dist/chart-events.d.ts#NoteRequest
-type NoteWrite: dist/chart-events.d.ts#NoteWrite
 type SinkParams: dist/model.d.ts#SinkParams
 type SinkQuery: dist/model.d.ts#SinkQuery
 type SinkRoute: dist/model.d.ts#SinkRoute
 type TabId: dist/model.d.ts#TabId
 type ThemeMode: dist/model.d.ts#ThemeMode
 type ViewLink: dist/link.d.ts#ViewLink
-fetchNoteWrite: dist/chart-events.d.ts#fetchNoteWrite
 mount: dist/mount.d.ts#mount
 
 ## ./bundle: no declaration file for ./dist/bundle/otel-sink-ui.js
@@ -223,115 +221,6 @@ mount: dist/mount.d.ts#mount
 file ./bundle: dist/bundle/otel-sink-ui.js
 
 ## Declarations
-
-### dist/chart-events.d.ts#CHART_EVENT_LIMIT
-export declare const CHART_EVENT_LIMIT = 500;
-
-### dist/chart-events.d.ts#ChartEvent
-export interface ChartEvent {
-    readonly id: number | null;
-    readonly kind: string;
-    readonly timeMs: number;
-    readonly timeEndMs: number | null;
-    readonly text: string;
-    readonly tags: readonly string[];
-    readonly service: string | null;
-    readonly url: string | null;
-    readonly traceId: string | null;
-    readonly login: string | null;
-}
-
-### dist/chart-events.d.ts#ChartEventFilter
-export interface ChartEventFilter {
-    readonly range: TimeRange;
-    readonly service?: string | undefined;
-    readonly names?: readonly string[] | undefined;
-}
-
-### dist/chart-events.d.ts#ChartEvents
-export interface ChartEvents {
-    readonly events: readonly ChartEvent[];
-    readonly kinds: readonly KindCount[];
-    readonly truncated: boolean;
-}
-
-### dist/chart-events.d.ts#KindCount
-export interface KindCount {
-    readonly kind: string;
-    readonly count: number;
-}
-
-### dist/chart-events.d.ts#MarkPlace
-export interface MarkPlace {
-    readonly event: ChartEvent;
-    readonly left: number;
-    readonly width: number;
-}
-
-### dist/chart-events.d.ts#NOTE_KIND
-export declare const NOTE_KIND = "note";
-
-### dist/chart-events.d.ts#NoteDraft
-export interface NoteDraft {
-    readonly timeMs: number;
-    readonly timeEndMs?: number | undefined;
-    readonly text: string;
-    readonly tags: string;
-}
-
-### dist/chart-events.d.ts#NoteRequest
-export interface NoteRequest {
-    readonly method: "POST" | "PUT" | "DELETE";
-    readonly path: string;
-    readonly body?: {
-        readonly time: number;
-        readonly timeEnd: number | null;
-        readonly text: string;
-        readonly tags: readonly string[];
-    } | undefined;
-}
-
-### dist/chart-events.d.ts#NoteWrite
-export type NoteWrite = (request: NoteRequest) => Promise<unknown>;
-
-### dist/chart-events.d.ts#chartEventParams
-export declare const chartEventParams: (filter: ChartEventFilter) => SinkParams;
-
-### dist/chart-events.d.ts#draftProblems
-export declare const draftProblems: (draft: NoteDraft) => string[];
-
-### dist/chart-events.d.ts#draftTags
-export declare const draftTags: (tags: string) => string[];
-
-### dist/chart-events.d.ts#fetchNoteWrite
-export declare const fetchNoteWrite: (base: string, send?: typeof fetch) => NoteWrite;
-
-### dist/chart-events.d.ts#kindColor
-export declare const kindColor: (kind: string) => string;
-
-### dist/chart-events.d.ts#localInputOf
-export declare const localInputOf: (ms: number) => string;
-
-### dist/chart-events.d.ts#markPlaces
-export declare const markPlaces: (events: readonly ChartEvent[], range: TimeRange, width: number) => MarkPlace[];
-
-### dist/chart-events.d.ts#msOfLocalInput
-export declare const msOfLocalInput: (value: string) => number;
-
-### dist/chart-events.d.ts#noteRequest
-export declare const noteRequest: (id: number | null, draft: NoteDraft | null) => NoteRequest;
-
-### dist/chart-events.d.ts#readChartEvents
-export declare const readChartEvents: (answer: unknown) => ChartEvents | undefined;
-
-### dist/chart-events.d.ts#safeLink
-export declare const safeLink: (value: unknown) => string | null;
-
-### dist/chart-events.d.ts#shownEvents
-export declare const shownEvents: (events: readonly ChartEvent[], hidden: ReadonlySet<string>) => ChartEvent[];
-
-### dist/chart-events.d.ts#timeAt
-export declare const timeAt: (range: TimeRange, width: number, x: number) => number;
 
 ### dist/labels.d.ts#LABEL_LIMIT
 export declare const LABEL_LIMIT = 1000;
@@ -373,6 +262,8 @@ export interface ViewLink {
     readonly range?: string | undefined;
     readonly from?: number | undefined;
     readonly to?: number | undefined;
+    readonly refresh?: string | undefined;
+    readonly zone?: string | undefined;
     readonly saved?: SavedView | undefined;
     readonly logql?: string | undefined;
     readonly promql?: string | undefined;
@@ -521,6 +412,9 @@ export interface QueryFilter {
     readonly stepMs?: number | undefined;
 }
 
+### dist/model.d.ts#RANGE_BUTTONS
+export declare const RANGE_BUTTONS: readonly string[];
+
 ### dist/model.d.ts#RANGE_PRESETS
 export declare const RANGE_PRESETS: readonly RangePreset[];
 
@@ -598,7 +492,7 @@ export type SinkParams = Readonly<Record<string, string | number>>;
 export type SinkQuery = (route: SinkRoute, params: SinkParams) => Promise<unknown>;
 
 ### dist/model.d.ts#SinkRoute
-export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "traceql" | "flame" | "trace-shape/ratchet" | "chart-events";
+export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "traceql" | "flame" | "trace-shape/ratchet";
 
 ### dist/model.d.ts#TabId
 export type TabId = "logs" | "traces" | "metrics" | "profiles";
@@ -725,19 +619,31 @@ export interface MountOptions {
     readonly traceql?: string | undefined;
     readonly service?: string | undefined;
     readonly range?: string | undefined;
+    readonly refresh?: string | undefined;
+    readonly zone?: string | undefined;
     readonly from?: number | undefined;
     readonly to?: number | undefined;
     readonly link?: boolean | undefined;
     readonly onLink?: ((link: ViewLink) => void) | undefined;
-    readonly writeNote?: NoteWrite | undefined;
-    readonly eventNames?: readonly string[] | undefined;
 }
 
 ### dist/mount.d.ts#mount
 export declare const mount: (element: Element, options: MountOptions) => (() => void);
 
+### dist/range.d.ts#CALENDAR_RANGES
+export declare const CALENDAR_RANGES: readonly CalendarRange[];
+
+### dist/range.d.ts#CalendarRange
+export interface CalendarRange {
+    readonly id: "today" | "yesterday" | "day-before" | "week" | "last-week";
+    readonly label: string;
+}
+
 ### dist/range.d.ts#MIN_RANGE_MS
 export declare const MIN_RANGE_MS = 1000;
+
+### dist/range.d.ts#OPEN_CALENDAR
+export declare const OPEN_CALENDAR: readonly string[];
 
 ### dist/range.d.ts#RangeProblem
 export interface RangeProblem {
@@ -746,22 +652,25 @@ export interface RangeProblem {
 }
 
 ### dist/range.d.ts#absoluteRange
-export declare const absoluteRange: (fromText: string, toText: string) => Result<TimeRange, RangeProblem>;
+export declare const absoluteRange: (fromText: string, toText: string, zone?: ZoneChoice) => Result<TimeRange, RangeProblem>;
+
+### dist/range.d.ts#calendarRange
+export declare const calendarRange: (id: string, nowMs: number, zone?: ZoneChoice) => TimeRange | null;
 
 ### dist/range.d.ts#dragRange
 export declare const dragRange: (aMs: number, bMs: number, nowMs: number) => TimeRange | null;
 
 ### dist/range.d.ts#instantText
-export declare const instantText: (ms: number) => string;
+export declare const instantText: (ms: number, zone?: ZoneChoice) => string;
 
 ### dist/range.d.ts#notAfter
 export declare const notAfter: (range: TimeRange, nowMs: number) => TimeRange;
 
 ### dist/range.d.ts#parseInstant
-export declare const parseInstant: (text: string) => number | null;
+export declare const parseInstant: (text: string, zone?: ZoneChoice) => number | null;
 
 ### dist/range.d.ts#rangeText
-export declare const rangeText: (range: TimeRange) => string;
+export declare const rangeText: (range: TimeRange, zone?: ZoneChoice) => string;
 
 ### dist/range.d.ts#shiftRange
 export declare const shiftRange: (range: TimeRange, direction: -1 | 1, nowMs: number) => TimeRange;
@@ -769,8 +678,34 @@ export declare const shiftRange: (range: TimeRange, direction: -1 | 1, nowMs: nu
 ### dist/range.d.ts#zoomOut
 export declare const zoomOut: (range: TimeRange, nowMs: number, factor?: number) => TimeRange;
 
-### dist/sample.d.ts#sampleChartEvents
-export declare const sampleChartEvents: (nowMs: number, params: SinkParams) => unknown;
+### dist/refresh.d.ts#REFRESH_INTERVALS
+export declare const REFRESH_INTERVALS: readonly RefreshInterval[];
+
+### dist/refresh.d.ts#RefreshInterval
+export interface RefreshInterval {
+    readonly id: string;
+    readonly label: string;
+    readonly ms: number;
+}
+
+### dist/refresh.d.ts#RefreshOptions
+export interface RefreshOptions {
+    readonly clock: Pick<Clock, "after">;
+    readonly everyMs: number;
+    readonly onRefresh: () => void;
+    readonly active?: (() => boolean) | undefined;
+    readonly busy?: (() => boolean) | undefined;
+    readonly onShow?: ((listener: () => void) => () => void) | undefined;
+}
+
+### dist/refresh.d.ts#refreshInterval
+export declare const refreshInterval: (id: string | undefined) => RefreshInterval | null;
+
+### dist/refresh.d.ts#refreshMs
+export declare const refreshMs: (id: string | undefined) => number;
+
+### dist/refresh.d.ts#startRefresh
+export declare const startRefresh: ({ clock, everyMs, onRefresh, active, busy, onShow }: RefreshOptions) => (() => void);
 
 ### dist/sample.d.ts#sampleLogs
 export declare const sampleLogs: (nowMs: number) => LogRow[];
@@ -912,6 +847,51 @@ export declare const tailKey: (row: LogRow) => string;
 
 ### dist/tail.d.ts#tailParams
 export declare const tailParams: (filter: TailFilter, sinceMs: number) => SinkParams;
+
+### dist/time-zone.d.ts#BROWSER_ZONE
+export declare const BROWSER_ZONE = "browser";
+
+### dist/time-zone.d.ts#UTC_ZONE
+export declare const UTC_ZONE = "utc";
+
+### dist/time-zone.d.ts#ZoneChoice
+export type ZoneChoice = string;
+
+### dist/time-zone.d.ts#ZoneOption
+export interface ZoneOption {
+    readonly label: string;
+    readonly value: ZoneChoice;
+}
+
+### dist/time-zone.d.ts#browserZone
+export declare const browserZone: () => string;
+
+### dist/time-zone.d.ts#dayStart
+export declare const dayStart: (ms: number, choice: ZoneChoice, daysBack?: number) => number;
+
+### dist/time-zone.d.ts#isZoneChoice
+export declare const isZoneChoice: (choice: string) => boolean;
+
+### dist/time-zone.d.ts#offsetText
+export declare const offsetText: (ms: number, choice: ZoneChoice) => string;
+
+### dist/time-zone.d.ts#parseZoned
+export declare const parseZoned: (text: string, choice?: ZoneChoice) => number | null;
+
+### dist/time-zone.d.ts#resolveZone
+export declare const resolveZone: (choice: ZoneChoice | undefined) => string;
+
+### dist/time-zone.d.ts#weekdayOf
+export declare const weekdayOf: (ms: number, choice?: ZoneChoice) => number;
+
+### dist/time-zone.d.ts#zoneOptions
+export declare const zoneOptions: () => readonly ZoneOption[];
+
+### dist/time-zone.d.ts#zonedClock
+export declare const zonedClock: (ms: number, choice?: ZoneChoice) => string;
+
+### dist/time-zone.d.ts#zonedText
+export declare const zonedText: (ms: number, choice?: ZoneChoice) => string;
 
 ### dist/traceql.d.ts#TRACEQL_EXAMPLES
 export declare const TRACEQL_EXAMPLES: readonly QueryExample[];
