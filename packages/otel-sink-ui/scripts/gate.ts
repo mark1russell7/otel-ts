@@ -56,6 +56,7 @@ interface GatePart {
  */
 const TRACE_PARTS: readonly GatePart[] = [
   { re: /data-event-mark=/g, missing: "the waterfall shows no event mark" },
+  { re: /data-testid="context"/g, missing: "the span details show no context keys" },
   { re: /data-testid="resource"/g, missing: "the span details show no resource" },
   { re: /data-testid="span-links"/g, missing: "the span details show no links" },
   { re: /data-testid="linked-by"/g, missing: "the trace shows no spans that link to it" },
@@ -84,6 +85,13 @@ const METRIC_SERIES_PARTS: readonly GatePart[] = [
   { re: /data-series-stats=/g, missing: "the legend shows no smallest, largest and last values" },
 ];
 
+/** The parts of the full record of a metric point: the open details of the newest point, and the resource in them */
+const POINT_PARTS: readonly GatePart[] = [
+  { re: /<li data-point=/g, missing: "the metrics view shows no metric point" },
+  { re: /data-testid="point-details"/g, missing: "the details of the newest point are not open" },
+  { re: /data-testid="resource"/g, missing: "the point details show no resource" },
+];
+
 /** The parts of each result of a TraceQL query: the first matched spans, and the fields of `select` */
 const TRACEQL_PARTS: readonly GatePart[] = [
   { re: /data-set-span=/g, missing: "the TraceQL results show no matched span" },
@@ -105,7 +113,7 @@ const COUNTS: Readonly<
   trace: { records: /role="treeitem"/g, charts: /data-testid="span-details"/g, noRecords: "the waterfall shows no span", noCharts: "the span details are not open", parts: TRACE_PARTS },
   logql: { records: /<li [^>]*data-series=/g, charts: /class="u-over"/g, noRecords: "the LogQL view shows no series", noCharts: "the LogQL series chart did not render" },
   "logql-problem": { records: /<mark[ >]/g, charts: /data-testid="logql-problem"/g, noRecords: "the LogQL problem has no mark at its position", noCharts: "the LogQL view shows no problem" },
-  metrics: { records: /<li [^>]*data-series=/g, charts: /class="u-over"/g, noRecords: "the metrics view shows no series", noCharts: "the metrics chart did not render", parts: METRIC_SERIES_PARTS },
+  metrics: { records: /<li [^>]*data-series=/g, charts: /class="u-over"/g, noRecords: "the metrics view shows no series", noCharts: "the metrics chart did not render", parts: [...METRIC_SERIES_PARTS, ...POINT_PARTS] },
   "promql-problem": {
     records: /<mark[ >]/g,
     charts: /data-testid="promql-problem"/g,

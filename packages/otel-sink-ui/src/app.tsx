@@ -7,7 +7,6 @@ import { GraphDrawStyle, LegendDisplayMode, StackingMode } from "@grafana/schema
 import { Alert, Badge, type BadgeColor, Button, Combobox, EmptyState, RadioButtonGroup, Tab, TabsBar, ThemeContext, TimeSeries } from "@grafana/ui";
 import { useCallback, useContext, useEffect, useMemo, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import {
-  attributeEntries,
   barRange,
   countText,
   levelOf,
@@ -18,7 +17,6 @@ import {
   rangeOf,
   queryLogPage,
   readServices,
-  scopeText,
   serviceParams,
   severityName,
   type LogRow,
@@ -33,8 +31,8 @@ import { OlderButton } from "./older-button.tsx";
 import { DownloadButtons } from "./download-buttons.tsx";
 import { logTable } from "./download.ts";
 import { TAIL_CAP } from "./tail.ts";
-import { FilterValue, LinkButton, Pairs, RelatedButtons, ResourceBlock, type Pair } from "./details.tsx";
-import { attributeLabel, filterValue, resourceLabel, withLabelFilter, type LabelFilter } from "./log-filter.ts";
+import { LogDetails } from "./details.tsx";
+import { withLabelFilter, type LabelFilter } from "./log-filter.ts";
 import { LogqlView } from "./logql-view.tsx";
 import { DEFAULT_LOG_OPTIONS, logEntries, type LogEntry, type LogOptions } from "./log-options.ts";
 import { LogOptionsBar } from "./log-options-bar.tsx";
@@ -46,10 +44,10 @@ import { AlertsView } from "./alerts-view.tsx";
 import { MetricsView } from "./metrics-view.tsx";
 import { linkSearch, type PaneLink, type ViewLink } from "./link.ts";
 import { changePane, closePane, firstPanes, paneLink, SPLIT_MIN_WIDTH, splitPanes, type Panes, type PaneState } from "./panes.ts";
-import { logFields, panelLinksOf, type LinkOptions } from "./data-links.ts";
-import { LinkBar, LinksContext, WithLinks, type PageLinks } from "./data-links-view.tsx";
+import { panelLinksOf, type LinkOptions } from "./data-links.ts";
+import { LinkBar, LinksContext, type PageLinks } from "./data-links-view.tsx";
 import { firstSaved } from "./start.ts";
-import { DEFAULT_DERIVED_FIELDS, derivedLinks, logSignalLink, recordTrace, type DerivedField } from "./correlations.ts";
+import { DEFAULT_DERIVED_FIELDS, recordTrace, type DerivedField } from "./correlations.ts";
 import { TracesView } from "./traces-view.tsx";
 import { RangeControls } from "./range-controls.tsx";
 import { CALENDAR_RANGES, calendarRange, dragRange, OPEN_CALENDAR, shiftRange, zoomOut } from "./range.ts";
@@ -543,101 +541,6 @@ const LogLine = ({ row, count, position, setSize, options, theme, narrow, onTrac
   );
 };
 
-/**
- * The details of one log record: its time, its service and level, its trace id and span id (each opens the trace), its
- * scope, its attributes and its resource. A record from a sink before 0.4.10 has no resource and no scope. The service,
- * each attribute that a sink reads as a label, and the service of the resource have the buttons "filter for" and
- * "filter out". The links of the derived fields follow, and then the buttons to the metrics and the profiles of the
- * service at the time of the record.
- */
-const LogDetails = ({ row, theme, narrow, onTrace, onFilter, onOpen, derivedFields }: DetailsProps): ReactNode => {
-  const at = useTimeText();
-  const { traceId, spanId } = row;
-  const keys = Object.keys(row.attributes);
-  const fields = useMemo(() => logFields(row), [row]);
-  /** The value of a field with its data links under it */
-  const linked = (field: string, value: string, element: ReactNode): ReactNode => (
-    <WithLinks field={field} value={value} row={fields} theme={theme}>
-      {element}
-    </WithLinks>
-  );
-  /** The value of a key with its filter buttons, when a label reads it. Else the text of the value. */
-  const filtered = (name: string, text: string, label: string | undefined, value: string | undefined): ReactNode =>
-    label === undefined || value === undefined ? text : <FilterValue text={text} name={name} filter={{ label, value }} onFilter={onFilter} />;
-  const pairs: Pair[] = [
-    ["Time", at(row.timeMs)],
-    ["Service", linked("service", row.service, filtered("service", row.service, "service", row.service))],
-    ["Severity", row.severity === null ? severityName(null) : `${severityName(row.severity)} (${row.severity})`],
-    [
-      "Trace id",
-      traceId === null
-        ? "none"
-        : linked(
-            "trace_id",
-            traceId,
-            <LinkButton theme={theme} onClick={() => onTrace(traceId)} title={`Open trace ${traceId}`}>
-              {traceId}
-            </LinkButton>,
-          ),
-    ],
-    [
-      "Span id",
-      spanId === null
-        ? "none"
-        : linked(
-            "span_id",
-            spanId,
-            traceId === null ? (
-              spanId
-            ) : (
-              <LinkButton theme={theme} onClick={() => onTrace(traceId, spanId)} title={`Open span ${spanId} of trace ${traceId}`}>
-                {spanId}
-              </LinkButton>
-            ),
-          ),
-    ],
-    ...(row.scope === null ? [] : [["Scope", scopeText(row.scope)] as const]),
-    ...attributeEntries(row.attributes).map(([key, text]): Pair => [key, linked(key, text, filtered(key, text, attributeLabel(key, keys), filterValue(row.attributes[key])))]),
-  ];
-  return (
-    <div data-testid="log-details" style={{ gridColumn: "1 / -1", display: "grid", gap: 8, padding: "4px 0 8px" }}>
-      <Pairs pairs={pairs} theme={theme} narrow={narrow} label="Details of the record" />
-      <ResourceBlock resource={row.resource} theme={theme} narrow={narrow} renderValue={(key, text) => linked(key, text, filtered(key, text, resourceLabel(key), text))} />
-      <DerivedLinks row={row} fields={derivedFields} theme={theme} narrow={narrow} onTrace={onTrace} />
-      <RelatedButtons label="Signals of the record">
-        <Button size="sm" variant="secondary" icon="graph-bar" onClick={() => onOpen(logSignalLink(row, "metrics"))} title={`The metrics of ${row.service} at the time of the record`}>
-          Metrics
-        </Button>
-        <Button size="sm" variant="secondary" icon="fire" onClick={() => onOpen(logSignalLink(row, "profiles"))} title={`The profiles of ${row.service} at the time of the record`}>
-          Profiles
-        </Button>
-      </RelatedButtons>
-    </div>
-  );
-};
-
-/** The links of the derived fields of a record: a trace link opens the trace, and an outside link opens a new tab. */
-const DerivedLinks = ({ row, fields, theme, narrow, onTrace }: { readonly row: LogRow; readonly fields: readonly DerivedField[]; readonly theme: GrafanaTheme2; readonly narrow: boolean; readonly onTrace: (traceId: string) => void }): ReactNode => {
-  const links = useMemo(() => derivedLinks(row.body, fields), [row.body, fields]);
-  if (links.length === 0) return null;
-  const pairs: Pair[] = links.map((link): Pair => [
-    link.name,
-    link.trace !== undefined ? (
-      <LinkButton theme={theme} onClick={() => onTrace(link.trace!)} title={`Open trace ${link.trace}`}>
-        {link.value}
-      </LinkButton>
-    ) : (
-      <a href={link.href} target="_blank" rel="noopener noreferrer" style={{ color: colorsOf(theme).link }}>
-        {link.value}
-      </a>
-    ),
-  ]);
-  return (
-    <div data-testid="derived-links">
-      <Pairs pairs={pairs} theme={theme} narrow={narrow} label="Links of the record" />
-    </div>
-  );
-};
 
 /**
  * This function gives the fields of a pane that an internal link opens: its tab, its service, its open trace and the

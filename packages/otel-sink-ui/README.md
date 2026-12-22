@@ -30,7 +30,7 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   first. A click on a bar sets the time range of the page to the bucket of that bar, and a preset leaves that range.
   A bar of less than 1 s gives no range.
   Each record with a trace has a link to its trace. The body of a record opens its details: its trace id and
-  span id (each opens the trace), its scope, its attributes and its resource. Each value that a LogQL label reads has
+  span id (each opens the trace), its scope, its context keys, its attributes and its resource. Each value that a LogQL label reads has
   the buttons "filter for" and "filter out". A button adds a label filter to the LogQL query, and runs it.
 - the pages of the logs view and of the trace search: the count of all the matches ("1,000 of 50,000 records"), and the
   button "Load older records" (or "Load older traces") under the list. It reads the next page from the routes
@@ -59,7 +59,8 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   a bar of the duration of each trace. One trace shows as a waterfall of its spans under their parents, on one time
   axis. Each event of a span has a mark on its bar. A pointer or the focus on a mark shows the name and
   the time of the event. A span opens its details: its times, its ids, its status message and its scope. The details also show its
-  attributes, its resource, its events, its links and its log records.
+  context keys, its attributes, its resource, its events, its links and its log records. A log record of a span opens
+  its own details.
 - the person menu of the traces view: it shows when the traces carry persons (`endusers` of the sink). A pick keeps the
   traces of one person, for example the errors of one reader. A reader whose answers carry no persons sees no menu.
 - the saved view "TraceQL" of the traces view: one query box for the route `traceql` of the sink, with example queries.
@@ -82,7 +83,9 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   smallest, largest and last values. The query of a picked metric shows the unit of the metric on the axis and on each
   value, for example `1.50 MiB` for the unit `By`. The unit needs an otel-sink later than 0.4.17. The time range and the
   service of the frame apply to the query. The view shows the problem of a refused query, and marks its position in
-  the query.
+  the query. Under the series are the newest 20 points of each metric that the query reads, for at most 3 metrics. They
+  come from the route `points`. A point opens its details: its value, its buckets when it is a histogram, its scope, its
+  attributes and its resource.
 - the profiles view: the flame graph of the CPU profiles of the time range and the service, from the route `flame`. The
   root is at the top, and the width of each function is in proportion to its total. A click, Enter or Space on a
   function fills the width with it, and "Show all" goes back. The tooltip shows its file and its total and self values.
@@ -110,8 +113,10 @@ the queries of its `_count` and `_bucket` series.
 
 The details show the full record of otel-sink 0.4.10 and later:
 
-- the resource: `service.version`, `host.name`, `process.pid` and `deployment.environment.name` first, then the other
-  keys by name. The details show 8 keys, and a button shows the others.
+- the context keys: `enduser.id`, `session.id`, `request.id`, `record.id`, `workspace` and `client.address`, in a part
+  of their own before the other attributes. A key that the record does not have does not show.
+- the resource: `service.version`, `service.instance.id`, `host.name`, `process.pid` and `deployment.environment.name`
+  first, then the other keys by name. The details show 8 keys, and a button shows the others.
 - the links: each link of a span opens the trace and the span that it names. The view asks the sink for each linked
   trace first. A link to a trace that the sink does not have is plain text, with no button.
 - linked by: the trace view lists the spans of other traces that link to it, and each one opens its trace.

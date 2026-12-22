@@ -8,16 +8,16 @@
 import { NOTE_KIND } from "./chart-events.ts";
 import { attributeText, type LogRow, type Resource, type Scope, type SeriesRow, type ServiceRow, type SinkParams, type SinkQuery, type SinkRoute } from "./model.ts";
 import { sampleAlertEvents, sampleAlerts } from "./sample-alerts.ts";
-import { sampleExemplars, sampleMetricNames, samplePromql, sampleSeries } from "./sample-metrics.ts";
+import { sampleExemplars, sampleMetricNames, samplePoints, samplePromql, sampleSeries } from "./sample-metrics.ts";
 import { sampleFlame } from "./sample-profiles.ts";
-import { numberParam, SAMPLE_SERVICES, sampleWindow, scannerOf, seriesAnswer, traceRowOf, type SampleProblem } from "./sample-parts.ts";
+import { nameMatches, numberParam, SAMPLE_SERVICES, sampleWindow, scannerOf, seriesAnswer, traceRowOf, type SampleProblem } from "./sample-parts.ts";
 import { sampleTraceql } from "./sample-traceql.ts";
 import { spanPerson, type LinkedBy, type SpanLink, type SpanRow, type TraceDetail, type TraceRow } from "./traces.ts";
 
 const SERVICES = SAMPLE_SERVICES;
 
 /**
- * This function gives the resource of a sample service: 12 attributes, so the details fold the last 4. Each service
+ * This function gives the resource of a sample service: 13 attributes, so the details fold the last 5. Each service
  * has its own version, host and process.
  */
 export const sampleResource = (service: string): Resource => {
@@ -25,6 +25,7 @@ export const sampleResource = (service: string): Resource => {
   return {
     "service.name": service,
     "service.version": `1.${4 + i}.${i * 3}`,
+    "service.instance.id": `${service}-7f9c${i}-${4100 + i * 17}`,
     "host.name": `${service}-7f9c${i}`,
     "process.pid": 4100 + i * 17,
     "deployment.environment.name": "demo",
@@ -38,8 +39,23 @@ export const sampleResource = (service: string): Resource => {
   };
 };
 
+/**
+ * This function gives the context keys of sample request `k`. The log records and the spans of one sample trace have the
+ * same values, as records of one request do.
+ */
+const sampleContext = (k: number): Readonly<Record<string, string>> => ({
+  "enduser.id": `user-${k % 7}`,
+  "session.id": `session-${k % 23}`,
+  "request.id": `request-${k}`,
+  workspace: "demo",
+  "client.address": `192.0.2.${1 + (k % 50)}`,
+});
+
 /** The scope of the sample log records */
 const LOG_SCOPE: Scope = { name: "@mark1russell7/otel-ts", version: "0.16.5" };
+
+/** The scope of the sample metric points */
+const METRIC_SCOPE: Scope = { name: "@opentelemetry/instrumentation-runtime-node", version: "0.20.0" };
 
 /** The records from this age on are as a sink before 0.4.10 gives them */
 const OLD_MS = 50 * 60_000;
@@ -72,7 +88,7 @@ export const sampleLogs = (nowMs: number): LogRow[] =>
       traceId: traced ? hex(0x5eed0000 + Math.floor(i / 2), 32) : null,
       // A span of sample trace i / 2: cart.load for an even record, stock.read for an odd one.
       spanId: traced ? hex(0xabc00000 + Math.floor(i / 2) * 16 + (i % 2 === 0 ? 1 : 3), 16) : null,
-      attributes: { "code.function": `handler${i % 4}` },
+      attributes: { "code.function": `handler${i % 4}`, ...(traced && i * 9_000 < OLD_MS ? sampleContext(Math.floor(i / 2)) : {}) },
       resource: i * 9_000 >= OLD_MS ? null : sampleResource(SERVICES[i % SERVICES.length] ?? "checkout"),
       scope: i * 9_000 >= OLD_MS ? null : LOG_SCOPE,
     };
@@ -141,7 +157,10 @@ export const sampleSpans = (nowMs: number, k: number): SpanRow[] => {
     startMs: t0 + start,
     durationMs: duration,
     status,
-    attributes: n === 0 ? { "http.request.method": ROOTS[k % 3]?.split(" ")[0] ?? "GET", "http.response.status_code": failed ? 503 : 200 } : {},
+    attributes: {
+      ...(n === 0 ? { "http.request.method": ROOTS[k % 3]?.split(" ")[0] ?? "GET", "http.response.status_code": failed ? 503 : 200 } : {}),
+      ...(old ? {} : sampleContext(k)),
+    },
     statusMessage: status === 2 ? (n === 0 ? "upstream answered 503" : "stock service answered 503") : null,
     resource: old ? null : sampleResource(service),
     scope: old ? null : (SPAN_SCOPES[n] ?? null),
@@ -181,9 +200,6 @@ const sampleLinkedBy = (nowMs: number, k: number): LinkedBy[] => {
 /** This function gives the sample traces of the hour before `nowMs`, newest first, as the route `traces` gives them. */
 export const sampleTraces = (nowMs: number): TraceRow[] =>
   Array.from({ length: TRACES }, (_, k) => traceRowOf(sampleSpans(nowMs, k)));
-
-/** This function tells if a span name matches a pattern of the sink: one name, or a prefix with a last `*`. */
-const nameMatches = (name: string, pattern: string): boolean => (pattern.endsWith("*") ? name.startsWith(pattern.slice(0, -1)) : name === pattern);
 
 /** This function gives the span counts of the sample services. */
 export const sampleServices = (): ServiceRow[] => SERVICES.map((service, i) => ({ service, spans: 1200 - i * 300, failed: 12 + i * 9 }));
@@ -271,7 +287,8 @@ export const sampleServiceGraph = (params: SinkParams = {}): unknown => {
  *
  * The routes `logql`, `promql` and `traceql` answer only a small part of their languages. Their refusals say that the
  * demo has no sink. The route `names` answers the names of the sample metrics, and with `of=labels` the attribute keys
- * and the values of the sample log records. The route `flame` answers one fixed flame graph.
+ * and the values of the sample log records. The route `points` answers the points of the sample metrics. The route
+ * `flame` answers one fixed flame graph.
  * The route `trace-shape/ratchet` answers a record of daily checks with one loss and one quiet measure.
  * The route `service-graph` answers a graph of five services with errors on one edge.
  * The route `exemplars` answers exemplars of the sample metrics, and each one names the root span of a sample trace.
@@ -287,6 +304,7 @@ export const sampleQuery = (nowMs: number): SinkQuery => {
     if (route === "names") return params["of"] === "labels" ? sampleLabels(nowMs, logs, params) : sampleMetricNames(nowMs, metrics, params);
     if (route === "promql") return samplePromql(nowMs, metrics, params);
     if (route === "exemplars") return sampleExemplars(nowMs, metrics, params, (timeMs) => sampleRequestAt(nowMs, timeMs));
+    if (route === "points") return samplePoints(nowMs, metrics, params).map((p) => ({ ...p, resource: nowMs - p.timeMs >= OLD_MS ? null : sampleResource(p.service), scope: nowMs - p.timeMs >= OLD_MS ? null : METRIC_SCOPE }));
     if (route === "services") return sampleServices();
     if (route === "traces") return searchTraces(nowMs, traces, params).slice(0, numberParam(params, "limit") ?? 100);
     if (route === "traces/page") return samplePage(searchTraces(nowMs, traces, params), "traces", params);

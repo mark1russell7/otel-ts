@@ -165,7 +165,14 @@ export const scopeText = (scope: Scope): string => (scope.version === null || sc
 export const attributeText = (value: unknown): string => (typeof value === "string" ? value : (JSON.stringify(value) ?? String(value)));
 
 /** The resource attributes that the details show first, in this order. They tell which process made a record. */
-export const RESOURCE_FIRST: readonly string[] = ["service.version", "host.name", "process.pid", "deployment.environment.name"];
+export const RESOURCE_FIRST: readonly string[] = ["service.version", "service.instance.id", "host.name", "process.pid", "deployment.environment.name"];
+
+/**
+ * The attributes that tell whose request a record belongs to. The details show them first, in this order and in a part
+ * of their own. The list has each common context key of `@mark1russell7/otel-ts/context`, and a test of the repository
+ * holds that. It also has `workspace` and `client.address`, which a host can set.
+ */
+export const CONTEXT_FIRST: readonly string[] = ["enduser.id", "session.id", "request.id", "record.id", "workspace", "client.address"];
 
 /** The count of the resource attributes that the details show before a "show more" button */
 export const RESOURCE_FOLD = 8;
@@ -188,6 +195,20 @@ export const attributeEntries = (attributes: Readonly<Record<string, unknown>>):
   Object.entries(attributes)
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([key, value]) => [key, attributeText(value)] as const);
+
+/** The attributes of a record in the two parts of its details. Each value is a text. */
+export interface RecordEntries {
+  /** The context keys of `CONTEXT_FIRST` that the record has, in that order */
+  readonly context: readonly (readonly [string, string])[];
+  /** The other attributes, in the order of their names */
+  readonly others: readonly (readonly [string, string])[];
+}
+
+/** This function splits the attributes of a record into its context keys and its other attributes. */
+export const recordEntries = (attributes: Readonly<Record<string, unknown>>): RecordEntries => ({
+  context: CONTEXT_FIRST.filter((key) => Object.hasOwn(attributes, key)).map((key) => [key, attributeText(attributes[key])] as const),
+  others: attributeEntries(attributes).filter(([key]) => !CONTEXT_FIRST.includes(key)),
+});
 
 /** The counts of the spans of one service */
 export interface ServiceRow {

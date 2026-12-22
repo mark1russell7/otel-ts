@@ -54,15 +54,16 @@ describe("readGate", () => {
   it("counts the traces of the trace search, and the spans and open details of one trace", () => {
     const search = readGate(frame(FIT, [], 'role="tab" role="tab" role="tab" role="tab" data-view="traces" <li style="x" data-trace="a"> <li style="x" data-trace="b">'), "traces-390-dark", 390, "traces");
     expect(search).toMatchObject({ records: 2, charts: 1, problems: [] });
-    const full = 'data-event-mark="" data-testid="resource" data-testid="span-links" data-testid="linked-by"';
+    const full = 'data-event-mark="" data-testid="context" data-testid="resource" data-testid="span-links" data-testid="linked-by"';
     const trace = readGate(frame(FIT, [], `role="tab" role="tab" role="tab" role="tab" role="treeitem" role="treeitem" data-testid="span-details" ${full}`), "trace-390-dark", 390, "trace");
     expect(trace).toMatchObject({ records: 2, charts: 1, problems: [] });
   });
 
-  it("fails a trace whose open span shows no event mark, no resource, no links and no spans that link to it", () => {
+  it("fails a trace whose open span shows no event mark, no context, no resource, no links and no spans that link to it", () => {
     const problems = readGate(frame(FIT, [], 'role="tab" role="tab" role="tab" role="tab" role="treeitem" data-testid="span-details"'), "x", 390, "trace").problems;
     expect(problems).toEqual([
       "x: the waterfall shows no event mark",
+      "x: the span details show no context keys",
       "x: the span details show no resource",
       "x: the span details show no links",
       "x: the trace shows no spans that link to it",
@@ -110,7 +111,8 @@ describe("readGate", () => {
   it("counts the series of the metrics view, and the mark and problem of a refused PromQL query", () => {
     const view = 'role="tab" role="tab" role="tab" role="tab" data-view="metrics" data-testid="metric-picker"';
     const legend = 'data-testid="series-unit" <span data-series-stats="">';
-    const series = readGate(frame(FIT, [], `${view} ${legend} class="u-over" <li data-series="a" style="x"> <li data-series="b" style="x">`), "metrics-390-dark", 390, "metrics");
+    const points = '<li data-point="up" style="x"> data-testid="point-details" data-testid="resource"';
+    const series = readGate(frame(FIT, [], `${view} ${legend} class="u-over" <li data-series="a" style="x"> <li data-series="b" style="x"> ${points}`), "metrics-390-dark", 390, "metrics");
     expect(series).toMatchObject({ records: 2, charts: 1, problems: [] });
     const problem = readGate(frame(FIT, [], `${view} data-testid="promql-problem" <mark style="x">o</mark>`), "promql-problem-390-dark", 390, "promql-problem");
     expect(problem).toMatchObject({ records: 1, charts: 1, problems: [] });
@@ -125,6 +127,9 @@ describe("readGate", () => {
       "x: the metrics view shows no metric picker",
       "x: the series of a picked metric show no unit",
       "x: the legend shows no smallest, largest and last values",
+      "x: the metrics view shows no metric point",
+      "x: the details of the newest point are not open",
+      "x: the point details show no resource",
     ]);
     expect(readGate(frame(FIT, [], `${tabs} data-view="metrics" data-testid="metric-picker"`), "x", 390, "promql-problem").problems).toEqual([
       "x: the PromQL problem has no mark at its position",
