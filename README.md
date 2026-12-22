@@ -519,6 +519,7 @@ health.liveMark?.action("zoom"); // a short token, never typed text
 - An error record comes from `errorRecord()`, with the trace and span id of the active context. A stack stays out, unless you give `stacks: true`.
 - The capture limits each message to 300 characters and each load to 20 records. A repeat of an error is not a new record.
 - The path of a record has no query string and no hash. The message of an error is the text of the page itself, with the known secrets removed.
+- A crash, a discard or a hang has the trace id and the span id of the last active span of its load, so its log record opens the trace. The live mark keeps these ids from the first version of `page-lifecycle-tracker` with the option `trace` (later than 0.1.3). A page that makes its spans with no SDK gives the ids with `liveMark: { trace: () => ({ traceId, spanId }) }`.
 - The time of a crash, a discard or a hang is the last beat of its mark. The observed time is the time of the report.
 - The watch looks for stale marks one time, at its start. A load that becomes stale later is found by a later load.
 - `toOtlpLogs(records, resource)` gives the body of `POST /v1/logs` in OTLP/HTTP JSON. `@mark1russell7/otel-sink` stores it, and `GET /api/events?name=otel_ts.page.*` finds it.

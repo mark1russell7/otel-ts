@@ -280,6 +280,8 @@ PageHealthRecord: dist/page-health.d.ts#PageHealthRecord
 PageHealthWatch: dist/page-health.d.ts#PageHealthWatch
 PageSpan: dist/page-health.d.ts#PageSpan
 PageSpanOptions: dist/page-health.d.ts#PageSpanOptions
+PageTraceIds: dist/page-health.d.ts#PageTraceIds
+PageTraceReader: dist/page-health.d.ts#PageTraceReader
 WatchPageHealthOptions: dist/page-health.d.ts#WatchPageHealthOptions
 browserNotice: dist/page-health.d.ts#browserNotice
 capturePageErrors: dist/page-health.d.ts#capturePageErrors
@@ -1817,10 +1819,21 @@ export interface PageSpanOptions {
     readonly scope?: string;
 }
 
+### dist/page-health.d.ts#PageTraceIds
+export interface PageTraceIds {
+    readonly traceId: string;
+    readonly spanId?: string | undefined;
+}
+
+### dist/page-health.d.ts#PageTraceReader
+export type PageTraceReader = () => PageTraceIds | undefined;
+
 ### dist/page-health.d.ts#WatchPageHealthOptions
 export interface WatchPageHealthOptions {
     readonly send: (records: readonly PageHealthRecord[]) => unknown;
-    readonly liveMark?: false | Omit<LiveMarkOptions, "onRevived">;
+    readonly liveMark?: false | (Omit<LiveMarkOptions, "onRevived" | "trace"> & {
+        readonly trace?: PageTraceReader;
+    });
     readonly errors?: false | Omit<PageErrorCaptureOptions, "onRecord" | "loadId">;
     readonly now?: () => number;
 }
