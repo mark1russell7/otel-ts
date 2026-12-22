@@ -97,12 +97,13 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   come from the route `points`. A point opens its details: its value, its buckets when it is a histogram, its scope, its
   attributes and its resource.
 - the profiles view: the flame graph of the profiles of the time range and the service, from the route `flame`. A switch
-  selects the kind: CPU, Allocations (`alloc_space`) or Heap in use (`inuse_space`), with bytes as `1.50 MiB`. The
+  selects the kind: CPU, Allocations (`alloc_space`) or Heap in use (`inuse_space`), with bytes as `1.50 MiB`. The link
+  of the page keeps the kind. The
   root is at the top, and the width of each function is in proportion to its total. A click, Enter or Space on a
   function fills the width with it, and "Show all" goes back. The tooltip shows its file and its total and self values.
-  Below the graph, the view lists the spans that ran during the profiles of that function, from the route
-  `flame/spans`. The list shows its precision, for example a window of 10 s: a sample has no span id. A click on a span
-  opens its trace. A sink without the route gives a warning in place of the list.
+  Below the graph, the view lists the spans of that function, from the route `flame/spans`. When the samples have span
+  ids, the list has the exact spans, with the time of the function in each one. Else it has the spans that ran during
+  the profiles, and it shows its precision, for example a window of 10 s. A click on a span opens its trace. A sink without the route gives a warning in place of the list.
 - the events of the charts (annotations): the log volume and each series chart show the events of their range from the
   route `chart-events` of the sink (otel-sink later than 0.4.20): deploys, restarts, CI runs, releases, alerts and the
   notes of persons. Each event is a mark at its time, or a region from its time to its end. A click on a mark opens its
@@ -167,8 +168,9 @@ of the page. The logs of a span use the LogQL query `{service="<service>"} | tra
 otel-sink that reads the label `trace_id` as the trace id of a record.
 
 The marks need the route `/api/exemplars` of the sink and a sender that records exemplars. One link does not work yet: a
-span to its exact profile samples, and back. The profiles in the sink have no span id on a sample. The list of the
-spans of a function gives the spans by time only.
+span to its exact profile samples. The route `flame` of the sink takes a span id, and no button of a span asks it yet.
+The other direction works: the list of the spans of a function is exact when the collector records the active span.
+Without these ids, the list gives the spans by time.
 
 The root entry has the map of the links (`CORRELATIONS`) and the functions that give each link as a `ViewLink`.
 
@@ -239,7 +241,8 @@ shows the views on sample data: `?mode=light`, `?tab=traces` and `?now=<ms>` cha
 trace, and `?span=<span id>` opens the details of one of its spans. `?logql=<query>` sends one LogQL query from the logs
 view. `?promql=<query>` opens the metrics view and sends one PromQL query. `?saved=shape` opens the saved view "Shape"
 of the traces, `?saved=service-graph` opens the saved view "Service graph", and `?saved=traceql` opens the saved view "TraceQL". `?traceql=<query>` opens the saved view "TraceQL" and
-sends one TraceQL query. The options `trace`, `span`, `logql`, `promql`, `traceql` and `saved` of `mount` do the same.
+sends one TraceQL query. `?profile=alloc` opens the profiles view with the allocations, and `?profile=inuse` with the heap
+in use. The options `trace`, `span`, `logql`, `promql`, `traceql`, `saved` and `profile` of `mount` do the same.
 With `promql` and no `tab`, the page opens the Metrics tab. With `saved` or `traceql` and no `tab`, the page opens the
 Traces tab.
 
@@ -274,8 +277,9 @@ The panel types have the ids of the panel types of Grafana:
   BarGauge and `table` with Table.
 - @grafana/ui has no component for `gauge`, `piechart`, `state-timeline`, `status-history`, `heatmap`, `histogram`,
   `xychart` and `nodeGraph`. These types draw SVG with the colors of the Grafana theme.
-- `logs` shows the records of a LogQL log query, `traces` the traces of a search, and `flamegraph` the CPU profiles of
-  the time range. `text` shows a small part of Markdown as text, never as HTML. A link goes only to an `http`, `https`,
+- `logs` shows the records of a LogQL log query, `traces` the traces of a search, and `flamegraph` the profiles of
+  the time range. Its option `profile` selects the kind: `cpu` (the default), `alloc` or `inuse`. In a Grafana file the
+  kind is the profile type of the query. `text` shows a small part of Markdown as text, never as HTML. A link goes only to an `http`, `https`,
   `/` or `#` address.
 - `alertlist` shows the alerts of the sink (the route `alerts`) with the word of each state. The option `show` keeps
   the firing ones, the active ones (firing and pending) or all of them.
@@ -499,7 +503,7 @@ mounted.destroy();
 | `sink.logs` | `label`, `service`, `range`, `from` and `to`, `logql` |
 | `sink.traces` | `label`, `service`, `range`, `from` and `to`, `traceql`, `saved`, `trace`, `span` |
 | `sink.metrics` | `label`, `service`, `range`, `from` and `to`, `promql` |
-| `sink.profiles` | `label`, `service`, `range`, `from` and `to` |
+| `sink.profiles` | `label`, `service`, `range`, `from` and `to`, `profile` |
 | `sink.alerts` | `label`, `range`, `from` and `to` |
 
 - The props: `range` is a preset (`5m` to `30d`). `from` and `to` are an absolute range in milliseconds, and each needs the

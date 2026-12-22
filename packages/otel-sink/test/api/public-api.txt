@@ -171,6 +171,8 @@ Measure: dist/slo.d.ts#Measure
 type MetricsExport: @mark1russell7/otel-ts/otlp#MetricsExport (external)
 NAME_SIGNALS: dist/query.d.ts#NAME_SIGNALS
 NOTE_KIND: dist/annotations.d.ts#NOTE_KIND
+NOTE_REFUSAL_ATTRIBUTE: dist/note-writers.d.ts#NOTE_REFUSAL_ATTRIBUTE
+NOTE_WRITE_ACTIONS: dist/note-writers.d.ts#NOTE_WRITE_ACTIONS
 NameSignal: dist/query.d.ts#NameSignal
 NameView: dist/query.d.ts#NameView
 NameWindow: dist/query.d.ts#NameWindow
@@ -179,6 +181,8 @@ type NoteAction: dist/api.d.ts#NoteAction
 NoteInput: dist/annotations.d.ts#NoteInput
 NotePatch: dist/annotations.d.ts#NotePatch
 type NoteWriter: dist/api.d.ts#NoteWriter
+NoteWriterEntry: dist/note-writers.d.ts#NoteWriterEntry
+NoteWritersConfig: dist/note-writers.d.ts#NoteWritersConfig
 NotesFullError: dist/annotations.d.ts#NotesFullError
 NotificationPolicy: dist/alerting.d.ts#NotificationPolicy
 Observation: dist/alerting.d.ts#Observation
@@ -253,6 +257,7 @@ STITCH_MAX_JUNCTIONS: dist/junctions.d.ts#STITCH_MAX_JUNCTIONS
 STITCH_MAX_SPANS: dist/junctions.d.ts#STITCH_MAX_SPANS
 STITCH_MAX_TRACES: dist/junctions.d.ts#STITCH_MAX_TRACES
 SampleRow: dist/profile-otlp.d.ts#SampleRow
+SampleSpan: dist/profile-otlp.d.ts#SampleSpan
 SampleView: dist/logql.d.ts#SampleView
 type ScopeRow: dist/otlp.d.ts#ScopeRow
 ScopeView: dist/query.d.ts#ScopeView
@@ -429,6 +434,8 @@ names: dist/query.d.ts#names
 namesQuery: dist/query.d.ts#namesQuery
 newestTraceIds: dist/query.d.ts#newestTraceIds
 nextState: dist/alerting.d.ts#nextState
+noteWritersOf: dist/note-writers.d.ts#noteWritersOf
+noteWritersProblems: dist/note-writers.d.ts#noteWritersProblems
 openStore: dist/store.d.ts#openStore
 pointRows: dist/otlp.d.ts#pointRows
 pointWindowOf: dist/api.d.ts#pointWindowOf
@@ -474,6 +481,7 @@ spanRows: dist/otlp.d.ts#spanRows
 stitchWindowOf: dist/api.d.ts#stitchWindowOf
 stitchWindowProblems: dist/junctions.d.ts#stitchWindowProblems
 stitchedTrace: dist/junctions.d.ts#stitchedTrace
+tokenNoteWriter: dist/note-writers.d.ts#tokenNoteWriter
 trace: dist/query.d.ts#trace
 traceFilter: dist/query.d.ts#traceFilter
 tracePage: dist/pages.d.ts#tracePage
@@ -1600,6 +1608,33 @@ export interface SinkMetrics {
 ### dist/metrics.d.ts#sinkMetrics
 export declare function sinkMetrics(store: () => Store, now?: () => number, alerts?: () => AlertCounts, coverage?: () => CoverageCheck | null, lags?: () => readonly ExportLagReading[]): SinkMetrics;
 
+### dist/note-writers.d.ts#NOTE_REFUSAL_ATTRIBUTE
+export declare const NOTE_REFUSAL_ATTRIBUTE = "otel_sink.annotation.refusal";
+
+### dist/note-writers.d.ts#NOTE_WRITE_ACTIONS
+export declare const NOTE_WRITE_ACTIONS: readonly NoteAction[];
+
+### dist/note-writers.d.ts#NoteWriterEntry
+export interface NoteWriterEntry {
+    readonly id: string;
+    readonly tokenSha256: string;
+    readonly actions?: readonly NoteAction[] | undefined;
+}
+
+### dist/note-writers.d.ts#NoteWritersConfig
+export interface NoteWritersConfig {
+    readonly writers: readonly NoteWriterEntry[];
+}
+
+### dist/note-writers.d.ts#noteWritersOf
+export declare const noteWritersOf: (json: string) => NoteWritersConfig;
+
+### dist/note-writers.d.ts#noteWritersProblems
+export declare const noteWritersProblems: (config: unknown) => string[];
+
+### dist/note-writers.d.ts#tokenNoteWriter
+export declare const tokenNoteWriter: (config: NoteWritersConfig) => NoteWriter;
+
 ### dist/otlp.d.ts#LogRow
 export interface LogRow extends RowContext {
     readonly timeNs: bigint;
@@ -1768,9 +1803,16 @@ export interface ProfileRow extends RowContext {
 ### dist/profile-otlp.d.ts#SampleRow
 export interface SampleRow {
     readonly stack: StackRow;
+    readonly span?: SampleSpan;
     readonly count: number;
     readonly total: number;
     readonly offsetsUs: string | null;
+}
+
+### dist/profile-otlp.d.ts#SampleSpan
+export interface SampleSpan {
+    readonly traceId: string;
+    readonly spanId: string;
 }
 
 ### dist/profile-otlp.d.ts#StackRow
@@ -1806,6 +1848,7 @@ export interface FlameNode {
 ### dist/profiles.d.ts#FlameSpan
 export interface FlameSpan extends SpanView {
     readonly overlapMs: number;
+    readonly total: number | null;
 }
 
 ### dist/profiles.d.ts#FlameSpansView
@@ -1814,6 +1857,8 @@ export interface FlameSpansView {
     readonly file: string | null;
     readonly profiles: number;
     readonly read: number;
+    readonly precision: "exact" | "window";
+    readonly linked: number;
     readonly windowMs: number;
     readonly spans: readonly FlameSpan[];
 }
@@ -1836,6 +1881,8 @@ export interface FlameView {
 export interface FlameWindow extends Window {
     readonly type?: string | undefined;
     readonly unit?: string | undefined;
+    readonly trace?: string | undefined;
+    readonly span?: string | undefined;
 }
 
 ### dist/profiles.d.ts#MAX_FLAME_PROFILES

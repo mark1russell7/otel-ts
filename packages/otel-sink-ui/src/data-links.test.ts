@@ -186,6 +186,12 @@ describe("the links", () => {
     expect(readLink(link?.href ?? "")).toStrictEqual(link?.view);
   });
 
+  it("opens the profiles with the kind of profile of the link", () => {
+    const link = resolveLink({ title: "Heap of the service", explore: { tab: "profiles", service: "${service}", profile: "alloc" } }, scope);
+    expect(link?.view).toStrictEqual({ tab: "profiles", service: "checkout", range: "1h", profile: "alloc" });
+    expect(readLink(link?.href ?? "")).toStrictEqual(link?.view);
+  });
+
   it("drops a trace id that is not valid, and an empty text", () => {
     expect(exploreView({ tab: "traces", trace: "${__value.raw}", service: "${nothing:raw}x", logql: "${__value.raw}" }, { ...scope, value: "" })).toStrictEqual({
       tab: "traces",

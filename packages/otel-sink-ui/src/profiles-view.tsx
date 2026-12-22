@@ -15,7 +15,6 @@ import {
   flameParams,
   flameSpansParams,
   flameSpansText,
-  flameValueText,
   frameHue,
   functionAt,
   readFlame,
@@ -26,12 +25,14 @@ import {
   type FlameNode,
   type FlameRect,
   type FlameSpans,
+  profileKindOf,
   type ProfileKind,
+  type ProfileKindId,
 } from "./profiles.ts";
 import { colorsOf, useLoad, useTimeText, useWidth } from "./shared.ts";
 import { LoadProblem } from "./too-old-view.tsx";
 import { durationText } from "./traces.ts";
-import { unitValueText } from "./units.ts";
+import { profileValueText } from "./units.ts";
 
 interface ProfilesProps {
   readonly query: SinkQuery;
@@ -52,10 +53,11 @@ const FunctionSpans = ({ node, kind, query, range, service, theme, reload, onTra
   }, [query, node.name, node.file, range.fromMs, range.toMs, service, reload, kind], "spans of a function");
   const timeText = useTimeText();
   const c = colorsOf(theme);
+  const exact = load.state === "done" && load.data.precision === "exact";
   const cell = { padding: "2px 12px 2px 0", borderTop: `1px solid ${c.border}`, whiteSpace: "nowrap" } as const;
   return (
     <section aria-label={`Spans of ${node.name}`} data-testid="function-spans" style={{ marginTop: 16, fontSize: 13 }}>
-      <h3 style={{ margin: "0 0 4px", fontSize: 14, overflowWrap: "anywhere" }}>Spans at the time of {node.name}</h3>
+      <h3 style={{ margin: "0 0 4px", fontSize: 14, overflowWrap: "anywhere" }}>{exact ? "Spans of" : "Spans at the time of"} {node.name}</h3>
       {load.state === "loading" ? <span aria-live="polite">Loading…</span> : null}
       {load.state === "failed" ? <LoadProblem tab="The spans of a function" title="The spans of the function are not available" severity="warning" load={load} theme={theme} /> : null}
       {load.state === "done" ? (
@@ -63,7 +65,7 @@ const FunctionSpans = ({ node, kind, query, range, service, theme, reload, onTra
           {flameSpansText(load.data)}
         </p>
       ) : null}
-      {load.state === "done" && load.data.spans.length === 0 ? <p style={{ margin: 0 }}>No span of the service ran during these profiles.</p> : null}
+      {load.state === "done" && load.data.spans.length === 0 ? <p style={{ margin: 0 }}>{exact ? "The sink has none of the spans of these samples." : "No span of the service ran during these profiles."}</p> : null}
       {load.state === "done" && load.data.spans.length > 0 ? (
         <div style={{ overflowX: "auto" }}>
           <table style={{ borderCollapse: "collapse", fontVariantNumeric: "tabular-nums" }}>
@@ -76,6 +78,11 @@ const FunctionSpans = ({ node, kind, query, range, service, theme, reload, onTra
                 <th style={cell} title="The time that the span shares with the profiles of the function">
                   Overlap
                 </th>
+                {exact ? (
+                  <th style={cell} title="The sum of the samples of the function that ran in the span">
+                    In the function
+                  </th>
+                ) : null}
               </tr>
             </thead>
             <tbody>
@@ -90,6 +97,7 @@ const FunctionSpans = ({ node, kind, query, range, service, theme, reload, onTra
                   <td style={cell}>{timeText(span.startMs)}</td>
                   <td style={cell}>{durationText(span.durationMs)}</td>
                   <td style={cell}>{durationText(span.overlapMs)}</td>
+                  {exact ? <td style={cell}>{profileValueText(span.total ?? 0, kind.unit)}</td> : null}
                 </tr>
               ))}
             </tbody>
@@ -106,9 +114,6 @@ const ROW = 22;
 /** The choices of the kind of profile, for the switch of the view */
 const KIND_OPTIONS = PROFILE_KINDS.map(({ id, label, description }) => ({ value: id, label, description }));
 
-/** This function gives the text of a value of a profile. A count of bytes gets the binary units, for example `1.50 MiB`. */
-const amountText = (value: number, unit: string): string => (unit === "bytes" ? unitValueText(value, "By") : flameValueText(value, unit));
-
 /** This function gives the text of the tooltip of a rectangle: the function, its file, and its self and total values. */
 const tipOf = (rect: FlameRect, graph: FlameGraph): string => {
   const { node } = rect;
@@ -116,17 +121,23 @@ const tipOf = (rect: FlameRect, graph: FlameGraph): string => {
   return [
     node.name,
     ...(node.file === "" ? [] : [node.file]),
-    `total: ${amountText(node.total, unit)} (${shareText(node.total, graph.root.total)})`,
-    `self: ${amountText(node.self, unit)} (${shareText(node.self, graph.root.total)})`,
+    `total: ${profileValueText(node.total, unit)} (${shareText(node.total, graph.root.total)})`,
+    `self: ${profileValueText(node.self, unit)} (${shareText(node.self, graph.root.total)})`,
   ].join("\n");
 };
 
+/** The properties of the profiles view: the page holds the kind of profile, so its link has it. */
+interface ProfilesViewProps extends ProfilesProps {
+  readonly kind: ProfileKindId;
+  /** This function gets the kind of profile that a person chose */
+  readonly onKind: (kind: ProfileKindId) => void;
+}
+
 /** The profiles view: the count of the profiles, the total, the flame graph, and the spans of the function in focus */
-export const ProfilesView = ({ query, range, service, theme, reload, onTrace }: ProfilesProps): ReactNode => {
+export const ProfilesView = ({ query, range, service, theme, reload, kind: kindId, onKind, onTrace }: ProfilesViewProps): ReactNode => {
   const [ref, width] = useWidth();
   const [focus, setFocus] = useState<readonly number[]>([]);
-  const [kindId, setKindId] = useState<ProfileKind["id"]>("cpu");
-  const kind = PROFILE_KINDS.find((one) => one.id === kindId) ?? PROFILE_KINDS[0];
+  const kind = profileKindOf(kindId);
   const load = useLoad(async (): Promise<FlameGraph> => {
     const graph = readFlame(await query("flame", flameParams(range, service, kind)));
     if (graph === undefined) throw new Error("The answer of the sink is not a flame graph.");
@@ -150,12 +161,12 @@ export const ProfilesView = ({ query, range, service, theme, reload, onTrace }: 
   return (
     <div ref={ref} style={{ marginTop: 12 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 32, color: c.muted, fontSize: 13 }}>
-        <RadioButtonGroup aria-label="Kind of profile" options={KIND_OPTIONS} value={kindId} onChange={setKindId} size="sm" />
+        <RadioButtonGroup aria-label="Kind of profile" options={KIND_OPTIONS} value={kindId} onChange={onKind} size="sm" />
         <span aria-live="polite">
           {load.state === "loading"
             ? "Loading…"
             : graph !== null
-              ? `${graph.profiles} ${graph.profiles === 1 ? "profile" : "profiles"} · ${amountText(graph.root.total, graph.sampleUnit)} of ${graph.sampleType || "values"}`
+              ? `${graph.profiles} ${graph.profiles === 1 ? "profile" : "profiles"} · ${profileValueText(graph.root.total, graph.sampleUnit)} of ${graph.sampleType || "values"}`
               : ""}
         </span>
         {focus.length > 0 ? (

@@ -12,8 +12,9 @@
  *   so it is not in a stack. The frames `(program)` and `(garbage collector)` are CPU time, so they stay.
  * - Each table of the dictionary has the zero value at index 0, and the string table has the empty string there. The
  *   dictionary builder of `profile-dictionary.ts` makes the tables.
- * - The converter links no sample to a span. A reader links the samples of a profile to the spans of its service by
- *   the time of each sample.
+ * - With the option `spans`, a sample has the link of the span that was active at its time, and one stack gives one
+ *   OTLP sample for each span. A sample with no active span has no link. Without the option, no sample has a link, and a
+ *   reader links the samples to the spans of the service by the time of each sample.
  *
  * The module imports only the dictionary builder: the entry `/node/profile` gives it the profile, and a test gives it a fixed profile.
  */
@@ -50,6 +51,34 @@ export interface CpuProfile {
   readonly timeDeltas?: readonly number[];
 }
 
+/** The span of a sample: the ids in hex */
+export interface ProfileSpanLink {
+  readonly traceId: string;
+  readonly spanId: string;
+}
+
+/**
+ * The active span over the time of a capture. `links[i]` is the active span from `startsUs[i]` to the next start. It is
+ * `undefined` when no span is active. The starts are in microseconds from the start of the profile, in order.
+ */
+export interface SpanTimeline {
+  readonly startsUs: readonly number[];
+  readonly links: readonly (ProfileSpanLink | undefined)[];
+}
+
+/** This function finds the span of a time in a timeline. `atUs` is the time from the start of the profile, in microseconds. */
+export const spanAt = (timeline: SpanTimeline, atUs: number): ProfileSpanLink | undefined => {
+  let low = 0;
+  let high = timeline.startsUs.length;
+  // The first start after the time. The entry before it holds the time.
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if ((timeline.startsUs[middle] ?? Number.POSITIVE_INFINITY) <= atUs) low = middle + 1;
+    else high = middle;
+  }
+  return low === 0 ? undefined : timeline.links[low - 1];
+};
+
 /** The options of `cpuProfileToOtlp()` */
 export interface CpuProfileOptions {
   /** The time of `startTime` of the profile, in milliseconds since the epoch. A fraction of a millisecond is kept to the microsecond. */
@@ -62,6 +91,8 @@ export interface CpuProfileOptions {
   readonly scope?: OtlpScope;
   /** The id of the profile: 16 bytes in base64. Default: 16 random bytes. */
   readonly profileId?: string;
+  /** The active span over the time of the capture. With it, each sample in a span has a link to the span. */
+  readonly spans?: SpanTimeline;
 }
 
 /** The name of the frame of a sample off the CPU */
@@ -99,7 +130,7 @@ export function cpuProfileToOtlp(profile: CpuProfile, options: CpuProfileOptions
 
   const startNanos = BigInt(Math.round(options.startTimeMs * 1000)) * 1000n;
   const intervalNanos = String(Math.round(options.intervalUs * 1000));
-  const samplesOfStack = new Map<number, { times: string[]; values: string[] }>();
+  const samplesOfStack = new Map<string, { stackIndex: number; linkIndex: number; times: string[]; values: string[] }>();
   const ids = profile.samples ?? [];
   const deltas = profile.timeDeltas ?? [];
   let micros = profile.startTime;
@@ -108,18 +139,21 @@ export function cpuProfileToOtlp(profile: CpuProfile, options: CpuProfileOptions
     const id = ids[i];
     const node = id === undefined ? undefined : nodes.get(id);
     if (id === undefined || node === undefined || node.callFrame.functionName === IDLE_FRAME) continue;
-    const index = stack(id);
-    let sample = samplesOfStack.get(index);
+    const stackIndex = stack(id);
+    const linkIndex = options.spans === undefined ? 0 : dictionary.link(spanAt(options.spans, micros - profile.startTime));
+    const key = `${stackIndex}\0${linkIndex}`;
+    let sample = samplesOfStack.get(key);
     if (sample === undefined) {
-      sample = { times: [], values: [] };
-      samplesOfStack.set(index, sample);
+      sample = { stackIndex, linkIndex, times: [], values: [] };
+      samplesOfStack.set(key, sample);
     }
     sample.times.push(String(startNanos + BigInt(Math.round((micros - profile.startTime) * 1000))));
     sample.values.push(intervalNanos);
   }
 
-  const samples: OtlpProfileSample[] = [...samplesOfStack].map(([stackIndex, sample]) => ({
-    stackIndex,
+  const samples: OtlpProfileSample[] = [...samplesOfStack.values()].map((sample) => ({
+    stackIndex: sample.stackIndex,
+    ...(sample.linkIndex === 0 ? {} : { linkIndex: sample.linkIndex }),
     values: sample.values,
     timestampsUnixNano: sample.times,
   }));

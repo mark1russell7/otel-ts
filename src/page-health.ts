@@ -22,6 +22,7 @@
  * Each record carries the basis of its evidence. A record holds no query string and no hash. The message of an error is
  * the text of the page itself, with a limit on its length and with the known secrets removed.
  */
+import { isSpanContextValid, trace } from "@opentelemetry/api";
 import { cleanPath, startLiveMark, type LiveMark, type LiveMarkHandle, type LiveMarkOptions, type LiveMarkState, type StaleBasis, type StaleMarkReport, type StaleProbe } from "page-lifecycle-tracker/live-mark";
 import { errorLogAttributes, errorRecord, type ErrorCause, type ErrorRecord } from "./error-record.js";
 import type { AnyValue, KeyValue, LogsExport, OtlpLogRecord, OtlpSpan, TracesExport } from "./otlp-json.js";
@@ -81,9 +82,9 @@ export interface PageHealthRecord {
   readonly sample?: Readonly<Record<string, number>>;
   /** The kinds of the last actions in the last mark */
   readonly actions?: readonly string[];
-  /** The trace id of the active span at the error */
+  /** The trace id of the active span at the error. For a crash, a discard or a hang, it is the last trace in the mark of the load. */
   readonly traceId?: string;
-  /** The span id of the active span at the error */
+  /** The span id of the active span at the error, or of the last span in the mark of the load */
   readonly spanId?: string;
 }
 
@@ -318,8 +319,38 @@ const VERDICT_EVENTS = {
   hang: PAGE_HEALTH_EVENTS.hang,
 } as const;
 
+/** The ids of a trace, as the live mark of a load keeps them */
+export interface PageTraceIds {
+  /** The trace id: 32 hex digits in lower case */
+  readonly traceId: string;
+  /** The span id: 16 hex digits in lower case */
+  readonly spanId?: string | undefined;
+}
+
+/** This function gives the ids of the active trace, or `undefined` when no span is active. */
+export type PageTraceReader = () => PageTraceIds | undefined;
+
+/**
+ * The ids of the last trace of a mark. A version of `page-lifecycle-tracker` with no option `trace` writes none. The
+ * mark comes from `localStorage`, so a text that is not an id does not go into the record: a collector refuses the
+ * whole export for one bad id.
+ */
+function markTrace(mark: LiveMark): Pick<PageHealthRecord, "traceId" | "spanId"> {
+  const given = (mark as LiveMark & { readonly trace?: unknown }).trace as Partial<Record<keyof PageTraceIds, unknown>> | null | undefined;
+  const traceId = given?.traceId;
+  if (typeof traceId !== "string" || !/^(?!0+$)[0-9a-f]{32}$/.test(traceId)) return {};
+  const spanId = given?.spanId;
+  return typeof spanId === "string" && /^(?!0+$)[0-9a-f]{16}$/.test(spanId) ? { traceId, spanId } : { traceId };
+}
+
+/** The ids of the active span of OpenTelemetry. A page with no SDK has none. */
+function activeTrace(): PageTraceIds | undefined {
+  const active = trace.getActiveSpan()?.spanContext();
+  return active !== undefined && isSpanContextValid(active) ? { traceId: active.traceId, spanId: active.spanId } : undefined;
+}
+
 /** The facts of a mark that go into each record about its load */
-function markFacts(mark: LiveMark): Pick<PageHealthRecord, "path" | "loadId" | "loadStartMs" | "state" | "sample" | "actions"> {
+function markFacts(mark: LiveMark): Pick<PageHealthRecord, "path" | "loadId" | "loadStartMs" | "state" | "sample" | "actions" | "traceId" | "spanId"> {
   return {
     path: mark.path,
     loadId: mark.id,
@@ -327,6 +358,7 @@ function markFacts(mark: LiveMark): Pick<PageHealthRecord, "path" | "loadId" | "
     state: mark.state,
     ...(mark.sample ? { sample: mark.sample } : {}),
     ...(mark.actions ? { actions: mark.actions } : {}),
+    ...markTrace(mark),
   };
 }
 
@@ -552,8 +584,12 @@ export interface WatchPageHealthOptions {
    * a rejection of it does not stop the watch.
    */
   readonly send: (records: readonly PageHealthRecord[]) => unknown;
-  /** The options of the live mark, or `false` for no live mark. The watch sets `onRevived`. */
-  readonly liveMark?: false | Omit<LiveMarkOptions, "onRevived">;
+  /**
+   * The options of the live mark, or `false` for no live mark. The watch sets `onRevived`. The function `trace` gives
+   * the ids of the active trace, and the mark keeps the last ones. The default gives the active span of OpenTelemetry. A
+   * page that makes its spans with no SDK gives its own function.
+   */
+  readonly liveMark?: false | (Omit<LiveMarkOptions, "onRevived" | "trace"> & { readonly trace?: PageTraceReader });
   /** The options of the capture of errors, or `false` for no capture. The watch sets `onRecord` and `loadId`. */
   readonly errors?: false | Omit<PageErrorCaptureOptions, "onRecord" | "loadId">;
   /** The wall clock, in Unix milliseconds. The default is `Date.now`. */
@@ -592,10 +628,12 @@ export function watchPageHealth(options: WatchPageHealthOptions): PageHealthWatc
     }
   };
 
-  const liveMark =
-    options.liveMark === false
-      ? undefined
-      : startLiveMark({ ...options.liveMark, onRevived: (mark) => deliver([revivedRecord(mark, now())]) });
+  const startMark = (given: Exclude<WatchPageHealthOptions["liveMark"], false>): LiveMarkHandle | undefined => {
+    // A value and not a literal: page-lifecycle-tracker 0.1.3 has no option `trace`, and it ignores the function.
+    const markOptions = { trace: activeTrace, ...given, onRevived: (mark: LiveMark) => deliver([revivedRecord(mark, now())]) };
+    return startLiveMark(markOptions);
+  };
+  const liveMark = options.liveMark === false ? undefined : startMark(options.liveMark);
   const errors =
     options.errors === false
       ? undefined

@@ -1,6 +1,6 @@
 import { firstArm, type JobRecords, type PairedTime } from "@mark1russell7/rigor-bench";
 import { describe, expect, it } from "vitest";
-import { CPU_CASES, cpuRead } from "../../bench/cpu-gate.ts";
+import { CPU_ARMS, CPU_CASES, cpuMarginOf, cpuRead, type CpuArm } from "../../bench/cpu-gate.ts";
 
 const ROUNDS = 48;
 
@@ -47,5 +47,36 @@ describe("cpuRead", () => {
 
     expect(cpuRead(jobs(5, 1.02), margin).gate?.outcome).toBe("pass");
     expect(cpuRead(jobs(5, 1.2), margin).gate?.outcome).toBe("block");
+  });
+});
+
+describe("the arms of the gate", () => {
+  const arm = (id: CpuArm["id"]): CpuArm => {
+    const found = CPU_ARMS.find((item) => item.id === id);
+    if (found === undefined) throw new Error(`no arm ${id}`);
+    return found;
+  };
+
+  it("holds a heap capture to the budget of a CPU capture until it has a margin of its own", () => {
+    expect(cpuMarginOf(arm("heap"), { CPU_MARGIN: "1.1" })).toBeCloseTo(Math.log(1.1), 12);
+    expect(cpuMarginOf(arm("heap"), { CPU_MARGIN: "1.1", HEAP_MARGIN: "1.04" })).toBeCloseTo(Math.log(1.04), 12);
+    // The workflow gives an empty text to clear a margin.
+    expect(cpuMarginOf(arm("heap"), { CPU_MARGIN: "1.1", HEAP_MARGIN: "" })).toBeCloseTo(Math.log(1.1), 12);
+  });
+
+  it("only reports the arm of the spans until it has a margin of its own", () => {
+    expect(cpuMarginOf(arm("spans"), { CPU_MARGIN: "1.1" })).toBeUndefined();
+    expect(cpuMarginOf(arm("spans"), { SPANS_MARGIN: "1.3" })).toBeCloseTo(Math.log(1.3), 12);
+  });
+
+  it("refuses a margin that is no ratio above 1", () => {
+    for (const text of ["1", "0.9", "5 %", "Infinity"]) expect(() => cpuMarginOf(arm("profile"), { CPU_MARGIN: text })).toThrow(/CPU_MARGIN is a ratio above 1/);
+  });
+
+  it("blocks a heap capture that costs more than its budget", () => {
+    const margin = cpuMarginOf(arm("heap"), { CPU_MARGIN: "1.1" });
+
+    expect(cpuRead(jobs(5, 1.04), margin).gate?.outcome).toBe("pass");
+    expect(cpuRead(jobs(5, 1.25), margin).gate?.outcome).toBe("block");
   });
 });

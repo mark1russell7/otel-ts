@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage } from "node:http";
 import { gunzip } from "node:zlib";
 import { promisify } from "node:util";
+import { trace as tracing } from "@opentelemetry/api";
 import type { Principal, ServiceBuilder } from "@mark1russell7/service";
 import { handle, httpTransport, pathOf, type RequestHandler } from "@mark1russell7/service/http";
 import { logRows, OtlpShapeError, pointRows, spanRows, type LogsExport, type MetricsExport, type TracesExport } from "./otlp.ts";
@@ -447,12 +448,20 @@ export const traceqlWindowOf = (url: string | undefined, nowMs: number): Traceql
   };
 };
 
-/** This function gives the window of a flame graph: the window, `type` and `unit` of the query string. */
+/** This function gives the window of a flame graph: the window, `type`, `unit`, `trace` and `span` of the query string. */
 export const flameWindowOf = (url: string | undefined, nowMs: number): FlameWindow => {
   const query = new URL(url ?? "/", "http://sink").searchParams;
   const type = query.get("type");
   const unit = query.get("unit");
-  return { ...windowOf(url, nowMs), ...(type === null ? {} : { type }), ...(unit === null ? {} : { unit }) };
+  const trace = query.get("trace");
+  const span = query.get("span");
+  return {
+    ...windowOf(url, nowMs),
+    ...(type === null ? {} : { type }),
+    ...(unit === null ? {} : { unit }),
+    ...(trace === null ? {} : { trace: trace.toLowerCase() }),
+    ...(span === null ? {} : { span: span.toLowerCase() }),
+  };
 };
 
 /** This function gives the window of the spans of a function: the window of a flame graph, `name` and `file` of the query string. */
@@ -639,10 +648,12 @@ const annotate = async (req: IncomingMessage, store: () => Store, nowMs: number,
     return { status: 404, body: { message: "Annotation not found: only a note has an id" } };
   }
   // The hook decides before the sink reads the body. The login of a note is the id of its principal.
-  const principal = writer === undefined ? null : await writer(req, NOTE_ACTIONS[match.route]);
+  const action = NOTE_ACTIONS[match.route];
+  const principal = writer === undefined ? null : await writer(req, action);
+  tracing.getActiveSpan()?.setAttributes({ "otel_sink.annotation.action": action, ...(principal === null ? {} : { "enduser.id": principal.id }) });
   if (principal === null) {
     await discard(req);
-    return { status: 403, body: { message: writer === undefined ? "This sink takes no write of a note: it has no request hook for notes" : "The request has no right to this change of a note" } };
+    return { status: 403, body: { message: writer === undefined ? "This sink takes no write of a note: it has no request hook for notes. The command otel-sink reads its writers from the file of SINK_NOTES" : "The request has no right to this change of a note" } };
   }
   if (match.route === "DELETE /api/annotations/{id}") return deleteNote(db, id) ? { status: 200, body: { message: "Annotation deleted" } } : { status: 404, body: { message: "Annotation not found" } };
   const read = await noteBodyOf(req);
@@ -750,7 +761,7 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   // The profiles of a window, and the flame graph of their samples
   http.mount(query("GET /api/profiles", (window) => profiles(store().db, window), now, trust));
   http.mount(query("GET /api/flame", (window, req) => flame(store().db, { ...flameWindowOf(req.url, 0), ...window }), now, trust));
-  // The spans of a function of the flame graph, by time window: the samples have no span id
+  // The spans of a function of the flame graph: by the span ids of the samples, else by time window
   http.mount(query("GET /api/flame/spans", (window, req) => flameSpans(store().db, { ...flameSpansWindowOf(req.url, 0), ...window }), now, trust));
   // The 12 links between the signals, with the state of each one
   http.mount(query("GET /api/links", () => LINKS, now, trust));
