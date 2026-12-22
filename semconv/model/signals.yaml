@@ -383,6 +383,32 @@ groups:
     instrument: gauge
     unit: s
 
+  - id: metric.otel_sink.receive.lag
+    type: metric
+    metric_name: otel_sink.receive.lag
+    stability: development
+    brief: The time from the end of the newest record of the newest export to its arrival at the sink. It is negative for a sender with its clock ahead.
+    instrument: gauge
+    unit: s
+    attributes:
+      - ref: otel_sink.receive.service
+        requirement_level: required
+      - ref: signal
+        requirement_level: required
+
+  - id: metric.otel_sink.receive.longest
+    type: metric
+    metric_name: otel_sink.receive.longest
+    stability: development
+    brief: The longest lag of an export after the start of the sink.
+    instrument: gauge
+    unit: s
+    attributes:
+      - ref: otel_sink.receive.service
+        requirement_level: required
+      - ref: signal
+        requirement_level: required
+
   - id: metric.lag.event_loop.blocks
     type: metric
     metric_name: lag.event_loop.blocks

@@ -81,6 +81,8 @@ EventRule: dist/retention.d.ts#EventRule
 EventWindow: dist/query.d.ts#EventWindow
 ExemplarSeries: dist/promql.d.ts#ExemplarSeries
 ExemplarView: dist/query.d.ts#ExemplarView
+ExportLag: dist/export-lag.d.ts#ExportLag
+ExportLagReading: dist/export-lag.d.ts#ExportLagReading
 FAST_BURN: dist/slo.d.ts#FAST_BURN
 FIRST_DELETE_ROWS: dist/store.d.ts#FIRST_DELETE_ROWS
 FLAME_ROOT: dist/profiles.d.ts#FLAME_ROOT
@@ -135,6 +137,7 @@ MAX_COVERAGE_KEY_LENGTH: dist/coverage.d.ts#MAX_COVERAGE_KEY_LENGTH
 MAX_ENDUSER: dist/query.d.ts#MAX_ENDUSER
 MAX_EXEMPLARS: dist/promql.d.ts#MAX_EXEMPLARS
 MAX_KINDS: dist/annotations.d.ts#MAX_KINDS
+MAX_LAG_SERVICES: dist/export-lag.d.ts#MAX_LAG_SERVICES
 MAX_LIMIT: dist/query.d.ts#MAX_LIMIT
 MAX_NAMES: dist/annotations.d.ts#MAX_NAMES
 MAX_NOTES: dist/annotations.d.ts#MAX_NOTES
@@ -357,6 +360,7 @@ eventSizeKey: dist/store.d.ts#eventSizeKey
 eventWindowOf: dist/api.d.ts#eventWindowOf
 eventWindowProblems: dist/query.d.ts#eventWindowProblems
 events: dist/query.d.ts#events
+exportLag: dist/export-lag.d.ts#exportLag
 flame: dist/profiles.d.ts#flame
 flameWindowOf: dist/api.d.ts#flameWindowOf
 flameWindowProblems: dist/profiles.d.ts#flameWindowProblems
@@ -1052,7 +1056,7 @@ export declare const pointWindowOf: (url: string | undefined, nowMs: number) => 
 export declare const promqlWindowOf: (url: string | undefined, nowMs: number) => PromqlWindow;
 
 ### dist/api.d.ts#receiver
-export declare const receiver: (store: () => Store) => RequestHandler;
+export declare const receiver: (store: () => Store, onStored?: (rows: Rows) => void) => RequestHandler;
 
 ### dist/api.d.ts#traceWindowOf
 export declare const traceWindowOf: (url: string | undefined, nowMs: number) => TraceWindow;
@@ -1173,6 +1177,26 @@ export declare const coverage: (db: DatabaseSync, window: CoverageWindow) => Cov
 
 ### dist/coverage.d.ts#coverageWindowProblems
 export declare const coverageWindowProblems: (window: CoverageWindow) => string[];
+
+### dist/export-lag.d.ts#ExportLag
+export interface ExportLag {
+    note(rows: Rows, nowMs: number): void;
+    readings(): ExportLagReading[];
+}
+
+### dist/export-lag.d.ts#ExportLagReading
+export interface ExportLagReading {
+    readonly service: string;
+    readonly signal: Signal;
+    readonly lastMs: number;
+    readonly longestMs: number;
+}
+
+### dist/export-lag.d.ts#MAX_LAG_SERVICES
+export declare const MAX_LAG_SERVICES = 200;
+
+### dist/export-lag.d.ts#exportLag
+export declare const exportLag: () => ExportLag;
 
 ### dist/index.d.ts#Options
 export interface Options {
@@ -1411,6 +1435,8 @@ export declare const SINK_METRICS: {
     readonly coverageBreaks: "otel_sink.coverage.breaks";
     readonly coverageShare: "otel_sink.coverage.share";
     readonly coverageAge: "otel_sink.coverage.age";
+    readonly receiveLag: "otel_sink.receive.lag";
+    readonly receiveLagLongest: "otel_sink.receive.longest";
 };
 
 ### dist/metrics.d.ts#SinkMetrics
@@ -1420,7 +1446,7 @@ export interface SinkMetrics {
 }
 
 ### dist/metrics.d.ts#sinkMetrics
-export declare function sinkMetrics(store: () => Store, now?: () => number, alerts?: () => AlertCounts, coverage?: () => CoverageCheck | null): SinkMetrics;
+export declare function sinkMetrics(store: () => Store, now?: () => number, alerts?: () => AlertCounts, coverage?: () => CoverageCheck | null, lags?: () => readonly ExportLagReading[]): SinkMetrics;
 
 ### dist/otlp.d.ts#LogRow
 export interface LogRow extends RowContext {

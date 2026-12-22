@@ -297,6 +297,17 @@ groups:
         brief: The limit of the ratchet of a loss. A loss with too few readings has no limit.
         examples: [0.8]
 
+  - id: registry.otel_sink.receive
+    type: attribute_group
+    display_name: Receiver attributes
+    brief: The attributes of the metrics of the receiver of otel-sink.
+    attributes:
+      - id: otel_sink.receive.service
+        type: string
+        stability: development
+        brief: The service name of the records of an export.
+        examples: ["api"]
+
   - id: registry.otel_sink.coverage
     type: attribute_group
     display_name: Coverage check attributes

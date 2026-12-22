@@ -743,6 +743,50 @@
   },
   {
     "metric": {
+      "name": "otel_sink.receive.lag",
+      "instrument": "gauge",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.receive.service",
+              "value": "api"
+            },
+            {
+              "name": "signal",
+              "value": "spans"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.receive.longest",
+      "instrument": "gauge",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.receive.service",
+              "value": "api"
+            },
+            {
+              "name": "signal",
+              "value": "spans"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
       "name": "otel_sink.shape.retired",
       "instrument": "gauge",
       "unit": "{service}",

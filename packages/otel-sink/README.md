@@ -151,6 +151,8 @@ The person of a record is the attribute `enduser.id` of the record, or else of i
 | `otel_sink.coverage.breaks` | The floors of the coverage that do not hold in the newest check |
 | `otel_sink.coverage.share` | The share of the records with the key of each floor, with the attributes `otel_sink.coverage.service`, `otel_sink.coverage.signal` and `otel_sink.coverage.key`. A service with no record has no value. |
 | `otel_sink.coverage.age` | The time from the newest check of the coverage, in seconds |
+| `otel_sink.receive.lag` | The time from the end of the newest record of the newest export to its arrival, in seconds, with the attributes `otel_sink.receive.service` and `signal`. A negative lag tells that the clock of the sender is ahead. |
+| `otel_sink.receive.longest` | The longest lag of an export after the start of the sink, in seconds, with the same attributes. The two metrics cover the first 200 services. |
 
 The attribute `signal` is `spans`, `logs`, `points` or `events`. The events have the attribute `rule` with the pattern of their rule. A failed read of the store adds 1 to `errors` and gives no readings of the store.
 
