@@ -324,6 +324,8 @@ export class ErrorViewElement extends ElementBase {
     box.append(status);
 
     const rows: [string, string | undefined][] = [
+      ["Kind", record.kind],
+      ["Action", record.action],
       ["Trace", record.traceId],
       ["Span", record.spanId],
       ["Procedure", record.procedure?.name],

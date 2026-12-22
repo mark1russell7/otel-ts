@@ -18,6 +18,7 @@ import { context, isSpanContextValid, logs, SeverityNumber, SpanStatusCode, trac
 import { errorMessage } from "@mark1russell7/text";
 import { CONTEXT_SHAPES, redactSecretShapes, SECRET_SHAPES } from "@mark1russell7/text/redact";
 import { contextValues } from "./context-keys.js";
+import { errorKind, errorType, type ErrorAction } from "./error-kind.js";
 
 /** The format of an error record. A change that breaks a reader gives a new number. */
 export const ERROR_RECORD_FORMAT = "otel-ts.error/1";
@@ -67,6 +68,10 @@ export interface ErrorRecord {
   readonly message: string;
   /** The code of the error, as in `causes[0]` */
   readonly code?: string;
+  /** The kind of the error (the entry `/error-kind`), for example `busy`. It is absent when no rule knows the error. */
+  readonly kind?: string;
+  /** The action that the kind needs. It is absent when there is no kind. */
+  readonly action?: ErrorAction;
   /** The error, then each cause, then each error of an `AggregateError`, depth first */
   readonly causes: readonly ErrorCause[];
   /** The trace id of the active span, when the span context is valid */
@@ -177,6 +182,7 @@ export function errorRecord(error: unknown, options: ErrorRecordOptions = {}): E
   const from = options.from ?? context.active();
   const causes = causesOf(error, options.stacks ?? false);
   const first = causes[0] ?? { name: "unknown", message: "" };
+  const fault = errorKind(error);
   const span = trace.getSpanContext(from);
   const valid = span !== undefined && isSpanContextValid(span);
   const attributes = options.attributes
@@ -189,6 +195,7 @@ export function errorRecord(error: unknown, options: ErrorRecordOptions = {}): E
     name: first.name,
     message: first.message,
     ...(first.code === undefined ? {} : { code: first.code }),
+    ...(fault ?? {}),
     causes,
     ...(valid ? { traceId: span.traceId, spanId: span.spanId, sampled: (span.traceFlags & 1) === 1 } : {}),
     context: Object.fromEntries(Object.entries(contextValues(from)).map(([key, value]) => [key, redact(value)])),
@@ -201,13 +208,15 @@ export function errorRecord(error: unknown, options: ErrorRecordOptions = {}): E
 
 /**
  * The attributes of the log record of an error record, in the names of the semantic conventions
- * (`exception.type`, `exception.message`), with `otel_ts.error.record.id` and the procedure. The trace and span id come with
+ * (`exception.type`, `exception.message`, `error.type`), with `otel_ts.error.record.id` and the procedure. The value of
+ * `error.type` is the kind of the record, else the name of the error. The trace and span id come with
  * the context of the log record, and the context processors of otel-ts add the context keys.
  */
 export function errorLogAttributes(record: ErrorRecord): Attributes {
   return {
     "exception.type": record.name,
     "exception.message": record.message,
+    "error.type": record.kind ?? errorType({ name: record.name }),
     "otel_ts.error.record.id": record.id,
     ...(record.code === undefined ? {} : { "otel_ts.error.code": record.code }),
     ...(record.causes.length > 1 ? { "otel_ts.error.causes": record.causes.slice(1).map((cause) => `${cause.name}: ${cause.message}`) } : {}),
@@ -243,6 +252,7 @@ export function reportError(error: unknown, options: ReportErrorOptions = {}): E
   if (options.markSpan ?? true) {
     const span = trace.getSpan(from);
     if (span?.isRecording()) {
+      span.setAttribute("error.type", record.kind ?? errorType({ name: record.name }));
       span.recordException({ name: record.name, message: record.message });
       span.setStatus({ code: SpanStatusCode.ERROR, message: record.message });
     }
@@ -267,6 +277,8 @@ export function redactErrorRecord(record: ErrorRecord): ErrorRecord {
     name: text(record.name),
     message: text(record.message),
     ...(record.code === undefined ? {} : { code: text(record.code) }),
+    ...(record.kind === undefined ? {} : { kind: text(record.kind) }),
+    ...(record.action === undefined ? {} : { action: text(record.action) as ErrorAction }),
     causes: causes.slice(0, MAX_ERROR_CAUSES).map((cause) => ({
       name: text(cause.name),
       message: text(cause.message),
@@ -300,6 +312,8 @@ export function errorRecordText(input: ErrorRecord): string {
   };
   row("Time", record.at);
   row("Record", record.id);
+  row("Kind", record.kind);
+  row("Action", record.action);
   row("Procedure", record.procedure?.name);
   row("Input digest", record.procedure?.inputDigest);
   row("Trace", record.traceId);

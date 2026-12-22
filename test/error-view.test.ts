@@ -51,7 +51,9 @@ describe("the element", () => {
     const root = shadow(element);
     expect(root.querySelector(".title")?.textContent).toBe("the save failed");
     expect(root.querySelector(".meta")?.textContent).toContain("items.save");
-    expect([...root.querySelectorAll("dt")].map((node) => node.textContent)).toEqual(["Trace", "Span", "Procedure", "Input digest", "Time", "Record"]);
+    expect([...root.querySelectorAll("dt")].map((node) => node.textContent)).toEqual(["Kind", "Action", "Trace", "Span", "Procedure", "Input digest", "Time", "Record"]);
+    // The cause of the error is a cut connection
+    expect([...root.querySelectorAll("dd")].slice(0, 2).map((node) => node.textContent)).toEqual(["unavailable", "retry"]);
     expect(root.querySelector("ol")?.textContent).toContain("Error: socket hang up");
     expect(action(element, "retry")?.textContent).toBe("Retry");
     expect(action(element, "report")?.textContent).toBe("Report it");

@@ -42,14 +42,23 @@ BurnRule: dist/slo-crossing.d.ts#BurnRule
 CHECKPOINT_NOTE_KINDS: dist/store.d.ts#CHECKPOINT_NOTE_KINDS
 COMPARISONS: dist/alerting.d.ts#COMPARISONS
 CONVENTION_NAMESPACES: dist/shape.d.ts#CONVENTION_NAMESPACES
+COVERAGE_CHECK_ATTRIBUTES: dist/coverage-check.d.ts#COVERAGE_CHECK_ATTRIBUTES
+COVERAGE_CHECK_SPAN: dist/coverage-check.d.ts#COVERAGE_CHECK_SPAN
+COVERAGE_CHECK_WINDOW_MS: dist/coverage-check.d.ts#COVERAGE_CHECK_WINDOW_MS
 COVERAGE_SIGNALS: dist/coverage.d.ts#COVERAGE_SIGNALS
 CROSS_SERVICE_TRACES: dist/shape-floor.d.ts#CROSS_SERVICE_TRACES
 CapValues: dist/alerting.d.ts#CapValues
+CardinalityView: dist/cardinality.d.ts#CardinalityView
 CheckpointNoteKind: dist/store.d.ts#CheckpointNoteKind
 CheckpointPlace: dist/store.d.ts#CheckpointPlace
 CheckpointStats: dist/store.d.ts#CheckpointStats
 Comparison: dist/alerting.d.ts#Comparison
 ContactPoint: dist/alerting.d.ts#ContactPoint
+CoverageCheck: dist/coverage-check.d.ts#CoverageCheck
+CoverageFloor: dist/coverage-floor.d.ts#CoverageFloor
+CoverageFloorReading: dist/coverage-floor.d.ts#CoverageFloorReading
+CoverageGate: dist/coverage-check.d.ts#CoverageGate
+CoverageGateConfig: dist/coverage-floor.d.ts#CoverageGateConfig
 CoverageSignal: dist/coverage.d.ts#CoverageSignal
 CoverageView: dist/coverage.d.ts#CoverageView
 CoverageWindow: dist/coverage.d.ts#CoverageWindow
@@ -73,6 +82,8 @@ EventRule: dist/retention.d.ts#EventRule
 EventWindow: dist/query.d.ts#EventWindow
 ExemplarSeries: dist/promql.d.ts#ExemplarSeries
 ExemplarView: dist/query.d.ts#ExemplarView
+ExportLag: dist/export-lag.d.ts#ExportLag
+ExportLagReading: dist/export-lag.d.ts#ExportLagReading
 FAST_BURN: dist/slo.d.ts#FAST_BURN
 FIRST_DELETE_ROWS: dist/store.d.ts#FIRST_DELETE_ROWS
 FLAME_ROOT: dist/profiles.d.ts#FLAME_ROOT
@@ -126,16 +137,19 @@ LogqlWindow: dist/logql.d.ts#LogqlWindow
 type LogsExport: @mark1russell7/otel-ts/otlp#LogsExport (external)
 MAX_ALERT_RANGE_MS: dist/alerting.d.ts#MAX_ALERT_RANGE_MS
 MAX_BODY_BYTES: dist/api.d.ts#MAX_BODY_BYTES
+MAX_CHECKED_METRICS: dist/coverage-check.d.ts#MAX_CHECKED_METRICS
 MAX_COVERAGE_KEYS: dist/coverage.d.ts#MAX_COVERAGE_KEYS
 MAX_COVERAGE_KEY_LENGTH: dist/coverage.d.ts#MAX_COVERAGE_KEY_LENGTH
 MAX_ENDUSER: dist/query.d.ts#MAX_ENDUSER
 MAX_EXEMPLARS: dist/promql.d.ts#MAX_EXEMPLARS
 MAX_FLAME_PROFILES: dist/profiles.d.ts#MAX_FLAME_PROFILES
 MAX_KINDS: dist/annotations.d.ts#MAX_KINDS
+MAX_LAG_SERVICES: dist/export-lag.d.ts#MAX_LAG_SERVICES
 MAX_LIMIT: dist/query.d.ts#MAX_LIMIT
 MAX_NAMES: dist/annotations.d.ts#MAX_NAMES
 MAX_NOTES: dist/annotations.d.ts#MAX_NOTES
 MAX_NOTE_TEXT: dist/annotations.d.ts#MAX_NOTE_TEXT
+MAX_OVERRUNS: dist/coverage-check.d.ts#MAX_OVERRUNS
 MAX_PATTERN: dist/logql.d.ts#MAX_PATTERN
 MAX_POINTS: dist/logql.d.ts#MAX_POINTS
 MAX_PROGRAM: dist/logql.d.ts#MAX_PROGRAM
@@ -200,6 +214,7 @@ Pruned: dist/store.d.ts#Pruned
 QUERY_ROUTES: dist/routes.d.ts#QUERY_ROUTES
 RECEIVER_ROUTES: dist/api.d.ts#RECEIVER_ROUTES
 REDUCERS: dist/alerting.d.ts#REDUCERS
+REQUEST_DURATION_METRIC: dist/served.d.ts#REQUEST_DURATION_METRIC
 RESTORE_PAGE: dist/alerting.d.ts#RESTORE_PAGE
 ROW_OVERHEAD: dist/store.d.ts#ROW_OVERHEAD
 RangeFunction: dist/logql.d.ts#RangeFunction
@@ -233,6 +248,8 @@ SampleRow: dist/profile-otlp.d.ts#SampleRow
 SampleView: dist/logql.d.ts#SampleView
 type ScopeRow: dist/otlp.d.ts#ScopeRow
 ScopeView: dist/query.d.ts#ScopeView
+SeriesBudget: dist/cardinality.d.ts#SeriesBudget
+SeriesOverrun: dist/cardinality.d.ts#SeriesOverrun
 SeriesView: dist/logql.d.ts#SeriesView
 ServiceGraph: dist/service-graph.d.ts#ServiceGraph
 ServiceGraphEdge: dist/service-graph.d.ts#ServiceGraphEdge
@@ -311,6 +328,7 @@ TraceqlStatic: dist/traceql.d.ts#TraceqlStatic
 TraceqlTraceView: dist/traceql.d.ts#TraceqlTraceView
 TraceqlWindow: dist/traceql.d.ts#TraceqlWindow
 type TracesExport: @mark1russell7/otel-ts/otlp#TracesExport (external)
+TrustBaggage: dist/served.d.ts#TrustBaggage
 UNKNOWN_SERVICE: dist/otlp.d.ts#UNKNOWN_SERVICE
 type Value: dist/otlp.d.ts#Value
 WORKING_DIRECTORY: dist/profile-otlp.d.ts#WORKING_DIRECTORY
@@ -331,11 +349,16 @@ attachApi: dist/api.d.ts#attachApi
 attributesOf: dist/otlp.d.ts#attributesOf
 breaches: dist/alerting.d.ts#breaches
 budget: dist/slo.d.ts#budget
+cardinality: dist/cardinality.d.ts#cardinality
 changeNote: dist/annotations.d.ts#changeNote
 compileLogql: dist/logql.d.ts#compileLogql
 compilePromql: dist/promql.d.ts#compilePromql
 compileTraceql: dist/traceql.d.ts#compileTraceql
 coverage: dist/coverage.d.ts#coverage
+coverageCheck: dist/coverage-check.d.ts#coverageCheck
+coverageFloorReadings: dist/coverage-floor.d.ts#coverageFloorReadings
+coverageGateOf: dist/coverage-floor.d.ts#coverageGateOf
+coverageGateProblems: dist/coverage-floor.d.ts#coverageGateProblems
 coverageWindowOf: dist/api.d.ts#coverageWindowOf
 coverageWindowProblems: dist/coverage.d.ts#coverageWindowProblems
 crossingKey: dist/slo-crossing.d.ts#crossingKey
@@ -352,6 +375,7 @@ eventSizeKey: dist/store.d.ts#eventSizeKey
 eventWindowOf: dist/api.d.ts#eventWindowOf
 eventWindowProblems: dist/query.d.ts#eventWindowProblems
 events: dist/query.d.ts#events
+exportLag: dist/export-lag.d.ts#exportLag
 flame: dist/profiles.d.ts#flame
 flameSpans: dist/profiles.d.ts#flameSpans
 flameSpansWindowOf: dist/api.d.ts#flameSpansWindowOf
@@ -371,8 +395,10 @@ labelPaths: dist/logql.d.ts#labelPaths
 labelsQuery: dist/query.d.ts#labelsQuery
 lastShapeRun: dist/shape-check.d.ts#lastShapeRun
 linkTarget: dist/links.d.ts#linkTarget
+logCursorProblems: dist/pages.d.ts#logCursorProblems
 logFilter: dist/query.d.ts#logFilter
 logPage: dist/pages.d.ts#logPage
+logPageOf: dist/pages.d.ts#logPageOf
 logPageWindowProblems: dist/pages.d.ts#logPageWindowProblems
 logRows: dist/otlp.d.ts#logRows
 logWindowProblems: dist/query.d.ts#logWindowProblems
@@ -384,6 +410,7 @@ logs: dist/query.d.ts#logs
 logsSql: dist/logql.d.ts#logsSql
 matchesAll: dist/alerting.d.ts#matchesAll
 measureStates: dist/slo.d.ts#measureStates
+measured: dist/served.d.ts#measured
 nameWindowOf: dist/api.d.ts#nameWindowOf
 nameWindowProblems: dist/query.d.ts#nameWindowProblems
 names: dist/query.d.ts#names
@@ -412,7 +439,10 @@ retireShapeService: dist/shape-retire.d.ts#retireShapeService
 routesOf: dist/alerting.d.ts#routesOf
 ruleSeries: dist/alerting.d.ts#ruleSeries
 safeUrl: dist/annotations.d.ts#safeUrl
+seriesBudgetProblems: dist/cardinality.d.ts#seriesBudgetProblems
+seriesOverruns: dist/cardinality.d.ts#seriesOverruns
 seriesSql: dist/logql.d.ts#seriesSql
+served: dist/served.d.ts#served
 serviceGraph: dist/service-graph.d.ts#serviceGraph
 serviceGraphQuery: dist/service-graph.d.ts#serviceGraphQuery
 serviceGraphWindowProblems: dist/service-graph.d.ts#serviceGraphWindowProblems
@@ -985,8 +1015,10 @@ export interface ApiOptions {
     readonly now?: (() => number) | undefined;
     readonly slos?: readonly Slo[] | undefined;
     readonly alerts?: AlertEngine | undefined;
+    readonly coverage?: (() => CoverageGate) | undefined;
     readonly identity?: SinkIdentity | undefined;
     readonly noteWriter?: NoteWriter | undefined;
+    readonly trustBaggage?: TrustBaggage | undefined;
 }
 
 ### dist/api.d.ts#MAX_BODY_BYTES
@@ -1009,7 +1041,7 @@ export interface SinkIdentity {
 }
 
 ### dist/api.d.ts#annotationApi
-export declare const annotationApi: (store: () => Store, now: () => number, writer?: NoteWriter) => RequestHandler;
+export declare const annotationApi: (store: () => Store, now: () => number, writer?: NoteWriter, trust?: TrustBaggage) => RequestHandler;
 
 ### dist/api.d.ts#annotationRouteOf
 export declare const annotationRouteOf: (method: string, path: string) => {
@@ -1039,7 +1071,7 @@ export declare const flameSpansWindowOf: (url: string | undefined, nowMs: number
 export declare const flameWindowOf: (url: string | undefined, nowMs: number) => FlameWindow;
 
 ### dist/api.d.ts#grafana
-export declare const grafana: (store: () => Store, now: () => number) => RequestHandler;
+export declare const grafana: (store: () => Store, now: () => number, trust?: TrustBaggage) => RequestHandler;
 
 ### dist/api.d.ts#logqlWindowOf
 export declare const logqlWindowOf: (url: string | undefined, nowMs: number) => LogqlWindow;
@@ -1054,7 +1086,7 @@ export declare const pointWindowOf: (url: string | undefined, nowMs: number) => 
 export declare const promqlWindowOf: (url: string | undefined, nowMs: number) => PromqlWindow;
 
 ### dist/api.d.ts#receiver
-export declare const receiver: (store: () => Store) => RequestHandler;
+export declare const receiver: (store: () => Store, onStored?: (rows: Rows) => void) => RequestHandler;
 
 ### dist/api.d.ts#traceWindowOf
 export declare const traceWindowOf: (url: string | undefined, nowMs: number) => TraceWindow;
@@ -1064,6 +1096,113 @@ export declare const traceqlWindowOf: (url: string | undefined, nowMs: number) =
 
 ### dist/api.d.ts#windowOf
 export declare const windowOf: (url: string | undefined, nowMs: number) => Window;
+
+### dist/cardinality.d.ts#CardinalityView
+export interface CardinalityView {
+    readonly service: string;
+    readonly metric: string;
+    readonly series: number;
+    readonly points: number;
+}
+
+### dist/cardinality.d.ts#SeriesBudget
+export interface SeriesBudget {
+    readonly metric?: string | undefined;
+    readonly service?: string | undefined;
+    readonly series: number;
+}
+
+### dist/cardinality.d.ts#SeriesOverrun
+export interface SeriesOverrun extends CardinalityView {
+    readonly budget: SeriesBudget;
+}
+
+### dist/cardinality.d.ts#cardinality
+export declare const cardinality: (db: DatabaseSync, window: Window) => CardinalityView[];
+
+### dist/cardinality.d.ts#seriesBudgetProblems
+export declare const seriesBudgetProblems: (budgets: unknown) => string[];
+
+### dist/cardinality.d.ts#seriesOverruns
+export declare const seriesOverruns: (rows: readonly CardinalityView[], budgets: readonly SeriesBudget[]) => SeriesOverrun[];
+
+### dist/coverage-check.d.ts#COVERAGE_CHECK_ATTRIBUTES
+export declare const COVERAGE_CHECK_ATTRIBUTES: {
+    readonly floors: "otel_sink.coverage.floor.count";
+    readonly breaks: "otel_sink.coverage.break.count";
+    readonly service: "otel_sink.coverage.service";
+    readonly signal: "otel_sink.coverage.signal";
+    readonly key: "otel_sink.coverage.key";
+    readonly value: "otel_sink.coverage.value";
+    readonly limit: "otel_sink.coverage.limit";
+    readonly records: "otel_sink.coverage.records";
+    readonly overruns: "otel_sink.cardinality.overrun.count";
+    readonly metric: "otel_sink.cardinality.metric";
+    readonly series: "otel_sink.cardinality.series";
+    readonly budget: "otel_sink.cardinality.budget";
+};
+
+### dist/coverage-check.d.ts#COVERAGE_CHECK_SPAN
+export declare const COVERAGE_CHECK_SPAN = "coverage check";
+
+### dist/coverage-check.d.ts#COVERAGE_CHECK_WINDOW_MS
+export declare const COVERAGE_CHECK_WINDOW_MS: number;
+
+### dist/coverage-check.d.ts#CoverageCheck
+export interface CoverageCheck {
+    readonly atMs: number;
+    readonly sinceMs: number;
+    readonly readings: readonly CoverageFloorReading[];
+    readonly breaks: readonly CoverageFloorReading[];
+    readonly overruns: readonly SeriesOverrun[];
+}
+
+### dist/coverage-check.d.ts#CoverageGate
+export interface CoverageGate extends CoverageGateConfig {
+    readonly last: CoverageCheck | null;
+}
+
+### dist/coverage-check.d.ts#MAX_CHECKED_METRICS
+export declare const MAX_CHECKED_METRICS = 10000;
+
+### dist/coverage-check.d.ts#MAX_OVERRUNS
+export declare const MAX_OVERRUNS = 100;
+
+### dist/coverage-check.d.ts#coverageCheck
+export declare const coverageCheck: (db: DatabaseSync, nowMs: number, gate: CoverageGateConfig) => CoverageCheck;
+
+### dist/coverage-floor.d.ts#CoverageFloor
+export interface CoverageFloor {
+    readonly service: string;
+    readonly signal: CoverageSignal;
+    readonly key: string;
+    readonly share: number;
+    readonly better?: ShapeDirection | undefined;
+}
+
+### dist/coverage-floor.d.ts#CoverageFloorReading
+export interface CoverageFloorReading {
+    readonly floor: CoverageFloor;
+    readonly records: number;
+    readonly share: number | null;
+    readonly holds: boolean;
+}
+
+### dist/coverage-floor.d.ts#CoverageGateConfig
+export interface CoverageGateConfig {
+    readonly floors: readonly CoverageFloor[];
+    readonly budgets?: readonly SeriesBudget[] | undefined;
+    readonly windowMs?: number | undefined;
+}
+
+### dist/coverage-floor.d.ts#coverageFloorReadings
+export declare const coverageFloorReadings: (rows: readonly CoverageView[], floors: readonly CoverageFloor[]) => CoverageFloorReading[];
+
+### dist/coverage-floor.d.ts#coverageGateOf
+export declare const coverageGateOf: (json: string) => CoverageGateConfig;
+
+### dist/coverage-floor.d.ts#coverageGateProblems
+export declare const coverageGateProblems: (gate: CoverageGateConfig) => string[];
 
 ### dist/coverage.d.ts#COVERAGE_SIGNALS
 export declare const COVERAGE_SIGNALS: readonly ["spans", "logs", "metrics"];
@@ -1110,6 +1249,26 @@ export declare const coverage: (db: DatabaseSync, window: CoverageWindow) => Cov
 ### dist/coverage.d.ts#coverageWindowProblems
 export declare const coverageWindowProblems: (window: CoverageWindow) => string[];
 
+### dist/export-lag.d.ts#ExportLag
+export interface ExportLag {
+    note(rows: Rows, nowMs: number): void;
+    readings(): ExportLagReading[];
+}
+
+### dist/export-lag.d.ts#ExportLagReading
+export interface ExportLagReading {
+    readonly service: string;
+    readonly signal: Signal;
+    readonly lastMs: number;
+    readonly longestMs: number;
+}
+
+### dist/export-lag.d.ts#MAX_LAG_SERVICES
+export declare const MAX_LAG_SERVICES = 200;
+
+### dist/export-lag.d.ts#exportLag
+export declare const exportLag: () => ExportLag;
+
 ### dist/index.d.ts#Options
 export interface Options {
     readonly port: number;
@@ -1132,9 +1291,14 @@ export interface Options {
     readonly shapeCheck?: ShapeCheckOptions | undefined;
     readonly onShapeCheck?: ((check: ShapeCheck) => void) | undefined;
     readonly onShapeCheckError?: ((error: unknown, failures: number) => void) | undefined;
+    readonly coverage?: CoverageGateConfig | undefined;
+    readonly coverageCheckEverySeconds?: number | undefined;
+    readonly onCoverageCheck?: ((check: CoverageCheck) => void) | undefined;
+    readonly onCoverageCheckError?: ((error: unknown, failures: number) => void) | undefined;
     readonly discovery?: DependencyHandle | undefined;
     readonly identity?: SinkIdentity | undefined;
     readonly noteWriter?: NoteWriter | undefined;
+    readonly trustBaggage?: TrustBaggage | undefined;
 }
 
 ### dist/index.d.ts#PROFILES
@@ -1173,6 +1337,10 @@ export interface Link {
     readonly state: "live" | "missing";
     readonly reason: string | null;
     readonly fallback?: "resource and time";
+    readonly exact?: {
+        readonly key: LinkKey;
+        readonly reason: string;
+    };
 }
 
 ### dist/links.d.ts#LinkKey
@@ -1186,7 +1354,7 @@ export interface RecordOf {
     readonly logs: LogView;
     readonly metrics: PointView;
     readonly traces: SpanView;
-    readonly profiles: never;
+    readonly profiles: ProfileView;
 }
 
 ### dist/links.d.ts#linkTarget
@@ -1210,6 +1378,8 @@ export declare class LogqlError extends Error {
 export interface LogqlLogs {
     readonly kind: "logs";
     readonly records: readonly LogView[];
+    readonly total?: number;
+    readonly next?: string | null;
 }
 
 ### dist/logql.d.ts#LogqlMetric
@@ -1239,8 +1409,9 @@ export interface LogqlSeries {
 }
 
 ### dist/logql.d.ts#LogqlWindow
-export interface LogqlWindow extends Window {
+export interface LogqlWindow extends Window, PageWindow {
     readonly query: string;
+    readonly pages?: boolean | undefined;
     readonly stepMs?: number | undefined;
 }
 
@@ -1332,6 +1503,12 @@ export declare const SINK_METRICS: {
     readonly alertEvaluations: "otel_sink.alert.evaluations";
     readonly alertNotifications: "otel_sink.alert.notifications";
     readonly shapeRetired: "otel_sink.shape.retired";
+    readonly coverageBreaks: "otel_sink.coverage.breaks";
+    readonly coverageShare: "otel_sink.coverage.share";
+    readonly coverageAge: "otel_sink.coverage.age";
+    readonly cardinalityOverruns: "otel_sink.cardinality.overruns";
+    readonly receiveLag: "otel_sink.receive.lag";
+    readonly receiveLagLongest: "otel_sink.receive.longest";
 };
 
 ### dist/metrics.d.ts#SinkMetrics
@@ -1341,7 +1518,7 @@ export interface SinkMetrics {
 }
 
 ### dist/metrics.d.ts#sinkMetrics
-export declare function sinkMetrics(store: () => Store, now?: () => number, alerts?: () => AlertCounts): SinkMetrics;
+export declare function sinkMetrics(store: () => Store, now?: () => number, alerts?: () => AlertCounts, coverage?: () => CoverageCheck | null, lags?: () => readonly ExportLagReading[]): SinkMetrics;
 
 ### dist/otlp.d.ts#LogRow
 export interface LogRow extends RowContext {
@@ -1466,8 +1643,19 @@ export interface TracePage {
 export interface TracePageWindow extends TraceWindow, PageWindow {
 }
 
+### dist/pages.d.ts#logCursorProblems
+export declare const logCursorProblems: (window: PageWindow) => string[];
+
 ### dist/pages.d.ts#logPage
 export declare const logPage: (db: DatabaseSync, window: LogPageWindow) => LogPage;
+
+### dist/pages.d.ts#logPageOf
+export declare const logPageOf: (db: DatabaseSync, filter: {
+    readonly sql: string;
+    readonly params: readonly SQLInputValue[];
+}, window: PageWindow & {
+    readonly limit: number;
+}) => LogPage;
 
 ### dist/pages.d.ts#logPageWindowProblems
 export declare const logPageWindowProblems: (window: LogPageWindow) => string[];
@@ -2003,10 +2191,26 @@ export declare const ANNOTATION_ROUTES: readonly ["GET /api/annotations", "POST 
 export declare const GRAFANA_ROUTES: readonly ["GET /loki/api/v1/query_range", "GET /loki/api/v1/query", "GET /loki/api/v1/labels", "GET /loki/api/v1/label/{name}/values", "GET /api/v1/query", "POST /api/v1/query", "GET /api/v1/query_range", "POST /api/v1/query_range", "GET /api/v1/labels", "POST /api/v1/labels", "GET /api/v1/label/{name}/values", "GET /api/v1/series", "POST /api/v1/series", "GET /api/v1/metadata", "GET /api/v1/query_exemplars", "POST /api/v1/query_exemplars", "GET /api/v1/status/buildinfo", "GET /api/echo", "GET /api/status/buildinfo", "GET /api/traces/{id}", "GET /api/v2/traces/{id}", "GET /api/search", "GET /api/search/tags", "GET /api/v2/search/tags", "GET /api/search/tag/{name}/values", "GET /api/v2/search/tag/{name}/values"];
 
 ### dist/routes.d.ts#QUERY_ROUTES
-export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/alerts", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/logs/page", "GET /api/traces/page", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/exemplars", "GET /api/traceql", "GET /api/coverage", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/service-graph", "GET /api/trace-shape/retired", "GET /api/profiles", "GET /api/flame", "GET /api/flame/spans", "GET /api/health", "GET /api/chart-events"];
+export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/alerts", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/logs/page", "GET /api/traces/page", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/exemplars", "GET /api/traceql", "GET /api/coverage", "GET /api/coverage/floors", "GET /api/cardinality", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/service-graph", "GET /api/trace-shape/retired", "GET /api/profiles", "GET /api/flame", "GET /api/flame/spans", "GET /api/health", "GET /api/chart-events"];
 
 ### dist/routes.d.ts#WRITE_ROUTES
 export declare const WRITE_ROUTES: readonly ["POST /api/trace-shape/retired"];
+
+### dist/served.d.ts#REQUEST_DURATION_METRIC
+export declare const REQUEST_DURATION_METRIC = "http.server.request.duration";
+
+### dist/served.d.ts#TrustBaggage
+export type TrustBaggage = (req: IncomingMessage) => boolean;
+
+### dist/served.d.ts#measured
+export declare const measured: <Reply extends {
+    readonly status: number;
+}>(route: string, req: IncomingMessage, work: () => Promise<Reply>) => Promise<Reply>;
+
+### dist/served.d.ts#served
+export declare const served: <Reply extends {
+    readonly status: number;
+}>(route: string, req: IncomingMessage, work: () => Promise<Reply>, trust?: TrustBaggage) => Promise<Reply>;
 
 ### dist/service-graph.d.ts#MAX_SERVICE_GRAPH_MS
 export declare const MAX_SERVICE_GRAPH_MS: number;
