@@ -140,6 +140,7 @@ LogRow: dist/model.d.ts#LogRow
 LogqlExample: dist/model.d.ts#LogqlExample
 LogqlFilter: dist/model.d.ts#LogqlFilter
 LogqlLogsResult: dist/model.d.ts#LogqlLogsResult
+LogqlPage: dist/model.d.ts#LogqlPage
 LogqlResult: dist/model.d.ts#LogqlResult
 LogqlSeriesResult: dist/model.d.ts#LogqlSeriesResult
 MARK_SIZE: dist/exemplars.d.ts#MARK_SIZE
@@ -470,6 +471,7 @@ problemOf: dist/model.d.ts#problemOf
 promqlParams: dist/metrics.d.ts#promqlParams
 promqlSeriesName: dist/metrics.d.ts#promqlSeriesName
 queryLogPage: dist/model.d.ts#queryLogPage
+queryLogqlPage: dist/model.d.ts#queryLogqlPage
 queryOfGrafana: dist/dashboard-grafana.d.ts#queryOfGrafana
 queryPage: dist/model.d.ts#queryPage
 queryTracePage: dist/traces.d.ts#queryTracePage
@@ -3098,12 +3100,18 @@ export interface LogqlExample extends QueryExample {
 
 ### dist/model.d.ts#LogqlFilter
 export interface LogqlFilter extends QueryFilter {
+    readonly pages?: boolean | undefined;
 }
 
 ### dist/model.d.ts#LogqlLogsResult
 export interface LogqlLogsResult {
     readonly kind: "logs";
     readonly rows: readonly LogRow[];
+}
+
+### dist/model.d.ts#LogqlPage
+export interface LogqlPage extends Page<LogRow> {
+    readonly result: LogqlResult | null;
 }
 
 ### dist/model.d.ts#LogqlResult
@@ -3288,6 +3296,9 @@ export declare const problemOf: (error: unknown) => string;
 
 ### dist/model.d.ts#queryLogPage
 export declare const queryLogPage: (query: SinkQuery, filter: LogFilter, cursor: string | undefined) => Promise<Page<LogRow>>;
+
+### dist/model.d.ts#queryLogqlPage
+export declare const queryLogqlPage: (query: SinkQuery, filter: LogqlFilter, cursor: string | undefined) => Promise<LogqlPage>;
 
 ### dist/model.d.ts#queryPage
 export declare const queryPage: <T>(query: SinkQuery, read: PageRead<T>) => Promise<Page<T>>;

@@ -134,9 +134,9 @@ export const useLoad = <T>(run: () => Promise<T>, keys: readonly unknown[], pane
 };
 
 /** The pages of a list: the load of the first page, the rows of the pages so far, and the load of the next page */
-export interface Pages<T> {
+export interface Pages<T, P extends Page<T> = Page<T>> {
   /** The load of the first page */
-  readonly load: Load<Page<T>>;
+  readonly load: Load<P>;
   /** The rows of the first page and of each older page, in their order */
   readonly rows: readonly T[];
   /** The count of all the matches, from the first page, or undefined when the answer has no count */
@@ -162,7 +162,8 @@ interface Older<T> {
  * `run` gives the page after a cursor, or the first page with no cursor. An answer for an old first page is dropped.
  * Each load is a span `draw <panel>`. The load of an older page has `otel_sink_ui.page` `older`.
  */
-export const usePages = <T>(run: (cursor: string | undefined) => Promise<Page<T>>, keys: readonly unknown[], panel: string): Pages<T> => {
+export const usePages = <P extends Page<unknown>>(run: (cursor: string | undefined) => Promise<P>, keys: readonly unknown[], panel: string): Pages<P["rows"][number], P> => {
+  type T = P["rows"][number];
   const load = useLoad(() => run(undefined), keys, panel);
   const [state, setState] = useState<Older<T> | undefined>(undefined);
   const first = load.state === "done" ? load.data : undefined;

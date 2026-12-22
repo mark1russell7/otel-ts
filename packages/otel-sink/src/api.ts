@@ -383,11 +383,17 @@ export const traceWindowOf = (url: string | undefined, nowMs: number): TraceWind
 /** This function gives the window of a page of the trace search: the window of the search and the `cursor` of the query string. */
 export const tracePageWindowOf = (url: string | undefined, nowMs: number): TracePageWindow => ({ ...traceWindowOf(url, nowMs), ...cursorOf(url) });
 
-/** This function gives the window of a LogQL query: the window, `query` and `step` (in milliseconds) of the query string. */
+/** This function gives the window of a LogQL query: the window, `query`, `step` (in milliseconds), `pages` and `cursor` of the query string. */
 export const logqlWindowOf = (url: string | undefined, nowMs: number): LogqlWindow => {
   const query = new URL(url ?? "/", "http://sink").searchParams;
   const step = query.get("step");
-  return { ...windowOf(url, nowMs), query: query.get("query") ?? "", ...(step === null || step === "" ? {} : { stepMs: Number(step) }) };
+  return {
+    ...windowOf(url, nowMs),
+    ...cursorOf(url),
+    query: query.get("query") ?? "",
+    ...(step === null || step === "" ? {} : { stepMs: Number(step) }),
+    ...(query.get("pages") === "true" ? { pages: true } : {}),
+  };
 };
 
 /**

@@ -512,7 +512,10 @@ const sampleLogql = (nowMs: number, logs: readonly LogRow[], params: SinkParams)
   const window = sampleWindow(nowMs, params);
   const { since, until, limit, service } = window;
   const match = (r: LogRow): boolean => (service === undefined || r.service === service) && plan.selector(r) && plan.lines.every((line) => line(r.body)) && plan.labels.every((label) => label(r));
-  if (plan.metric === null) return { kind: "logs", records: logs.filter((r) => r.timeMs >= since && r.timeMs <= until && match(r)).slice(0, limit) };
+  if (plan.metric === null) {
+    const all = logs.filter((r) => r.timeMs >= since && r.timeMs <= until && match(r));
+    return { kind: "logs", ...(params["pages"] === "true" ? samplePage(all, "records", params) : { records: all.slice(0, limit) }) };
+  }
   const { rangeMs, byService } = plan.metric;
   const matched = logs.filter(match);
   const groups = byService ? [...new Set(matched.map((r) => r.service))].sort() : [undefined];

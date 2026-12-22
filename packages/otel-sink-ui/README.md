@@ -36,7 +36,8 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   button "Load older records" (or "Load older traces") under the list. It reads the next page from the routes
   `logs/page` and `traces/page` of the sink, by the cursor of the page before. A page of the logs view has 1,000
   records (`LOG_PAGE_SIZE`). A query function with no page routes gets the old routes `logs` and `traces`: the newest
-  1,000 records or 100 traces, with no count.
+  1,000 records or 100 traces, with no count. The LogQL mode has the same count and button for a log query, with 500
+  records on a page. A sink with no pages of LogQL gives the newest 500 records.
 - the virtual list of the logs view and of the trace search: the page has only the lines near the scroll place, so a
   range of 50,000 records stays fast. The list is a scroll box. Near its end, it loads the next page with no click.
   After a failed load, only the button tries again. With "Oldest first", only the button loads older records.

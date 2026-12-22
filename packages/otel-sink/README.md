@@ -215,11 +215,11 @@ The sink also gives the events in the shape of the [annotations API of Grafana](
 
 `GET /api/logql?query=<LogQL>` runs a query in a subset of [LogQL](https://grafana.com/docs/loki/latest/query/), the language of Loki. The sink compiles each query to one SQLite query over the logs and the events. The parameters `since`, `until`, `limit` and `service` are the same as in the other queries. `step` gives the time between two points of a metric query, in milliseconds. The default step gives approximately 100 points in the window.
 
-A log query gives the records of the window, the newest first, in the shape of `GET /api/logs`. A metric query gives at most `limit` series, with a point at each step.
+A log query gives the records of the window, the newest first, in the shape of `GET /api/logs`. With `pages=true`, the answer also has `total` (the count of all the matching records) and `next`. To get the next page, send `cursor=<next>` with the same query. `next` is null on the last page. The count reads each record of the window, so ask for it only in a view. A metric query gives at most `limit` series, with a point at each step.
 
 ```ts
 type LogqlAnswer =
-  | { kind: "logs"; records: LogView[] }
+  | { kind: "logs"; records: LogView[]; total?: number; next?: string | null }
   | { kind: "series"; stepMs: number; truncated: boolean; series: { labels: Record<string, string>; points: { timeMs: number; value: number }[] }[] };
 ```
 

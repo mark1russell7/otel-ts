@@ -311,6 +311,31 @@ describe("LogQL log queries", () => {
     });
   }
 
+  it("gives the pages of a query with the count of all the matches, and the cursor of a page keeps the filters", () => {
+    const store = seeded();
+    try {
+      const window = { ...WINDOW, query: '{service=~".+"}' };
+      const plain = logql(store.db, window, NOW);
+      const all = plain.kind === "logs" ? plain.records : [];
+      expect(plain).toEqual({ kind: "logs", records: all });
+      const bodies: (string | null)[] = [];
+      let cursor: string | undefined;
+      for (let i = 0; i <= all.length; i++) {
+        const page = logql(store.db, { ...window, limit: 1, ...(cursor === undefined ? { pages: true } : { cursor }) }, NOW);
+        if (page.kind !== "logs") throw new Error("not a log query");
+        expect([page.records.length, page.total]).toEqual([1, all.length]);
+        bodies.push(...page.records.map((record) => record.body));
+        if (page.next === null || page.next === undefined) break;
+        cursor = page.next;
+      }
+      expect(all.length).toBeGreaterThan(2);
+      expect(bodies.toSorted()).toEqual(all.map((record) => record.body).toSorted());
+    } finally {
+      store.close();
+    }
+    expect(logqlWindowProblems({ ...WINDOW, query: '{a="b"}', cursor: "1-2" }, NOW)).toEqual(["cursor must be the field next of a page of logs"]);
+  });
+
   it("gives each record in the shape of /api/logs, and keeps the window and the limit", () => {
     const store = seeded();
     try {

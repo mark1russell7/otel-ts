@@ -128,7 +128,7 @@ describe("the links of the views", { timeout: 15_000 }, () => {
     expect(last()).toMatchObject({ tab: "logs", from, to, logql: `{trace_id="${TRACE}"}` });
     expect(last()?.service).toBeUndefined();
     // The logs view runs the query of the link in the range of the page.
-    expect(asked.filter((p) => p["route"] === "logql")).toContainEqual({ route: "logql", query: `{trace_id="${TRACE}"}`, since: from, until: to, limit: 500 });
+    expect(asked.filter((p) => p["route"] === "logql")).toContainEqual({ route: "logql", query: `{trace_id="${TRACE}"}`, since: from, until: to, limit: 500, pages: "true" });
   });
 
   it("shows no page links and no panel links with no links, and the default links of a service", async () => {

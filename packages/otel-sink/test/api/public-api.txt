@@ -373,8 +373,10 @@ labelPaths: dist/logql.d.ts#labelPaths
 labelsQuery: dist/query.d.ts#labelsQuery
 lastShapeRun: dist/shape-check.d.ts#lastShapeRun
 linkTarget: dist/links.d.ts#linkTarget
+logCursorProblems: dist/pages.d.ts#logCursorProblems
 logFilter: dist/query.d.ts#logFilter
 logPage: dist/pages.d.ts#logPage
+logPageOf: dist/pages.d.ts#logPageOf
 logPageWindowProblems: dist/pages.d.ts#logPageWindowProblems
 logRows: dist/otlp.d.ts#logRows
 logWindowProblems: dist/query.d.ts#logWindowProblems
@@ -1281,6 +1283,8 @@ export declare class LogqlError extends Error {
 export interface LogqlLogs {
     readonly kind: "logs";
     readonly records: readonly LogView[];
+    readonly total?: number;
+    readonly next?: string | null;
 }
 
 ### dist/logql.d.ts#LogqlMetric
@@ -1310,8 +1314,9 @@ export interface LogqlSeries {
 }
 
 ### dist/logql.d.ts#LogqlWindow
-export interface LogqlWindow extends Window {
+export interface LogqlWindow extends Window, PageWindow {
     readonly query: string;
+    readonly pages?: boolean | undefined;
     readonly stepMs?: number | undefined;
 }
 
@@ -1540,8 +1545,19 @@ export interface TracePage {
 export interface TracePageWindow extends TraceWindow, PageWindow {
 }
 
+### dist/pages.d.ts#logCursorProblems
+export declare const logCursorProblems: (window: PageWindow) => string[];
+
 ### dist/pages.d.ts#logPage
 export declare const logPage: (db: DatabaseSync, window: LogPageWindow) => LogPage;
+
+### dist/pages.d.ts#logPageOf
+export declare const logPageOf: (db: DatabaseSync, filter: {
+    readonly sql: string;
+    readonly params: readonly SQLInputValue[];
+}, window: PageWindow & {
+    readonly limit: number;
+}) => LogPage;
 
 ### dist/pages.d.ts#logPageWindowProblems
 export declare const logPageWindowProblems: (window: LogPageWindow) => string[];
