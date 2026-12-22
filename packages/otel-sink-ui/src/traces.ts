@@ -155,7 +155,8 @@ const readTraceRow = (value: unknown): TraceRow | undefined => {
   };
 };
 
-const readSpan = (value: unknown): SpanRow | undefined => {
+/** This function decodes one span of an answer. It gives undefined when the ids or the start are not there. */
+export const readSpan = (value: unknown): SpanRow | undefined => {
   const traceId = textOf(value, "traceId");
   const spanId = textOf(value, "spanId");
   const startMs = numberOf(value, "startMs");

@@ -7,7 +7,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { readTransaction } from "@mark1russell7/sqlite";
 import type { SqlPart } from "./logql.ts";
 import type { Value } from "./otlp.ts";
-import { ALL_LOGS, containsOf, contextsOf, enduserFilter, globOf, jsonPathOf, LOG_COLUMNS, logsOf, patternProblems, serviceFilter, serviceParam, sinceNs, tracesOf, type Contexts } from "./tables.ts";
+import { ALL_LOGS, containsOf, contextsOf, enduserFilter, globOf, jsonPathOf, LOG_COLUMNS, logsOf, patternProblems, serviceFilter, serviceParam, sinceNs, SPAN_COLUMNS, spansOf, tracesOf, type Contexts } from "./tables.ts";
 
 /** The attributes of the resource of a record, for example `service.name`, `service.version` and `host.name` */
 export type ResourceView = { readonly [key: string]: Value };
@@ -132,74 +132,7 @@ export const errorWindowProblems = (window: ErrorWindow): string[] => [...window
 /** The severity number of OTLP from which a log record is an error */
 export const ERROR_SEVERITY = 17;
 
-const SPAN_COLUMNS = `trace_id AS traceId, span_id AS spanId, parent_id AS parentId, service, name, kind,
-  start_ns / 1000000 AS startMs, (end_ns - start_ns) / 1e6 AS durationMs, status, attributes,
-  status_message AS statusMessage, events, resource_id AS resourceId, scope_id AS scopeId`;
 type Row = Record<string, unknown>;
-
-/** The milliseconds of a time in nanoseconds as text, with the fraction of a millisecond */
-const msOfNanos = (text: string): number => {
-  const nanos = BigInt(text);
-  return Number(nanos / 1_000_000n) + Number(nanos % 1_000_000n) / 1e6;
-};
-
-/** The events of a span, from the JSON text of the column `events` */
-const spanEventsOf = (text: unknown): SpanEventView[] =>
-  text === null || text === undefined
-    ? []
-    : (JSON.parse(String(text)) as { timeNs: string; name: string; attributes: SpanEventView["attributes"] }[]).map((event) => ({
-        timeMs: msOfNanos(event.timeNs),
-        name: event.name,
-        attributes: event.attributes,
-      }));
-
-const spanOf = (row: Row, contexts: Contexts, links: ReadonlyMap<string, SpanLinkView[]>): SpanView => ({
-  traceId: String(row["traceId"]),
-  spanId: String(row["spanId"]),
-  parentId: row["parentId"] === null ? null : String(row["parentId"]),
-  service: String(row["service"]),
-  name: String(row["name"]),
-  kind: row["kind"] === null ? null : Number(row["kind"]),
-  startMs: Number(row["startMs"]),
-  durationMs: Number(row["durationMs"]),
-  status: Number(row["status"]),
-  attributes: JSON.parse(String(row["attributes"])) as SpanView["attributes"],
-  statusMessage: row["statusMessage"] === null || row["statusMessage"] === undefined ? null : String(row["statusMessage"]),
-  resource: contexts.resource(row),
-  scope: contexts.scope(row),
-  events: spanEventsOf(row["events"]),
-  links: links.get(`${String(row["traceId"])}/${String(row["spanId"])}`) ?? [],
-});
-
-/**
- * This function reads the links of the spans of one result in one query: a join of the keys of the spans with the
- * index of `span_links`. The CROSS JOIN keeps the keys as the outer loop, so each key is one lookup in the index.
- */
-const linksOf = (db: DatabaseSync, rows: readonly Row[]): Map<string, SpanLinkView[]> => {
-  const links = new Map<string, SpanLinkView[]>();
-  if (rows.length === 0) return links;
-  const keys = JSON.stringify([...new Set(rows.map((row) => `${String(row["traceId"])}/${String(row["spanId"])}`))].map((key) => key.split("/")));
-  const found = db
-    .prepare(
-      `SELECT l.trace_id AS traceId, l.span_id AS spanId, l.linked_trace_id AS linkedTraceId, l.linked_span_id AS linkedSpanId, l.attributes AS attributes
-       FROM json_each(?) k CROSS JOIN span_links l ON l.trace_id = json_extract(k.value, '$[0]') AND l.span_id = json_extract(k.value, '$[1]')
-       ORDER BY l.rowid`,
-    )
-    .all(keys);
-  for (const row of found) {
-    const key = `${String(row["traceId"])}/${String(row["spanId"])}`;
-    const link = { traceId: String(row["linkedTraceId"]), spanId: String(row["linkedSpanId"]), attributes: JSON.parse(String(row["attributes"])) as SpanLinkView["attributes"] };
-    links.set(key, [...(links.get(key) ?? []), link]);
-  }
-  return links;
-};
-
-/** This function gives the spans of the rows of one result: one batched read of the resources and the scopes, and one of the links. */
-const spansOf = (db: DatabaseSync, rows: readonly Row[]): SpanView[] => {
-  const contexts = contextsOf(db, rows);
-  const links = linksOf(db, rows);
-  return rows.map((row) => spanOf(row, contexts, links));
-};
 
 /** This function gives the problems of a window. The receiver answers a window with problems with 400. */
 export const windowProblems = (window: Window): string[] => {

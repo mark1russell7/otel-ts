@@ -1,0 +1,94 @@
+// @vitest-environment happy-dom
+/**
+ * The UI test of the profiles view: a click on a function of the flame graph lists the spans of its time window, shows
+ * the precision of the list, and a click on a span opens its trace.
+ */
+import { act } from "react";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import type { SinkParams, SinkQuery, SinkRoute } from "./model.ts";
+import { mount } from "./mount.tsx";
+import { sampleQuery } from "./sample.ts";
+
+const NOW = Date.UTC(2026, 11, 7, 12);
+
+let calls: { readonly route: SinkRoute; readonly params: SinkParams }[] = [];
+let unmount = (): void => {};
+
+beforeAll(() => {
+  // happy-dom has no canvas and loads no icons: the views measure text and fetch the SVG of each icon.
+  globalThis.fetch = (async () => new Response('<svg xmlns="http://www.w3.org/2000/svg"></svg>', { headers: { "content-type": "image/svg+xml" } })) as typeof fetch;
+  (HTMLCanvasElement.prototype as unknown as { getContext: () => unknown }).getContext = () => ({ font: "", measureText: (text: string) => ({ width: text.length * 7 }) });
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+});
+
+afterEach(() => {
+  act(() => unmount());
+  document.body.replaceChildren();
+  calls = [];
+});
+
+const settle = async (): Promise<void> => {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  });
+};
+
+/** This function opens the profiles view of the service `gateway` over the demo. `spans` replaces the answer of the list. */
+const mounted = async (spans?: () => Promise<unknown>): Promise<HTMLElement> => {
+  const sample = sampleQuery(NOW);
+  const query: SinkQuery = (route, params) => {
+    calls.push({ route, params });
+    return route === "flame/spans" && spans !== undefined ? spans() : sample(route, params);
+  };
+  const element = document.createElement("div");
+  document.body.append(element);
+  await act(async () => {
+    unmount = mount(element, { query, now: () => NOW, tab: "profiles", service: "gateway", range: "1h" });
+  });
+  await settle();
+  return element;
+};
+
+const pick = async (root: HTMLElement, name: string): Promise<void> => {
+  const box = [...root.querySelectorAll<HTMLElement>('[role="treeitem"]')].find((item) => item.textContent === name);
+  expect(box, `the function ${name}`).toBeDefined();
+  await act(async () => box?.click());
+  await settle();
+};
+
+describe("the spans of a hot function", { timeout: 20_000 }, () => {
+  it("shows after a click on the function, with the precision, and a span opens its trace", async () => {
+    const root = await mounted();
+    expect(root.querySelector('[data-testid="function-spans"]')).toBeNull();
+    await pick(root, "rankOffers");
+    // The strict mode of React runs each load two times in a development build.
+    const asked = new Set(calls.filter((call) => call.route === "flame/spans").map((call) => JSON.stringify(call.params)));
+    expect([...asked].map((params) => JSON.parse(params))).toEqual([
+      { since: NOW - 3_600_000, until: NOW, limit: 50, type: "cpu", unit: "nanoseconds", service: "gateway", name: "rankOffers", file: "src/rank.ts" },
+    ]);
+    const list = root.querySelector<HTMLElement>('[data-testid="function-spans"]')!;
+    expect(list.querySelector('[data-testid="function-spans-precision"]')?.textContent).toContain("a window of 10 s, not the exact spans");
+    const rows = [...list.querySelectorAll("tbody tr")];
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((row) => row.children[1]?.textContent === "gateway")).toBe(true);
+    await act(async () => rows[0]?.querySelector("button")?.click());
+    await settle();
+    expect(root.querySelector<HTMLElement>("[data-otel-sink-ui]")?.dataset["tab"]).toBe("traces");
+    expect(calls.some((call) => call.route === "trace")).toBe(true);
+  });
+
+  it("leaves with the focus, and the root has no list", async () => {
+    const root = await mounted();
+    await pick(root, "render");
+    expect(root.querySelector('[data-testid="function-spans"]')).not.toBeNull();
+    await pick(root, "(all)");
+    expect(root.querySelector('[data-testid="function-spans"]')).toBeNull();
+  });
+
+  it("keeps the flame graph and tells the problem when the sink does not have the route", async () => {
+    const root = await mounted(() => Promise.reject(new Error("404 Not Found")));
+    await pick(root, "render");
+    expect(root.querySelector('[role="tree"]')).not.toBeNull();
+    expect(root.querySelector('[data-testid="function-spans"]')?.textContent).toContain("404 Not Found");
+  });
+});
