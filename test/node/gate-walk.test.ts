@@ -166,7 +166,7 @@ describe("the changed paths", () => {
   it("leave out a caller with only new pins, and a manifest with only a new version", () => {
     const shown: Readonly<Record<string, string>> = { "a:package.json": '{"name":"x","version":"1"}', "b:package.json": '{"name":"x","version":"2"}' };
     const git = (...args: readonly string[]): string => {
-      if (args[0] === "show") return shown[args[1] ?? ""] ?? "null";
+      if (args[0] === "show") return shown[args[1] ?? ""] ?? "{}";
       return args[1] === "--name-only" ? ".github/workflows/gates.yml\npackage.json\nsrc/free.ts\n" : [PIN("-", "a"), PIN("+", "b")].join("\n");
     };
     expect(changedPaths(git, TABLE, "a", "b")).toEqual(["src/free.ts"]);

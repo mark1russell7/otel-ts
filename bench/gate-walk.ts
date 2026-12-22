@@ -56,8 +56,22 @@ export interface Inputs {
   readonly npm: ReadonlyMap<string, readonly string[]>;
 }
 
-type Json = Readonly<Record<string, unknown>>;
-const isJson = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
+/** The file of an entry of a package: a path, or a path for each condition. */
+type Target = string | { readonly [condition: string]: Target | undefined };
+type Names = Readonly<Record<string, string | undefined>>;
+
+/** The part of a `package.json` that this module reads. pnpm checks the file at each install. */
+interface Manifest {
+  readonly name?: string;
+  readonly type?: string;
+  readonly main?: string;
+  readonly exports?: Target;
+  readonly imports?: unknown;
+  readonly scripts?: Names;
+  readonly dependencies?: Names;
+  readonly devDependencies?: Names;
+  readonly optionalDependencies?: Names;
+}
 
 /** This function gives a source text with no comments. It keeps each string, because a string can hold the marks of a comment. */
 export function codeOf(source: string): string {
@@ -86,7 +100,7 @@ export function opaqueImports(source: string): number {
 /** One package of the workspace: its folder in the repository (`.` is the root) and its manifest. */
 interface Member {
   readonly folder: string;
-  readonly manifest: Json;
+  readonly manifest: Manifest;
 }
 
 /** This function gives the packages of the workspace. It reads the forms `folder` and `folder/*` of `pnpm-workspace.yaml`. */
@@ -105,8 +119,7 @@ export function membersOf(root: string): readonly Member[] {
   });
   return [...new Set([".", ...folders])].flatMap((folder) => {
     const file = join(root, folder, "package.json");
-    const manifest: unknown = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
-    return isJson(manifest) ? [{ folder, manifest }] : [];
+    return existsSync(file) ? [{ folder, manifest: JSON.parse(readFileSync(file, "utf8")) as Manifest }] : [];
   });
 }
 
@@ -117,9 +130,9 @@ function ownerOf(members: readonly Member[], file: string): string {
 
 /** This function gives the npm packages that a manifest installs. */
 function installsOf(members: readonly Member[], owner: string): ReadonlySet<string> {
-  const manifest = members.find(({ folder }) => folder === owner)?.manifest ?? {};
-  const names = ["dependencies", "devDependencies", "optionalDependencies"].flatMap((field) => (isJson(manifest[field]) ? Object.keys(manifest[field]) : []));
-  return new Set(names.filter((name) => !members.some((member) => member.manifest["name"] === name)));
+  const manifest = members.find(({ folder }) => folder === owner)?.manifest;
+  const names = Object.keys({ ...manifest?.dependencies, ...manifest?.devDependencies, ...manifest?.optionalDependencies });
+  return new Set(names.filter((name) => !members.some((member) => member.manifest.name === name)));
 }
 
 const isFile = (root: string, path: string): boolean => !path.startsWith("..") && statSync(join(root, path), { throwIfNoEntry: false })?.isFile() === true;
@@ -135,10 +148,10 @@ function sourceOf(root: string, path: string): string | undefined {
 
 /** This function gives the file of an import of a workspace package. It throws an error when the manifest does not name one. */
 function entryOf(root: string, { folder, manifest }: Member, subpath: string): string {
-  const exported = manifest["exports"];
-  let target: unknown = isJson(exported) ? exported[subpath] : subpath === "." ? (exported ?? manifest["main"]) : undefined;
-  while (isJson(target)) target = target["node"] ?? target["import"] ?? target["default"];
-  const file = typeof target === "string" ? sourceOf(root, posix.join(folder, target)) : undefined;
+  const { exports: exported, main } = manifest;
+  let target = typeof exported === "object" ? exported[subpath] : subpath === "." ? (exported ?? main) : undefined;
+  while (typeof target === "object") target = target["node"] ?? target["import"] ?? target["default"];
+  const file = target === undefined ? undefined : sourceOf(root, posix.join(folder, target));
   if (file === undefined) throw new Error(`The package ${folder} has no file for ${subpath}.`);
   return file;
 }
@@ -191,7 +204,7 @@ export function closureOf(root: string, starts: readonly string[], opaque: Table
       }
       if (target.startsWith("#")) throw new Error(`The walk does not read the import ${target} of ${file}.`);
       const name = target.split("/").slice(0, target.startsWith("@") ? 2 : 1).join("/");
-      const member = members.find(({ manifest }) => manifest["name"] === name);
+      const member = members.find(({ manifest }) => manifest.name === name);
       if (member === undefined) need(name);
       // The manifest gives the file of the import.
       else stack.push(entryOf(root, member, `.${target.slice(name.length)}`), posix.join(member.folder, "package.json"));
@@ -218,10 +231,9 @@ export function programsOf(root: string, text: string): readonly string[] {
       return file;
     });
   const called = [...code.matchAll(/pnpm (?:--filter|-F) (\S+) (?:run )?([\w:-]+)/g)].flatMap(([, name = "", script = ""]) => {
-    const member = members.find(({ manifest }) => manifest["name"] === name);
-    const all = member?.manifest["scripts"];
-    const command = isJson(all) ? all[script] : undefined;
-    if (member === undefined || typeof command !== "string") throw new Error(`The workflow starts the script ${script} of ${name}, and no manifest has it.`);
+    const member = members.find(({ manifest }) => manifest.name === name);
+    const command = member?.manifest.scripts?.[script];
+    if (member === undefined || command === undefined) throw new Error(`The workflow starts the script ${script} of ${name}, and no manifest has it.`);
     return [...scripts([member.folder], command), posix.join(member.folder, "package.json")];
   });
   return [...new Set([...scripts(folders, code), ...called])];
@@ -277,8 +289,9 @@ export function lockReason(reader: LockReader | undefined, before: string, after
 /** This function tells if a manifest changes a field that Node.js or a gate reads. The lock file holds the dependencies, and a release changes only the version. */
 export function manifestChanges(before: string | undefined, after: string | undefined): boolean {
   const fields = (text: string | undefined): string => {
-    const manifest: unknown = JSON.parse(text ?? "null");
-    return JSON.stringify(isJson(manifest) ? ["name", "type", "main", "exports", "imports", "scripts"].map((field) => manifest[field] ?? null) : null);
+    if (text === undefined) return "";
+    const { name, type, main, exports, imports, scripts } = JSON.parse(text) as Manifest;
+    return JSON.stringify([name, type, main, exports, imports, scripts]);
   };
   return fields(before) !== fields(after);
 }
