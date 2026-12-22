@@ -66,6 +66,9 @@ runInRemoteTrace: dist/trace-echo.d.ts#runInRemoteTrace
 
 ## ./context (dist/context.d.ts): names
 
+BAGGAGE_MAX_ENTRIES: dist/w3c-context.d.ts#BAGGAGE_MAX_ENTRIES
+BAGGAGE_MAX_ENTRY_LENGTH: dist/w3c-context.d.ts#BAGGAGE_MAX_ENTRY_LENGTH
+BAGGAGE_MAX_LENGTH: dist/w3c-context.d.ts#BAGGAGE_MAX_LENGTH
 COMMON_CONTEXT_KEYS: dist/context-keys.d.ts#COMMON_CONTEXT_KEYS
 COMMON_CONTEXT_KEY_SPECS: dist/context-keys.d.ts#COMMON_CONTEXT_KEY_SPECS
 CommonContextKey: dist/context-keys.d.ts#CommonContextKey
@@ -81,16 +84,27 @@ IncomingHeaderRecord: dist/incoming-context.d.ts#IncomingHeaderRecord
 IncomingHeaders: dist/incoming-context.d.ts#IncomingHeaders
 IncomingTrust: dist/incoming-context.d.ts#IncomingTrust
 OTHER_SDK: dist/context-keys.d.ts#OTHER_SDK
+TRACESTATE_LONG_MEMBER: dist/w3c-context.d.ts#TRACESTATE_LONG_MEMBER
+TRACESTATE_MAX_LENGTH: dist/w3c-context.d.ts#TRACESTATE_MAX_LENGTH
+TRACESTATE_MAX_MEMBERS: dist/w3c-context.d.ts#TRACESTATE_MAX_MEMBERS
+W3C_FIELDS: dist/w3c-context.d.ts#W3C_FIELDS
+allowedBaggage: dist/context-keys.d.ts#allowedBaggage
 contextKeyRule: dist/context-keys.d.ts#contextKeyRule
 contextKeyRules: dist/context-keys.d.ts#contextKeyRules
 contextOwner: dist/context-keys.d.ts#contextOwner
 contextValue: dist/context-keys.d.ts#contextValue
 contextValues: dist/context-keys.d.ts#contextValues
 contextWith: dist/context-keys.d.ts#contextWith
+decodeW3cBaggage: dist/w3c-context.d.ts#decodeW3cBaggage
 defineContextKeys: dist/context-keys.d.ts#defineContextKeys
+encodeW3cBaggage: dist/w3c-context.d.ts#encodeW3cBaggage
 extendContextKeys: dist/context-keys.d.ts#extendContextKeys
+extractW3cTraceContext: dist/w3c-context.d.ts#extractW3cTraceContext
 incomingContext: dist/incoming-context.d.ts#incomingContext
+injectW3cBaggage: dist/w3c-context.d.ts#injectW3cBaggage
+injectW3cTraceContext: dist/w3c-context.d.ts#injectW3cTraceContext
 isInternalCall: dist/context-keys.d.ts#isInternalCall
+tracestateMembers: dist/w3c-context.d.ts#tracestateMembers
 withContext: dist/context-keys.d.ts#withContext
 withInternalCall: dist/context-keys.d.ts#withInternalCall
 
@@ -365,7 +379,7 @@ captureLink: dist/spans.d.ts#captureLink
 continueJunction: dist/spans.d.ts#continueJunction
 eventLink: dist/spans.d.ts#eventLink
 eventTrace: dist/spans.d.ts#eventTrace
-parseTraceparent: dist/spans.d.ts#parseTraceparent
+parseTraceparent: dist/traceparent.d.ts#parseTraceparent
 plannedIdGenerator: dist/spans.d.ts#plannedIdGenerator
 redactedUrl: dist/spans.d.ts#redactedUrl
 runInEventSpan: dist/spans.d.ts#runInEventSpan
@@ -539,6 +553,9 @@ export declare const DEFAULT_MAX_LENGTH = 256;
 
 ### dist/context-keys.d.ts#OTHER_SDK
 export declare const OTHER_SDK = "another SDK";
+
+### dist/context-keys.d.ts#allowedBaggage
+export declare function allowedBaggage(baggage: Baggage): Baggage | undefined;
 
 ### dist/context-keys.d.ts#contextKeyRule
 export declare function contextKeyRule(key: string): ContextKeyRule | undefined;
@@ -2052,9 +2069,6 @@ export declare function eventLink(event: TracedEvent): Link | undefined;
 ### dist/spans.d.ts#eventTrace
 export declare function eventTrace(from?: Context): EventTraceContext | undefined;
 
-### dist/spans.d.ts#parseTraceparent
-export declare function parseTraceparent(value: string): SpanContext | undefined;
-
 ### dist/spans.d.ts#plannedIdGenerator
 export declare function plannedIdGenerator(base?: SpanIdGenerator): SpanIdGenerator;
 
@@ -2099,6 +2113,9 @@ export declare function outgoingTraceparent(header: unknown): string | undefined
 ### dist/trace-echo.d.ts#runInRemoteTrace
 export declare function runInRemoteTrace<T>(traceparent: string | undefined, fn: () => T, options?: RemoteTraceOptions): T;
 
+### dist/traceparent.d.ts#parseTraceparent
+export declare function parseTraceparent(value: string): SpanContext | undefined;
+
 ### dist/types.d.ts#ContextManagerName
 export type ContextManagerName = "async" | "stack" | "zone";
 
@@ -2129,6 +2146,49 @@ export interface OtelTsInstance {
     getMeter(name: string): import("@opentelemetry/api").Meter;
     getLogger(name: string): import("@opentelemetry/api").Logger;
 }
+
+### dist/w3c-context.d.ts#BAGGAGE_MAX_ENTRIES
+export declare const BAGGAGE_MAX_ENTRIES = 180;
+
+### dist/w3c-context.d.ts#BAGGAGE_MAX_ENTRY_LENGTH
+export declare const BAGGAGE_MAX_ENTRY_LENGTH = 4096;
+
+### dist/w3c-context.d.ts#BAGGAGE_MAX_LENGTH
+export declare const BAGGAGE_MAX_LENGTH = 8192;
+
+### dist/w3c-context.d.ts#TRACESTATE_LONG_MEMBER
+export declare const TRACESTATE_LONG_MEMBER = 128;
+
+### dist/w3c-context.d.ts#TRACESTATE_MAX_LENGTH
+export declare const TRACESTATE_MAX_LENGTH = 512;
+
+### dist/w3c-context.d.ts#TRACESTATE_MAX_MEMBERS
+export declare const TRACESTATE_MAX_MEMBERS = 32;
+
+### dist/w3c-context.d.ts#W3C_FIELDS
+export declare const W3C_FIELDS: {
+    readonly traceparent: "traceparent";
+    readonly tracestate: "tracestate";
+    readonly baggage: "baggage";
+};
+
+### dist/w3c-context.d.ts#decodeW3cBaggage
+export declare function decodeW3cBaggage(value: string): Baggage | undefined;
+
+### dist/w3c-context.d.ts#encodeW3cBaggage
+export declare function encodeW3cBaggage(baggage: Baggage): string | undefined;
+
+### dist/w3c-context.d.ts#extractW3cTraceContext
+export declare function extractW3cTraceContext(from: Context, traceparent: string, tracestate?: string): Context;
+
+### dist/w3c-context.d.ts#injectW3cBaggage
+export declare function injectW3cBaggage(from: Context, carrier: Record<string, unknown>): void;
+
+### dist/w3c-context.d.ts#injectW3cTraceContext
+export declare function injectW3cTraceContext(from: Context, carrier: Record<string, unknown>): void;
+
+### dist/w3c-context.d.ts#tracestateMembers
+export declare function tracestateMembers(tracestate: string): string[];
 
 ### dist/weaver.d.ts#OtlpExport
 export type OtlpExport = LogsExport | TracesExport | MetricsExport;

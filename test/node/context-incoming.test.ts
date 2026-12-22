@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { context, createContextKey, propagation, ROOT_CONTEXT, trace, type TextMapPropagator } from "@opentelemetry/api";
 import { CompositePropagator } from "@opentelemetry/core";
 import { AsyncContextManager } from "async-browser-context/opentelemetry";
@@ -124,12 +124,52 @@ describe("incomingContext", () => {
     }
   });
 
-  it("gives the root context when no propagator is registered", () => {
-    propagation.disable();
-    try {
-      expect(incomingContext({ traceparent: TRACEPARENT, baggage: "i.tenant=acme" }, { trust: "all" })).toBe(ROOT_CONTEXT);
-    } finally {
+  describe("with no registered propagator for the W3C headers", () => {
+    const HEADERS = { traceparent: TRACEPARENT, tracestate: "vendor=opaque", baggage: "i.tenant=acme,someone.else=x,i.flag=on" };
+    beforeEach(() => propagation.disable());
+    afterEach(() => {
+      propagation.disable();
       propagation.setGlobalPropagator(new ContextPropagator());
-    }
+    });
+
+    it("reads the trace and the baggage of the defined internal keys with trust all", () => {
+      for (const headers of [HEADERS, new Headers(HEADERS)]) {
+        const read = incomingContext(headers, { trust: "all" });
+        expect(trace.getSpanContext(read)).toMatchObject({ traceId: TRACE_ID, spanId: SPAN_ID, traceFlags: 1, isRemote: true });
+        expect(trace.getSpanContext(read)?.traceState?.serialize()).toBe("vendor=opaque");
+        expect(propagation.getBaggage(read)?.getAllEntries().map(([key, { value }]) => [key, value])).toEqual([["i.tenant", "acme"]]);
+      }
+    });
+
+    it("keeps the trust rules: the trace only by default, and nothing with trust none", () => {
+      const read = incomingContext(HEADERS);
+      expect(trace.getSpanContext(read)?.spanId).toBe(SPAN_ID);
+      expect(propagation.getBaggage(read)).toBeUndefined();
+      expect(incomingContext(HEADERS, { trust: "none" })).toBe(ROOT_CONTEXT);
+      expect(incomingContext({ traceparent: "00-bad" }, { trust: "all" })).toBe(ROOT_CONTEXT);
+      expect(incomingContext({}, { trust: "all" })).toBe(ROOT_CONTEXT);
+    });
+
+    it("reads a list of values as node:http gives a repeated header", () => {
+      const read = incomingContext({ traceparent: [TRACEPARENT, "00-bad"], tracestate: ["a=1", "b=2"], baggage: ["i.tenant=acme", "i.user.id=u-1"] }, { trust: "all" });
+      expect(trace.getSpanContext(read)?.traceState?.serialize()).toBe("a=1,b=2");
+      expect([contextValue("i.tenant", read), contextValue("i.user.id", read)]).toEqual(["acme", "u-1"]);
+    });
+
+    it("keeps the decision of a registered propagator that reads the headers, and adds to one that reads other headers", () => {
+      const refusing: TextMapPropagator = { inject: () => undefined, extract: (from) => from, fields: () => ["traceparent", "tracestate", "baggage"] };
+      propagation.setGlobalPropagator(refusing);
+      expect(incomingContext(HEADERS, { trust: "all" })).toBe(ROOT_CONTEXT);
+      propagation.disable();
+      // A propagator of another header that found a span keeps it. With no span, the traceparent gives the trace.
+      const other: TextMapPropagator<Record<string, string>> = {
+        inject: () => undefined,
+        extract: (from, carrier) => (carrier["x-span"] === undefined ? from : trace.setSpanContext(from, { traceId: TRACE_ID, spanId: carrier["x-span"], traceFlags: 0 })),
+        fields: () => ["x-span"],
+      };
+      propagation.setGlobalPropagator(other);
+      expect(trace.getSpanContext(incomingContext({ ...HEADERS, "x-span": "cd".repeat(8) }))?.spanId).toBe("cd".repeat(8));
+      expect(trace.getSpanContext(incomingContext(HEADERS))?.spanId).toBe(SPAN_ID);
+    });
   });
 });
