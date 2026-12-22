@@ -5,6 +5,7 @@ import type { Principal, ServiceBuilder } from "@mark1russell7/service";
 import { handle, httpTransport, pathOf, type RequestHandler } from "@mark1russell7/service/http";
 import { logRows, OtlpShapeError, pointRows, spanRows, type LogsExport, type MetricsExport, type TracesExport } from "./otlp.ts";
 import { PROTOBUF_TYPE, protobufBody, takesProtobuf } from "./otlp-protobuf.ts";
+import { createIntake, type Intake, type IntakeSignal } from "./intake.ts";
 import { sinkMetrics } from "./metrics.ts";
 import { cardinality } from "./cardinality.ts";
 import { coverage, coverageWindowProblems, type CoverageWindow } from "./coverage.ts";
@@ -118,13 +119,19 @@ export interface SinkIdentity {
 /** The most bytes of the body of one export, after gzip: 8 MiB */
 export const MAX_BODY_BYTES: number = 8 * 1024 * 1024;
 
-/** The paths of the OTLP/HTTP receiver, and the rows of each body */
-const RECEIVERS: Readonly<Record<string, (body: unknown) => Rows>> = {
-  "/v1/traces": (body) => ({ spans: spanRows(body as TracesExport) }),
-  "/v1/logs": (body) => ({ logs: logRows(body as LogsExport) }),
-  "/v1/metrics": (body) => ({ points: pointRows(body as MetricsExport) }),
+/** A receiver of one path has the signal of its counts and the rows of a body. */
+interface Receiver {
+  readonly signal: IntakeSignal;
+  readonly rows: (body: unknown) => Rows;
+}
+
+/** The paths of the OTLP/HTTP receiver, each with its signal and the rows of a body */
+const RECEIVERS: Readonly<Record<string, Receiver>> = {
+  "/v1/traces": { signal: "spans", rows: (body) => ({ spans: spanRows(body as TracesExport) }) },
+  "/v1/logs": { signal: "logs", rows: (body) => ({ logs: logRows(body as LogsExport) }) },
+  "/v1/metrics": { signal: "points", rows: (body) => ({ points: pointRows(body as MetricsExport) }) },
   // The profiles signal of OTLP is in development: its path has the version of the format.
-  "/v1development/profiles": (body) => ({ profiles: profileRows(body as ProfilesExport) }),
+  "/v1development/profiles": { signal: "profiles", rows: (body) => ({ profiles: profileRows(body as ProfilesExport) }) },
 };
 
 /** The window of a query without `since`: the last hour */
@@ -214,12 +221,17 @@ const receiverRouteOf = (req: IncomingMessage): string | null => {
 
 /**
  * This function reads one export and stores its rows. A refusal is a reply with its status, not a failure of the
- * work. A 4xx is an error of the client, thus the request tracking records it as done.
+ * work. A 4xx is an error of the client, thus the request tracking records it as done. `stored` gets the bytes of the
+ * body after the store has the rows.
  */
-const receive = async (req: IncomingMessage, store: () => Store, onStored?: (rows: Rows) => void): Promise<JsonReply> => {
-  const path = pathOf(req.url);
-  const toRows = RECEIVERS[path];
-  if (toRows === undefined) throw new Error(`no receiver for ${path}`);
+const receive = async (
+  req: IncomingMessage,
+  store: () => Store,
+  path: string,
+  toRows: Receiver["rows"],
+  stored: (bytes: number) => void,
+  onStored?: (rows: Rows) => void,
+): Promise<JsonReply> => {
   const type = String(req.headers["content-type"] ?? "").split(";")[0]?.trim().toLowerCase();
   const protobuf = type === PROTOBUF_TYPE && takesProtobuf(path);
   if (type !== "application/json" && !protobuf) {
@@ -237,8 +249,10 @@ const receive = async (req: IncomingMessage, store: () => Store, onStored?: (row
     return refusal(415, `the sink takes no content encoding ${encoding}: only gzip or none`);
   }
   let rows: Rows;
+  let bytes: number;
   try {
     const raw = await readBody(req);
+    bytes = raw.length;
     const data = encoding === "gzip" ? await unzip(raw, { maxOutputLength: MAX_BODY_BYTES }) : raw;
     rows = toRows(protobuf ? protobufBody(path, data) : (JSON.parse(data.toString("utf8")) as unknown));
   } catch (error) {
@@ -249,9 +263,25 @@ const receive = async (req: IncomingMessage, store: () => Store, onStored?: (row
     throw error;
   }
   store().insert(rows);
+  stored(bytes);
   onStored?.(rows);
   // The success of OTLP/HTTP: an empty response message in the format of the request, thus no partial success
   return { status: 200, body: {}, ...(protobuf ? { protobuf } : {}) };
+};
+
+/** This function receives one export, and it counts the export by its signal and its outcome. */
+const counted = async (req: IncomingMessage, store: () => Store, intake: Intake, onStored?: (rows: Rows) => void): Promise<JsonReply> => {
+  const path = pathOf(req.url);
+  const to = RECEIVERS[path];
+  if (to === undefined) throw new Error(`no receiver for ${path}`);
+  try {
+    const reply = await receive(req, store, path, to.rows, (bytes) => intake.stored(to.signal, bytes), onStored);
+    if (reply.status >= 400) intake.lost(to.signal, "refused");
+    return reply;
+  } catch (error) {
+    intake.lost(to.signal, "failed");
+    throw error;
+  }
 };
 
 /**
@@ -259,10 +289,10 @@ const receive = async (req: IncomingMessage, store: () => Store, onStored?: (row
  * body of OTLP JSON or OTLP protobuf, with gzip or without it. `POST /v1development/profiles` takes only OTLP JSON.
  * The handler answers 415 to another type, 413 to a large body and 400 to a body that it cannot decode. Each export
  * goes through the service, as each query does. Thus the drain waits for it. The function `onStored` gets the rows of
- * each export that the store keeps.
+ * each export that the store keeps. `intake` counts each export one time, by its signal and its outcome.
  */
-export const receiver = (store: () => Store, onStored?: (rows: Rows) => void): RequestHandler =>
-  handle<JsonReply>("receiver", receiverRouteOf, (req) => measured(receiverRouteOf(req) ?? "receiver", req, () => receive(req, store, onStored)), asJson);
+export const receiver = (store: () => Store, onStored?: (rows: Rows) => void, intake: Intake = createIntake()): RequestHandler =>
+  handle<JsonReply>("receiver", receiverRouteOf, (req) => measured(receiverRouteOf(req) ?? "receiver", req, () => counted(req, store, intake, onStored)), asJson);
 
 /**
  * This function reads the input of one retire and stores its record with the time of the sink. It takes only the content
@@ -688,7 +718,8 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   // Each export and each query goes through the service, with its own status. No handler writes a raw response.
   const trust = options.trustBaggage;
   const lag = exportLag();
-  http.mount(receiver(store, (rows) => lag.note(rows, now())));
+  const intake = createIntake();
+  http.mount(receiver(store, (rows) => lag.note(rows, now()), intake));
   http.mount(query("GET /api/slowest", (window) => slowest(store().db, window), now, trust));
   http.mount(query("GET /api/errors", (window, req) => errors(store().db, { ...errorWindowOf(req.url, 0), ...window }), now, trust));
   http.mount(query("GET /api/services", (window) => services(store().db, window), now, trust));
@@ -710,7 +741,7 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   );
   // The metrics of the sink: a pull reader collects them at each request, with no timer and no export.
   const gate = options.coverage;
-  const metrics = sinkMetrics(store, now, options.alerts === undefined ? undefined : () => options.alerts!.counts(), gate === undefined ? undefined : () => gate().last, lag.readings);
+  const metrics = sinkMetrics(store, now, options.alerts === undefined ? undefined : () => options.alerts!.counts(), gate === undefined ? undefined : () => gate().last, lag.readings, () => intake.counts());
   http.mount(query("GET /api/metrics", () => metrics.readings(now()), now, trust));
   // The error budget of each SLO at the time of the request
   const slos = options.slos ?? [];

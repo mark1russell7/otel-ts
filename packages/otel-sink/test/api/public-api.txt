@@ -108,9 +108,16 @@ HOLD_PAGES: dist/store.d.ts#HOLD_PAGES
 HistogramView: dist/query.d.ts#HistogramView
 Hold: dist/store.d.ts#Hold
 HoldEnd: dist/store.d.ts#HoldEnd
+INTAKE_OUTCOMES: dist/intake.d.ts#INTAKE_OUTCOMES
+INTAKE_SIGNALS: dist/intake.d.ts#INTAKE_SIGNALS
 Indicator: dist/slo.d.ts#Indicator
 InstanceState: dist/alerting.d.ts#InstanceState
 InstanceView: dist/alerting.d.ts#InstanceView
+Intake: dist/intake.d.ts#Intake
+IntakeCount: dist/intake.d.ts#IntakeCount
+IntakeCounts: dist/intake.d.ts#IntakeCounts
+IntakeOutcome: dist/intake.d.ts#IntakeOutcome
+IntakeSignal: dist/intake.d.ts#IntakeSignal
 JunctionEnd: dist/junctions.d.ts#JunctionEnd
 JunctionState: dist/junctions.d.ts#JunctionState
 JunctionView: dist/junctions.d.ts#JunctionView
@@ -372,6 +379,7 @@ coverageGateOf: dist/coverage-floor.d.ts#coverageGateOf
 coverageGateProblems: dist/coverage-floor.d.ts#coverageGateProblems
 coverageWindowOf: dist/api.d.ts#coverageWindowOf
 coverageWindowProblems: dist/coverage.d.ts#coverageWindowProblems
+createIntake: dist/intake.d.ts#createIntake
 crossingKey: dist/slo-crossing.d.ts#crossingKey
 declare: dist/index.d.ts#declare
 defaultAlertError: dist/index.d.ts#defaultAlertError
@@ -1101,7 +1109,7 @@ export declare const pointWindowOf: (url: string | undefined, nowMs: number) => 
 export declare const promqlWindowOf: (url: string | undefined, nowMs: number) => PromqlWindow;
 
 ### dist/api.d.ts#receiver
-export declare const receiver: (store: () => Store, onStored?: (rows: Rows) => void) => RequestHandler;
+export declare const receiver: (store: () => Store, onStored?: (rows: Rows) => void, intake?: Intake) => RequestHandler;
 
 ### dist/api.d.ts#stitchWindowOf
 export declare const stitchWindowOf: (url: string | undefined) => StitchWindow;
@@ -1337,6 +1345,39 @@ export declare const defaultAlertError: (error: unknown, failures: number) => vo
 ### dist/index.d.ts#isOwnEndpoint
 export declare const isOwnEndpoint: (endpoint: string | undefined, port: number) => boolean;
 
+### dist/intake.d.ts#INTAKE_OUTCOMES
+export declare const INTAKE_OUTCOMES: readonly ["stored", "refused", "failed"];
+
+### dist/intake.d.ts#INTAKE_SIGNALS
+export declare const INTAKE_SIGNALS: readonly ["spans", "logs", "points", "profiles"];
+
+### dist/intake.d.ts#Intake
+export interface Intake {
+    stored(signal: IntakeSignal, bytes: number): void;
+    lost(signal: IntakeSignal, outcome: Exclude<IntakeOutcome, "stored">): void;
+    counts(): IntakeCounts;
+}
+
+### dist/intake.d.ts#IntakeCount
+export type IntakeCount = {
+    readonly [outcome in IntakeOutcome]: number;
+} & {
+    readonly bytes: number;
+};
+
+### dist/intake.d.ts#IntakeCounts
+export type IntakeCounts = {
+    readonly [signal in IntakeSignal]: IntakeCount;
+};
+
+### dist/intake.d.ts#IntakeOutcome
+export type IntakeOutcome = (typeof INTAKE_OUTCOMES)[number];
+
+### dist/intake.d.ts#IntakeSignal
+export type IntakeSignal = (typeof INTAKE_SIGNALS)[number];
+
+### dist/intake.d.ts#createIntake
+export declare const createIntake: () => Intake;
 ### dist/junctions.d.ts#JunctionEnd
 export interface JunctionEnd {
     readonly traceId: string;
@@ -1563,6 +1604,8 @@ export declare const seriesSql: (plan: LogqlPlan, window: Window, nowMs: number,
 ### dist/metrics.d.ts#SINK_METRICS
 export declare const SINK_METRICS: {
     readonly rows: "otel_sink.store.rows";
+    readonly intakeExports: "otel_sink.intake.exports";
+    readonly intakeBodySize: "otel_sink.intake.body.size";
     readonly bytes: "otel_sink.store.bytes";
     readonly fileSize: "otel_sink.store.file.size";
     readonly deleted: "otel_sink.store.deleted";
@@ -1598,7 +1641,7 @@ export interface SinkMetrics {
 }
 
 ### dist/metrics.d.ts#sinkMetrics
-export declare function sinkMetrics(store: () => Store, now?: () => number, alerts?: () => AlertCounts, coverage?: () => CoverageCheck | null, lags?: () => readonly ExportLagReading[]): SinkMetrics;
+export declare function sinkMetrics(store: () => Store, now?: () => number, alerts?: () => AlertCounts, coverage?: () => CoverageCheck | null, lags?: () => readonly ExportLagReading[], intake?: () => IntakeCounts): SinkMetrics;
 
 ### dist/otlp.d.ts#LogRow
 export interface LogRow extends RowContext {

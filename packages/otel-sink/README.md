@@ -62,7 +62,10 @@ The file `capacity-app.json` at the root of the repository is the start contract
 
 - **The seed.** `node bench/seed-store.ts <folder> <bytes>` writes `sink.db` with seeded spans and metric points until the file has the bytes. The range is 2 MB to 400 MB. The rows are less than 12 hours old, thus the retention drops none of them.
 - **The ready signal.** The sink is ready when `GET /api/health` gives 200.
+- **The home folder.** The contract sets `HOME` to the folder of the store, because the sink writes its discovery file there.
 - **The load.** The classes are the exports of `/v1/traces`, `/v1/logs` and `/v1/metrics`, with the bytes of the body as the load variable.
+- **The bodies.** Each class has the parts of its OTLP JSON body. The lab joins as many items as the bytes hold, and it writes the times and the ids.
+- **The counters.** For each class, the metrics of the contract count the stored exports and their bytes. Two readings give the rate and the mean size of a body.
 
 ## The receiver
 
@@ -136,6 +139,8 @@ The person of a record is the attribute `enduser.id` of the record, or else of i
 
 | Metric | Value |
 | --- | --- |
+| `otel_sink.intake.exports` | The exports of the receiver after the start, by the attribute `otel_sink.intake.outcome`: `stored`, `refused` (a 4xx answer) or `failed` (an error of the sink) |
+| `otel_sink.intake.body.size` | The bytes of the bodies of the stored exports after the start, as the sink received them |
 | `otel_sink.store.rows` | The rows of each signal, and of the events of each rule |
 | `otel_sink.store.bytes` | The bytes that the store counts for each signal, and for the events of each rule |
 | `otel_sink.store.file.size` | The size of the file in bytes, without its write-ahead log |
@@ -161,7 +166,7 @@ The person of a record is the attribute `enduser.id` of the record, or else of i
 | `otel_sink.receive.lag` | The time from the end of the newest record of the newest export to its arrival, in seconds, with the attributes `otel_sink.receive.service` and `otel_sink.signal`. A negative lag tells that the clock of the sender is ahead. |
 | `otel_sink.receive.longest` | The longest lag of an export after the start of the sink, in seconds, with the same attributes. The two metrics cover the first 200 services. |
 
-The attribute `otel_sink.signal` is `spans`, `logs`, `points` or `events`. The events have the attribute `otel_sink.retention.rule` with the pattern of their rule. A failed read of the store adds 1 to `errors` and gives no readings of the store.
+The attribute `otel_sink.signal` is `spans`, `logs`, `points` or `events`. The metrics of the intake also have `profiles`, and they have no `events`. The events have the attribute `otel_sink.retention.rule` with the pattern of their rule. A failed read of the store adds 1 to `errors` and gives no readings of the store.
 
 ## The telemetry of a request
 

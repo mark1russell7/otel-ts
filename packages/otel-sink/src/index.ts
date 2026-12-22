@@ -21,6 +21,7 @@ export * from "./coverage-floor.ts";
 export * from "./cardinality.ts";
 export * from "./coverage-check.ts";
 export * from "./export-lag.ts";
+export * from "./intake.ts";
 export * from "./metrics.ts";
 // The names one by one: `resourceOf` and `scopeOf` of the module are for the converter of profiles only.
 export {
