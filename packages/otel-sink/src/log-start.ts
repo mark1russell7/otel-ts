@@ -17,18 +17,17 @@ const BUSY_TIMEOUT_MS = 5000;
  * no migration comes between them. It is a text and not a function, because the thread has no loader of TypeScript.
  */
 const THREAD = `
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 import { parentPort, workerData } from "node:worker_threads";
-// Node prints a warning at the first import of node:sqlite in each thread. The main thread filters its own.
-process.removeAllListeners("warning");
-const { DatabaseSync } = await import("node:sqlite");
+// This module has no folder, so it finds the package from the module of the main thread.
+const home = createRequire(workerData.from).resolve("@mark1russell7/sqlite");
+const { openDatabase, transaction, userVersion } = await import(pathToFileURL(home).href);
 const start = () => {
-  const db = new DatabaseSync(workerData.path);
+  const db = openDatabase(workerData.path, { wal: false, synchronous: "NORMAL", busyTimeoutMs: workerData.busyTimeoutMs, autocheckpointPages: 0 });
   try {
-    db.exec("PRAGMA busy_timeout = " + workerData.busyTimeoutMs + "; PRAGMA synchronous = NORMAL; PRAGMA wal_autocheckpoint = 0; BEGIN IMMEDIATE");
-    db.exec("PRAGMA user_version = " + Number(db.prepare("PRAGMA user_version").get().user_version));
-    db.exec("COMMIT");
+    transaction(db, () => db.exec("PRAGMA user_version = " + userVersion(db)));
   } finally {
-    // The close rolls back a transaction that did not commit.
     db.close();
   }
 };
@@ -64,7 +63,7 @@ export interface LogStarter {
 /** This function starts the thread for the file at an absolute path. The thread keeps the process alive until `stop`. */
 export const startLogStarter = (path: string): LogStarter => {
   const thread = new Worker(new URL(`data:text/javascript,${encodeURIComponent(THREAD)}`), {
-    workerData: { path, busyTimeoutMs: BUSY_TIMEOUT_MS },
+    workerData: { path, busyTimeoutMs: BUSY_TIMEOUT_MS, from: import.meta.url },
     env: {},
     execArgv: [],
   });
