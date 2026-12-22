@@ -14,6 +14,7 @@ export * from "./metrics.ts";
 export * from "./exemplars.ts";
 export * from "./labels.ts";
 export * from "./traces.ts";
+export * from "./stitch.ts";
 export * from "./traceql.ts";
 export * from "./shape.ts";
 export * from "./service-graph.ts";

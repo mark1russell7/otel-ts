@@ -62,6 +62,11 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   the time of the event. A span opens its details: its times, its ids, its status message and its scope. The details also show its
   context keys, its attributes, its resource, its events, its links and its log records. A log record of a span opens
   its own details.
+- the stitched trace. Some work continues in another trace: a call with a junction of `@mark1russell7/otel-ts/spans`, a
+  batch or a job of a queue. The span of the caller then has a button that shows that trace in place, on the same time axis.
+  The switch "Stitched" shows each such trace, and "Split" shows only the open trace. A trace that the reader does not
+  see shows as a closed call. The button "Caller" goes from a trace to the span that started it. The view reads the
+  route `trace/stitched` at the first expand. The route needs an otel-sink later than 0.5.0.
 - the person menu of the traces view: it shows when the traces carry persons (`endusers` of the sink). A pick keeps the
   traces of one person, for example the errors of one reader. A reader whose answers carry no persons sees no menu.
 - the saved view "TraceQL" of the traces view: one query box for the route `traceql` of the sink, with example queries.

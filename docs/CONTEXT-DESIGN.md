@@ -195,7 +195,9 @@ The helpers of the entry `/spans`:
 
 The stub has the attribute `junction.role` with the value `stub`, and the root has `junction.role` with the value `root`. Each junction link has the attribute `junction.link`, with the value `forward` or `back`. Thus the sink can tell a junction link from the link of a cause.
 
-The next parts are not in this repository yet: a policy as data that picks the shape at each call edge in `@procedures/client`, the stitched query of the sink, and the view that expands a stub in place.
+The sink puts the traces together again: `GET /api/trace/stitched` gives a trace with each trace that continues its work. It follows the links in both directions, so one side of a junction is sufficient. The caller of the route gives the services that the reader does not see. A junction to a trace with only such spans is a closed junction, not an absent one. The trace view of `@mark1russell7/otel-sink-ui` expands a stub in place, and its switch goes between the stitched view and the split view.
+
+One part is not in this repository: a policy as data that picks the shape at each call edge. Its home is `@procedures/client`.
 
 ## The decisions to make
 

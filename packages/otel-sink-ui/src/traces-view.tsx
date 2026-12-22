@@ -3,12 +3,13 @@
  * A person menu shows when the traces carry persons (`enduser.id`): it keeps the traces of one person, for example the errors of one reader.
  * One trace shows as a waterfall of its spans, with a mark at each event of a span. A span opens its details: its times,
  * its attributes, its resource, its events, its links and its log records. A link opens the trace that it names, and the
- * trace view lists the spans of other traces that link to it. The saved view "TraceQL" shows the traces of a query,
+ * trace view lists the spans of other traces that link to it. A span that another trace continues expands in place, and
+ * the switch "Stitched" expands each one. The saved view "TraceQL" shows the traces of a query,
  * the saved view "Shape" shows the daily checks of the shape, and the saved view "Service graph" shows the calls between the services.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
 import { Badge, type BadgeColor, Button, Combobox, EmptyState, Input, RadioButtonGroup, Tooltip } from "@grafana/ui";
-import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   durationText,
   eventPlace,
@@ -28,13 +29,13 @@ import {
   type SpanEvent,
   type SpanRow,
   type TraceRow,
-  type WaterfallRow,
 } from "./traces.ts";
 import { attributeEntries, countText, scopeText, type LogRow, type SavedView, type SinkQuery, type TimeRange } from "./model.ts";
 import { DetailHeading, LinkTo, Pairs, RecordBlocks, RelatedButtons, SpanLogs, type Pair } from "./details.tsx";
 import { spanFields } from "./data-links.ts";
 import { WithLinks } from "./data-links-view.tsx";
-import { colorsOf, useTimeText, useLoad, usePages, useWidth } from "./shared.ts";
+import { colorsOf, useTimeText, useLoad, usePages, useWidth, type Load } from "./shared.ts";
+import { callerOf, callSpans, isExpanded, junctionText, readStitched, spanKey, stitchedWaterfall, toggled, type Expanded, type Junction, type Stitched, type StitchedRow } from "./stitch.ts";
 import { openTraceAction } from "./telemetry.ts";
 import { OlderButton } from "./older-button.tsx";
 import { DownloadButtons } from "./download-buttons.tsx";
@@ -306,17 +307,44 @@ const TraceLine = ({ row, position, setSize, longest, theme, narrow, color, onOp
 /** No answer of the store yet: no trace is known */
 const NO_CHECKS: ReadonlyMap<string, boolean> = new Map();
 
-/** One trace: its header, its waterfall, the details of the open span and the links into the trace */
+/** No span is expanded: each trace is on its own */
+const SPLIT: Expanded = new Set();
+
+const STITCH_CHOICES: { readonly label: string; readonly value: "split" | "stitched"; readonly description: string }[] = [
+  { label: "Split", value: "split", description: "Only the spans of this trace" },
+  { label: "Stitched", value: "stitched", description: "The spans of this trace, with each trace that continues its work in place" },
+];
+
+interface StitchedLoadProps {
+  readonly query: SinkQuery;
+  readonly traceId: string;
+  readonly reload: number;
+  readonly children: (load: Load<Stitched>) => ReactNode;
+}
+
+/** The read of the stitched trace. The view mounts it at the first expand, so a view of one trace makes no such read. */
+const StitchedLoad = ({ query, traceId, reload, children }: StitchedLoadProps): ReactNode =>
+  children(useLoad(async () => readStitched(await query("trace/stitched", { id: traceId })), [query, traceId, reload], "stitched trace"));
+
+/**
+ * One trace: its header, its waterfall, the details of the open span and the links into the trace. A span that another
+ * trace continues has a button that expands that trace in place.
+ */
 const TraceDetailView = ({ query, theme, reload, traceId, onTrace, span: firstSpan, onOpen }: TracesProps & { readonly traceId: string }): ReactNode => {
   const load = useLoad(async () => readTrace(await query("trace", { id: traceId })), [query, traceId, reload], "trace");
-  const [open, setOpen] = useState<string | undefined>(firstSpan);
+  const [open, setOpen] = useState<string | undefined>(firstSpan === undefined ? undefined : spanKey({ traceId, spanId: firstSpan }));
+  const [expanded, setExpanded] = useState<Expanded>(SPLIT);
+  // The first expand reads the stitched trace. The view then keeps the answer.
+  const [stitching, setStitching] = useState(false);
   const [ref, width] = useWidth();
   const narrow = width > 0 && width < 640;
   const spans = load.state === "done" ? load.data.spans : [];
   const logs = load.state === "done" ? load.data.logs : [];
   const linkedBy = load.state === "done" ? load.data.linkedBy : [];
   const fall = useMemo(() => waterfall(spans), [spans]);
-  const colors = useMemo(() => serviceColors(spans.map((s) => s.service), theme), [spans, theme]);
+  const services = useMemo(() => new Set(spans.map((s) => s.service)), [spans]);
+  const calls = useMemo(() => callSpans({ spans, linkedBy }, traceId), [spans, linkedBy, traceId]);
+  const own: Stitched = useMemo(() => ({ traces: [{ traceId, depth: 0, spans, logs }], junctions: [], truncated: false }), [traceId, spans, logs]);
   const here: OpenTrace = useMemo(() => ({ traceId, spanIds: new Set(spans.map((s) => s.spanId)) }), [traceId, spans]);
   // The view asks the store for each other trace that a link names, so a link to a trace that it does not have is text.
   const others = useMemo(() => linkedTraces(spans, traceId), [spans, traceId]);
@@ -328,6 +356,12 @@ const TraceDetailView = ({ query, theme, reload, traceId, onTrace, span: firstSp
   const c = colorsOf(theme);
   const root = fall.rows[0]?.span;
   const failed = spans.filter((s) => s.status === SPAN_STATUS.error).length;
+  const caller = callerOf(spans);
+  const callerStored = caller !== undefined && linkTarget(caller.traceId, caller.spanId, here, stored) === "trace";
+  const expand = useCallback((next: Expanded): void => {
+    setStitching(true);
+    setExpanded(next);
+  }, []);
   const startMs = spans.length === 0 ? 0 : Math.min(...spans.map((s) => s.startMs));
   /** This function opens the target of a link: a span of this trace in place, or another trace with its span open. */
   const follow = (toTrace: string, toSpan: string): void => {
@@ -335,13 +369,30 @@ const TraceDetailView = ({ query, theme, reload, traceId, onTrace, span: firstSp
       openTraceAction("span", toTrace.toLowerCase(), toSpan);
       return onTrace(toTrace.toLowerCase(), toSpan);
     }
-    setOpen(toSpan);
+    setOpen(spanKey({ traceId, spanId: toSpan }));
     requestAnimationFrame(() => {
       const line = ref.current?.querySelector<HTMLElement>(`[data-span="${CSS.escape(toSpan)}"]`);
       line?.scrollIntoView({ block: "nearest" });
       line?.querySelector<HTMLElement>("button")?.focus();
     });
   };
+  const tree = (stitched?: Load<Stitched>): ReactNode => (
+    <TraceTree
+      own={own}
+      stitched={stitched}
+      calls={calls}
+      expanded={expanded}
+      onExpand={expand}
+      theme={theme}
+      narrow={narrow}
+      open={open}
+      onOpenSpan={setOpen}
+      here={here}
+      stored={stored}
+      onFollow={follow}
+      onOpen={onOpen}
+    />
+  );
   return (
     <div ref={ref} data-view="trace">
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", margin: "12px 0" }}>
@@ -352,7 +403,7 @@ const TraceDetailView = ({ query, theme, reload, traceId, onTrace, span: firstSp
         <span style={{ color: c.muted, fontFamily: theme.typography.fontFamilyMonospace, overflowWrap: "anywhere" }}>{traceId}</span>
         {load.state === "done" ? (
           <span style={{ color: c.muted }} data-testid="trace-summary">
-            {durationText(fall.durationMs)} · {spans.length} spans · {colors.size} services{failed > 0 ? ` · ${failed} failed` : ""}
+            {durationText(fall.durationMs)} · {spans.length} spans · {services.size} services{failed > 0 ? ` · ${failed} failed` : ""}
             {linkedBy.length > 0 ? ` · linked by ${linkedBy.length}` : ""}
           </span>
         ) : null}
@@ -360,6 +411,20 @@ const TraceDetailView = ({ query, theme, reload, traceId, onTrace, span: firstSp
           <Button size="sm" variant="secondary" icon="align-left" onClick={() => onOpen(traceLogsLink({ traceId, startMs, durationMs: fall.durationMs }))} title="The log records of this trace, of each service">
             Logs
           </Button>
+        ) : null}
+        {caller !== undefined && callerStored ? (
+          <Button size="sm" variant="secondary" icon="arrow-up" onClick={() => follow(caller.traceId, caller.spanId)} title={`The trace ${caller.traceId} started this one`}>
+            Caller
+          </Button>
+        ) : null}
+        {calls.size > 0 ? (
+          <RadioButtonGroup
+            size="sm"
+            aria-label="The traces of this work"
+            options={STITCH_CHOICES}
+            value={expanded === "all" ? "stitched" : expanded.size === 0 ? "split" : undefined}
+            onChange={(value) => expand(value === "stitched" ? "all" : SPLIT)}
+          />
         ) : null}
       </div>
       {load.state === "loading" ? <span style={{ color: c.muted }}>Loading…</span> : null}
@@ -370,29 +435,140 @@ const TraceDetailView = ({ query, theme, reload, traceId, onTrace, span: firstSp
         </EmptyState>
       ) : null}
       {load.state === "done" && spans.length > 0 ? <DownloadButtons name="trace" table={() => spanTable(spans)} json={() => load.data} /> : null}
-      {spans.length > 0 ? (
-        <div role="tree" aria-label="Span waterfall" style={{ fontSize: theme.typography.bodySmall.fontSize }}>
-          <Ruler durationMs={fall.durationMs} theme={theme} narrow={narrow} />
-          {fall.rows.map((row) => (
+      {spans.length === 0 ? null : stitching ? (
+        <StitchedLoad query={query} traceId={traceId} reload={reload}>
+          {tree}
+        </StitchedLoad>
+      ) : (
+        tree()
+      )}
+      {linkedBy.length > 0 ? <LinkedByList linkedBy={linkedBy} spans={spans} here={here} theme={theme} onFollow={follow} /> : null}
+    </div>
+  );
+};
+
+interface TraceTreeProps extends LinkProps {
+  /** The open trace alone, as the route `trace` gives it */
+  readonly own: Stitched;
+  /** The read of the stitched trace, or undefined before the first expand */
+  readonly stitched: Load<Stitched> | undefined;
+  /** The keys of the spans of the open trace that another trace continues */
+  readonly calls: ReadonlySet<string>;
+  readonly expanded: Expanded;
+  readonly onExpand: (expanded: Expanded) => void;
+  readonly theme: GrafanaTheme2;
+  readonly narrow: boolean;
+  /** The key of the span with its details open */
+  readonly open: string | undefined;
+  readonly onOpenSpan: (key: string | undefined) => void;
+  readonly onOpen?: ((link: ViewLink) => void) | undefined;
+}
+
+/**
+ * The waterfall of the open trace, with each expanded trace under its span. Before the answer of the stitched read, and
+ * after a read that failed, it shows the open trace alone.
+ */
+const TraceTree = ({ own, stitched, calls, expanded, onExpand, theme, narrow, open, onOpenSpan, here, stored, onFollow, onOpen }: TraceTreeProps): ReactNode => {
+  const read = stitched?.state === "done" && stitched.data.traces.length > 0 ? stitched.data : undefined;
+  const shown = read ?? own;
+  const fall = useMemo(() => stitchedWaterfall(shown, expanded), [shown, expanded]);
+  const colors = useMemo(() => serviceColors(fall.rows.map((row) => row.span.service), theme), [fall, theme]);
+  const logs = useMemo(() => new Map(shown.traces.map((trace) => [trace.traceId.toLowerCase(), trace.logs])), [shown]);
+  const known = useMemo(() => new Map([...stored, ...(read?.traces ?? []).map((trace) => [trace.traceId.toLowerCase(), true] as const)]), [stored, read]);
+  const c = colorsOf(theme);
+  const every = (): string[] => [...calls, ...fall.rows.filter((row) => row.junctions.length > 0).map((row) => spanKey(row.span))];
+  return (
+    <>
+      {stitched?.state === "failed" ? <LoadProblem tab="Stitched trace" title="The read of the stitched trace failed" load={stitched} theme={theme} /> : null}
+      {fall.traces > 1 || (read?.truncated === true && expanded !== SPLIT) ? (
+        <div role="status" data-testid="stitched-summary" style={{ color: c.muted, margin: "0 0 8px", fontSize: theme.typography.bodySmall.fontSize }}>
+          {fall.traces} traces · {fall.rows.length} spans · {durationText(fall.durationMs)}
+          {read?.truncated === true ? " · The sink stopped at a limit, so some traces are not here." : ""}
+        </div>
+      ) : null}
+      <div role="tree" aria-label="Span waterfall" style={{ fontSize: theme.typography.bodySmall.fontSize }}>
+        <Ruler durationMs={fall.durationMs} theme={theme} narrow={narrow} />
+        {fall.rows.map((row) => {
+          const key = spanKey(row.span);
+          return (
             <SpanLine
-              key={row.span.spanId}
+              key={key}
               row={row}
               theme={theme}
               narrow={narrow}
               color={colors.get(row.span.service) ?? c.muted}
-              open={open === row.span.spanId}
-              onToggle={() => setOpen(open === row.span.spanId ? undefined : row.span.spanId)}
-              onShow={() => setOpen(row.span.spanId)}
-              logs={logs.filter((l) => l.spanId === row.span.spanId)}
+              open={open === key}
+              onToggle={() => onOpenSpan(open === key ? undefined : key)}
+              onShow={() => onOpenSpan(key)}
+              logs={(logs.get(row.span.traceId.toLowerCase()) ?? []).filter((l) => l.spanId === row.span.spanId)}
               here={here}
-              stored={stored}
-              onFollow={follow}
+              stored={known}
+              onFollow={onFollow}
               onOpen={onOpen}
-            />
-          ))}
-        </div>
+            >
+              {calls.has(key) || row.junctions.length > 0 ? (
+                <JunctionLine
+                  junctions={row.junctions}
+                  state={stitched?.state}
+                  expanded={isExpanded(expanded, key)}
+                  onToggle={() => onExpand(toggled(expanded, key, every()))}
+                  onFollow={onFollow}
+                  indent={indentOf(row.depth + 1, narrow)}
+                  theme={theme}
+                />
+              ) : null}
+            </SpanLine>
+          );
+        })}
+      </div>
+    </>
+  );
+};
+
+/** The indent of a row of the waterfall in px, from its depth. The depth 12 has the most indent. */
+const indentOf = (depth: number, narrow: boolean): number => Math.min(depth, 12) * (narrow ? 8 : 14);
+
+interface JunctionLineProps {
+  /** The junctions at the span. It is empty before the answer of the stitched read. */
+  readonly junctions: readonly Junction[];
+  /** The state of the stitched read, or undefined before the first expand */
+  readonly state: Load<Stitched>["state"] | undefined;
+  readonly expanded: boolean;
+  readonly onToggle: () => void;
+  readonly onFollow: (traceId: string, spanId: string) => void;
+  readonly indent: number;
+  readonly theme: GrafanaTheme2;
+}
+
+/**
+ * The line under a span that another trace continues. It has the button that expands that trace in place, a link to each
+ * trace, and the reason of each trace that cannot show. A trace that the reader does not see shows as a closed call.
+ */
+const JunctionLine = ({ junctions, state, expanded, onToggle, onFollow, indent, theme }: JunctionLineProps): ReactNode => {
+  const c = colorsOf(theme);
+  const count = junctions.filter((junction) => junction.state === "open").length;
+  const what = count > 1 ? `the ${count} traces of this call` : "the trace of this call";
+  // After the answer, a span with no open trace has nothing to expand.
+  const canExpand = state !== "done" || count > 0;
+  return (
+    <div data-testid="junction" style={{ display: "flex", flexWrap: "wrap", gap: "0 12px", alignItems: "center", padding: "0 8px 4px", paddingLeft: 8 + indent, color: c.muted }}>
+      {canExpand ? (
+        <Button size="sm" fill="text" variant="secondary" icon={expanded ? "angle-down" : "angle-right"} aria-expanded={expanded} onClick={onToggle}>
+          {expanded ? `Hide ${what}` : `Show ${what}`}
+        </Button>
       ) : null}
-      {linkedBy.length > 0 ? <LinkedByList linkedBy={linkedBy} spans={spans} here={here} theme={theme} onFollow={follow} /> : null}
+      {expanded && state === "loading" ? <span>Loading…</span> : null}
+      {state === "done" && junctions.length === 0 ? <span>No other trace continues this span.</span> : null}
+      {junctions.map(({ to, state: end }) => (
+        <span key={spanKey(to)} data-junction={end} style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          {junctionText(end)}
+          {end === "closed" || end === "missing" ? null : (
+            <LinkTo target="trace" theme={theme} onOpen={() => onFollow(to.traceId, to.spanId)} title={`Trace ${to.traceId}`}>
+              trace {shortId(to.traceId)}
+            </LinkTo>
+          )}
+        </span>
+      ))}
     </div>
   );
 };
@@ -420,7 +596,7 @@ interface LinkProps {
 }
 
 interface SpanLineProps extends LinkProps {
-  readonly row: WaterfallRow;
+  readonly row: StitchedRow;
   readonly theme: GrafanaTheme2;
   readonly narrow: boolean;
   readonly color: string;
@@ -430,6 +606,8 @@ interface SpanLineProps extends LinkProps {
   readonly onShow: () => void;
   readonly logs: readonly LogRow[];
   readonly onOpen?: ((link: ViewLink) => void) | undefined;
+  /** The line of the traces that continue the span, between the span and its details */
+  readonly children?: ReactNode;
 }
 
 /** The most event marks on the bar of one span. The details list each event. */
@@ -443,13 +621,13 @@ const eventText = (event: SpanEvent, span: SpanRow): string => `${event.name || 
  * details when it is open. The name is the button that opens the details. Each mark is a button too: a pointer or the
  * focus shows its name and time, and a press opens the details with the list of the events.
  */
-const SpanLine = ({ row, theme, narrow, color, open, onToggle, onShow, logs, here, stored, onFollow, onOpen }: SpanLineProps): ReactNode => {
+const SpanLine = ({ row, theme, narrow, color, open, onToggle, onShow, logs, here, stored, onFollow, onOpen, children }: SpanLineProps): ReactNode => {
   const c = colorsOf(theme);
   const { span } = row;
   const failed = span.status === SPAN_STATUS.error;
-  const indent = Math.min(row.depth, 12) * (narrow ? 8 : 14);
+  const indent = indentOf(row.depth, narrow);
   return (
-    <div role="treeitem" aria-level={row.depth + 1} aria-expanded={open} aria-selected={open} data-span={span.spanId} style={{ borderBottom: `1px solid ${c.border}` }}>
+    <div role="treeitem" aria-level={row.depth + 1} aria-expanded={open} aria-selected={open} data-span={span.spanId} data-trace-id={span.traceId} style={{ borderBottom: `1px solid ${c.border}` }}>
       <div
         style={{
           display: "grid",
@@ -518,6 +696,7 @@ const SpanLine = ({ row, theme, narrow, color, open, onToggle, onShow, logs, her
           ))}
         </span>
       </div>
+      {children}
       {open ? <SpanDetails span={span} offsetMs={row.offsetMs} theme={theme} narrow={narrow} logs={logs} here={here} stored={stored} onFollow={onFollow} onOpen={onOpen} /> : null}
     </div>
   );
