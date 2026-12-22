@@ -105,6 +105,11 @@ export interface ServiceView {
   readonly slowestMs: number;
   /** The end of the newest span of the service in the window, in milliseconds since the epoch */
   readonly lastMs: number;
+  /**
+   * The time of the newest record of the service, in milliseconds since the epoch. The record is of each signal: a
+   * span, a log, an event, a metric point or a profile. The time does not depend on the window.
+   */
+  readonly newestMs: number;
 }
 
 /** The window and the size of a query */
@@ -224,12 +229,14 @@ export const trace = (db: DatabaseSync, traceId: string): TraceDetail => {
 
 /**
  * This function gives the counts of the spans of each service in the window, the most failed spans first. Each row
- * also gives the end of the newest span of the service, so that a reader can see a stale service.
+ * also gives the end of the newest span of the service, and the time of its newest record of each signal. Thus a
+ * reader can see a stale service, also one that sends only metrics.
  */
 export const services = (db: DatabaseSync, window: Window): ServiceView[] =>
   db
     .prepare(
-      `SELECT service, COUNT(*) AS spans, SUM(status = 2) AS failed, MAX(end_ns - start_ns) / 1e6 AS slowestMs, MAX(end_ns) / 1000000 AS lastMs
+      `SELECT service, COUNT(*) AS spans, SUM(status = 2) AS failed, MAX(end_ns - start_ns) / 1e6 AS slowestMs, MAX(end_ns) / 1000000 AS lastMs,
+         (SELECT time_ns / 1000000 FROM service_newest AS n WHERE n.service = spans.service) AS newestMs
        FROM spans WHERE start_ns >= ?${serviceFilter(window)} GROUP BY service ORDER BY failed DESC, spans DESC LIMIT ?`,
     )
     .all(sinceNs(window), ...serviceParam(window), window.limit)
@@ -243,6 +250,7 @@ export const services = (db: DatabaseSync, window: Window): ServiceView[] =>
         errorRate: spans === 0 ? 0 : failed / spans,
         slowestMs: Number(row["slowestMs"]),
         lastMs: Number(row["lastMs"]),
+        newestMs: Number(row["newestMs"]),
       };
     });
 

@@ -176,8 +176,9 @@ describe("the migration of the index on the trace", () => {
   it("gives an old store the index on the trace and the span id, and keeps its rows", () => {
     const path = join(folder, "old.db");
     const old = openDatabase(path, { makeFolder: true });
-    // The first 7 steps: the index on the trace and the span id is the step 8.
-    migrate(old, MIGRATIONS.slice(0, 7), { name: "otel-sink" });
+    // The steps before the step of the index: the test stays on that step when the schema gets a new one.
+    const step = MIGRATIONS.findIndex((sql) => typeof sql === "string" && sql.includes("spans (trace_id, span_id)"));
+    migrate(old, MIGRATIONS.slice(0, step), { name: "otel-sink" });
     expect(old.prepare("SELECT name FROM pragma_index_info('spans_trace')").all()).toHaveLength(1);
     const insert = old.prepare(
       "INSERT INTO spans (trace_id, span_id, parent_id, service, name, kind, start_ns, end_ns, status, attributes, bytes) VALUES ('t1', ?, ?, ?, 'call', 2, ?, ?, 0, '{}', 100)",
