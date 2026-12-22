@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.21
+
+### Patch Changes
+
+- c32eada: All reads build the JSON path of an attribute key with one function, thus they have one rule for the quotes. An attribute key with a backslash now selects its value. For example, `GET /api/events?distinct=<key>` groups by such a key. Before, the sink read no value for it.
+- c85f4a7: `sloCrossings(state, budgets, timeMs)` gives the crossings of the fast and slow burn alerts of the SLOs, one tick at a time, from the answers of `GET /api/slo`. An alert starts at its threshold and stops below the threshold times `1 - hysteresis`. Each crossing carries its evidence (the query, the value, the threshold and the burn rate of each window), so an event of the crossing keeps its meaning after a prune.
+- Updated dependencies [c85f4a7]
+- Updated dependencies [6278a88]
+  - @mark1russell7/otel-ts@0.18.0
+
 ## 0.4.20
 
 ### Patch Changes

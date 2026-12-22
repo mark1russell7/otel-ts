@@ -1,5 +1,13 @@
 # @mark1russell7/otel-sink-ui
 
+## 0.1.12
+
+### Patch Changes
+
+- b03553c: The four views (logs, traces, metrics and profiles) are catalog components. The new entry `./catalog` has one component record for each view, as plain data for the entry `/catalog` of `@mark1russell7/splay`: `sink.logs`, `sink.traces`, `sink.metrics` and `sink.profiles`. Each record has a JSON Schema of its props (the service, the time range, the saved query, the trace and the span), the event `pick`, fit words and tests with fit and misfit fixtures. The entry has no import of React or of the Grafana packages. The new entry `./catalog/mount` has the mount of each view: `mountSinkLogs`, `mountSinkTraces`, `mountSinkMetrics` and `mountSinkProfiles`. A mount has no tab bar, takes the query function of the host, and gives one span and two metric points for each render. A wrong prop, a row that the view cannot read and a failed query give a log record, and the view goes on. The event `pick` gives the trace, the span or the time range that a person chose, so one block can drive another. Each view also has its data as text for a person who does not see it. The bundle exports the four mount functions. `TabId` now comes from the new list `TAB_IDS`. PATCH before 1.0.0: new exports, and no change to an old one.
+- c85f4a7: `eventTraceLinks(event)` gives the links of an event of an event log to its traces: the trace of its producer, from the `traceparent` of the event, and a TraceQL search of the spans of its consumers by `cloudevents.event_id`. `eventTraceql(id)` gives that query, and `EVENT_ID_ATTRIBUTE` names the attribute.
+- c32eada: The query inspector reads its time from the wall clock and the monotonic clock of `@mark1russell7/algebra/clock`. Its local clock type is gone. PATCH: an internal change, with no change to the exports.
+
 ## 0.1.11
 
 ### Patch Changes
