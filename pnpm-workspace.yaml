@@ -24,7 +24,7 @@ allowBuilds:
   # Its install script only checks the binary; the binary comes from its optional package of the platform.
   esbuild: false
 
-# @grafana/ui 13.3.2, the newest, takes only Link from react-router-dom-v5-compat, and that package pins react-router
+# @grafana/ui 13.4.0, the newest, takes only Link from react-router-dom-v5-compat, and that package pins react-router
 # 6.30.6 with the advisory GHSA-x8j4-g9rr-8j87. No 6.x release has the fix. The stub of otel-sink-ui gives Link as an
 # anchor, thus react-router 6 is not in the install or in the bundle. Its gates and its end are in
 # packages/otel-sink-ui/scripts/router.test.ts: the stub goes when @grafana/ui does not depend on the package.
@@ -32,5 +32,5 @@ overrides:
   "@grafana/ui>react-router-dom-v5-compat": link:./packages/otel-sink-ui/scripts/shims/router-compat
   # i18next-pseudo 2.2.1, the newest, comes with @grafana/i18n and asks for i18next ^19.1.0. That range has the
   # advisory GHSA-6jcc-5g8w-32mx, which 26.3.4 fixes. The code of i18next-pseudo takes only types from i18next, thus
-  # the 26 line serves it. The test and the end are in packages/otel-sink-ui/scripts/i18next.test.ts.
-  "i18next-pseudo>i18next": ^26.3.4
+  # the 27 line serves it. The test and the end are in packages/otel-sink-ui/scripts/i18next.test.ts.
+  "i18next-pseudo>i18next": ^27.0.0

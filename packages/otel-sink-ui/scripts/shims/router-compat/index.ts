@@ -1,4 +1,4 @@
-// The stub of react-router-dom-v5-compat. @grafana/ui 13.3.2 takes only `Link` from that package, and the package pins
+// The stub of react-router-dom-v5-compat. @grafana/ui 13.4.0 takes only `Link` from that package, and the package pins
 // react-router 6.30.6, which has the advisory GHSA-x8j4-g9rr-8j87. No 6.x release has the fix. The views of
 // otel-sink-ui have no routes, so `Link` is a plain anchor. The override of pnpm-workspace.yaml puts this package in
 // place of the real one under @grafana/ui, thus react-router 6 is not in the install or in the bundle. The gates and

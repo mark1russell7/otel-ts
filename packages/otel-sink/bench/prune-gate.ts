@@ -5,7 +5,8 @@
  * Each job of CI runs the arms of `freshRun` of rigor-bench (`bench/prune.ts`) in the order `arms`. Each arm of each
  * round is a fresh child (`bench/prune-child.ts`) on a fresh copy of a fixture file. The base arm `bare` has no delete
  * trigger and no index of the spans but the index on the time. Each other arm takes away one part of the delete of a
- * span row, changes its form (`links-probe`, `blob-ids`), or keeps all of them. Thus the difference of the times of two arms in one round is the cost of one part.
+ * span row, changes the form of the ids (`blob-ids`), or keeps all of them. Thus the difference of the times of two
+ * arms in one round is the cost of one part.
  *
  * - The cost of a part is the median over the rounds of a job of (time of `store` - time of the arm) / rows. The
  *   times are of the deletes, without the free of the pages. The read gives it for each job and the median of the jobs.
@@ -62,7 +63,8 @@ export function* fixtureSpans(seed: string = FIXTURE_SEED, chunk = 1000): Genera
 export const DELETE_STATEMENTS = {
   "the delete of the spans past their age": "DELETE FROM spans WHERE rowid IN (SELECT rowid FROM spans WHERE start_ns < ? ORDER BY start_ns LIMIT ?)",
   "the trigger of the size": "UPDATE sizes SET rows = rows - 1, bytes = bytes - ? WHERE signal = 'spans'",
-  "the delete of the trigger of the links": "DELETE FROM span_links WHERE trace_id = ? AND span_id = ? AND NOT EXISTS (SELECT 1 FROM spans WHERE trace_id = ? AND span_id = ? AND linked)",
+  "the probe of the trigger of the links": "SELECT 1 FROM span_links WHERE trace_id = ? AND span_id = ?",
+  "the delete of the trigger of the links": "DELETE FROM span_links WHERE trace_id = ? AND span_id = ? AND NOT EXISTS (SELECT 1 FROM spans WHERE trace_id = ? AND span_id = ?)",
   "the trigger of the resource": "UPDATE resources SET refs = refs - 1 WHERE id = ?",
   "the trigger of the scope": "UPDATE scopes SET refs = refs - 1 WHERE id = ?",
 } as const;
@@ -94,8 +96,6 @@ export const BUDGET_BATCHES = 20;
 export interface PruneArm {
   readonly triggers: readonly string[];
   readonly indexes: readonly string[];
-  /** The statements that its fixture runs after the drops, for example a trigger of an earlier schema */
-  readonly statements?: readonly string[];
   /** The form of the trace ids and the span ids in its fixture: `text` (hex digits, as the store writes them) by default */
   readonly ids?: "text" | "blob";
   /** The page cache of the connection in KiB, or the default of SQLite (2 MiB) */
@@ -126,25 +126,18 @@ const SPAN_DELETE_TRIGGERS = ["spans_delete", "spans_links", "spans_resource_del
 /** The indexes of the spans other than the index on the time, which the delete reads */
 const SPAN_INDEXES = ["spans_service_start", "spans_trace", "spans_errors"] as const;
 
-/**
- * The trigger of the links before the flag `linked`: it looks for links at the delete of each span. The arm
- * `links-probe` has it, so the read gives the gain of the flag.
- */
-export const LINKS_PROBE_TRIGGER = `CREATE TRIGGER spans_links AFTER DELETE ON spans
-  WHEN EXISTS (SELECT 1 FROM span_links WHERE trace_id = OLD.trace_id AND span_id = OLD.span_id) BEGIN
-  DELETE FROM span_links WHERE trace_id = OLD.trace_id AND span_id = OLD.span_id
-    AND NOT EXISTS (SELECT 1 FROM spans WHERE trace_id = OLD.trace_id AND span_id = OLD.span_id); END`;
-
 /** The arms of the bench, by id. The first is the base arm. */
 export const PRUNE_ARMS = {
   bare: { triggers: SPAN_DELETE_TRIGGERS, indexes: SPAN_INDEXES, mode: "full" },
   store: { triggers: [], indexes: [], mode: "full" },
   "no-size": { triggers: ["spans_delete"], indexes: [], mode: "full", part: "the trigger of the size" },
   "no-links": { triggers: ["spans_links"], indexes: [], mode: "full", part: "the trigger of the links" },
-  // The store before the flag `linked` of the spans. Its pair with the arm `store` gives the gain of the flag.
-  "links-probe": { triggers: ["spans_links"], indexes: [], statements: [LINKS_PROBE_TRIGGER], mode: "full" },
+  // The part is mostly the delete of the links of 10 % of the spans, not the search for links of the other spans. Run
+  // 51029900922 also had a column that marks the spans with links, so the trigger ran only for them. Its gain was 0.20 us
+  // for a row, and 0.00 and 0.01 us in 2 of the 5 jobs. The A/A noise was 0.06 us, so the store has no such column.
   // The ids as 16 and 8 bytes, not as 32 and 16 hex digits: the rows and the index spans_trace are smaller. The store
-  // does not write this form. The arm tells if a change of the form is worth its cost.
+  // does not write this form. The arm gives the gain of a change of the form. In run 51029900922, the gain was 3.11 us
+  // of the 13.73 us of a row, and 2.26 to 7.24 us in the 5 jobs.
   "blob-ids": { triggers: [], indexes: [], ids: "blob", mode: "full", part: "the ids as text, not as bytes" },
   "no-refs": { triggers: ["spans_resource_delete", "spans_scope_delete"], indexes: [], mode: "full", part: "the triggers of the references" },
   // The trigger of the links finds the other copies of a span by the index spans_trace. Without the index, each span
@@ -181,6 +174,7 @@ export const fixtureOf = (id: PruneArmId): string => {
   return arm.triggers.length + arm.indexes.length === 0 && arm.ids !== "blob" ? "store" : id;
 };
 
+/** This function gives the bytes of an id in hex. Their type is a text, because the type of a row has text ids. */
 const bytesOf = (hex: string): string => Buffer.from(hex, "hex") as unknown as string;
 
 /**
@@ -397,7 +391,6 @@ export function pruneRead(children: readonly ChildRecord[], margins: PruneMargin
     if (arm.part === undefined) continue;
     add(partCost(arm.part, jobs, arm.against ?? "store", id, (has, without) => usPerRow(deleteMs(has) - deleteMs(without), has.rows)));
   }
-  add(partCost("the gain of the flag of the links: links-probe - store", jobs, "links-probe", "store", (probe, store) => usPerRow(deleteMs(probe) - deleteMs(store), store.rows)));
   add(partCost("the free of the pages (store)", jobs, "store", "store", (store) => usPerRow(store.vacuumMs, store.rows)));
   add(partCost("the time budget: budget - store", jobs, "store", "budget", (store, budget) => usPerRow(budget.ms - store.ms, store.rows)));
   const noise = partCost("A/A: |bare - its copy|", jobs, BASE_ARM, AA_ARM, (bare, copy) => usPerRow(Math.abs(deleteMs(bare) - deleteMs(copy)), bare.rows)) ?? { part: "A/A", us: Number.NaN, jobs: [] };

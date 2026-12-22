@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migrate, openDatabase } from "@mark1russell7/sqlite";
 import { embeddedProcess, localDev } from "@mark1russell7/service";
-import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { freePort, nanos, spanId, traceId, traces } from "./fixtures.test-util.ts";
 import { declare } from "./index.ts";
 import type { LogqlLogs } from "./logql.ts";
@@ -322,72 +322,6 @@ describe("the retention of the full record", () => {
       store.db.exec(`DELETE FROM spans WHERE rowid = (SELECT MIN(rowid) FROM spans)`);
       expect(count(store, "SELECT COUNT(*) AS n FROM span_links")).toBe(2);
       store.db.exec("DELETE FROM spans");
-      expect(count(store, "SELECT COUNT(*) AS n FROM span_links")).toBe(0);
-    } finally {
-      store.close();
-    }
-  });
-
-  it("flags only the rows that came with links, and runs the trigger of the links only for them", () => {
-    const store = openStore(":memory:");
-    try {
-      const rows = spanRows(fullTraces);
-      store.insert({ spans: [...rows, { ...rows[0]!, spanId: "00000000000000ff", links: [] }] });
-      const flagged = store.db.prepare("SELECT name FROM spans WHERE linked ORDER BY rowid").all().map((row) => row["name"]);
-      expect(flagged).toEqual(rows.filter((row) => (row.links?.length ?? 0) > 0).map((row) => row.name));
-      expect(flagged.length).toBeGreaterThan(0);
-      // The flag alone decides: a row with no flag does not look for links, so this link stays.
-      store.db.exec("INSERT INTO span_links SELECT trace_id, span_id, 'aa', 'bb', '{}' FROM spans WHERE span_id = '00000000000000ff'");
-      store.db.exec("DELETE FROM spans");
-      expect(count(store, "SELECT COUNT(*) AS n FROM span_links")).toBe(1);
-    } finally {
-      store.close();
-    }
-  });
-
-  it.each([
-    ["first", [0, 1]],
-    ["last", [1, 0]],
-  ] as const)("leaves no link behind when the copy with links goes %s", (_, order) => {
-    const store = openStore(":memory:");
-    try {
-      const linked = spanRows(fullTraces).find((row) => row.name === "process batch")!;
-      store.insert({ spans: [linked, { ...linked, links: undefined }] });
-      const ids = store.db.prepare("SELECT rowid AS id FROM spans ORDER BY rowid").all().map((row) => Number(row["id"]));
-      for (const index of order) {
-        // The links stay as long as the copy that came with them stays.
-        expect(count(store, "SELECT COUNT(*) AS n FROM span_links")).toBe(count(store, "SELECT 2 * COUNT(*) AS n FROM spans WHERE linked"));
-        store.db.prepare("DELETE FROM spans WHERE rowid = ?").run(ids[index]!);
-      }
-      expect(count(store, "SELECT COUNT(*) AS n FROM span_links")).toBe(0);
-    } finally {
-      store.close();
-    }
-  });
-
-  it("flags the spans with links of a file from before the flag, each copy of them", () => {
-    const folder = mkdtempSync(join(tmpdir(), "otel-sink-links-"));
-    onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
-    const path = join(folder, "old.db");
-    const old = openDatabase(path, { makeFolder: true });
-    // The first 11 steps: the flag is the step 12.
-    migrate(old, MIGRATIONS.slice(0, 11), { name: "otel-sink" });
-    expect(old.prepare("SELECT name FROM pragma_table_info('spans') WHERE name = 'linked'").all()).toEqual([]);
-    const insert = old.prepare("INSERT INTO spans (trace_id, span_id, service, name, start_ns, end_ns, status, attributes, bytes) VALUES (?, ?, 'api', ?, 1, 2, 0, '{}', 100)");
-    insert.run("t1", "s1", "linked");
-    insert.run("t1", "s1", "linked copy");
-    insert.run("t1", "s2", "other span");
-    insert.run("t2", "s1", "other trace");
-    old.exec("INSERT INTO span_links VALUES ('t1', 's1', 't9', 's9', '{}'), ('t1', 's1', 't9', 's8', '{}')");
-    old.close();
-
-    const store = openStore(path);
-    try {
-      expect(store.db.prepare("SELECT name FROM spans WHERE linked ORDER BY rowid").all().map((row) => row["name"])).toEqual(["linked", "linked copy"]);
-      expect(count(store, "SELECT rows AS n FROM sizes WHERE signal = 'spans'")).toBe(4);
-      store.db.exec("DELETE FROM spans WHERE name = 'linked'");
-      expect(count(store, "SELECT COUNT(*) AS n FROM span_links")).toBe(2);
-      store.db.exec("DELETE FROM spans WHERE name = 'linked copy'");
       expect(count(store, "SELECT COUNT(*) AS n FROM span_links")).toBe(0);
     } finally {
       store.close();

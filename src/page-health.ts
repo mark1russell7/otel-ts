@@ -11,13 +11,13 @@
  * with `toOtlpSpans()`.
  *
  * The events of the records:
- * - `browser.page.error`: an uncaught error or an unhandled rejection of the page. Severity `ERROR`.
- * - `browser.page.notice`: a notice of the browser on the `error` event, with no error object, for example the
+ * - `otel_ts.page.error`: an uncaught error or an unhandled rejection of the page. Severity `ERROR`.
+ * - `otel_ts.page.notice`: a notice of the browser on the `error` event, with no error object, for example the
  *   ResizeObserver loop notice (`BROWSER_NOTICES`). It is not an error of the page. Severity `WARN`, with a count.
- * - `browser.page.crash`: a load that ended with no clean end. Severity `ERROR`.
- * - `browser.page.discard`: a load that the browser discarded. Severity `WARN`.
- * - `browser.page.hang`: a visible load that holds its Web Lock but does not answer. Severity `WARN`.
- * - `browser.page.crash.retracted`: a load that continued after a report of a crash or a discard. Severity `INFO`.
+ * - `otel_ts.page.crash`: a load that ended with no clean end. Severity `ERROR`.
+ * - `otel_ts.page.discard`: a load that the browser discarded. Severity `WARN`.
+ * - `otel_ts.page.hang`: a visible load that holds its Web Lock but does not answer. Severity `WARN`.
+ * - `otel_ts.page.crash.retracted`: a load that continued after a report of a crash or a discard. Severity `INFO`.
  *
  * Each record carries the basis of its evidence. A record holds no query string and no hash. The message of an error is
  * the text of the page itself, with a limit on its length and with the known secrets removed.
@@ -28,12 +28,12 @@ import type { AnyValue, KeyValue, LogsExport, OtlpLogRecord, OtlpSpan, TracesExp
 
 /** The event names of the records */
 export const PAGE_HEALTH_EVENTS = {
-  error: "browser.page.error",
-  notice: "browser.page.notice",
-  crash: "browser.page.crash",
-  discard: "browser.page.discard",
-  hang: "browser.page.hang",
-  retracted: "browser.page.crash.retracted",
+  error: "otel_ts.page.error",
+  notice: "otel_ts.page.notice",
+  crash: "otel_ts.page.crash",
+  discard: "otel_ts.page.discard",
+  hang: "otel_ts.page.hang",
+  retracted: "otel_ts.page.crash.retracted",
 } as const;
 
 /** The event name of a record */
@@ -63,9 +63,9 @@ export interface PageHealthRecord {
   readonly path: string;
   /** The id of the load that the record is about. For a crash, it is the id of the load that ended. */
   readonly loadId?: string;
-  /** The error record of a `browser.page.error` */
+  /** The error record of an `otel_ts.page.error` */
   readonly error?: ErrorRecord;
-  /** The text of a `browser.page.notice` */
+  /** The text of an `otel_ts.page.notice` */
   readonly notice?: string;
   /** The number of times that this load saw the notice, at the time of the record: 1, 10, 100 and so on */
   readonly count?: number;
@@ -212,7 +212,7 @@ function defaultTarget(): PageErrorTarget | undefined {
  * the cause chain with no secret. The function limits the length of each message and the number of records of
  * one load. It gives one record for each distinct error.
  *
- * A notice of the browser (`browserNotice`) is not an error. It gives a `browser.page.notice` record at the counts
+ * A notice of the browser (`browserNotice`) is not an error. It gives an `otel_ts.page.notice` record at the counts
  * 1, 10, 100 and so on of each text in the load. Thus a loop shows as a count that grows. The notices do not use
  * the limit `maxPerLoad` of the errors.
  */
@@ -346,19 +346,19 @@ export function staleMarkRecord(report: StaleMarkReport, observedMs: number): Pa
   };
 }
 
-/** This function gives the record of a load that continued after a report: `browser.page.crash.retracted`. */
+/** This function gives the record of a load that continued after a report: `otel_ts.page.crash.retracted`. */
 export function revivedRecord(mark: LiveMark, timeMs: number): PageHealthRecord {
   return { event: PAGE_HEALTH_EVENTS.retracted, timeMs, basis: "revived", ...markFacts(mark) };
 }
 
 /** The severity of each event, as the number and the text of OTLP */
 const SEVERITY: Readonly<Record<PageHealthEvent, readonly [number, string]>> = {
-  "browser.page.error": [17, "ERROR"],
-  "browser.page.notice": [13, "WARN"],
-  "browser.page.crash": [17, "ERROR"],
-  "browser.page.discard": [13, "WARN"],
-  "browser.page.hang": [13, "WARN"],
-  "browser.page.crash.retracted": [9, "INFO"],
+  "otel_ts.page.error": [17, "ERROR"],
+  "otel_ts.page.notice": [13, "WARN"],
+  "otel_ts.page.crash": [17, "ERROR"],
+  "otel_ts.page.discard": [13, "WARN"],
+  "otel_ts.page.hang": [13, "WARN"],
+  "otel_ts.page.crash.retracted": [9, "INFO"],
 };
 
 type AttributeValue = string | number | boolean | readonly (string | number | boolean | null | undefined)[] | null | undefined;
@@ -404,16 +404,16 @@ function errorPairs(error: ErrorRecord | undefined): [string, AttributeValue][] 
 export function toOtlpLogRecord(record: PageHealthRecord): OtlpLogRecord {
   const [severityNumber, severityText] = SEVERITY[record.event];
   const pairs: [string, AttributeValue][] = [
-    ["page.health.basis", record.basis],
+    ["otel_ts.page.health.basis", record.basis],
     ["url.path", record.path],
-    ["page.load.id", record.loadId],
-    ["page.health.probe", record.probe],
-    ["page.health.age_ms", record.ageMs],
-    ["page.load.start_ms", record.loadStartMs],
-    ["page.state", record.state],
-    ["page.actions", record.actions],
-    ["page.notice.count", record.count],
-    ...Object.entries(record.sample ?? {}).map(([key, value]): [string, AttributeValue] => [`page.sample.${key}`, value]),
+    ["otel_ts.page.load.id", record.loadId],
+    ["otel_ts.page.health.probe", record.probe],
+    ["otel_ts.page.health.age_ms", record.ageMs],
+    ["otel_ts.page.load.start_ms", record.loadStartMs],
+    ["otel_ts.page.state", record.state],
+    ["otel_ts.page.actions", record.actions],
+    ["otel_ts.page.notice.count", record.count],
+    ...Object.entries(record.sample ?? {}).map(([key, value]): [string, AttributeValue] => [`otel_ts.page.sample.${key}`, value]),
     ...errorPairs(record.error),
   ];
   const attributes = pairs.map(([key, value]) => keyValue(key, value)).filter((pair): pair is KeyValue => pair !== undefined);

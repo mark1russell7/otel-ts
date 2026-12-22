@@ -16,75 +16,90 @@ imports:
     - v8js.memory.heap.space.size
     - v8js.resource.active
 groups:
-  - id: event.browser.page.error
+  - id: event.otel_ts.page.error
     type: event
-    name: browser.page.error
+    name: otel_ts.page.error
     stability: development
     brief: An uncaught error or an unhandled rejection of a page.
     attributes:
-      - ref: page.health.basis
+      - ref: otel_ts.page.health.basis
         requirement_level: required
       - ref: url.path
         requirement_level: required
-      - ref: page.load.id
+      - ref: otel_ts.page.load.id
         requirement_level: recommended
       - ref: exception.type
         requirement_level: required
       - ref: exception.message
         requirement_level: required
-      - ref: error.record.id
+      - ref: otel_ts.error.record.id
         requirement_level: required
-      - ref: error.code
+      - ref: otel_ts.error.code
         requirement_level: recommended
-      - ref: error.causes
+      - ref: otel_ts.error.causes
         requirement_level: recommended
-      - ref: error.procedure
+      - ref: otel_ts.error.procedure
         requirement_level: recommended
-      - ref: error.input_digest
+      - ref: otel_ts.error.input_digest
         requirement_level: recommended
 
-  - id: event.browser.page.crash
+  - id: event.otel_ts.page.notice
     type: event
-    name: browser.page.crash
+    name: otel_ts.page.notice
     stability: development
-    brief: A load of a page that stopped with no exit, found by a later load.
-    attributes: &stale
-      - ref: page.health.basis
+    brief: A notice of the browser on the error event, with no error object.
+    attributes:
+      - ref: otel_ts.page.health.basis
         requirement_level: required
       - ref: url.path
         requirement_level: required
-      - ref: page.load.id
+      - ref: otel_ts.page.load.id
+        requirement_level: recommended
+      - ref: otel_ts.page.notice.count
         requirement_level: required
-      - ref: page.health.probe
+
+  - id: event.otel_ts.page.crash
+    type: event
+    name: otel_ts.page.crash
+    stability: development
+    brief: A load of a page that stopped with no exit, found by a later load.
+    attributes: &stale
+      - ref: otel_ts.page.health.basis
+        requirement_level: required
+      - ref: url.path
+        requirement_level: required
+      - ref: otel_ts.page.load.id
+        requirement_level: required
+      - ref: otel_ts.page.health.probe
         requirement_level: recommended
-      - ref: page.health.age_ms
+      - ref: otel_ts.page.health.age_ms
         requirement_level: recommended
-      - ref: page.load.start_ms
+      - ref: otel_ts.page.load.start_ms
         requirement_level: recommended
-      - ref: page.state
+      - ref: otel_ts.page.state
         requirement_level: recommended
-      - ref: page.actions
+      - ref: otel_ts.page.actions
         requirement_level: recommended
-      - ref: page.sample
+      - ref: otel_ts.page.sample
         requirement_level: recommended
 
-  - id: event.browser.page.hang
+  - id: event.otel_ts.page.hang
     type: event
-    name: browser.page.hang
+    name: otel_ts.page.hang
     stability: development
     brief: A load of a page whose main thread stopped its beats, found by another tab.
     attributes: *stale
 
-  - id: event.browser.page.discard
+  - id: event.otel_ts.page.discard
     type: event
-    name: browser.page.discard
+    name: otel_ts.page.discard
     stability: development
     brief: A load of a page that the browser discarded.
     attributes: *stale
 
-  - id: event.browser.page.crash.retracted
+  - id: event.otel_ts.page.crash.retracted
     type: event
-    name: browser.page.crash.retracted
+    name: otel_ts.page.crash.retracted
     stability: development
     brief: A load that a report called crashed came back, so the report was wrong.
     attributes: *stale
@@ -184,9 +199,9 @@ groups:
     instrument: gauge
     unit: "{row}"
     attributes:
-      - ref: signal
+      - ref: otel_sink.signal
         requirement_level: required
-      - ref: rule
+      - ref: otel_sink.retention.rule
         requirement_level:
           conditionally_required: When the signal is events.
 
@@ -198,9 +213,9 @@ groups:
     instrument: gauge
     unit: By
     attributes:
-      - ref: signal
+      - ref: otel_sink.signal
         requirement_level: required
-      - ref: rule
+      - ref: otel_sink.retention.rule
         requirement_level:
           conditionally_required: When the signal is events.
 
@@ -220,12 +235,12 @@ groups:
     instrument: counter
     unit: "{row}"
     attributes:
-      - ref: signal
+      - ref: otel_sink.signal
         requirement_level: required
-      - ref: rule
+      - ref: otel_sink.retention.rule
         requirement_level:
           conditionally_required: When the signal is events.
-      - ref: reason
+      - ref: otel_sink.prune.reason
         requirement_level: required
 
   - id: metric.otel_sink.prune.count
@@ -276,9 +291,9 @@ groups:
     instrument: gauge
     unit: s
     attributes:
-      - ref: signal
+      - ref: otel_sink.signal
         requirement_level: required
-      - ref: rule
+      - ref: otel_sink.retention.rule
         requirement_level:
           conditionally_required: When the signal is events.
 

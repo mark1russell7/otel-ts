@@ -11,7 +11,8 @@ import { useState, type ReactNode } from "react";
 import { LabelBrowser } from "./label-browser.tsx";
 import { withSelector } from "./labels.ts";
 import { LOG_LIMIT, LOGQL_EXAMPLES, logqlParams, readLogql, seriesName, type LogqlResult, type LogRow, type SinkQuery, type TimeRange } from "./model.ts";
-import { QueryBox, SeriesChart, seriesCountText, useQueryBox } from "./query-parts.tsx";
+import { useQueryBox } from "./query-box.tsx";
+import { QueryBox, SeriesChart, seriesCountText } from "./query-parts.tsx";
 import { colorsOf, useLoad } from "./shared.ts";
 
 interface LogqlProps {
@@ -34,7 +35,7 @@ interface LogqlProps {
 
 /** The LogQL mode of the logs view */
 export const LogqlView = ({ query, range, service, theme, reload, width, narrow, first, onRun, modeSwitch, logList }: LogqlProps): ReactNode => {
-  const box = useQueryBox(first, onRun);
+  const box = useQueryBox({ language: "LogQL", first, onRun });
   const [browsing, setBrowsing] = useState(false);
   const load = useLoad(async (): Promise<LogqlResult | null> => {
     if (box.run.text.trim() === "") return null;
@@ -65,7 +66,6 @@ export const LogqlView = ({ query, range, service, theme, reload, width, narrow,
       ) : null}
       <QueryBox
         box={box}
-        language="LogQL"
         placeholder='{service="api"} |= "error"'
         examples={LOGQL_EXAMPLES}
         failed={load.state === "failed" ? load : undefined}

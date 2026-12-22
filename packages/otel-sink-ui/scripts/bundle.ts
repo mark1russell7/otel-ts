@@ -24,6 +24,11 @@ const trim: Plugin = {
   setup(b) {
     // No view uses a code editor, so Monaco (3.3 MB) becomes a module of empty parts.
     b.onResolve({ filter: /^(monaco-editor|@monaco-editor\/react)(\/.*)?$/ }, () => ({ path: join(shims, "monaco.ts") }));
+    // The editors of @grafana/ui on CodeMirror (0.7 MB) load on demand, and one file has no parts on demand. Each of these
+    // imports gives a module of empty parts too.
+    b.onResolve({ filter: /^\.\/(BaseCodeEditor|DiffEditor|DataLinkInputImplementation|QueryInputImplementation)\.mjs$/ }, (a) =>
+      a.kind === "dynamic-import" && a.importer.includes("@grafana") ? { path: join(shims, "codemirror.ts") } : undefined,
+    );
     // Ten years of time zone data, not all of it.
     b.onResolve({ filter: /^moment-timezone$/ }, (a) =>
       b.resolve("moment-timezone/builds/moment-timezone-with-data-10-year-range.js", { resolveDir: a.resolveDir, kind: a.kind }),

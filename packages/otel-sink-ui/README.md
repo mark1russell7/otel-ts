@@ -30,7 +30,7 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   first. A click on a bar sets the time range of the page to the bucket of that bar, and a preset leaves that range.
   A bar of less than 1 s gives no range.
   Each record with a trace has a link to its trace. The body of a record opens its details: its trace id and
-  span id (each opens the trace), its scope, its attributes and its resource. Each value that a LogQL label reads has
+  span id (each opens the trace), its scope, its context keys, its attributes and its resource. Each value that a LogQL label reads has
   the buttons "filter for" and "filter out". A button adds a label filter to the LogQL query, and runs it.
 - the pages of the logs view and of the trace search: the count of all the matches ("1,000 of 50,000 records"), and the
   button "Load older records" (or "Load older traces") under the list. It reads the next page from the routes
@@ -59,7 +59,8 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   a bar of the duration of each trace. One trace shows as a waterfall of its spans under their parents, on one time
   axis. Each event of a span has a mark on its bar. A pointer or the focus on a mark shows the name and
   the time of the event. A span opens its details: its times, its ids, its status message and its scope. The details also show its
-  attributes, its resource, its events, its links and its log records.
+  context keys, its attributes, its resource, its events, its links and its log records. A log record of a span opens
+  its own details.
 - the person menu of the traces view: it shows when the traces carry persons (`endusers` of the sink). A pick keeps the
   traces of one person, for example the errors of one reader. A reader whose answers carry no persons sees no menu.
 - the saved view "TraceQL" of the traces view: one query box for the route `traceql` of the sink, with example queries.
@@ -67,6 +68,10 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   shows the values of the fields of `select`. A press on a matched span opens its trace at that span, and the button
   "Traces" goes back to the same results. The view shows the problem of a refused query, and marks its position in the
   query. The route needs an otel-sink later than 0.4.16.
+- the recent queries of each query box: the last 50 LogQL, PromQL and TraceQL queries together, with the newest first. A
+  press on a query runs it again and moves it to the first place. They stay in the local storage of the browser, under the key
+  `otel-sink-ui.query-history`. When the browser refuses its storage, they stay until the page closes. The first query
+  of a link (`logql`, `promql`, `traceql`) is not in the list.
 - the saved view "Shape" of the traces view: the record of the daily checks of the shape of the traces. It comes from
   the route `trace-shape/ratchet` of a sink with the daily check. Each service shows each measure with its newest value, its level,
   its limit and its state: gain, hold, loss or too few runs. A measure of a service that stopped its traces shows as quiet,
@@ -82,10 +87,15 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   smallest, largest and last values. The query of a picked metric shows the unit of the metric on the axis and on each
   value, for example `1.50 MiB` for the unit `By`. The unit needs an otel-sink later than 0.4.17. The time range and the
   service of the frame apply to the query. The view shows the problem of a refused query, and marks its position in
-  the query.
+  the query. Under the series are the newest 20 points of each metric that the query reads, for at most 3 metrics. They
+  come from the route `points`. A point opens its details: its value, its buckets when it is a histogram, its scope, its
+  attributes and its resource.
 - the profiles view: the flame graph of the CPU profiles of the time range and the service, from the route `flame`. The
   root is at the top, and the width of each function is in proportion to its total. A click, Enter or Space on a
   function fills the width with it, and "Show all" goes back. The tooltip shows its file and its total and self values.
+  Below the graph, the view lists the spans that ran during the profiles of that function, from the route
+  `flame/spans`. The list shows its precision, for example a window of 10 s: a sample has no span id. A click on a span
+  opens its trace. A sink without the route gives a warning in place of the list.
 - the events of the charts (annotations): the log volume and each series chart show the events of their range from the
   route `chart-events` of the sink (otel-sink later than 0.4.20): deploys, restarts, CI runs, releases, alerts and the
   notes of persons. Each event is a mark at its time, or a region from its time to its end. A click on a mark opens its
@@ -110,16 +120,16 @@ the queries of its `_count` and `_bucket` series.
 
 The details show the full record of otel-sink 0.4.10 and later:
 
-- the resource: `service.version`, `host.name`, `process.pid` and `deployment.environment.name` first, then the other
-  keys by name. The details show 8 keys, and a button shows the others.
+- the context keys: `enduser.id`, `session.id`, `request.id`, `record.id`, `workspace` and `client.address`, in a part
+  of their own before the other attributes. A key that the record does not have does not show.
+- the resource: `service.version`, `service.instance.id`, `host.name`, `process.pid` and `deployment.environment.name`
+  first, then the other keys by name. The details show 8 keys, and a button shows the others.
 - the links: each link of a span opens the trace and the span that it names. The view asks the sink for each linked
   trace first. A link to a trace that the sink does not have is plain text, with no button.
 - linked by: the trace view lists the spans of other traces that link to it, and each one opens its trace.
 
 A record from a sink before 0.4.10 has no resource, no scope, no events and no links. The views do not show these
 parts for such a record.
-
-The view of profiles (a flame graph) comes in a next version. Its tab says so.
 
 ## Links between the signals
 
@@ -136,6 +146,7 @@ service and the absolute time range of the link.
 | a log record | metrics, profiles | "Metrics" and "Profiles" in the details of the record | service and time |
 | a series | traces, logs | "Traces" and "Logs" on the line of the series | service, near the largest value |
 | profiles | the other signals | the tabs | service and time range |
+| a function of a flame graph | traces | a span in the list below the graph | service and the time of the profiles |
 
 A link by time adds 60 s before and after the record (`CORRELATION_WINDOW_MS`). A series adds its step when the step
 is longer. The service of a series is its label `service`, `service_name`, `service.name` or `job`, else the service
@@ -145,7 +156,8 @@ otel-sink that reads the label `trace_id` as the trace id of a record.
 These links do not work yet:
 
 - a metric point to its exact trace (an exemplar): the PromQL answer of the sink has no exemplars.
-- a span to its exact profile samples, and back: the profiles in the sink have no span id on a sample.
+- a span to its exact profile samples, and back: the profiles in the sink have no span id on a sample. The list of the
+  spans of a function gives the spans by time only.
 
 The root entry has the map of the links (`CORRELATIONS`) and the functions that give each link as a `ViewLink`.
 

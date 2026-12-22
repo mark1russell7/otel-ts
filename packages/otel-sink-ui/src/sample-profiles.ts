@@ -1,9 +1,10 @@
 /**
- * The sample flame graph of the demo: the CPU time of a small Node.js service, in the shape of the answer of the route
+ * The sample profiles of the demo: the CPU time of a small Node.js service, in the shape of the answer of the route
  * `flame`. The demo has no sink, so it gives one fixed graph for each time range.
  */
 import type { SinkParams } from "./model.ts";
 import type { FlameNode } from "./profiles.ts";
+import type { SpanRow } from "./traces.ts";
 
 const MS = 1_000_000;
 
@@ -41,4 +42,30 @@ export const sampleFlame = (params: SinkParams): unknown => {
     profiles: cpu ? 6 : 0,
     root: cpu ? ROOT : node("(all)", "", 0),
   };
+};
+
+/** The length of a sample profile, in milliseconds: the length of a capture of the profile collector of otel-ts */
+const PROFILE_MS = 10_000;
+
+/** This function tells if the graph has a function with the name. */
+const has = (node: FlameNode, name: string): boolean => node.name === name || node.children.some((child) => has(child, name));
+
+/**
+ * This function gives the answer of the route `flame/spans` in the demo: the spans of the range and the service that
+ * overlap one of the 6 newest sample profiles, one in each minute.
+ */
+export const sampleFlameSpans = (params: SinkParams, spans: readonly SpanRow[]): unknown => {
+  const until = Number(params["until"]);
+  const found = has(ROOT, String(params["name"]));
+  const starts = found ? Array.from({ length: 6 }, (_, i) => until - (i + 1) * 60_000) : [];
+  const rows = spans
+    .filter((span) => params["service"] === undefined || span.service === params["service"])
+    .map((span) => ({
+      ...span,
+      overlapMs: starts.reduce((sum, from) => sum + Math.max(0, Math.min(span.startMs + span.durationMs, from + PROFILE_MS) - Math.max(span.startMs, from)), 0),
+    }))
+    .filter((span) => span.overlapMs > 0)
+    .sort((a, b) => b.overlapMs - a.overlapMs || b.startMs - a.startMs)
+    .slice(0, Number(params["limit"] ?? 100));
+  return { name: params["name"], file: params["file"] ?? null, profiles: starts.length, read: starts.length, windowMs: found ? PROFILE_MS : 0, spans: rows };
 };

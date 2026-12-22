@@ -1,0 +1,212 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 464cb87..6c2810f 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -57,7 +57,7 @@ jobs:
+       - uses: mark1russell7/template/.github/actions/setup-pnpm@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
+       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+         with:
+-          node-version: 24
++          node-version: 26
+           cache: pnpm
+       - uses: mark1russell7/template/.github/actions/pnpm-install@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
+       # The views import the entries /error and /semconv of @mark1russell7/otel-ts. Their exports name dist, so the
+@@ -98,7 +98,7 @@ jobs:
+       - uses: mark1russell7/template/.github/actions/setup-pnpm@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
+       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+         with:
+-          node-version: 24
++          node-version: 26
+           cache: pnpm
+       - uses: mark1russell7/template/.github/actions/pnpm-install@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
+       - env:
+@@ -149,7 +149,7 @@ jobs:
+       - uses: mark1russell7/template/.github/actions/setup-pnpm@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
+       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+         with:
+-          node-version: 24
++          node-version: 26
+           cache: pnpm
+       - uses: mark1russell7/template/.github/actions/pnpm-install@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
+       - name: Build the root package
+diff --git a/.github/workflows/measure-heap-probe.yml b/.github/workflows/measure-heap-probe.yml
+new file mode 100644
+index 0000000..7e4a84b
+--- /dev/null
++++ b/.github/workflows/measure-heap-probe.yml
+@@ -0,0 +1,131 @@
++# The heap probe of the memory gate (bench/heap-probe.ts). Each child of the memory gate reads its heap after one full
++# GC. The probe reads it after one, two and three GCs, with three installs of the harness that the child loads:
++# - old: rigor-bench 0.3.12 as the lock file had it before the update of #196. The child loads two copies of text.
++# - new: rigor-bench 0.3.23 as the lock file had it after #196. The child loads one copy of text.
++# - now: the lock file of this checkout.
++# It is a reading, not a gate. Memory on a shared computer tells nothing, thus the measure runs in CI only.
++# The job changes gives the match, and the job Measure heap probe OK gives the result.
++name: Measure heap probe
++
++on:
++  # Each pull request starts the workflow. The job changes starts a run only when the probe or this workflow changes.
++  pull_request:
++  # A person starts a run after a change of the harness: gh workflow run measure-heap-probe.yml
++  workflow_dispatch:
++
++permissions:
++  contents: read
++
++concurrency:
++  group: measure-heap-probe-${{ github.ref }}
++  cancel-in-progress: true
++
++defaults:
++  run:
++    shell: bash
++
++jobs:
++  changes:
++    runs-on: ubuntu-latest
++    timeout-minutes: 10
++    permissions:
++      pull-requests: read
++    outputs:
++      match: ${{ steps.changes.outputs.match }}
++    steps:
++      - id: changes
++        uses: mark1russell7/template/.github/actions/changes@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
++        with:
++          paths: |
++            bench/heap-probe*.ts
++            .github/workflows/measure-heap-probe.yml
++
++  measure:
++    needs: changes
++    if: needs.changes.outputs.match == 'true'
++    runs-on: ubuntu-latest
++    timeout-minutes: 20
++    strategy:
++      fail-fast: false
++      # At most 3 jobs at a time: the runners are shared with other repositories.
++      max-parallel: 3
++      matrix:
++        run: [1, 2, 3, 4, 5]
++    steps:
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++        with:
++          persist-credentials: false
++      - uses: mark1russell7/template/.github/actions/setup-pnpm@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
++      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
++        with:
++          # The version of the memory gate, so that the reads of the probe compare with its reads.
++          node-version: 26.13.1
++          cache: pnpm
++      - uses: mark1russell7/template/.github/actions/pnpm-install@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
++      - run: pnpm build
++      # The two old installs have exact versions, and no script of a package runs. The two folder names have the same
++      # length. The version of text at the top is the version that the root package.json had at that time.
++      - name: Install the harness of the lock files before and after the update
++        run: |
++          install() {
++            mkdir -p "$RUNNER_TEMP/harness/$1"
++            cd "$RUNNER_TEMP/harness/$1"
++            echo '{ "private": true }' > package.json
++            npm install --ignore-scripts --no-audit --no-fund --no-package-lock "@mark1russell7/text@0.0.28" "@mark1russell7/rigor-bench@$2" "@mark1russell7/rigor-statistics@$3" "@mark1russell7/rigor-generators@$4"
++          }
++          (install old 0.3.12 0.2.32 0.2.9)
++          (install new 0.3.23 0.2.42 0.2.10)
++      - name: Read the heap of each case with each harness
++        env:
++          RUN: ${{ matrix.run }}
++        run: |
++          mkdir -p "$GITHUB_WORKSPACE/heap-probe"
++          node bench/heap-probe.ts measure "$RUN" 12 old="$RUNNER_TEMP/harness/old" new="$RUNNER_TEMP/harness/new" now="$GITHUB_WORKSPACE" | tee "$GITHUB_WORKSPACE/heap-probe/records.jsonl"
++      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
++        if: always()
++        with:
++          name: measure-heap-probe-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.run }}
++          path: heap-probe/
++          if-no-files-found: error
++          retention-days: 90
++
++  report:
++    needs: [changes, measure]
++    if: needs.changes.outputs.match == 'true'
++    runs-on: ubuntu-latest
++    timeout-minutes: 10
++    steps:
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++        with:
++          persist-credentials: false
++      - uses: mark1russell7/template/.github/actions/setup-pnpm@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
++      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
++        with:
++          node-version: 26.13.1
++          cache: pnpm
++      - uses: mark1russell7/template/.github/actions/pnpm-install@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
++      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
++        with:
++          pattern: measure-heap-probe-${{ github.run_id }}-${{ github.run_attempt }}-*
++          path: heap-probe/
++      - name: Report the bytes by harness and count of GCs
++        run: |
++          {
++            echo "### The heap read by harness and count of GCs"
++            echo
++            echo '```'
++            node bench/heap-probe.ts report "$GITHUB_WORKSPACE/heap-probe"
++            echo '```'
++          } | tee -a "$GITHUB_STEP_SUMMARY"
++
++  summary:
++    name: Measure heap probe OK
++    if: ${{ !cancelled() }}
++    needs: [changes, measure, report]
++    runs-on: ubuntu-latest
++    timeout-minutes: 10
++    permissions: {}
++    steps:
++      - uses: mark1russell7/template/.github/actions/gate-summary@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
++        with:
++          needs: ${{ toJSON(needs) }}
+diff --git a/.github/workflows/measure-memory.yml b/.github/workflows/measure-memory.yml
+index 4b39e2f..e764d82 100644
+--- a/.github/workflows/measure-memory.yml
++++ b/.github/workflows/measure-memory.yml
+@@ -5,7 +5,8 @@
+ #
+ # The gate: the bytes that /node/context adds to the bare API are at most the limits, and the bytes of /node are beyond
+ # the limit of the resident set. Else the gate cannot tell the two entries apart, and it has no read. Each limit is the
+-# worst of 5 runs plus their spread.
++# worst of the jobs of 5 runs or more plus their spread, never of one run. A margin below one heap mode (72 bytes)
++# between a limit and the worst job of a run gives a warning.
+ # The job changes gives the match, and the job Measure memory OK gives the result.
+ name: Measure memory
+ 
+@@ -114,8 +115,9 @@ jobs:
+           # The limits in bytes: the worst of the 15 jobs of runs 45890888717 (two attempts) and 45892067143, 2026-11-26,
+           # 10 rounds each, plus their spread. The children run on one thread, as TypeScript with the type stripping of
+           # Node. The stripping adds about 600 KB of resident memory to the context case. The heap of each arm has modes
+-          # about 72 bytes apart, so the A/A limit of the heap is 2 of them. To set the limits again, empty the five
+-          # values: the read then only reports, and it prints the limits and the stamp that its runs give.
++          # about 72 bytes apart, so the A/A limit of the heap is 2 of them. To set the limits again, put the artifacts
++          # of 5 runs or more in one folder. Then start `node bench/memory.ts verdict <folder>` with no limits: it prints
++          # the limits, their runs and the stamp. With the artifacts of one run, it gives no limit.
+           # The heap limit moved from 1874248 in 0.11.1: contextOwner() adds about 2.4 KB of source and code to /context,
+           # which /node/context loads. The new limit is the worst of the 5 jobs of run 45902888632 plus their spread.
+           # The heap limit moved from 1876800 in 0.11.2: the option meterProvider of startNodeContext() adds about 1 KB
+@@ -150,9 +152,16 @@ jobs:
+           # that engine the worst heap of the context case is 1912272, 16 bytes over the old limit, so one job had no
+           # outcome. The new heap limit is runLimit() over the 5 jobs of run 50721996820, the worst value plus the
+           # range. The other three limits stay: that run is within them.
++          # The heap limit moved again on 2026-12-22: it came from one run. MEMORY_LIMIT_RUNS has the 18 runs of the
++          # new limit, before 2026-12-21. The new limit is runLimit() over the 90 jobs of these runs, the
++          # worst value (1912104) plus the range (824). The other three limits stay: they came from 11 runs, and the
++          # 90 jobs are within them. The stamp below is of these 18 runs.
++          MEMORY_LIMIT_RUNS: >-
++            50408602536 50410397347 50432965902 50437770792 50440298526 50442864840 50443225169 50458005918 50459931648
++            50503416636 50507824905 50529755455 50529789605 50548571023 50550895430 50553852583 50554271048 50562305984
+           MEMORY_RSS_LIMIT: "5402624"
+           MEMORY_RSS_AA: "485376"
+-          MEMORY_HEAP_LIMIT: "1913032"
++          MEMORY_HEAP_LIMIT: "1912928"
+           MEMORY_HEAP_AA: "960"
+           MEMORY_ENGINES: >-
+             @mark1russell7/rigor-bench@0.3.23#22cb99572c21

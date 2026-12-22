@@ -6,6 +6,7 @@
     "emitDeclarationOnly": false,
     "declaration": false,
     "declarationMap": false,
+    "rewriteRelativeImportExtensions": false,
     "isolatedDeclarations": false,
     "types": [
       "node"

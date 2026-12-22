@@ -22,7 +22,8 @@
  * discovery file (the supervisor writes it), and it stops when its IPC channel closes or gives the message "shutdown".
  *
  * The command `otel-sink service <action>` does not start the sink. It installs, starts, stops or removes the user
- * service of the sink (`./service.ts`), and the process exits with its code.
+ * service of the sink (`./service.ts`), and the process exits with its code. The service starts this entry through the
+ * launcher of the folder of the service (`./launch.ts`).
  */
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -32,6 +33,7 @@ import type { Profile } from "@mark1russell7/service";
 import { nodeHostPorts } from "@mark1russell7/service/host";
 import { createPrinter } from "@mark1russell7/text/print";
 import { PROFILES, alertingOf, declare, isOwnEndpoint, retentionOf, sloOf } from "./index.ts";
+import { childEntryOf } from "./launch.ts";
 import { SERVICE_USAGE, discoveryHandle, serviceCommand, sinkPortOf } from "./service.ts";
 import { SUPERVISED_ENV, declareSupervisor } from "./supervise.ts";
 
@@ -99,7 +101,7 @@ async function supervise(words: readonly string[]): Promise<void> {
   }
   const envFile = option?.slice("--env-file=".length);
   const ports = nodeHostPorts();
-  await declareSupervisor({ program: process.execPath, entry: ENTRY, envFile, port: await sinkPortOf(envFile, ports), profile: profileOf() }, ports).run();
+  await declareSupervisor({ program: process.execPath, entry: childEntryOf(process.argv[1], ENTRY), envFile, port: await sinkPortOf(envFile, ports), profile: profileOf() }, ports).run();
 }
 
 /** This function gives the profile of the shutdown that `SERVICE_PROFILE` names, `local` by default. */

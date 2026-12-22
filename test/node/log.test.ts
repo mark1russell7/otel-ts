@@ -90,8 +90,8 @@ describe("diagnostics", () => {
     expect(record?.attributes).toMatchObject({
       "exception.type": "TypeError",
       "exception.message": "the key is not a string",
-      "error.code": "E_KEY",
-      "error.record.id": made.id,
+      "otel_ts.error.code": "E_KEY",
+      "otel_ts.error.record.id": made.id,
       key: "users",
     });
     expect(made).toMatchObject({ name: "TypeError", traceId: span.spanContext().traceId });
@@ -101,7 +101,7 @@ describe("diagnostics", () => {
     const made = diagnostics("@example/cache").error("the cache is gone");
 
     const [record] = await take();
-    expect(record?.attributes).toMatchObject({ "exception.message": "the cache is gone", "error.record.id": made.id });
+    expect(record?.attributes).toMatchObject({ "exception.message": "the cache is gone", "otel_ts.error.record.id": made.id });
   });
 
   it("removes a secret from the message and from each text fact", async () => {

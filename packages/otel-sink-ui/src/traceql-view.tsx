@@ -10,7 +10,8 @@ import type { CSSProperties, ReactNode } from "react";
 import { DownloadButtons } from "./download-buttons.tsx";
 import { traceqlTable } from "./download.ts";
 import type { SinkQuery, TimeRange } from "./model.ts";
-import { QueryBox, useQueryBox } from "./query-parts.tsx";
+import { useQueryBox } from "./query-box.tsx";
+import { QueryBox } from "./query-parts.tsx";
 import { colorsOf, useLoad } from "./shared.ts";
 import { readTraceql, selectedEntries, spanSetText, TRACEQL_EXAMPLES, traceqlCountText, traceqlParams, type TraceqlResult, type TraceqlRow, type TraceqlSpanRow } from "./traceql.ts";
 import { durationText, SPAN_STATUS, type TraceRow } from "./traces.ts";
@@ -37,7 +38,7 @@ interface TraceqlProps {
 
 /** The saved view "TraceQL": the query box and the traces with a span set */
 export const TraceqlView = ({ query, range, service, theme, reload, narrow, first, onRun, onTrace, traceList }: TraceqlProps): ReactNode => {
-  const box = useQueryBox(first, onRun);
+  const box = useQueryBox({ language: "TraceQL", first, onRun });
   const load = useLoad(async (): Promise<TraceqlResult | null> => {
     if (box.run.text.trim() === "") return null;
     const result = readTraceql(await query("traceql", traceqlParams({ range, query: box.run.text, service })));
@@ -53,7 +54,6 @@ export const TraceqlView = ({ query, range, service, theme, reload, narrow, firs
       </div>
       <QueryBox
         box={box}
-        language="TraceQL"
         placeholder="{ status = error }"
         examples={TRACEQL_EXAMPLES}
         failed={load.state === "failed" ? load : undefined}

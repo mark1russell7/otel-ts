@@ -73,7 +73,6 @@ function buildFixtures(folder: string): Map<string, string> {
     const db = openDatabase(file, { synchronous: "NORMAL" });
     for (const trigger of arm.triggers) db.exec(`DROP TRIGGER ${trigger}`);
     for (const index of arm.indexes) db.exec(`DROP INDEX ${index}`);
-    for (const statement of arm.statements ?? []) db.exec(statement);
     // The pages of a dropped index go to the free list. The free here keeps them out of the time of the prune.
     db.exec("PRAGMA incremental_vacuum");
     db.exec("PRAGMA wal_checkpoint(TRUNCATE)");

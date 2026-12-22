@@ -123,7 +123,7 @@ const HEX_FIELDS: ReadonlySet<string> = new Set(["traceId", "spanId", "parentSpa
 const jsonValue = (value: unknown, field: string): unknown => {
   if (value instanceof Uint8Array) return Buffer.from(value).toString(HEX_FIELDS.has(field) ? "hex" : "base64");
   if (Array.isArray(value)) return value.map((item) => jsonValue(item, field));
-  // The JSON exporter of the SDK writes null for a number that is not finite.
+  // The rows of the two formats are equal: a number that is not finite is null, as in the rows of OTLP JSON.
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
   if (typeof value !== "object" || value === null) return value;
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, jsonValue(item, key)]));

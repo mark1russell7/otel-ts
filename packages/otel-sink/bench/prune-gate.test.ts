@@ -1,18 +1,17 @@
 import { armOrder } from "@mark1russell7/rigor-bench";
 import { describe, expect, it } from "vitest";
 import { openStore } from "../src/store.ts";
-import { AA_ARM, AGED_SPANS, blobIds, deletePlans, fixtureOf, fixtureSpans, KEPT_SPANS, LINKS_PROBE_TRIGGER, PRUNE_ARMS, PRUNE_NOW_MS, pruneRead, STOP_LIMIT_MS, WAL_LIMIT_BYTES, type ChildRecord, type PruneArmId } from "./prune-gate.ts";
+import { AA_ARM, AGED_SPANS, blobIds, deletePlans, fixtureOf, fixtureSpans, KEPT_SPANS, PRUNE_ARMS, PRUNE_NOW_MS, pruneRead, STOP_LIMIT_MS, WAL_LIMIT_BYTES, type ChildRecord, type PruneArmId } from "./prune-gate.ts";
 
 const ROWS = AGED_SPANS;
 /** The made-up cost of each part of the delete of a row, in microseconds */
-const PART_US = { bare: 10, size: 2, links: 1, refs: 3, trace: 1.5, service: 2.5, errors: 0.5, cache: 4, probe: 1.2, ids: 0.7 } as const;
+const PART_US = { bare: 10, size: 2, links: 1, refs: 3, trace: 1.5, service: 2.5, errors: 0.5, cache: 4, ids: 0.7 } as const;
 const STORE_US = PART_US.bare + PART_US.size + PART_US.links + PART_US.refs + PART_US.trace + PART_US.service + PART_US.errors;
 const ARM_US: Readonly<Record<PruneArmId, number>> = {
   bare: PART_US.bare,
   store: STORE_US,
   "no-size": STORE_US - PART_US.size,
   "no-links": STORE_US - PART_US.links,
-  "links-probe": STORE_US + PART_US.probe,
   "blob-ids": STORE_US - PART_US.ids,
   "no-refs": STORE_US - PART_US.refs,
   "no-trace-index": STORE_US - PART_US.links - PART_US.trace,
@@ -67,7 +66,6 @@ describe("pruneRead", () => {
     expect(cost("the table, the index on the time and the transactions (bare)")).toBeCloseTo(PART_US.bare, 1);
     expect(cost("the trigger of the size")).toBeCloseTo(PART_US.size, 1);
     expect(cost("the trigger of the links")).toBeCloseTo(PART_US.links, 1);
-    expect(cost("the gain of the flag of the links: links-probe - store")).toBeCloseTo(PART_US.probe, 1);
     expect(cost("the ids as text, not as bytes")).toBeCloseTo(PART_US.ids, 1);
     expect(cost("the triggers of the references")).toBeCloseTo(PART_US.refs, 1);
     // The arm without the index also has no trigger of the links. Its pair is the arm `no-links`.
@@ -150,12 +148,11 @@ describe("the fixture", () => {
   });
 });
 
-describe("the fixtures of the arms with another form of the store", () => {
+describe("the fixture of the arm with the ids as bytes", () => {
   /** This function inserts one chunk of the fixture in a store, deletes its spans and gives the counts before and after. */
-  const drop = (change: (store: ReturnType<typeof openStore>) => void, spans = fixtureSpans().next().value ?? []) => {
+  const drop = (spans = fixtureSpans().next().value ?? []) => {
     const store = openStore(":memory:");
     try {
-      change(store);
       store.insert({ spans });
       const read = (sql: string): unknown => Object.values(store.db.prepare(sql).get() ?? {})[0];
       const links = read("SELECT COUNT(*) FROM span_links");
@@ -168,22 +165,13 @@ describe("the fixtures of the arms with another form of the store", () => {
     }
   };
 
-  it("keep the ids as bytes in the arm blob-ids, and the store still deletes the links", () => {
-    const text = drop(() => undefined);
-    const blob = drop(() => undefined, (fixtureSpans().next().value ?? []).map(blobIds));
+  it("keeps the ids as bytes, and the store still deletes the links", () => {
+    const text = drop();
+    const blob = drop((fixtureSpans().next().value ?? []).map(blobIds));
     expect(text.links).toBeGreaterThan(50);
     expect(text).toMatchObject({ form: "text32text16", linkForm: "text32text16", linksAfter: 0 });
     expect(blob).toEqual({ links: text.links, form: "blob16blob8", linkForm: "blob16blob8", linksAfter: 0 });
     expect(fixtureOf("blob-ids")).toBe("blob-ids");
-  });
-
-  it("have the trigger with the probe in the arm links-probe, and it deletes the same links", () => {
-    const probe = drop((store) => {
-      store.db.exec("DROP TRIGGER spans_links");
-      store.db.exec(LINKS_PROBE_TRIGGER);
-    });
-    expect(probe).toEqual(drop(() => undefined));
-    expect(fixtureOf("links-probe")).toBe("links-probe");
   });
 });
 

@@ -1,10 +1,10 @@
 /**
  * The model of the profiles view. It has the parameters of the route `flame`, the decoder of its answer, and the layout
- * of the flame graph as rectangles. It has no React and no browser API, so the tests run it in Node.js.
+ * of the flame graph as rectangles. It also has the query and the decoder of the spans of one function. It has no React and no browser API, so the tests run it in Node.js.
  */
 import { arrayOf, fieldOf, numberOf, textOf } from "@mark1russell7/optional/read";
 import { valueText, type SinkParams, type TimeRange } from "./model.ts";
-import { durationText } from "./traces.ts";
+import { durationText, readSpan, type SpanRow } from "./traces.ts";
 
 /** A node of a flame graph: a function, and the functions that it starts */
 export interface FlameNode {
@@ -141,3 +141,56 @@ export const frameHue = (name: string): number => {
   // The warm hues, from red to yellow, as in the common flame graphs
   return hash % 50;
 };
+
+/** A span that ran during the profiles of a function, as the route `flame/spans` gives it */
+export interface FlameSpanRow extends SpanRow {
+  /** The time that the span shares with the profiles of the function, in milliseconds */
+  readonly overlapMs: number;
+}
+
+/** The spans of a function by time window. A sample has no span id, thus the list does not tell which span ran the function. */
+export interface FlameSpans {
+  /** The count of the profiles of the time range that have the function */
+  readonly profiles: number;
+  /** The count of the profiles that the list reads, the newest ones */
+  readonly read: number;
+  /** The precision of the list: the length of the longest profile that it reads, in milliseconds */
+  readonly windowMs: number;
+  /** The spans, the longest overlap first */
+  readonly spans: readonly FlameSpanRow[];
+}
+
+/** The most spans in the list of a function */
+export const FLAME_SPANS_LIMIT = 50;
+
+/** This function gives the function of a flame graph at the end of a path. The root is not a function, so it gives undefined. */
+export const functionAt = (root: FlameNode, path: readonly number[]): FlameNode | undefined => {
+  const { chain, path: valid } = along(root, path);
+  return valid.length === 0 ? undefined : chain[chain.length - 1];
+};
+
+/** This function gives the parameters of the route `flame/spans`: the ones of the flame graph, and the function with its file. */
+export const flameSpansParams = (node: Pick<FlameNode, "name" | "file">, range: TimeRange, service = "", kind: { readonly type: string; readonly unit: string } = CPU_TYPE): SinkParams => ({
+  ...flameParams(range, service, kind),
+  limit: FLAME_SPANS_LIMIT,
+  name: node.name,
+  file: node.file,
+});
+
+/** This function decodes the answer of the route `flame/spans`. It gives undefined when the answer has no list of spans. */
+export const readFlameSpans = (answer: unknown): FlameSpans | undefined => {
+  const spans = arrayOf(answer, "spans", (value): FlameSpanRow | undefined => {
+    const span = readSpan(value);
+    return span === undefined ? undefined : { ...span, overlapMs: Math.max(0, numberOf(value, "overlapMs") ?? 0) };
+  });
+  if (spans === undefined) return undefined;
+  const profiles = numberOf(answer, "profiles") ?? 0;
+  return { profiles, read: numberOf(answer, "read") ?? profiles, windowMs: numberOf(answer, "windowMs") ?? 0, spans };
+};
+
+/** This function gives the text of the precision of the list: a window of time, and not the exact spans of the function. */
+export const flameSpansText = (found: FlameSpans): string =>
+  [
+    `Precision: a window of ${durationText(found.windowMs)}, not the exact spans.`,
+    `A sample has no span id. Each span in the list ran during a profile with this function (${found.read < found.profiles ? `the newest ${found.read} of ${found.profiles}` : found.profiles} ${found.profiles === 1 ? "profile" : "profiles"}).`,
+  ].join(" ");

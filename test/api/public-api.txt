@@ -231,6 +231,11 @@ CallTrace: dist/call-trace.d.ts#CallTrace
 CallTraceOptions: dist/call-trace.d.ts#CallTraceOptions
 callTrace: dist/call-trace.d.ts#callTrace
 
+## ./trace-words (dist/trace-words.d.ts): names
+
+traceWords: dist/trace-words.d.ts#traceWords
+withTraceWords: dist/trace-words.d.ts#withTraceWords
+
 ## ./otlp (dist/otlp-json.d.ts): names
 
 AnyValue: dist/otlp-json.d.ts#AnyValue
@@ -1661,12 +1666,12 @@ export declare const BROWSER_NOTICES: readonly RegExp[];
 
 ### dist/page-health.d.ts#PAGE_HEALTH_EVENTS
 export declare const PAGE_HEALTH_EVENTS: {
-    readonly error: "browser.page.error";
-    readonly notice: "browser.page.notice";
-    readonly crash: "browser.page.crash";
-    readonly discard: "browser.page.discard";
-    readonly hang: "browser.page.hang";
-    readonly retracted: "browser.page.crash.retracted";
+    readonly error: "otel_ts.page.error";
+    readonly notice: "otel_ts.page.notice";
+    readonly crash: "otel_ts.page.crash";
+    readonly discard: "otel_ts.page.discard";
+    readonly hang: "otel_ts.page.hang";
+    readonly retracted: "otel_ts.page.crash.retracted";
 };
 
 ### dist/page-health.d.ts#PAGE_HEALTH_SCOPE
@@ -2112,6 +2117,12 @@ export declare function outgoingTraceparent(header: unknown): string | undefined
 
 ### dist/trace-echo.d.ts#runInRemoteTrace
 export declare function runInRemoteTrace<T>(traceparent: string | undefined, fn: () => T, options?: RemoteTraceOptions): T;
+
+### dist/trace-words.d.ts#traceWords
+export declare function traceWords(from?: Context): string;
+
+### dist/trace-words.d.ts#withTraceWords
+export declare function withTraceWords<Rest extends readonly unknown[]>(log: (line: string, ...rest: Rest) => void): (line: string, ...rest: Rest) => void;
 
 ### dist/traceparent.d.ts#parseTraceparent
 export declare function parseTraceparent(value: string): SpanContext | undefined;

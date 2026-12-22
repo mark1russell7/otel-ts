@@ -1,10 +1,23 @@
 import { embeddedProcess, localDev } from "@mark1russell7/service";
 import { describe, expect, it } from "vitest";
-import { freePort, nanos } from "./fixtures.test-util.ts";
+import fc from "fast-check";
+import { freePort, nanos, spanId, traces } from "./fixtures.test-util.ts";
 import { declare } from "./index.ts";
-import { OtlpShapeError } from "./otlp.ts";
+import { OtlpShapeError, spanRows } from "./otlp.ts";
+import { mergeRanges, overlapOf, type TimeSpan } from "./overlap.ts";
 import { framePath, profileRows, WORKING_DIRECTORY, type Frame, type ProfilesExport } from "./profile-otlp.ts";
-import { FLAME_ROOT, flame, flameWindowProblems, profiles, type FlameNode } from "./profiles.ts";
+import {
+  FLAME_ROOT,
+  FLAME_SPAN_LOOKBACK_MS,
+  flame,
+  flameSpans,
+  flameSpansWindowProblems,
+  flameWindowProblems,
+  MAX_FLAME_PROFILES,
+  profiles,
+  type FlameNode,
+  type FlameSpansView,
+} from "./profiles.ts";
 import { DEFAULT_PROFILE_RULE, DEFAULT_RETENTION, HARD_LIMIT_BYTES, profileRuleOf, retentionOf, retentionProblems, type RetentionRules } from "./retention.ts";
 import { openStore, type Store } from "./store.ts";
 
@@ -302,6 +315,90 @@ describe("the rule of the profiles", () => {
   });
 });
 
+describe("the spans of a function", () => {
+  // Two profiles of 1 s: the stack of work at T0 and T0 + 10 s, and the address alone at T0 + 20 s.
+  const WORK: Sample[] = [{ stackIndex: 1, values: [MS] }];
+  const span = (n: number, startMs: number, durationMs: number, service = "api") => ({ trace: n, span: n, startMs, durationMs, service });
+  const withSpans = <T>(run: (store: Store) => T): T =>
+    withStore(undefined, (store) => {
+      store.insert({ profiles: profileRows(cpuExport(T0, { id: 1, samples: WORK })) });
+      store.insert({ profiles: profileRows(cpuExport(T0 + 10_000, { id: 2, samples: WORK })) });
+      store.insert({ profiles: profileRows(cpuExport(T0 + 20_000, { id: 3, samples: [{ stackIndex: 3 }] })) });
+      store.insert({
+        spans: spanRows(
+          traces([
+            span(1, T0 + 200, 100), // in the first profile: 100 ms
+            span(2, T0 - 500, 700), // ends in the first profile: 200 ms
+            span(3, T0 + 500, 10_000), // from the first profile to the second: 500 + 500 ms
+            span(4, T0 + 5000, 1000), // between the profiles
+            span(5, T0 + 20_100, 100), // in the profile with no sample of work
+            span(6, T0 + 300, 100, "db"), // another service
+            span(7, T0 - 100, 100), // ends when the first profile starts
+            span(8, T0 + 999, 0), // no length, in the first profile
+            span(9, T0 + 1000, 50), // starts when the first profile ends
+          ]),
+        ),
+      });
+      return run(store);
+    });
+  const list = (view: FlameSpansView) => view.spans.map((s) => [Number.parseInt(s.spanId, 16), s.overlapMs]);
+  const WINDOW = { sinceMs: T0 - HOUR, limit: 10, name: "work" };
+
+  it("are the spans of the same service that overlap a profile with the function, the longest overlap first", () => {
+    withSpans((store) => {
+      const view = flameSpans(store.db, WINDOW);
+      expect(list(view)).toEqual([[3, 1000], [2, 200], [1, 100], [8, 0]]);
+      expect([view.name, view.file, view.profiles, view.read, view.windowMs]).toEqual(["work", null, 2, 2, 1000]);
+      expect(view.spans[0]).toMatchObject({ service: "api", spanId: spanId(3), startMs: T0 + 500, durationMs: 10_000, resource: { "service.name": "api" } });
+      expect(list(flameSpans(store.db, { ...WINDOW, limit: 1 }))).toEqual([[3, 1000]]);
+    });
+  });
+
+  it("read only the profiles of the window, the service, the type and the function with its file", () => {
+    withSpans((store) => {
+      const file = "@scope/lib/dist/a.js";
+      expect(list(flameSpans(store.db, { ...WINDOW, file }))).toHaveLength(4);
+      expect(flameSpans(store.db, { ...WINDOW, file: "src/other.ts" })).toMatchObject({ file: "src/other.ts", profiles: 0, read: 0, windowMs: 0, spans: [] });
+      expect(list(flameSpans(store.db, { ...WINDOW, sinceMs: T0 + 1 }))).toEqual([[3, 500]]);
+      expect(list(flameSpans(store.db, { ...WINDOW, untilMs: T0 + 10_000 }))).toEqual([[3, 500], [2, 200], [1, 100], [8, 0]]);
+      expect(flameSpans(store.db, { ...WINDOW, service: "db" }).spans).toEqual([]);
+      expect(flameSpans(store.db, { ...WINDOW, type: "alloc_space", unit: "bytes" }).profiles).toBe(0);
+      // main is in each stack, so its list has the span of the third profile also
+      expect(list(flameSpans(store.db, { ...WINDOW, name: "main" })).map(([id]) => id)).toContain(5);
+    });
+  });
+
+  it("read the newest profiles up to the limit, and the spans up to the look-back before a profile", () => {
+    withStore(undefined, (store) => {
+      const at = (i: number) => T0 + i * 60_000;
+      for (let i = 0; i <= MAX_FLAME_PROFILES; i++) store.insert({ profiles: profileRows(cpuExport(at(i), { id: i + 1, samples: WORK })) });
+      const last = at(MAX_FLAME_PROFILES);
+      store.insert({ spans: spanRows(traces([span(1, T0 + 10, 10), span(2, at(1) - FLAME_SPAN_LOOKBACK_MS, FLAME_SPAN_LOOKBACK_MS + 5), span(3, at(1) - FLAME_SPAN_LOOKBACK_MS - 1, FLAME_SPAN_LOOKBACK_MS + 5), span(4, last, 7)])) });
+      const view = flameSpans(store.db, { ...WINDOW, sinceMs: T0 });
+      expect([view.profiles, view.read]).toEqual([MAX_FLAME_PROFILES + 1, MAX_FLAME_PROFILES]);
+      expect(list(view)).toEqual([[4, 7], [2, 5]]);
+    });
+  });
+
+  it("refuse a function with no name or with too many characters", () => {
+    expect(flameSpansWindowProblems(WINDOW)).toEqual([]);
+    expect(flameSpansWindowProblems({ ...WINDOW, name: "" })).toEqual(["name must have 1 to 1000 characters"]);
+    expect(flameSpansWindowProblems({ ...WINDOW, name: "n".repeat(1001), file: "f".repeat(1001), type: "" })).toHaveLength(3);
+  });
+
+  it("have the overlap that a count of each unit of time gives, for all ranges", () => {
+    const range = fc.record({ from: fc.nat(40), length: fc.integer({ min: 1, max: 12 }) }).map(({ from, length }): TimeSpan => ({ from, to: from + length }));
+    fc.assert(
+      fc.property(fc.array(range, { maxLength: 8 }), range, (ranges, one) => {
+        const merged = mergeRanges(ranges);
+        merged.slice(1).forEach((next, i) => expect(next.from).toBeGreaterThan(merged[i]!.to));
+        const units = Array.from({ length: one.to - one.from }, (_, i) => one.from + i).filter((unit) => ranges.some((r) => unit >= r.from && unit < r.to)).length;
+        expect(overlapOf(one, merged)).toBe(units === 0 ? undefined : units);
+      }),
+    );
+  });
+});
+
 describe("the receiver of the profiles", () => {
   it("stores an export of profiles, refuses a bad index, and answers the queries of the profiles", async () => {
     const port = await freePort();
@@ -318,6 +415,9 @@ describe("the receiver of the profiles", () => {
       const graph = (await (await fetch(url("/api/flame?type=cpu&unit=nanoseconds"))).json()) as { profiles: number; root: FlameNode };
       expect([graph.profiles, graph.root.total]).toEqual([1, 7.5 * MS]);
       expect((await fetch(url("/api/flame?type="))).status).toBe(400);
+      const spans = (await (await fetch(url("/api/flame/spans?name=work&file=%40scope%2Flib%2Fdist%2Fa.js"))).json()) as FlameSpansView;
+      expect([spans.name, spans.file, spans.profiles, spans.windowMs, spans.spans]).toEqual(["work", "@scope/lib/dist/a.js", 1, 1000, []]);
+      expect((await fetch(url("/api/flame/spans"))).status).toBe(400);
     } finally {
       await life.shutdown("the test ended");
     }

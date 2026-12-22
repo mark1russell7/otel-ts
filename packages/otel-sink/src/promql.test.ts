@@ -137,6 +137,14 @@ const CASES: readonly Case[] = [
       { labels: QUEUE_BILLING, points: [[60, 9]] },
     ],
   },
+  // A negative offset moves the read forward in time.
+  {
+    query: "queue_depth offset -20s",
+    series: [
+      { labels: QUEUE_API, points: [[30, 5], [60, 5]] },
+      { labels: QUEUE_BILLING, points: [[30, 9], [60, 9]] },
+    ],
+  },
   { query: 'rate(http_requests{route="/pay"}[30s] offset 30s)', series: [{ labels: PAY_RATE, points: [[60, 1]] }] },
   // Operations with scalars. Arithmetic drops the metric name. A comparison without bool keeps the points that it holds for.
   {
@@ -297,7 +305,11 @@ const REFUSALS: readonly (readonly [string, number, RegExp])[] = [
   ["x[5m:1m]", 0, /subquery/],
   ["rate(x[0s])", 7, /range must be a duration/],
   ["rate(x[31d])", 7, /range must be a duration/],
+  // The grammar knows arithmetic of durations, the sink does not.
+  ["rate(x[5m+1m])", 7, /range must be a duration/],
+  ["rate(x[-5m])", 7, /range must be a duration/],
   ["x offset 31d", 9, /offset must be a duration/],
+  ["x offset (5m)", 9, /offset must be a duration/],
   ['x{a=~"(b"}', 5, /regular expression is not valid/],
   ['{a=""}', 0, /must have a metric name/],
   ['{a=~".*"}', 0, /must have a metric name/],

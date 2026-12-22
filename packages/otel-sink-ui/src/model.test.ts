@@ -19,6 +19,7 @@ import {
   readScope,
   readSeries,
   readServices,
+  recordEntries,
   RESOURCE_FIRST,
   resourceEntries,
   scopeText,
@@ -105,7 +106,7 @@ describe("the resource and the attributes of a record", () => {
       ["service.name", "api"],
       ["telemetry.sdk.name", "opentelemetry"],
     ]);
-    expect(RESOURCE_FIRST).toEqual(["service.version", "host.name", "process.pid", "deployment.environment.name"]);
+    expect(RESOURCE_FIRST).toEqual(["service.version", "service.instance.id", "host.name", "process.pid", "deployment.environment.name"]);
   });
 
   it("leaves out a first key that the resource does not have, and gives no rows for no resource", () => {
@@ -115,6 +116,25 @@ describe("the resource and the attributes of a record", () => {
     ]);
     expect(resourceEntries(null)).toEqual([]);
     expect(resourceEntries({})).toEqual([]);
+  });
+
+  it("puts the context keys of a record first, in one fixed order, and the other attributes after them by name", () => {
+    const attributes = { "url.path": "/a", "client.address": "192.0.2.1", "enduser.id": "u1", "http.route": "/a", workspace: "w1", "request.id": "r1", "session.id": "s1", "record.id": "n1" };
+    expect(recordEntries(attributes)).toEqual({
+      context: [
+        ["enduser.id", "u1"],
+        ["session.id", "s1"],
+        ["request.id", "r1"],
+        ["record.id", "n1"],
+        ["workspace", "w1"],
+        ["client.address", "192.0.2.1"],
+      ],
+      others: [
+        ["http.route", "/a"],
+        ["url.path", "/a"],
+      ],
+    });
+    expect(recordEntries({})).toEqual({ context: [], others: [] });
   });
 
   it("gives the text of each attribute value and of a scope", () => {
