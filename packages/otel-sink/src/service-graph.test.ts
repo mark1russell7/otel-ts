@@ -143,14 +143,16 @@ const planOf = (db: DatabaseSync, part: SqlPart): string[] =>
     .map((row) => String(row["detail"]));
 
 describe("the statement of the service graph", () => {
-  it("reads the spans of the window one time from the window index, and each parent with one step of the index on the trace", () => {
+  it("reads the spans of the window one time from the window index, and only a parent outside the window with one step of the index on the trace", () => {
     const db = seeded().db;
     for (const window of [WINDOW, { ...WINDOW, untilMs: NOW }, { ...WINDOW, service: "api" }]) {
       const plan = planOf(db, serviceGraphQuery(window));
       // Each other step reads a table that the statement makes: the spans of the window, the calls and the edges.
       expect(plan.filter((step) => /^SCAN (spans|p)\b/.test(step))).toEqual([]);
       expect(plan.filter((step) => /^SEARCH spans USING INDEX spans_start\b/.test(step))).toHaveLength(1);
-      expect(plan.filter((step) => step.startsWith("SEARCH "))).toHaveLength(2);
+      // The parents in the window come from `win`, by an index of the statement: the cost does not grow with the store.
+      expect(plan.filter((step) => /^SEARCH parent USING AUTOMATIC .*\(trace_id=\? AND span_id=\?\)/.test(step))).toHaveLength(1);
+      expect(plan.filter((step) => step.startsWith("SEARCH "))).toHaveLength(3);
       expect(plan).toContain("SEARCH p USING INDEX spans_trace (trace_id=? AND span_id=?)");
       expect(plan).toContain("MATERIALIZE win");
       expect(plan).toContain("MATERIALIZE calls");

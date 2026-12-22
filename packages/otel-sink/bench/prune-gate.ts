@@ -180,7 +180,7 @@ export interface ChildRecord {
   readonly rows: number;
   /** The part of `ms` that the free of the empty pages took */
   readonly vacuumMs: number;
-  /** The longest prune call, or the longest start of the log before a prune */
+  /** The longest prune call */
   readonly longestMs: number;
   /** The count of the prune calls */
   readonly calls: number;
@@ -188,7 +188,7 @@ export interface ChildRecord {
   readonly loopMaxMs: number;
   /** The longest step of each kind over the prunes */
   readonly steps?: PruneSteps | undefined;
-  /** The longest write that started the log before a prune. Only the loop `step` gives it, and `longestMs` holds it too. */
+  /** The longest write that started the log before a prune. Only the loop `step` gives it. A thread of its own does it, so `loopMaxMs` holds it only when that thread fails. */
   readonly logStartMs?: number | undefined;
   /** The time of the first prune */
   readonly firstMs?: number | undefined;
