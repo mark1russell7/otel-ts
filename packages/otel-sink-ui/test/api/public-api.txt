@@ -385,6 +385,7 @@ draftProblems: dist/chart-events.d.ts#draftProblems
 draftTags: dist/chart-events.d.ts#draftTags
 dragRange: dist/range.d.ts#dragRange
 durationText: dist/traces.d.ts#durationText
+edgeLabels: dist/service-graph-layout.d.ts#edgeLabels
 edgeMiddle: dist/service-graph-layout.d.ts#edgeMiddle
 edgePath: dist/service-graph-layout.d.ts#edgePath
 editablePanel: dist/panel-edit.d.ts#editablePanel
@@ -4019,6 +4020,12 @@ export interface PlacedNode extends GraphNode {
     readonly y: number;
     readonly column: number;
 }
+
+### dist/service-graph-layout.d.ts#edgeLabels
+export declare const edgeLabels: (layout: GraphLayout, textOf: (edge: GraphEdge) => string) => ReadonlyMap<GraphEdge, {
+    readonly x: number;
+    readonly y: number;
+}>;
 
 ### dist/service-graph-layout.d.ts#edgeMiddle
 export declare const edgeMiddle: (from: PlacedNode, to: PlacedNode) => {

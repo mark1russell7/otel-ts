@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { sampleServiceGraph } from "./sample.ts";
-import { edgePath, GRAPH_BOX, graphLayout } from "./service-graph-layout.ts";
+import { edgeLabels, edgePath, GRAPH_BOX, graphLayout, type GraphLayout } from "./service-graph-layout.ts";
 import { errorShareText, GRAPH_EDGE_LIMIT, GRAPH_MAX_RANGE_MS, graphRangeClipped, rateText, readServiceGraph, serviceGraphParams } from "./service-graph.ts";
 
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
@@ -103,6 +103,30 @@ describe("the model of the service graph", () => {
       }),
       { seed: 1222, numRuns: 100 },
     );
+  });
+
+  /** This function gives the count of the pairs of a label with a box, and of two labels, that are on each other. */
+  const labelProblems = (drawing: GraphLayout, text: string): number => {
+    const labels = [...edgeLabels(drawing, () => text).values()];
+    const half = text.length * 3;
+    const onBox = labels.flatMap(({ x, y }) =>
+      drawing.nodes.filter((node) => x + half > node.x && x - half < node.x + GRAPH_BOX.width && y > node.y && y - 11 < node.y + GRAPH_BOX.height),
+    );
+    const onLabel = labels.flatMap((a, index) => labels.slice(index + 1).filter((b) => Math.abs(a.x - b.x) < 2 * half && Math.abs(a.y - b.y) < 11));
+    return onBox.length + onLabel.length;
+  };
+
+  it("puts no label on a box and on no other label, when a call passes the box of a third service", () => {
+    // The three boxes are in one row, so the call from a to c goes behind b and beside the two other calls.
+    const box = (service: string, column: number) => ({ service, spans: 1, errors: 0, column, x: 16 + column * (GRAPH_BOX.width + GRAPH_BOX.columnGap), y: 16 });
+    const graph = readServiceGraph({ nodes: [], edges: [edge("a", "c"), edge("a", "b"), edge("b", "c")] });
+    const row: GraphLayout = { nodes: [box("a", 0), box("b", 1), box("c", 2)], edges: graph.edges, width: 662, height: 108 };
+    expect(edgeLabels(row, () => "2.5/s").size).toBe(3);
+    expect(labelProblems(row, "2.5/s")).toBe(0);
+    expect(labelProblems(row, "2.5/s · 3.3%")).toBe(0);
+    // A short edge has its label above its middle.
+    expect(edgeLabels(row, () => "2.5/s").get(graph.edges[1]!)).toEqual({ x: 16 + GRAPH_BOX.width + GRAPH_BOX.columnGap / 2, y: 16 + GRAPH_BOX.height / 2 - 4 });
+    expect(labelProblems(graphLayout(readServiceGraph(sampleServiceGraph({ since: NOW - HOUR, until: NOW }))), "2.5/s · 3.3%")).toBe(0);
   });
 
   it("gives the text of a rate and of an error share", () => {

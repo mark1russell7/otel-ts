@@ -70,35 +70,102 @@ export const graphLayout = (graph: ServiceGraphView): GraphLayout => {
   };
 };
 
+interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
 /**
- * This function gives the SVG path of an edge from the right side of the client box to the left side of the server
- * box. An edge in one column curves to the right of the boxes. An edge back to an earlier column curves below the boxes.
- * The routers of `@mark1russell7/highways` add 0.2 MB to the bundle after gzip, so the path of these curves stays here.
+ * This function gives the four points of the cubic curve of an edge, from the right side of the client box to the left
+ * side of the server box. An edge in one column curves to the right of the boxes. An edge back to an earlier column
+ * curves below the boxes. The routers of `@mark1russell7/highways` add 0.2 MB to the bundle after gzip, so the path of
+ * these curves stays here.
  */
-export const edgePath = (from: PlacedNode, to: PlacedNode): string => {
+const edgeCurve = (from: PlacedNode, to: PlacedNode): readonly [Point, Point, Point, Point] => {
   const y1 = from.y + GRAPH_BOX.height / 2;
   const y2 = to.y + GRAPH_BOX.height / 2;
   if (to.column > from.column) {
     const x1 = from.x + GRAPH_BOX.width;
     const x2 = to.x;
     const bend = (x2 - x1) / 2;
-    return `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`;
+    return [{ x: x1, y: y1 }, { x: x1 + bend, y: y1 }, { x: x2 - bend, y: y2 }, { x: x2, y: y2 }];
   }
   if (to.column === from.column) {
     const x = from.x + GRAPH_BOX.width;
     const bulge = GRAPH_BOX.columnGap / 2;
-    return `M ${x} ${y1} C ${x + bulge} ${y1}, ${x + bulge} ${y2}, ${x} ${y2}`;
+    return [{ x, y: y1 }, { x: x + bulge, y: y1 }, { x: x + bulge, y: y2 }, { x, y: y2 }];
   }
   const x1 = from.x + GRAPH_BOX.width / 2;
   const x2 = to.x + GRAPH_BOX.width / 2;
   const below = Math.max(from.y, to.y) + GRAPH_BOX.height + GRAPH_BOX.rowGap;
-  return `M ${x1} ${from.y + GRAPH_BOX.height} C ${x1} ${below}, ${x2} ${below}, ${x2} ${to.y + GRAPH_BOX.height}`;
+  return [{ x: x1, y: from.y + GRAPH_BOX.height }, { x: x1, y: below }, { x: x2, y: below }, { x: x2, y: to.y + GRAPH_BOX.height }];
 };
 
-/** This function gives the middle of an edge: the place of its label. */
+/** This function gives the SVG path of an edge. */
+export const edgePath = (from: PlacedNode, to: PlacedNode): string => {
+  const [start, first, second, end] = edgeCurve(from, to);
+  return `M ${start.x} ${start.y} C ${first.x} ${first.y}, ${second.x} ${second.y}, ${end.x} ${end.y}`;
+};
+
+/** This function gives the point of the curve of an edge at a share of its parameter: 0 at the client and 1 at the server. */
+const pointAt = (from: PlacedNode, to: PlacedNode, share: number): Point => {
+  const [start, first, second, end] = edgeCurve(from, to);
+  const rest = 1 - share;
+  const mix = (a: number, b: number, c: number, d: number): number => rest ** 3 * a + 3 * rest ** 2 * share * b + 3 * rest * share ** 2 * c + share ** 3 * d;
+  return { x: mix(start.x, first.x, second.x, end.x), y: mix(start.y, first.y, second.y, end.y) };
+};
+
+/** This function gives the middle of an edge. A label at this place can be on a box: `edgeLabels` gives a free place. */
 export const edgeMiddle = (from: PlacedNode, to: PlacedNode): { readonly x: number; readonly y: number } =>
   to.column > from.column
     ? { x: (from.x + GRAPH_BOX.width + to.x) / 2, y: (from.y + to.y + GRAPH_BOX.height) / 2 }
     : to.column === from.column
       ? { x: from.x + GRAPH_BOX.width + (GRAPH_BOX.columnGap * 3) / 8, y: (from.y + to.y + GRAPH_BOX.height) / 2 }
       : { x: (from.x + to.x + GRAPH_BOX.width) / 2, y: Math.max(from.y, to.y) + GRAPH_BOX.height + (GRAPH_BOX.rowGap * 3) / 4 };
+
+/** The text of a label: its size, the width of its widest usual character, the space around it, and its two places at a line */
+const LABEL = { fontSize: 11, character: 6.6, space: 1, above: -4, below: 13 } as const;
+
+/** The shares of the curve that a label tries, from the middle to the two ends */
+const LABEL_SHARES: readonly number[] = Array.from({ length: 97 }, (_, index) => 0.5 + (index % 2 === 0 ? -1 : 1) * Math.ceil(index / 2) * 0.01);
+
+interface Area {
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  readonly bottom: number;
+}
+
+const overlap = (a: Area, b: Area): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/**
+ * This function gives the place of the label of each edge: the middle of its text and its baseline. A long edge crosses
+ * the columns between its two boxes, so a label in its middle can be on a box. Thus each label takes the place nearest
+ * to the middle of its curve, above the line or below it, that is on no box and on no other label. The short edges
+ * choose first, because they have the least space. An edge with no free place keeps its middle.
+ */
+export const edgeLabels = (layout: GraphLayout, textOf: (edge: GraphEdge) => string): ReadonlyMap<GraphEdge, { readonly x: number; readonly y: number }> => {
+  const boxes = new Map(layout.nodes.map((node) => [node.service, node]));
+  const taken: Area[] = layout.nodes.map(({ x, y }) => ({ left: x, right: x + GRAPH_BOX.width, top: y, bottom: y + GRAPH_BOX.height }));
+  const drawn = layout.edges
+    .flatMap((edge) => {
+      const from = boxes.get(edge.client);
+      const to = boxes.get(edge.server);
+      return from === undefined || to === undefined ? [] : [{ edge, from, to, columns: Math.abs(to.column - from.column) }];
+    })
+    .toSorted((a, b) => a.columns - b.columns);
+  const labels = new Map<GraphEdge, Point>();
+  for (const { edge, from, to } of drawn) {
+    const half = (textOf(edge).length * LABEL.character) / 2 + LABEL.space;
+    const areaOf = ({ x, y }: Point): Area => ({ left: x - half, right: x + half, top: y - LABEL.fontSize - LABEL.space, bottom: y + LABEL.space + 2 });
+    const places = LABEL_SHARES.flatMap((share) => {
+      const { x, y } = pointAt(from, to, share);
+      return [{ x, y: y + LABEL.above }, { x, y: y + LABEL.below }];
+    });
+    const middle = pointAt(from, to, 0.5);
+    const place = places.find((each) => !taken.some((area) => overlap(areaOf(each), area))) ?? { x: middle.x, y: middle.y + LABEL.above };
+    taken.push(areaOf(place));
+    labels.set(edge, place);
+  }
+  return labels;
+};

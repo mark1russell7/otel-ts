@@ -8,11 +8,14 @@ import type { GrafanaTheme2 } from "@grafana/data";
 import { EmptyState } from "@grafana/ui";
 import type { CSSProperties, ReactNode } from "react";
 import type { SinkQuery, TimeRange } from "./model.ts";
-import { edgeMiddle, edgePath, GRAPH_BOX, graphLayout } from "./service-graph-layout.ts";
+import { edgeLabels, edgePath, GRAPH_BOX, graphLayout } from "./service-graph-layout.ts";
 import { errorShareText, graphRangeClipped, rateText, readServiceGraph, serviceGraphParams, type GraphEdge } from "./service-graph.ts";
 import { colorsOf, useLoad } from "./shared.ts";
 import { LoadProblem } from "./too-old-view.tsx";
 import { durationText } from "./traces.ts";
+
+/** The text on an edge: its rate, and the share of its errors when it has one */
+const edgeText = (edge: GraphEdge): string => `${rateText(edge.ratePerS)}${edge.errors > 0 ? ` · ${errorShareText(edge.errorShare)}` : ""}`;
 
 interface ServiceGraphProps {
   readonly query: SinkQuery;
@@ -45,6 +48,7 @@ export const ServiceGraphPanel = ({ query, range, service, theme, reload, narrow
   }
   const layout = graphLayout(graph);
   const places = new Map(layout.nodes.map((node) => [node.service, node]));
+  const labels = edgeLabels(layout, edgeText);
   const most = Math.max(...layout.edges.map((edge) => edge.calls));
   const red = theme.visualization.getColorByName("red");
   const line = theme.visualization.getColorByName("blue");
@@ -68,7 +72,7 @@ export const ServiceGraphPanel = ({ query, range, service, theme, reload, narrow
             const from = places.get(edge.client);
             const to = places.get(edge.server);
             if (from === undefined || to === undefined) return null;
-            const middle = edgeMiddle(from, to);
+            const label = labels.get(edge);
             const color = edge.errors > 0 ? red : line;
             return (
               <g key={edgeKey(edge)} data-edge={edgeKey(edge)}>
@@ -76,9 +80,8 @@ export const ServiceGraphPanel = ({ query, range, service, theme, reload, narrow
                   {`${edge.client} → ${edge.server}: ${rateText(edge.ratePerS)}, ${errorShareText(edge.errorShare)} errors, p95 ${durationText(edge.p95Ms)}`}
                 </title>
                 <path d={edgePath(from, to)} fill="none" stroke={color} strokeWidth={1 + (3 * edge.calls) / most} markerEnd="url(#graph-arrow)" opacity={0.85} />
-                <text x={middle.x} y={middle.y - 4} textAnchor="middle" fontSize={11} fill={edge.errors > 0 ? red : c.muted}>
-                  {rateText(edge.ratePerS)}
-                  {edge.errors > 0 ? ` · ${errorShareText(edge.errorShare)}` : ""}
+                <text x={label?.x} y={label?.y} textAnchor="middle" fontSize={11} fill={edge.errors > 0 ? red : c.muted}>
+                  {edgeText(edge)}
                 </text>
               </g>
             );
