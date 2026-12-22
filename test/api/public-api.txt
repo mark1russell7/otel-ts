@@ -66,40 +66,46 @@ runInRemoteTrace: dist/trace-echo.d.ts#runInRemoteTrace
 
 ## ./context (dist/context.d.ts): names
 
-COMMON_CONTEXT_KEYS: dist/context.d.ts#COMMON_CONTEXT_KEYS
-COMMON_CONTEXT_KEY_SPECS: dist/context.d.ts#COMMON_CONTEXT_KEY_SPECS
-CommonContextKey: dist/context.d.ts#CommonContextKey
-ContextKeyCardinality: dist/context.d.ts#ContextKeyCardinality
-ContextKeyPropagation: dist/context.d.ts#ContextKeyPropagation
-ContextKeyRule: dist/context.d.ts#ContextKeyRule
-ContextKeySpec: dist/context.d.ts#ContextKeySpec
-ContextKeys: dist/context.d.ts#ContextKeys
-ContextValues: dist/context.d.ts#ContextValues
-DEFAULT_MAX_LENGTH: dist/context.d.ts#DEFAULT_MAX_LENGTH
-IncomingContextOptions: dist/context.d.ts#IncomingContextOptions
-IncomingHeaderRecord: dist/context.d.ts#IncomingHeaderRecord
-IncomingHeaders: dist/context.d.ts#IncomingHeaders
-IncomingTrust: dist/context.d.ts#IncomingTrust
-OTHER_SDK: dist/context.d.ts#OTHER_SDK
-contextKeyRule: dist/context.d.ts#contextKeyRule
-contextKeyRules: dist/context.d.ts#contextKeyRules
-contextOwner: dist/context.d.ts#contextOwner
-contextValue: dist/context.d.ts#contextValue
-contextValues: dist/context.d.ts#contextValues
-contextWith: dist/context.d.ts#contextWith
-defineContextKeys: dist/context.d.ts#defineContextKeys
-extendContextKeys: dist/context.d.ts#extendContextKeys
-incomingContext: dist/context.d.ts#incomingContext
-isInternalCall: dist/context.d.ts#isInternalCall
-withContext: dist/context.d.ts#withContext
-withInternalCall: dist/context.d.ts#withInternalCall
+COMMON_CONTEXT_KEYS: dist/context-keys.d.ts#COMMON_CONTEXT_KEYS
+COMMON_CONTEXT_KEY_SPECS: dist/context-keys.d.ts#COMMON_CONTEXT_KEY_SPECS
+CommonContextKey: dist/context-keys.d.ts#CommonContextKey
+ContextKeyCardinality: dist/context-keys.d.ts#ContextKeyCardinality
+ContextKeyPropagation: dist/context-keys.d.ts#ContextKeyPropagation
+ContextKeyRule: dist/context-keys.d.ts#ContextKeyRule
+ContextKeySpec: dist/context-keys.d.ts#ContextKeySpec
+ContextKeys: dist/context-keys.d.ts#ContextKeys
+ContextValues: dist/context-keys.d.ts#ContextValues
+DEFAULT_MAX_LENGTH: dist/context-keys.d.ts#DEFAULT_MAX_LENGTH
+IncomingContextOptions: dist/incoming-context.d.ts#IncomingContextOptions
+IncomingHeaderRecord: dist/incoming-context.d.ts#IncomingHeaderRecord
+IncomingHeaders: dist/incoming-context.d.ts#IncomingHeaders
+IncomingTrust: dist/incoming-context.d.ts#IncomingTrust
+OTHER_SDK: dist/context-keys.d.ts#OTHER_SDK
+contextKeyRule: dist/context-keys.d.ts#contextKeyRule
+contextKeyRules: dist/context-keys.d.ts#contextKeyRules
+contextOwner: dist/context-keys.d.ts#contextOwner
+contextValue: dist/context-keys.d.ts#contextValue
+contextValues: dist/context-keys.d.ts#contextValues
+contextWith: dist/context-keys.d.ts#contextWith
+defineContextKeys: dist/context-keys.d.ts#defineContextKeys
+extendContextKeys: dist/context-keys.d.ts#extendContextKeys
+incomingContext: dist/incoming-context.d.ts#incomingContext
+isInternalCall: dist/context-keys.d.ts#isInternalCall
+withContext: dist/context-keys.d.ts#withContext
+withInternalCall: dist/context-keys.d.ts#withInternalCall
+
+## ./metric-keys (dist/metric-keys.d.ts): names
+
+HIGH_CARDINALITY_ATTRIBUTES: dist/metric-keys.d.ts#HIGH_CARDINALITY_ATTRIBUTES
+highCardinalityKeysOf: dist/metric-keys.d.ts#highCardinalityKeysOf
+isHighCardinalityKey: dist/metric-keys.d.ts#isHighCardinalityKey
 
 ## ./incoming-span (dist/incoming-span.d.ts): names
 
-type IncomingContextOptions: dist/context.d.ts#IncomingContextOptions
-type IncomingHeaders: dist/context.d.ts#IncomingHeaders
+type IncomingContextOptions: dist/incoming-context.d.ts#IncomingContextOptions
+type IncomingHeaders: dist/incoming-context.d.ts#IncomingHeaders
 IncomingSpanOptions: dist/incoming-span.d.ts#IncomingSpanOptions
-type IncomingTrust: dist/context.d.ts#IncomingTrust
+type IncomingTrust: dist/incoming-context.d.ts#IncomingTrust
 runInIncomingSpan: dist/incoming-span.d.ts#runInIncomingSpan
 
 ## ./node (dist/node.d.ts): names
@@ -218,6 +224,7 @@ KeyValue: dist/otlp-json.d.ts#KeyValue
 LogsExport: dist/otlp-json.d.ts#LogsExport
 MetricsExport: dist/otlp-json.d.ts#MetricsExport
 Nanos: dist/otlp-json.d.ts#Nanos
+OtlpExemplar: dist/otlp-json.d.ts#OtlpExemplar
 OtlpHistogramPoint: dist/otlp-json.d.ts#OtlpHistogramPoint
 OtlpKeyValueAndUnit: dist/otlp-json.d.ts#OtlpKeyValueAndUnit
 OtlpLogRecord: dist/otlp-json.d.ts#OtlpLogRecord
@@ -341,19 +348,28 @@ SEMCONV_VERSION: dist/semconv.d.ts#SEMCONV_VERSION
 
 ## ./spans (dist/spans.d.ts): names
 
+ATTR_JUNCTION_LINK: dist/spans.d.ts#ATTR_JUNCTION_LINK
+ATTR_JUNCTION_ROLE: dist/spans.d.ts#ATTR_JUNCTION_ROLE
+ContinueJunctionOptions: dist/spans.d.ts#ContinueJunctionOptions
 EventSpanOptions: dist/spans.d.ts#EventSpanOptions
 EventTraceContext: dist/spans.d.ts#EventTraceContext
+Junction: dist/spans.d.ts#Junction
+JunctionOptions: dist/spans.d.ts#JunctionOptions
 LinkSource: dist/spans.d.ts#LinkSource
 LinkedSpanOptions: dist/spans.d.ts#LinkedSpanOptions
 PropagateTo: dist/spans.d.ts#PropagateTo
+SpanIdGenerator: dist/spans.d.ts#SpanIdGenerator
 TracedEvent: dist/spans.d.ts#TracedEvent
 TracedFetchOptions: dist/spans.d.ts#TracedFetchOptions
 captureLink: dist/spans.d.ts#captureLink
+continueJunction: dist/spans.d.ts#continueJunction
 eventLink: dist/spans.d.ts#eventLink
 eventTrace: dist/spans.d.ts#eventTrace
 parseTraceparent: dist/spans.d.ts#parseTraceparent
+plannedIdGenerator: dist/spans.d.ts#plannedIdGenerator
 redactedUrl: dist/spans.d.ts#redactedUrl
 runInEventSpan: dist/spans.d.ts#runInEventSpan
+runInJunction: dist/spans.d.ts#runInJunction
 runInLinkedSpan: dist/spans.d.ts#runInLinkedSpan
 tracedFetch: dist/spans.d.ts#tracedFetch
 
@@ -365,18 +381,64 @@ type CpuProfile: dist/cpu-profile.d.ts#CpuProfile
 type CpuProfileCallFrame: dist/cpu-profile.d.ts#CpuProfileCallFrame
 type CpuProfileNode: dist/cpu-profile.d.ts#CpuProfileNode
 type CpuProfileOptions: dist/cpu-profile.d.ts#CpuProfileOptions
+DEFAULT_HEAP_INTERVAL_BYTES: dist/node-profile.d.ts#DEFAULT_HEAP_INTERVAL_BYTES
 DEFAULT_PROFILE_EVERY_MS: dist/node-profile.d.ts#DEFAULT_PROFILE_EVERY_MS
 DEFAULT_PROFILE_INTERVAL_US: dist/node-profile.d.ts#DEFAULT_PROFILE_INTERVAL_US
 DEFAULT_PROFILE_WINDOW_MS: dist/node-profile.d.ts#DEFAULT_PROFILE_WINDOW_MS
+HEAP_SAMPLE_TYPES: dist/heap-profile.d.ts#HEAP_SAMPLE_TYPES
+HEAP_SAMPLE_UNIT: dist/heap-profile.d.ts#HEAP_SAMPLE_UNIT
+HeapCapture: dist/node-profile.d.ts#HeapCapture
+HeapCaptureOptions: dist/node-profile.d.ts#HeapCaptureOptions
+type HeapProfile: dist/heap-profile.d.ts#HeapProfile
+type HeapProfileKind: dist/heap-profile.d.ts#HeapProfileKind
+type HeapProfileNode: dist/heap-profile.d.ts#HeapProfileNode
+type HeapProfileOptions: dist/heap-profile.d.ts#HeapProfileOptions
+type HeapProfileSample: dist/heap-profile.d.ts#HeapProfileSample
 NodeProfiles: dist/node-profile.d.ts#NodeProfiles
 NodeProfilesOptions: dist/node-profile.d.ts#NodeProfilesOptions
 PROFILES_PATH: dist/node-profile.d.ts#PROFILES_PATH
+type V8CallFrame: dist/profile-dictionary.d.ts#V8CallFrame
 captureCpuProfile: dist/node-profile.d.ts#captureCpuProfile
+captureHeapProfile: dist/node-profile.d.ts#captureHeapProfile
 cpuProfileToOtlp: dist/cpu-profile.d.ts#cpuProfileToOtlp
+heapProfileToOtlp: dist/heap-profile.d.ts#heapProfileToOtlp
 postProfiles: dist/node-profile.d.ts#postProfiles
 profilesEndpoint: dist/node-profile.d.ts#profilesEndpoint
 profilesHeaders: dist/node-profile.d.ts#profilesHeaders
 startNodeProfiles: dist/node-profile.d.ts#startNodeProfiles
+
+## ./inspector (dist/inspector.d.ts): names
+
+CONTEXT_SOURCE: dist/inspector.d.ts#CONTEXT_SOURCE
+ContextInspection: dist/inspector.d.ts#ContextInspection
+ContextSource: dist/inspector.d.ts#ContextSource
+DEFAULT_RECENT_LIMIT: dist/inspector.d.ts#DEFAULT_RECENT_LIMIT
+EmittedLogLike: dist/inspector.d.ts#EmittedLogLike
+EndedSpanLike: dist/inspector.d.ts#EndedSpanLike
+InspectedBaggage: dist/inspector.d.ts#InspectedBaggage
+InspectedKey: dist/inspector.d.ts#InspectedKey
+InspectedKeyState: dist/inspector.d.ts#InspectedKeyState
+InspectorInput: dist/inspector.d.ts#InspectorInput
+InspectorLog: dist/inspector.d.ts#InspectorLog
+InspectorSpan: dist/inspector.d.ts#InspectorSpan
+ReadContextOptions: dist/inspector.d.ts#ReadContextOptions
+RecentSignals: dist/inspector.d.ts#RecentSignals
+inspectContext: dist/inspector.d.ts#inspectContext
+readContext: dist/inspector.d.ts#readContext
+recentSignals: dist/inspector.d.ts#recentSignals
+
+## ./inspector-view (dist/inspector-view.d.ts): names
+
+CONTEXT_INSPECTOR_TAG: dist/inspector-view.d.ts#CONTEXT_INSPECTOR_TAG
+ContextInspectorElement: dist/inspector-view.d.ts#ContextInspectorElement
+ContextInspectorHandle: dist/inspector-view.d.ts#ContextInspectorHandle
+DEFAULT_INSPECTOR_KEY: dist/inspector-view.d.ts#DEFAULT_INSPECTOR_KEY
+DEFAULT_INSPECTOR_REFRESH_MS: dist/inspector-view.d.ts#DEFAULT_INSPECTOR_REFRESH_MS
+InspectorKey: dist/inspector-view.d.ts#InspectorKey
+MountContextInspectorOptions: dist/inspector-view.d.ts#MountContextInspectorOptions
+defineContextInspector: dist/inspector-view.d.ts#defineContextInspector
+isInspectorKey: dist/inspector-view.d.ts#isInspectorKey
+mountContextInspector: dist/inspector-view.d.ts#mountContextInspector
 
 ## Declarations
 
@@ -413,10 +475,10 @@ export declare const DEFAULT_SERVICE_NAME = "frontend-app";
 ### dist/constants.d.ts#DEFAULT_SERVICE_VERSION
 export declare const DEFAULT_SERVICE_VERSION = "0.0.0";
 
-### dist/context.d.ts#COMMON_CONTEXT_KEYS
+### dist/context-keys.d.ts#COMMON_CONTEXT_KEYS
 export declare const COMMON_CONTEXT_KEYS: ContextKeys<CommonContextKey>;
 
-### dist/context.d.ts#COMMON_CONTEXT_KEY_SPECS
+### dist/context-keys.d.ts#COMMON_CONTEXT_KEY_SPECS
 export declare const COMMON_CONTEXT_KEY_SPECS: {
     readonly "enduser.id": {
         readonly cardinality: "high";
@@ -436,16 +498,16 @@ export declare const COMMON_CONTEXT_KEY_SPECS: {
     };
 };
 
-### dist/context.d.ts#CommonContextKey
+### dist/context-keys.d.ts#CommonContextKey
 export type CommonContextKey = keyof typeof COMMON_CONTEXT_KEY_SPECS;
 
-### dist/context.d.ts#ContextKeyCardinality
+### dist/context-keys.d.ts#ContextKeyCardinality
 export type ContextKeyCardinality = "low" | "high";
 
-### dist/context.d.ts#ContextKeyPropagation
+### dist/context-keys.d.ts#ContextKeyPropagation
 export type ContextKeyPropagation = "internal" | "none";
 
-### dist/context.d.ts#ContextKeyRule
+### dist/context-keys.d.ts#ContextKeyRule
 export interface ContextKeyRule {
     readonly key: string;
     readonly cardinality: ContextKeyCardinality;
@@ -453,83 +515,66 @@ export interface ContextKeyRule {
     readonly maxLength: number;
 }
 
-### dist/context.d.ts#ContextKeySpec
+### dist/context-keys.d.ts#ContextKeySpec
 export interface ContextKeySpec {
     readonly cardinality: ContextKeyCardinality;
     readonly propagate: ContextKeyPropagation;
     readonly maxLength?: number;
 }
 
-### dist/context.d.ts#ContextKeys
+### dist/context-keys.d.ts#ContextKeys
 export interface ContextKeys<K extends string> {
     readonly rules: ReadonlyMap<K, ContextKeyRule>;
     with<T>(values: ContextValues<K>, fn: () => T): T;
     get(key: K, from?: Context): string | undefined;
 }
 
-### dist/context.d.ts#ContextValues
+### dist/context-keys.d.ts#ContextValues
 export type ContextValues<K extends string = string> = {
     readonly [P in K]?: string | null | undefined;
 };
 
-### dist/context.d.ts#DEFAULT_MAX_LENGTH
+### dist/context-keys.d.ts#DEFAULT_MAX_LENGTH
 export declare const DEFAULT_MAX_LENGTH = 256;
 
-### dist/context.d.ts#IncomingContextOptions
-export interface IncomingContextOptions {
-    readonly trust?: IncomingTrust;
-}
-
-### dist/context.d.ts#IncomingHeaderRecord
-export type IncomingHeaderRecord = Readonly<Record<string, string | readonly string[] | undefined>>;
-
-### dist/context.d.ts#IncomingHeaders
-export type IncomingHeaders = IncomingHeaderRecord | Headers;
-
-### dist/context.d.ts#IncomingTrust
-export type IncomingTrust = "all" | "trace" | "none";
-
-### dist/context.d.ts#OTHER_SDK
+### dist/context-keys.d.ts#OTHER_SDK
 export declare const OTHER_SDK = "another SDK";
 
-### dist/context.d.ts#contextKeyRule
+### dist/context-keys.d.ts#contextKeyRule
 export declare function contextKeyRule(key: string): ContextKeyRule | undefined;
 
-### dist/context.d.ts#contextKeyRules
+### dist/context-keys.d.ts#contextKeyRules
 export declare function contextKeyRules(): readonly ContextKeyRule[];
 
-### dist/context.d.ts#contextOwner
+### dist/context-keys.d.ts#contextOwner
 export declare function contextOwner(): string | undefined;
 
-### dist/context.d.ts#contextValue
+### dist/context-keys.d.ts#contextValue
 export declare function contextValue(key: string, from?: Context): string | undefined;
 
-### dist/context.d.ts#contextValues
+### dist/context-keys.d.ts#contextValues
 export declare function contextValues(from?: Context): Readonly<Record<string, string>>;
 
-### dist/context.d.ts#contextWith
+### dist/context-keys.d.ts#contextWith
 export declare function contextWith(values: ContextValues, from?: Context): Context;
 
-### dist/context.d.ts#defineContextKeys
+### dist/context-keys.d.ts#defineContextKeys
 export declare function defineContextKeys<K extends string>(specs: {
     readonly [P in K]: ContextKeySpec;
 }): ContextKeys<K>;
 
-### dist/context.d.ts#extendContextKeys
+### dist/context-keys.d.ts#extendContextKeys
 export declare function extendContextKeys<K extends string, E extends string>(base: ContextKeys<K>, specs: {
     readonly [P in E]: ContextKeySpec;
 }): ContextKeys<K | E>;
 
-### dist/context.d.ts#incomingContext
-export declare function incomingContext(headers: IncomingHeaders, options?: IncomingContextOptions): Context;
-
-### dist/context.d.ts#isInternalCall
+### dist/context-keys.d.ts#isInternalCall
 export declare function isInternalCall(from?: Context): boolean;
 
-### dist/context.d.ts#withContext
+### dist/context-keys.d.ts#withContext
 export declare function withContext<T>(values: ContextValues, fn: () => T): T;
 
-### dist/context.d.ts#withInternalCall
+### dist/context-keys.d.ts#withInternalCall
 export declare function withInternalCall<T>(fn: () => T): T;
 
 ### dist/core.d.ts#ContextManagerOption
@@ -714,8 +759,69 @@ export declare function errorView(record: ErrorRecord, options?: ErrorViewOption
 ### dist/error-view.d.ts#traceLink
 export declare function traceLink(template: string | null | undefined, record: ErrorRecord, base?: string): string | undefined;
 
+### dist/heap-profile.d.ts#HEAP_SAMPLE_TYPES
+export declare const HEAP_SAMPLE_TYPES: Readonly<Record<HeapProfileKind, string>>;
+
+### dist/heap-profile.d.ts#HEAP_SAMPLE_UNIT
+export declare const HEAP_SAMPLE_UNIT = "bytes";
+
+### dist/heap-profile.d.ts#HeapProfile
+export interface HeapProfile {
+    readonly head: HeapProfileNode;
+    readonly samples?: readonly HeapProfileSample[];
+}
+
+### dist/heap-profile.d.ts#HeapProfileKind
+export type HeapProfileKind = "alloc" | "inuse";
+
+### dist/heap-profile.d.ts#HeapProfileNode
+export interface HeapProfileNode {
+    readonly id?: number;
+    readonly callFrame: V8CallFrame;
+    readonly selfSize: number;
+    readonly children?: readonly HeapProfileNode[];
+}
+
+### dist/heap-profile.d.ts#HeapProfileOptions
+export interface HeapProfileOptions {
+    readonly startTimeMs: number;
+    readonly durationMs: number;
+    readonly intervalBytes: number;
+    readonly kind?: HeapProfileKind;
+    readonly resource?: readonly KeyValue[];
+    readonly scope?: OtlpScope;
+    readonly profileId?: string;
+}
+
+### dist/heap-profile.d.ts#HeapProfileSample
+export interface HeapProfileSample {
+    readonly size: number;
+    readonly nodeId: number;
+    readonly ordinal: number;
+}
+
+### dist/heap-profile.d.ts#heapProfileToOtlp
+export declare function heapProfileToOtlp(profile: HeapProfile, options: HeapProfileOptions): ProfilesExport;
+
 ### dist/id.d.ts#createInstanceId
 export declare function createInstanceId(): string;
+
+### dist/incoming-context.d.ts#IncomingContextOptions
+export interface IncomingContextOptions {
+    readonly trust?: IncomingTrust;
+}
+
+### dist/incoming-context.d.ts#IncomingHeaderRecord
+export type IncomingHeaderRecord = Readonly<Record<string, string | readonly string[] | undefined>>;
+
+### dist/incoming-context.d.ts#IncomingHeaders
+export type IncomingHeaders = IncomingHeaderRecord | Headers;
+
+### dist/incoming-context.d.ts#IncomingTrust
+export type IncomingTrust = "all" | "trace" | "none";
+
+### dist/incoming-context.d.ts#incomingContext
+export declare function incomingContext(headers: IncomingHeaders, options?: IncomingContextOptions): Context;
 
 ### dist/incoming-span.d.ts#IncomingSpanOptions
 export interface IncomingSpanOptions extends IncomingContextOptions {
@@ -734,6 +840,217 @@ export type OtelTsConfig = Types.OtelTsConfig<"async" | "stack">;
 
 ### dist/index.d.ts#init
 export declare function init(config?: OtelTsConfig): Types.OtelTsInstance;
+
+### dist/inspector-view.d.ts#CONTEXT_INSPECTOR_TAG
+export declare const CONTEXT_INSPECTOR_TAG = "otel-context-inspector";
+
+### dist/inspector-view.d.ts#ContextInspectorElement
+export declare class ContextInspectorElement extends ElementBase {
+    constructor();
+    get read(): (() => ContextInspection) | undefined;
+    set read(read: (() => ContextInspection) | undefined);
+    get inspection(): ContextInspection | undefined;
+    set inspection(inspection: ContextInspection | undefined);
+    refresh(): void;
+    connectedCallback(): void;
+    disconnectedCallback(): void;
+    static get observedAttributes(): string[];
+    attributeChangedCallback(): void;
+}
+
+### dist/inspector-view.d.ts#ContextInspectorHandle
+export interface ContextInspectorHandle {
+    readonly element: ContextInspectorElement;
+    open(): void;
+    close(): void;
+    toggle(): void;
+    dispose(): void;
+}
+
+### dist/inspector-view.d.ts#DEFAULT_INSPECTOR_KEY
+export declare const DEFAULT_INSPECTOR_KEY: InspectorKey;
+
+### dist/inspector-view.d.ts#DEFAULT_INSPECTOR_REFRESH_MS
+export declare const DEFAULT_INSPECTOR_REFRESH_MS = 1000;
+
+### dist/inspector-view.d.ts#InspectorKey
+export interface InspectorKey {
+    readonly key: string;
+    readonly altKey?: boolean;
+    readonly shiftKey?: boolean;
+    readonly ctrlKey?: boolean;
+    readonly metaKey?: boolean;
+}
+
+### dist/inspector-view.d.ts#MountContextInspectorOptions
+export interface MountContextInspectorOptions extends ReadContextOptions {
+    readonly read?: () => ContextInspection;
+    readonly key?: InspectorKey | null;
+    readonly parent?: Element;
+    readonly refreshMs?: number;
+    readonly open?: boolean;
+}
+
+### dist/inspector-view.d.ts#defineContextInspector
+export declare function defineContextInspector(tag?: string): void;
+
+### dist/inspector-view.d.ts#isInspectorKey
+export declare function isInspectorKey(event: InspectorKey, key: InspectorKey): boolean;
+
+### dist/inspector-view.d.ts#mountContextInspector
+export declare function mountContextInspector(options?: MountContextInspectorOptions): ContextInspectorHandle;
+
+### dist/inspector.d.ts#CONTEXT_SOURCE
+export declare const CONTEXT_SOURCE = "context";
+
+### dist/inspector.d.ts#ContextInspection
+export interface ContextInspection {
+    readonly trace?: {
+        readonly traceId: string;
+        readonly spanId: string;
+        readonly sampled: boolean;
+    };
+    readonly keys: readonly InspectedKey[];
+    readonly missing: readonly string[];
+    readonly baggage: readonly InspectedBaggage[];
+    readonly spans: readonly InspectorSpan[];
+    readonly logs: readonly InspectorLog[];
+}
+
+### dist/inspector.d.ts#ContextSource
+export interface ContextSource {
+    readonly name: string;
+    readonly values: Readonly<Record<string, string | null | undefined>>;
+}
+
+### dist/inspector.d.ts#DEFAULT_RECENT_LIMIT
+export declare const DEFAULT_RECENT_LIMIT = 20;
+
+### dist/inspector.d.ts#EmittedLogLike
+export interface EmittedLogLike {
+    readonly body?: unknown;
+    readonly severityText?: string | undefined;
+    readonly hrTime: readonly [number, number];
+    readonly spanContext?: {
+        readonly traceId: string;
+        readonly spanId: string;
+    } | undefined;
+}
+
+### dist/inspector.d.ts#EndedSpanLike
+export interface EndedSpanLike {
+    readonly name: string;
+    spanContext(): {
+        readonly traceId: string;
+        readonly spanId: string;
+    };
+    readonly parentSpanContext?: {
+        readonly spanId: string;
+    } | undefined;
+    readonly startTime: readonly [number, number];
+    readonly duration: readonly [number, number];
+    readonly status: {
+        readonly code: number;
+    };
+}
+
+### dist/inspector.d.ts#InspectedBaggage
+export interface InspectedBaggage {
+    readonly key: string;
+    readonly value: string;
+    readonly defined: boolean;
+}
+
+### dist/inspector.d.ts#InspectedKey
+export interface InspectedKey {
+    readonly key: string;
+    readonly state: InspectedKeyState;
+    readonly value?: string;
+    readonly source?: string;
+    readonly conflicts: readonly {
+        readonly source: string;
+        readonly value: string;
+    }[];
+    readonly cardinality?: ContextKeyRule["cardinality"];
+    readonly propagate?: ContextKeyRule["propagate"];
+}
+
+### dist/inspector.d.ts#InspectedKeyState
+export type InspectedKeyState = "set" | "missing" | "absent";
+
+### dist/inspector.d.ts#InspectorInput
+export interface InspectorInput {
+    readonly keys: readonly (string | ContextKeyRule)[];
+    readonly optional?: readonly string[];
+    readonly sources: readonly ContextSource[];
+    readonly active?: {
+        readonly traceId: string;
+        readonly spanId: string;
+        readonly sampled?: boolean;
+    } | undefined;
+    readonly baggage?: Readonly<Record<string, string>>;
+    readonly spans?: readonly InspectorSpan[];
+    readonly logs?: readonly InspectorLog[];
+    readonly limit?: number;
+}
+
+### dist/inspector.d.ts#InspectorLog
+export interface InspectorLog {
+    readonly body: string;
+    readonly timeMs: number;
+    readonly severity?: string;
+    readonly traceId?: string;
+    readonly spanId?: string;
+}
+
+### dist/inspector.d.ts#InspectorSpan
+export interface InspectorSpan {
+    readonly name: string;
+    readonly traceId: string;
+    readonly spanId: string;
+    readonly parentSpanId?: string;
+    readonly startMs: number;
+    readonly durationMs?: number;
+    readonly error?: boolean;
+}
+
+### dist/inspector.d.ts#ReadContextOptions
+export interface ReadContextOptions {
+    readonly from?: Context;
+    readonly keys?: readonly string[];
+    readonly optional?: readonly string[];
+    readonly sources?: readonly ContextSource[] | (() => readonly ContextSource[]);
+    readonly recent?: Pick<RecentSignals, "spans" | "logs">;
+    readonly limit?: number;
+}
+
+### dist/inspector.d.ts#RecentSignals
+export interface RecentSignals {
+    readonly spanProcessor: {
+        onStart(): void;
+        onEnd(span: EndedSpanLike): void;
+        forceFlush(): Promise<void>;
+        shutdown(): Promise<void>;
+    };
+    readonly logProcessor: {
+        onEmit(record: EmittedLogLike): void;
+        forceFlush(): Promise<void>;
+        shutdown(): Promise<void>;
+    };
+    addSpan(span: InspectorSpan): void;
+    addLog(log: InspectorLog): void;
+    spans(): readonly InspectorSpan[];
+    logs(): readonly InspectorLog[];
+}
+
+### dist/inspector.d.ts#inspectContext
+export declare function inspectContext(input: InspectorInput): ContextInspection;
+
+### dist/inspector.d.ts#readContext
+export declare function readContext(options?: ReadContextOptions): ContextInspection;
+
+### dist/inspector.d.ts#recentSignals
+export declare function recentSignals(limit?: number): RecentSignals;
 
 ### dist/lag.d.ts#LagDeps
 export interface LagDeps {
@@ -789,6 +1106,15 @@ export interface DiagnosticsOptions {
 
 ### dist/log.d.ts#diagnostics
 export declare function diagnostics(name: string, options?: DiagnosticsOptions): Diagnostics;
+
+### dist/metric-keys.d.ts#HIGH_CARDINALITY_ATTRIBUTES
+export declare const HIGH_CARDINALITY_ATTRIBUTES: readonly string[];
+
+### dist/metric-keys.d.ts#highCardinalityKeysOf
+export declare function highCardinalityKeysOf(attributes: Readonly<Record<string, unknown>>): string[];
+
+### dist/metric-keys.d.ts#isHighCardinalityKey
+export declare function isHighCardinalityKey(key: string): boolean;
 
 ### dist/node-context.d.ts#NodeContext
 export interface NodeContext {
@@ -931,6 +1257,9 @@ export interface CpuCaptureOptions {
     unref?: boolean;
 }
 
+### dist/node-profile.d.ts#DEFAULT_HEAP_INTERVAL_BYTES
+export declare const DEFAULT_HEAP_INTERVAL_BYTES = 524288;
+
 ### dist/node-profile.d.ts#DEFAULT_PROFILE_EVERY_MS
 export declare const DEFAULT_PROFILE_EVERY_MS = 60000;
 
@@ -939,6 +1268,24 @@ export declare const DEFAULT_PROFILE_INTERVAL_US = 10000;
 
 ### dist/node-profile.d.ts#DEFAULT_PROFILE_WINDOW_MS
 export declare const DEFAULT_PROFILE_WINDOW_MS = 10000;
+
+### dist/node-profile.d.ts#HeapCapture
+export interface HeapCapture {
+    readonly profile: HeapProfile;
+    readonly startTimeMs: number;
+    readonly durationMs: number;
+    readonly intervalBytes: number;
+    readonly kind: HeapProfileKind;
+}
+
+### dist/node-profile.d.ts#HeapCaptureOptions
+export interface HeapCaptureOptions {
+    durationMs: number;
+    intervalBytes?: number;
+    kind?: HeapProfileKind;
+    signal?: AbortSignal;
+    unref?: boolean;
+}
 
 ### dist/node-profile.d.ts#NodeProfiles
 export interface NodeProfiles {
@@ -952,6 +1299,11 @@ export interface NodeProfilesOptions {
     windowMs?: number;
     everyMs?: number;
     intervalUs?: number;
+    cpu?: boolean;
+    heap?: boolean | {
+        readonly intervalBytes?: number;
+        readonly kind?: HeapProfileKind;
+    };
     env?: NodeJS.ProcessEnv;
     send?: (body: ProfilesExport) => Promise<void>;
     onError?: (error: unknown) => void;
@@ -962,6 +1314,9 @@ export declare const PROFILES_PATH = "/v1development/profiles";
 
 ### dist/node-profile.d.ts#captureCpuProfile
 export declare function captureCpuProfile(options: CpuCaptureOptions): Promise<CpuCapture>;
+
+### dist/node-profile.d.ts#captureHeapProfile
+export declare function captureHeapProfile(options: HeapCaptureOptions): Promise<HeapCapture>;
 
 ### dist/node-profile.d.ts#postProfiles
 export declare function postProfiles(body: ProfilesExport, endpoint: string, headers?: Record<string, string>, fetchFunction?: typeof fetch): Promise<void>;
@@ -1064,6 +1419,16 @@ export interface MetricsExport {
 ### dist/otlp-json.d.ts#Nanos
 export type Nanos = string | number | undefined;
 
+### dist/otlp-json.d.ts#OtlpExemplar
+export interface OtlpExemplar {
+    readonly timeUnixNano?: Nanos;
+    readonly asDouble?: number;
+    readonly asInt?: string | number;
+    readonly traceId?: string;
+    readonly spanId?: string;
+    readonly filteredAttributes?: readonly KeyValue[];
+}
+
 ### dist/otlp-json.d.ts#OtlpHistogramPoint
 export interface OtlpHistogramPoint {
     readonly timeUnixNano?: Nanos;
@@ -1072,6 +1437,7 @@ export interface OtlpHistogramPoint {
     readonly sum?: number;
     readonly explicitBounds?: readonly number[];
     readonly bucketCounts?: readonly (string | number)[];
+    readonly exemplars?: readonly OtlpExemplar[];
 }
 
 ### dist/otlp-json.d.ts#OtlpKeyValueAndUnit
@@ -1118,6 +1484,7 @@ export interface OtlpNumberPoint {
     readonly attributes?: readonly KeyValue[];
     readonly asDouble?: number;
     readonly asInt?: string | number;
+    readonly exemplars?: readonly OtlpExemplar[];
 }
 
 ### dist/otlp-json.d.ts#OtlpProfile
@@ -1407,6 +1774,15 @@ export declare function toOtlpSpans(spans: readonly PageSpan[], options: PageSpa
 ### dist/page-health.d.ts#watchPageHealth
 export declare function watchPageHealth(options: WatchPageHealthOptions): PageHealthWatch;
 
+### dist/profile-dictionary.d.ts#V8CallFrame
+export interface V8CallFrame {
+    readonly functionName: string;
+    readonly scriptId?: string;
+    readonly url: string;
+    readonly lineNumber: number;
+    readonly columnNumber: number;
+}
+
 ### dist/pull.d.ts#MetricReading
 export interface MetricReading {
     readonly series: string;
@@ -1584,6 +1960,20 @@ export declare const SEMCONV_VERSION = "1.45.0";
 ### dist/session.d.ts#getOrCreateSessionId
 export declare function getOrCreateSessionId(ttlMs: number): string;
 
+### dist/spans.d.ts#ATTR_JUNCTION_LINK
+export declare const ATTR_JUNCTION_LINK = "junction.link";
+
+### dist/spans.d.ts#ATTR_JUNCTION_ROLE
+export declare const ATTR_JUNCTION_ROLE = "junction.role";
+
+### dist/spans.d.ts#ContinueJunctionOptions
+export interface ContinueJunctionOptions {
+    readonly attributes?: Attributes;
+    readonly kind?: SpanKind;
+    readonly tracer?: Tracer;
+    readonly trust?: IncomingTrust;
+}
+
 ### dist/spans.d.ts#EventSpanOptions
 export interface EventSpanOptions {
     readonly name?: string;
@@ -1596,6 +1986,19 @@ export interface EventSpanOptions {
 export interface EventTraceContext {
     readonly traceparent: string;
     readonly tracestate?: string;
+}
+
+### dist/spans.d.ts#Junction
+export interface Junction {
+    readonly root: string;
+    readonly stub?: string;
+}
+
+### dist/spans.d.ts#JunctionOptions
+export interface JunctionOptions {
+    readonly attributes?: Attributes;
+    readonly kind?: SpanKind;
+    readonly tracer?: Tracer;
 }
 
 ### dist/spans.d.ts#LinkSource
@@ -1611,6 +2014,12 @@ export interface LinkedSpanOptions {
 
 ### dist/spans.d.ts#PropagateTo
 export type PropagateTo = readonly (string | RegExp)[] | ((url: URL) => boolean);
+
+### dist/spans.d.ts#SpanIdGenerator
+export interface SpanIdGenerator {
+    generateTraceId(): string;
+    generateSpanId(): string;
+}
 
 ### dist/spans.d.ts#TracedEvent
 export interface TracedEvent {
@@ -1634,6 +2043,9 @@ export interface TracedFetchOptions {
 ### dist/spans.d.ts#captureLink
 export declare function captureLink(from?: Context): string | undefined;
 
+### dist/spans.d.ts#continueJunction
+export declare function continueJunction<T>(name: string, junction: Junction | undefined | null, fn: () => T, options?: ContinueJunctionOptions): T;
+
 ### dist/spans.d.ts#eventLink
 export declare function eventLink(event: TracedEvent): Link | undefined;
 
@@ -1643,11 +2055,17 @@ export declare function eventTrace(from?: Context): EventTraceContext | undefine
 ### dist/spans.d.ts#parseTraceparent
 export declare function parseTraceparent(value: string): SpanContext | undefined;
 
+### dist/spans.d.ts#plannedIdGenerator
+export declare function plannedIdGenerator(base?: SpanIdGenerator): SpanIdGenerator;
+
 ### dist/spans.d.ts#redactedUrl
 export declare function redactedUrl(url: URL): string;
 
 ### dist/spans.d.ts#runInEventSpan
 export declare function runInEventSpan<T>(event: TracedEvent, fn: () => T, options?: EventSpanOptions): T;
+
+### dist/spans.d.ts#runInJunction
+export declare function runInJunction<T>(name: string, fn: (junction: Junction) => T, options?: JunctionOptions): T;
 
 ### dist/spans.d.ts#runInLinkedSpan
 export declare function runInLinkedSpan<T>(name: string, causes: Iterable<LinkSource | undefined | null>, fn: () => T, options?: LinkedSpanOptions): T;

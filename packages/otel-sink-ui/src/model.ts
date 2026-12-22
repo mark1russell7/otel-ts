@@ -5,22 +5,22 @@
 import { arrayOf, fieldOf, isRecord, numberOf, readArray, readText, recordOf, textOf } from "@mark1russell7/optional/read";
 
 /** The tabs of the page, in the order of the tab bar. Each tab is a view, and each view has a component record in the entry `./catalog`. */
-export const TAB_IDS = ["logs", "traces", "metrics", "profiles"] as const;
+export const TAB_IDS = ["logs", "traces", "metrics", "profiles", "alerts"] as const;
 
 /** The tabs of the page */
 export type TabId = (typeof TAB_IDS)[number];
 
 /**
- * The saved views of the traces tab: the search of the traces, the traces of a TraceQL query, and the record of the daily
- * checks of their shape
+ * The saved views of the traces tab: the search of the traces, the traces of a TraceQL query, the record of the daily
+ * checks of their shape, and the service graph
  */
-export type SavedView = "search" | "traceql" | "shape";
+export type SavedView = "search" | "traceql" | "shape" | "service-graph";
 
 /** The light or dark theme of Grafana */
 export type ThemeMode = "light" | "dark";
 
 /** The query routes of an otel-sink that the views read */
-export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "traceql" | "flame" | "trace-shape/ratchet";
+export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "exemplars" | "traceql" | "flame" | "trace-shape/ratchet" | "service-graph" | "chart-events" | "alerts";
 
 /** The parameters of one query: the query string of the route */
 export type SinkParams = Readonly<Record<string, string | number>>;
@@ -48,16 +48,25 @@ const MINUTE = 60_000;
 
 /** The presets of the time range picker, from the shortest */
 export const RANGE_PRESETS: readonly RangePreset[] = [
+  { id: "5m", label: "5m", ms: 5 * MINUTE },
   { id: "15m", label: "15m", ms: 15 * MINUTE },
+  { id: "30m", label: "30m", ms: 30 * MINUTE },
   { id: "1h", label: "1h", ms: 60 * MINUTE },
+  { id: "3h", label: "3h", ms: 180 * MINUTE },
   { id: "6h", label: "6h", ms: 360 * MINUTE },
+  { id: "12h", label: "12h", ms: 720 * MINUTE },
   { id: "24h", label: "24h", ms: 1440 * MINUTE },
+  { id: "2d", label: "2d", ms: 2880 * MINUTE },
   { id: "7d", label: "7d", ms: 10_080 * MINUTE },
+  { id: "30d", label: "30d", ms: 43_200 * MINUTE },
 ];
+
+/** The ids of the presets that the page shows as buttons. The other presets are in the list of quick ranges. */
+export const RANGE_BUTTONS: readonly string[] = ["15m", "1h", "6h", "24h", "7d"];
 
 /** This function gives the range of a preset that ends at `nowMs`. An unknown id gives the range of the last hour. */
 export const rangeOf = (presetId: string, nowMs: number): TimeRange => {
-  const preset = RANGE_PRESETS.find((p) => p.id === presetId) ?? RANGE_PRESETS[1];
+  const preset = RANGE_PRESETS.find((p) => p.id === presetId) ?? RANGE_PRESETS.find((p) => p.id === "1h");
   return { fromMs: nowMs - (preset?.ms ?? 60 * MINUTE), toMs: nowMs };
 };
 
@@ -88,6 +97,9 @@ export const severityName = (severity: number | null): string => levelOf(severit
 
 /** The most rows that the logs view asks for. The sink answers at most 1000 rows. */
 export const LOG_LIMIT = 500;
+
+/** The rows of one page of the logs view. The view reads each page of the range, so this is the size of a page, not a cap. The sink answers at most 1000 rows. */
+export const LOG_PAGE_SIZE = 1000;
 
 /** The filters of the logs view */
 export interface LogFilter {
@@ -245,9 +257,12 @@ export const readPage = <T>(answer: unknown, field: string, item: (value: unknow
 /** This function decodes the answer of the route `logs/page`: `{ logs, total, next }`. */
 export const readLogPage = (answer: unknown): Page<LogRow> => readPage(answer, "logs", readLog);
 
-/** This function reads a page of the logs route of a filter: the route `logs/page`, or the route `logs` for a query function with no pages. */
+/**
+ * This function reads a page of the logs route of a filter: the route `logs/page`, or the route `logs` for a query function with no pages.
+ * A page has `LOG_PAGE_SIZE` records when the filter gives no limit.
+ */
 export const queryLogPage = (query: SinkQuery, filter: LogFilter, cursor: string | undefined): Promise<Page<LogRow>> =>
-  queryPage(query, { route: "logs/page", field: "logs", fallback: "logs", readRows: readLogs, readRow: readLog, params: logParams(filter), cursor });
+  queryPage(query, { route: "logs/page", field: "logs", fallback: "logs", readRows: readLogs, readRow: readLog, params: logParams({ ...filter, limit: filter.limit ?? LOG_PAGE_SIZE }), cursor });
 
 /** This function adds the cursor of a page to the parameters of a query. No cursor gives the first page. */
 export const withCursor = (params: SinkParams, cursor: string | undefined): SinkParams => (cursor === undefined ? params : { ...params, cursor });
@@ -498,6 +513,28 @@ export const seriesTable = (series: readonly SeriesRow[]): SeriesTable => {
  * example, 1234.5 gives `1230` and 0.5 gives `0.5`.
  */
 export const valueText = (value: number): string => (Number.isInteger(value) ? String(value) : String(Number(value.toPrecision(3))));
+
+/** The smallest, the largest and the last value of a series */
+export interface SeriesStats {
+  readonly min: number;
+  readonly max: number;
+  /** The value of the newest point */
+  readonly last: number;
+}
+
+/** This function gives the smallest, the largest and the last value of the points of a series. No points give `undefined`. */
+export const seriesStats = (points: readonly SeriesPoint[]): SeriesStats | undefined => {
+  const first = points[0];
+  const newest = points.at(-1);
+  if (first === undefined || newest === undefined) return undefined;
+  let min = first.value;
+  let max = first.value;
+  for (const point of points) {
+    if (point.value < min) min = point.value;
+    if (point.value > max) max = point.value;
+  }
+  return { min, max, last: newest.value };
+};
 
 /** An example query that the box of a query view offers */
 export interface QueryExample {

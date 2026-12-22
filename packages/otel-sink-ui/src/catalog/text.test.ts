@@ -48,6 +48,15 @@ describe("dataText", () => {
     expect(flame.length).toBeGreaterThan(1);
   });
 
+  it("lists the alert rules with the state of each instance, and the edges of the service graph", async () => {
+    const alerts = dataText("alerts", [await queryRecord("alerts")]);
+    expect(alerts[0]).toBe("3 alert rules");
+    expect(alerts[1]).toBe('Errors of checkout: alerting; service="checkout", team="core" alerting');
+    const graph = dataText("traces", [await queryRecord("service-graph")]);
+    expect(graph[0]).toMatch(/^[1-9]\d* services, [1-9]\d* edges$/);
+    expect(graph[1]).toMatch(/^\S+ to \S+: \d+ calls, \d+ failed, p95 /);
+  });
+
   it("gives the problem of a failed query, and reads the newest answer of the view only", async () => {
     const failed: QueryRecord = { ...(await queryRecord("logs/page")), problem: "the sink refused the query" };
     expect(dataText("logs", [failed])).toStrictEqual(["The query of the route logs/page failed: the sink refused the query"]);
@@ -70,7 +79,16 @@ describe("unreadableRows", () => {
     expect(unreadableRows("traces/page", { traces: [{ traceId: 1 }], total: 1, next: null })).toBe(1);
   });
 
+  it("counts the alert rules and the edges of the service graph that the views drop", async () => {
+    expect(unreadableRows("alerts", await query("alerts", {}))).toBe(0);
+    expect(unreadableRows("alerts", { rules: [{ rule: { id: "a" } }, { rule: {} }, 5] })).toBe(2);
+    expect(unreadableRows("service-graph", await query("service-graph", { since: NOW - 3_600_000, until: NOW }))).toBe(0);
+    expect(unreadableRows("service-graph", { nodes: [], edges: [{ client: "a" }] })).toBe(1);
+  });
+
   it("counts an answer that has no readable form as one", () => {
+    expect(unreadableRows("alerts", {})).toBe(1);
+    expect(unreadableRows("service-graph", null)).toBe(1);
     expect(unreadableRows("promql", { kind: "matrix" })).toBe(1);
     expect(unreadableRows("flame", { root: 5 })).toBe(1);
     expect(unreadableRows("flame", { root: { name: "all", total: 3, self: 0, children: [] } })).toBe(0);

@@ -388,6 +388,9 @@ importers:
       '@prometheus-io/lezer-promql':
         specifier: ^0.313.6
         version: 0.313.6(@lezer/highlight@1.2.5)(@lezer/lr@1.4.10)
+      protobufjs:
+        specifier: ^7.6.6
+        version: 7.6.6
       re2js:
         specifier: ^2.10.0
         version: 2.10.0
@@ -422,12 +425,30 @@ importers:
       '@mark1russell7/algebra':
         specifier: ^0.9.18
         version: 0.9.18(zod@4.6.7)
+      '@mark1russell7/collections':
+        specifier: ^0.11.6
+        version: 0.11.6(zod@4.6.7)
+      '@mark1russell7/files':
+        specifier: ^0.0.13
+        version: 0.0.13
       '@mark1russell7/optional':
         specifier: ^1.6.0
         version: 1.7.0
+      '@mark1russell7/otel-ts':
+        specifier: workspace:^
+        version: link:../..
+      '@mark1russell7/quantity':
+        specifier: ^0.5.4
+        version: 0.5.4(zod@4.6.7)
+      '@mark1russell7/rigor-statistics':
+        specifier: ^0.2.44
+        version: 0.2.44
       '@mark1russell7/text':
         specifier: ^0.0.30
         version: 0.0.30
+      '@opentelemetry/api':
+        specifier: ^1.10.0
+        version: 1.10.0
     devDependencies:
       '@grafana/data':
         specifier: 13.3.2
@@ -444,9 +465,18 @@ importers:
       '@mark1russell7/rigor-generators':
         specifier: ^0.2.10
         version: 0.2.10
+      '@mark1russell7/rigor-testkit':
+        specifier: ^0.2.7
+        version: 0.2.7(@mark1russell7/rigor-generators@0.2.10)(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.2(@opentelemetry/api@1.10.0))(fast-check@4.11.0)
       '@mark1russell7/splay':
         specifier: ^0.2.10
         version: 0.2.10
+      '@opentelemetry/context-async-hooks':
+        specifier: ^3.1.1
+        version: 3.1.2(@opentelemetry/api@1.10.0)
+      '@opentelemetry/sdk-trace':
+        specifier: ^3.1.1
+        version: 3.1.2(@opentelemetry/api@1.10.0)
       '@types/react':
         specifier: ^19.2.0
         version: 19.3.3

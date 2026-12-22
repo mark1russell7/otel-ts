@@ -204,10 +204,10 @@ describe("the lifecycle of the service", () => {
       expect((await traceqlOf("")).status).toBe(400);
       expect((await traceqlOf("{ }", "&spans=0")).status).toBe(400);
 
-      // the refusals: a type that is not JSON, a body past the limit, a body that is not OTLP, and bad parameters
-      const proto = await post("/v1/traces", new Uint8Array([1, 2, 3]), { "content-type": "application/x-protobuf" });
-      expect(proto.status).toBe(415);
-      expect(((await proto.json()) as { error: string }).error).toMatch(/OTEL_EXPORTER_OTLP_PROTOCOL=http\/json/);
+      // the refusals: a type that is not OTLP, a body past the limit, a body that is not OTLP, and bad parameters
+      const other = await post("/v1/traces", new Uint8Array([1, 2, 3]), { "content-type": "text/plain" });
+      expect(other.status).toBe(415);
+      expect(((await other.json()) as { error: string }).error).toMatch(/OTEL_EXPORTER_OTLP_PROTOCOL=http\/protobuf or http\/json/);
       expect((await post("/v1/traces", new Uint8Array(MAX_BODY_BYTES + 1))).status).toBe(413);
       expect((await post("/v1/traces", "{")).status).toBe(400);
       expect((await post("/v1/traces", JSON.stringify({ resourceSpans: 7 }))).status).toBe(400);

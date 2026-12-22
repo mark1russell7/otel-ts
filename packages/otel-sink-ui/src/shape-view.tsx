@@ -1,13 +1,16 @@
 /**
  * The saved view "Shape" of the traces tab. It shows the record of the daily checks of the shape of the traces. Each
- * measure of each service has its state, its newest value, its level and its limit. The view also shows the age.
+ * measure of each service has its state, its newest value, its level and its limit. The view also shows the age, and
+ * the retired services with their reasons.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
 import { Alert, Badge, type BadgeColor, EmptyState } from "@grafana/ui";
 import type { CSSProperties, ReactNode } from "react";
+import { DownloadButtons } from "./download-buttons.tsx";
+import { shapeTable } from "./download.ts";
 import type { SinkQuery } from "./model.ts";
 import { colorsOf, useLoad } from "./shared.ts";
-import { readShapeRecord, shapeAge, shapeLosses, shapeServices, shapeValueText, type ShapeState, type ShapeVerdict } from "./shape.ts";
+import { readShapeRecord, shapeAge, shapeLosses, shapeServices, shapeValueText, type ShapeRetired, type ShapeState, type ShapeVerdict } from "./shape.ts";
 
 /** The color and the text of each state */
 const STATE_BADGE: Readonly<Record<ShapeState, { readonly color: BadgeColor; readonly text: string }>> = {
@@ -35,7 +38,7 @@ interface ShapeViewProps {
 
 /** The saved view of the shape: the record of the daily checks, the services with a loss first */
 export const ShapeView = ({ query, theme, reload, now, narrow }: ShapeViewProps): ReactNode => {
-  const load = useLoad(async () => readShapeRecord(await query("trace-shape/ratchet", {})), [query, reload]);
+  const load = useLoad(async () => readShapeRecord(await query("trace-shape/ratchet", {})), [query, reload], "trace shape");
   const c = colorsOf(theme);
   if (load.state === "loading") return <p style={{ color: c.muted }}>Loading…</p>;
   if (load.state === "failed") {
@@ -61,6 +64,7 @@ export const ShapeView = ({ query, theme, reload, now, narrow }: ShapeViewProps)
           The sink checks the shape of the traces of each day. The first check comes 5 minutes after the first full day.
         </EmptyState>
       ) : null}
+      {record.verdicts.length > 0 ? <DownloadButtons name="shape" table={() => shapeTable(record.verdicts)} json={() => record} /> : null}
       {shapeServices(record.verdicts).map((group) => (
         <div key={group.service} data-service={group.service} style={{ margin: "12px 0" }}>
           <h4 style={{ display: "flex", gap: 8, alignItems: "center", margin: "0 0 4px" }}>
@@ -85,7 +89,27 @@ export const ShapeView = ({ query, theme, reload, now, narrow }: ShapeViewProps)
           </table>
         </div>
       ))}
+      {record.retired.length > 0 ? <RetiredList retired={record.retired} theme={theme} /> : null}
     </section>
+  );
+};
+
+/** The retired services: the gate of the shape skips them, so the view names each one with its date and its reason. */
+const RetiredList = ({ retired, theme }: { readonly retired: readonly ShapeRetired[]; readonly theme: GrafanaTheme2 }): ReactNode => {
+  const c = colorsOf(theme);
+  return (
+    <div data-testid="shape-retired" style={{ margin: "16px 0 12px" }}>
+      <h4 style={{ margin: "0 0 4px" }}>Retired services</h4>
+      <ul style={{ listStyle: "none", margin: 0, padding: 0, fontSize: theme.typography.bodySmall.fontSize }}>
+        {retired.map((one) => (
+          <li key={one.service} data-retired={one.service} style={{ borderTop: `1px solid ${c.border}`, padding: "4px 0", overflowWrap: "anywhere" }}>
+            <span style={{ fontFamily: theme.typography.fontFamilyMonospace }}>{one.service}</span>
+            <span style={{ color: c.muted }}> · retired {new Date(one.atMs).toISOString().slice(0, 10)} · </span>
+            {one.reason}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 };
 

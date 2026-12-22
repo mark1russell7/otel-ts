@@ -102,6 +102,11 @@ describe("ContextPropagator.extract", () => {
 });
 
 describe("claimContextRegistration", () => {
+  // A claim refuses a context manager of another part: remove the manager of the tests above
+  beforeAll(() => {
+    context.disable();
+  });
+
   it("refuses a second registration that names the first caller, until the first gives it back", () => {
     const release = claimContextRegistration("init()");
 

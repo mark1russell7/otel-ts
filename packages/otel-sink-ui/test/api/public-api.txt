@@ -6,17 +6,133 @@
 
 ## . (dist/index.d.ts): names
 
+ADHOC_FILTER_OPS: dist/variables.d.ts#ADHOC_FILTER_OPS
+ALL: dist/variables.d.ts#ALL
+ALL_VALUE: dist/variables.d.ts#ALL_VALUE
+AUTO: dist/variables.d.ts#AUTO
+AdhocFilter: dist/variables.d.ts#AdhocFilter
+AdhocFilterOp: dist/variables.d.ts#AdhocFilterOp
+AnswerRecorder: dist/dashboard-manage.d.ts#AnswerRecorder
+BINARY_OPS: dist/transformations.d.ts#BINARY_OPS
+BROWSER_ZONE: dist/time-zone.d.ts#BROWSER_ZONE
+Bin: dist/panel-data.d.ts#Bin
+BinaryOp: dist/transformations.d.ts#BinaryOp
+CALC_TITLES: dist/transformations.d.ts#CALC_TITLES
+CALENDAR_RANGES: dist/range.d.ts#CALENDAR_RANGES
+CHART_EVENT_LIMIT: dist/chart-events.d.ts#CHART_EVENT_LIMIT
+COLOR_MODES: dist/field-options.d.ts#COLOR_MODES
+CORRELATIONS: dist/correlations.d.ts#CORRELATIONS
+CORRELATION_WINDOW_MS: dist/correlations.d.ts#CORRELATION_WINDOW_MS
+CalendarRange: dist/range.d.ts#CalendarRange
+CallGraph: dist/panel-data.d.ts#CallGraph
+CardGroup: dist/dashboard-manage.d.ts#CardGroup
+Cell: dist/panel-data.d.ts#Cell
+ChangeProblem: dist/dashboard-versions.d.ts#ChangeProblem
+ChartEvent: dist/chart-events.d.ts#ChartEvent
+ChartEventFilter: dist/chart-events.d.ts#ChartEventFilter
+ChartEvents: dist/chart-events.d.ts#ChartEvents
+ColorMode: dist/field-options.d.ts#ColorMode
+Correlation: dist/correlations.d.ts#Correlation
+CorrelationKey: dist/correlations.d.ts#CorrelationKey
+DECIMALS_MAX: dist/field-options.d.ts#DECIMALS_MAX
+DEFAULT_DATA_LINKS: dist/data-links.d.ts#DEFAULT_DATA_LINKS
+DEFAULT_DERIVED_FIELDS: dist/correlations.d.ts#DEFAULT_DERIVED_FIELDS
+DEFAULT_INTERVALS: dist/variables.d.ts#DEFAULT_INTERVALS
+DEFAULT_LEGEND: dist/field-options.d.ts#DEFAULT_LEGEND
+DEFAULT_TOOLTIP: dist/field-options.d.ts#DEFAULT_TOOLTIP
+DERIVED_LINK_LIMIT: dist/correlations.d.ts#DERIVED_LINK_LIMIT
+DERIVED_TEXT_LIMIT: dist/correlations.d.ts#DERIVED_TEXT_LIMIT
+Dashboard: dist/dashboard.d.ts#Dashboard
+DashboardAlgebra: dist/dashboard-versions.d.ts#DashboardAlgebra
+DashboardCard: dist/dashboard-manage.d.ts#DashboardCard
+DashboardChange: dist/dashboard-versions.d.ts#DashboardChange
+DashboardFolder: dist/dashboard-manage.d.ts#DashboardFolder
+DashboardItem: dist/dashboard.d.ts#DashboardItem
+DashboardPanel: dist/dashboard.d.ts#DashboardPanel
+DashboardQuery: dist/dashboard.d.ts#DashboardQuery
+DashboardRead: dist/dashboard.d.ts#DashboardRead
+DashboardRefreshOptions: dist/dashboard.d.ts#DashboardRefreshOptions
+DashboardRow: dist/dashboard.d.ts#DashboardRow
+DashboardSearch: dist/dashboard-manage.d.ts#DashboardSearch
+DashboardSection: dist/dashboard.d.ts#DashboardSection
+DashboardVariable: dist/variables.d.ts#DashboardVariable
+DashboardVersion: dist/dashboard-versions.d.ts#DashboardVersion
+DataLink: dist/data-links.d.ts#DataLink
+DerivedField: dist/correlations.d.ts#DerivedField
+DerivedLink: dist/correlations.d.ts#DerivedLink
+EMPTY_FIELD_CONFIG: dist/field-options.d.ts#EMPTY_FIELD_CONFIG
 EVENT_ID_ATTRIBUTE: dist/event-links.d.ts#EVENT_ID_ATTRIBUTE
+EXEMPLAR_SERIES_LIMIT: dist/exemplars.d.ts#EXEMPLAR_SERIES_LIMIT
 EventLinkOptions: dist/event-links.d.ts#EventLinkOptions
 EventTraceLinks: dist/event-links.d.ts#EventTraceLinks
+Exemplar: dist/exemplars.d.ts#Exemplar
+ExemplarMark: dist/exemplars.d.ts#ExemplarMark
+ExemplarResult: dist/exemplars.d.ts#ExemplarResult
+ExemplarSeriesRow: dist/exemplars.d.ts#ExemplarSeriesRow
+ExploreTemplate: dist/data-links.d.ts#ExploreTemplate
+FIELD_CALCS: dist/transformations.d.ts#FIELD_CALCS
+FIELD_KEYS: dist/panel-edit.d.ts#FIELD_KEYS
+FIELD_OPTION_IDS: dist/field-options.d.ts#FIELD_OPTION_IDS
+FILTERS_MAX: dist/variables.d.ts#FILTERS_MAX
+FILTER_OPS: dist/transformations.d.ts#FILTER_OPS
+FORMATS: dist/variables.d.ts#FORMATS
+FieldCalc: dist/transformations.d.ts#FieldCalc
+FieldConfig: dist/field-options.d.ts#FieldConfig
+FieldFacts: dist/field-options.d.ts#FieldFacts
+FieldOptionId: dist/field-options.d.ts#FieldOptionId
+FieldOptions: dist/field-options.d.ts#FieldOptions
+FieldOverride: dist/field-options.d.ts#FieldOverride
+FillMode: dist/data-links.d.ts#FillMode
+FillValue: dist/variables.d.ts#FillValue
+FillValues: dist/variables.d.ts#FillValues
+FilterCondition: dist/transformations.d.ts#FilterCondition
+FilterOp: dist/transformations.d.ts#FilterOp
+FormInput: dist/panel-edit.d.ts#FormInput
+FormKind: dist/panel-edit.d.ts#FormKind
+FrameField: dist/transformations.d.ts#FrameField
+FrameFieldType: dist/transformations.d.ts#FrameFieldType
+FrameValue: dist/transformations.d.ts#FrameValue
+GENERAL_FOLDER: dist/dashboard-manage.d.ts#GENERAL_FOLDER
+GRAFANA_SCHEMA_VERSION: dist/dashboard-grafana.d.ts#GRAFANA_SCHEMA_VERSION
+GRAFANA_TYPE_ALIASES: dist/dashboard-grafana.d.ts#GRAFANA_TYPE_ALIASES
+GRAPH_BOX: dist/service-graph.d.ts#GRAPH_BOX
+GRAPH_EDGE_LIMIT: dist/service-graph.d.ts#GRAPH_EDGE_LIMIT
+GRAPH_MAX_RANGE_MS: dist/service-graph.d.ts#GRAPH_MAX_RANGE_MS
+GRID_COLUMNS: dist/dashboard.d.ts#GRID_COLUMNS
+GRID_UNIT_PX: dist/dashboard.d.ts#GRID_UNIT_PX
+GrafanaExportOptions: dist/dashboard-grafana.d.ts#GrafanaExportOptions
+GrafanaImport: dist/dashboard-grafana.d.ts#GrafanaImport
+GraphEdge: dist/service-graph.d.ts#GraphEdge
+GraphLayout: dist/service-graph.d.ts#GraphLayout
+GraphNode: dist/service-graph.d.ts#GraphNode
+GridPos: dist/dashboard.d.ts#GridPos
+Inline: dist/panel-data.d.ts#Inline
+JsonSchema: dist/panel-types.d.ts#JsonSchema
+KindCount: dist/chart-events.d.ts#KindCount
 LABEL_LIMIT: dist/labels.d.ts#LABEL_LIMIT
+LABEL_NAME: dist/variables.d.ts#LABEL_NAME
+LANG_TITLES: dist/panel-query.d.ts#LANG_TITLES
+LEVELS: dist/panel-types.d.ts#LEVELS
+LEVEL_COLORS: dist/field-options.d.ts#LEVEL_COLORS
+LEVEL_WORD: dist/panel-data.d.ts#LEVEL_WORD
+LIMIT_MAX: dist/transformations.d.ts#LIMIT_MAX
 LINK_CHECKS: dist/traces.d.ts#LINK_CHECKS
 LINK_KEYS: dist/link.d.ts#LINK_KEYS
+LINK_PREFIX: dist/variables.d.ts#LINK_PREFIX
 LOGQL_EXAMPLES: dist/model.d.ts#LOGQL_EXAMPLES
+LOGQL_FUNCTIONS: dist/panel-query.d.ts#LOGQL_FUNCTIONS
 LOG_LIMIT: dist/model.d.ts#LOG_LIMIT
+LOG_PAGE_SIZE: dist/model.d.ts#LOG_PAGE_SIZE
 LabelPick: dist/labels.d.ts#LabelPick
 LabelRow: dist/labels.d.ts#LabelRow
+LegendOptions: dist/field-options.d.ts#LegendOptions
+Level: dist/panel-types.d.ts#Level
+LibraryPanel: dist/dashboard-manage.d.ts#LibraryPanel
+LibraryPanelRef: dist/dashboard.d.ts#LibraryPanelRef
+LinkOptions: dist/data-links.d.ts#LinkOptions
+LinkScope: dist/data-links.d.ts#LinkScope
 LinkTarget: dist/traces.d.ts#LinkTarget
+LinkTemplate: dist/data-links.d.ts#LinkTemplate
 LinkedBy: dist/traces.d.ts#LinkedBy
 LinkedEvent: dist/event-links.d.ts#LinkedEvent
 LogFilter: dist/model.d.ts#LogFilter
@@ -26,114 +142,347 @@ LogqlFilter: dist/model.d.ts#LogqlFilter
 LogqlLogsResult: dist/model.d.ts#LogqlLogsResult
 LogqlResult: dist/model.d.ts#LogqlResult
 LogqlSeriesResult: dist/model.d.ts#LogqlSeriesResult
+MARK_SIZE: dist/exemplars.d.ts#MARK_SIZE
+MATCHER_IDS: dist/field-options.d.ts#MATCHER_IDS
+MAX_MARKS: dist/exemplars.d.ts#MAX_MARKS
+MAX_PER_ROW: dist/repeat.d.ts#MAX_PER_ROW
 METRIC_NAME_LIMIT: dist/metrics.d.ts#METRIC_NAME_LIMIT
 MIN_RANGE_MS: dist/range.d.ts#MIN_RANGE_MS
+MappingResult: dist/field-options.d.ts#MappingResult
+MarkPlace: dist/chart-events.d.ts#MarkPlace
+MarkdownBlock: dist/panel-data.d.ts#MarkdownBlock
 MetricName: dist/metrics.d.ts#MetricName
+NEW_THRESHOLDS: dist/field-options.d.ts#NEW_THRESHOLDS
+NEW_TRANSFORM: dist/transformations.d.ts#NEW_TRANSFORM
+NODES_MAX: dist/panel-data.d.ts#NODES_MAX
+NOTE_KIND: dist/chart-events.d.ts#NOTE_KIND
+NoteDraft: dist/chart-events.d.ts#NoteDraft
+NoteRequest: dist/chart-events.d.ts#NoteRequest
+NoteWrite: dist/chart-events.d.ts#NoteWrite
+OPEN_CALENDAR: dist/range.d.ts#OPEN_CALENDAR
+OPTIONS_MAX: dist/variables.d.ts#OPTIONS_MAX
 OpenTrace: dist/traces.d.ts#OpenTrace
+OptionInput: dist/panel-edit.d.ts#OptionInput
+OptionsLoad: dist/variables.d.ts#OptionsLoad
+OverrideMatcher: dist/field-options.d.ts#OverrideMatcher
+PANELS_MAX: dist/dashboard.d.ts#PANELS_MAX
+PANEL_TYPES: dist/panel-types.d.ts#PANEL_TYPES
+PANEL_TYPE_IDS: dist/panel-types.d.ts#PANEL_TYPE_IDS
+PANEL_UNITS: dist/field-options.d.ts#PANEL_UNITS
+PLAYLIST_MIN_MS: dist/dashboard-manage.d.ts#PLAYLIST_MIN_MS
 PROMQL_EXAMPLES: dist/metrics.d.ts#PROMQL_EXAMPLES
+PROMQL_FUNCTIONS: dist/panel-query.d.ts#PROMQL_FUNCTIONS
 Page: dist/model.d.ts#Page
 PageRead: dist/model.d.ts#PageRead
+PaneLink: dist/link.d.ts#PaneLink
+PanelAnswer: dist/dashboard.d.ts#PanelAnswer
+PanelData: dist/panel-types.d.ts#PanelData
+PanelFailure: dist/dashboard.d.ts#PanelFailure
+PanelFrame: dist/transformations.d.ts#PanelFrame
+PanelLink: dist/data-links.d.ts#PanelLink
+PanelQuery: dist/dashboard.d.ts#PanelQuery
+PanelRequest: dist/dashboard.d.ts#PanelRequest
+PanelType: dist/panel-types.d.ts#PanelType
+PanelTypeId: dist/panel-types.d.ts#PanelTypeId
+PanelUnit: dist/field-options.d.ts#PanelUnit
+PlacedNode: dist/service-graph.d.ts#PlacedNode
+Playlist: dist/dashboard-manage.d.ts#Playlist
+PlaylistItem: dist/dashboard-manage.d.ts#PlaylistItem
 PromqlFilter: dist/metrics.d.ts#PromqlFilter
+QUERY_LANGS: dist/panel-query.d.ts#QUERY_LANGS
+QUERY_MAX: dist/variables.d.ts#QUERY_MAX
+QUERY_SNIPPETS: dist/panel-query.d.ts#QUERY_SNIPPETS
+QueryCall: dist/dashboard.d.ts#QueryCall
 QueryExample: dist/model.d.ts#QueryExample
 QueryFilter: dist/model.d.ts#QueryFilter
+type QueryLang: dist/panel-query.d.ts#QueryLang
+QueryProblem: dist/panel-query.d.ts#QueryProblem
+RANGE_BUTTONS: dist/model.d.ts#RANGE_BUTTONS
 RANGE_PRESETS: dist/model.d.ts#RANGE_PRESETS
+REDUCERS: dist/panel-types.d.ts#REDUCERS
+REFRESH_INTERVALS: dist/refresh.d.ts#REFRESH_INTERVALS
+REGEX_MAX: dist/variables.d.ts#REGEX_MAX
+REPEAT_MAX: dist/variables.d.ts#REPEAT_MAX
 RESOURCE_FIRST: dist/model.d.ts#RESOURCE_FIRST
 RESOURCE_FOLD: dist/model.d.ts#RESOURCE_FOLD
 RangePreset: dist/model.d.ts#RangePreset
 RangeProblem: dist/range.d.ts#RangeProblem
+Reducer: dist/panel-types.d.ts#Reducer
+Refresh: dist/dashboard.d.ts#Refresh
+RefreshInterval: dist/refresh.d.ts#RefreshInterval
+RefreshOptions: dist/refresh.d.ts#RefreshOptions
+ResolvedLink: dist/data-links.d.ts#ResolvedLink
 Resource: dist/model.d.ts#Resource
 SERIES_LIMIT: dist/metrics.d.ts#SERIES_LIMIT
 SERVICE_LABEL: dist/labels.d.ts#SERVICE_LABEL
 SEVERITY_LEVELS: dist/model.d.ts#SEVERITY_LEVELS
 SHAPE_STALE_MS: dist/shape.d.ts#SHAPE_STALE_MS
+SLICES_MAX: dist/panel-data.d.ts#SLICES_MAX
+SNAPSHOT_DATA_MAX: dist/dashboard-manage.d.ts#SNAPSHOT_DATA_MAX
 SPAN_KINDS: dist/traces.d.ts#SPAN_KINDS
 SPAN_STATUS: dist/traces.d.ts#SPAN_STATUS
+SPECIAL_MATCHES: dist/field-options.d.ts#SPECIAL_MATCHES
 SavedView: dist/model.d.ts#SavedView
 Scope: dist/model.d.ts#Scope
 SeriesPoint: dist/model.d.ts#SeriesPoint
 SeriesResult: dist/model.d.ts#SeriesResult
 SeriesRow: dist/model.d.ts#SeriesRow
+SeriesStats: dist/model.d.ts#SeriesStats
 SeriesTable: dist/model.d.ts#SeriesTable
+ServiceGraphView: dist/service-graph.d.ts#ServiceGraphView
 ServiceRow: dist/model.d.ts#ServiceRow
 SeverityLevel: dist/model.d.ts#SeverityLevel
 ShapeAge: dist/shape.d.ts#ShapeAge
 ShapeRecord: dist/shape.d.ts#ShapeRecord
+ShapeRetired: dist/shape.d.ts#ShapeRetired
 ShapeService: dist/shape.d.ts#ShapeService
 ShapeState: dist/shape.d.ts#ShapeState
 ShapeVerdict: dist/shape.d.ts#ShapeVerdict
 SinkParams: dist/model.d.ts#SinkParams
 SinkQuery: dist/model.d.ts#SinkQuery
 SinkRoute: dist/model.d.ts#SinkRoute
+Slice: dist/panel-data.d.ts#Slice
+Snapshot: dist/dashboard-manage.d.ts#Snapshot
+SnapshotAnswer: dist/dashboard-manage.d.ts#SnapshotAnswer
+SnapshotInput: dist/dashboard-manage.d.ts#SnapshotInput
 SpanEvent: dist/traces.d.ts#SpanEvent
 SpanLink: dist/traces.d.ts#SpanLink
+SpanPlace: dist/correlations.d.ts#SpanPlace
 SpanRow: dist/traces.d.ts#SpanRow
+SpecialMatch: dist/field-options.d.ts#SpecialMatch
+StateRun: dist/panel-data.d.ts#StateRun
 TAB_IDS: dist/model.d.ts#TAB_IDS
+TAGS_MAX: dist/dashboard-manage.d.ts#TAGS_MAX
+TAG_RULE: dist/dashboard-manage.d.ts#TAG_RULE
 TAIL_CAP: dist/tail.d.ts#TAIL_CAP
 TAIL_POLL_MS: dist/tail.d.ts#TAIL_POLL_MS
 TRACEQL_EXAMPLES: dist/traceql.d.ts#TRACEQL_EXAMPLES
 TRACEQL_SPANS: dist/traceql.d.ts#TRACEQL_SPANS
 TRACE_LIMIT: dist/traces.d.ts#TRACE_LIMIT
+TRANSFORMS_MAX: dist/transformations.d.ts#TRANSFORMS_MAX
+TRANSFORM_FORMS: dist/panel-edit.d.ts#TRANSFORM_FORMS
+TRANSFORM_IDS: dist/transformations.d.ts#TRANSFORM_IDS
+TRANSFORM_TITLES: dist/transformations.d.ts#TRANSFORM_TITLES
 TabId: dist/model.d.ts#TabId
+TagCount: dist/dashboard-manage.d.ts#TagCount
+TagsRead: dist/dashboard-manage.d.ts#TagsRead
 Tail: dist/tail.d.ts#Tail
 TailFilter: dist/tail.d.ts#TailFilter
 TailMerge: dist/tail.d.ts#TailMerge
 TailOptions: dist/tail.d.ts#TailOptions
 TailState: dist/tail.d.ts#TailState
 TailTimers: dist/tail.d.ts#TailTimers
+TemplateScope: dist/data-links.d.ts#TemplateScope
 ThemeMode: dist/model.d.ts#ThemeMode
+Threshold: dist/panel-data.d.ts#Threshold
+ThresholdStep: dist/field-options.d.ts#ThresholdStep
+Thresholds: dist/field-options.d.ts#Thresholds
 TimeRange: dist/model.d.ts#TimeRange
+TooltipOptions: dist/field-options.d.ts#TooltipOptions
 TraceDetail: dist/traces.d.ts#TraceDetail
 TraceFilter: dist/traces.d.ts#TraceFilter
+TracePlace: dist/correlations.d.ts#TracePlace
 TraceRow: dist/traces.d.ts#TraceRow
 TraceqlFilter: dist/traceql.d.ts#TraceqlFilter
 TraceqlResult: dist/traceql.d.ts#TraceqlResult
 TraceqlRow: dist/traceql.d.ts#TraceqlRow
 TraceqlSpanRow: dist/traceql.d.ts#TraceqlSpanRow
+TransformId: dist/transformations.d.ts#TransformId
+TransformOptions: dist/transformations.d.ts#TransformOptions
+Transformation: dist/transformations.d.ts#Transformation
+TransformationsRead: dist/transformations.d.ts#TransformationsRead
+TransformedAnswer: dist/dashboard.d.ts#TransformedAnswer
+UTC_ZONE: dist/time-zone.d.ts#UTC_ZONE
+VARIABLE_KINDS: dist/variables.d.ts#VARIABLE_KINDS
+VARIABLE_NAME: dist/variables.d.ts#VARIABLE_NAME
+VARIABLE_VALUE: dist/variables.d.ts#VARIABLE_VALUE
+ValueDisplay: dist/field-options.d.ts#ValueDisplay
+ValueFormat: dist/variables.d.ts#ValueFormat
+ValueMapping: dist/field-options.d.ts#ValueMapping
+ValueName: dist/panel-data.d.ts#ValueName
+ValueState: dist/panel-data.d.ts#ValueState
+VariableFailure: dist/dashboard.d.ts#VariableFailure
+VariableKind: dist/variables.d.ts#VariableKind
+VariableQuery: dist/variables.d.ts#VariableQuery
+VariableRequest: dist/variables.d.ts#VariableRequest
+VariableState: dist/variables.d.ts#VariableState
+VariableValue: dist/variables.d.ts#VariableValue
+VariablesRead: dist/variables.d.ts#VariablesRead
 ViewLink: dist/link.d.ts#ViewLink
 VolumeBucket: dist/model.d.ts#VolumeBucket
 Waterfall: dist/traces.d.ts#Waterfall
 WaterfallRow: dist/traces.d.ts#WaterfallRow
+XY_SERIES_MAX: dist/panel-data.d.ts#XY_SERIES_MAX
+XySeries: dist/panel-data.d.ts#XySeries
+ZoneChoice: dist/time-zone.d.ts#ZoneChoice
+ZoneOption: dist/time-zone.d.ts#ZoneOption
 absoluteRange: dist/range.d.ts#absoluteRange
+adhocFilters: dist/variables.d.ts#adhocFilters
+agrees: dist/transformations.d.ts#agrees
+allPanels: dist/dashboard.d.ts#allPanels
+applyChanges: dist/dashboard-versions.d.ts#applyChanges
+applyFilters: dist/variables.d.ts#applyFilters
+applyTransformation: dist/transformations.d.ts#applyTransformation
 attributeEntries: dist/model.d.ts#attributeEntries
 attributeText: dist/model.d.ts#attributeText
+autoInterval: dist/variables.d.ts#autoInterval
 barRange: dist/model.d.ts#barRange
+binsOf: dist/panel-data.d.ts#binsOf
+browserZone: dist/time-zone.d.ts#browserZone
+builtinValues: dist/variables.d.ts#builtinValues
+calcValues: dist/transformations.d.ts#calcValues
+calendarRange: dist/range.d.ts#calendarRange
+callGraphOf: dist/panel-data.d.ts#callGraphOf
+cellsOf: dist/panel-data.d.ts#cellsOf
+changeStep: dist/panel-edit.d.ts#changeStep
+changeText: dist/dashboard-versions.d.ts#changeText
+changeType: dist/dashboard.d.ts#changeType
+chartEventParams: dist/chart-events.d.ts#chartEventParams
+checkQuery: dist/panel-query.d.ts#checkQuery
+cleanData: dist/dashboard-manage.d.ts#cleanData
+copyId: dist/repeat.d.ts#copyId
 countText: dist/model.d.ts#countText
+dashboardAlgebra: dist/dashboard-versions.d.ts#dashboardAlgebra
+dashboardOfSections: dist/dashboard.d.ts#dashboardOfSections
+dataLinksOf: dist/data-links.d.ts#dataLinksOf
+dayStart: dist/time-zone.d.ts#dayStart
+dependents: dist/variables.d.ts#dependents
+derivedLinks: dist/correlations.d.ts#derivedLinks
+diffDashboards: dist/dashboard-versions.d.ts#diffDashboards
+diffWords: dist/dashboard-versions.d.ts#diffWords
+displayValue: dist/field-options.d.ts#displayValue
+draftProblems: dist/chart-events.d.ts#draftProblems
+draftTags: dist/chart-events.d.ts#draftTags
 dragRange: dist/range.d.ts#dragRange
 durationText: dist/traces.d.ts#durationText
+edgeMiddle: dist/service-graph.d.ts#edgeMiddle
+edgePath: dist/service-graph.d.ts#edgePath
+editablePanel: dist/panel-edit.d.ts#editablePanel
+emptyDashboard: dist/dashboard-versions.d.ts#emptyDashboard
+errorShareText: dist/service-graph.d.ts#errorShareText
 eventPlace: dist/traces.d.ts#eventPlace
 eventTraceLinks: dist/event-links.d.ts#eventTraceLinks
 eventTraceql: dist/event-links.d.ts#eventTraceql
+exemplarCountText: dist/exemplars.d.ts#exemplarCountText
+exemplarMarks: dist/exemplars.d.ts#exemplarMarks
+exemplarParams: dist/exemplars.d.ts#exemplarParams
+exemplarText: dist/exemplars.d.ts#exemplarText
+expandRepeats: dist/repeat.d.ts#expandRepeats
+exploreView: dist/data-links.d.ts#exploreView
+extentOf: dist/panel-data.d.ts#extentOf
+fetchNoteWrite: dist/chart-events.d.ts#fetchNoteWrite
+fieldConfigOf: dist/field-options.d.ts#fieldConfigOf
+fieldDisplayName: dist/transformations.d.ts#fieldDisplayName
+fillTitle: dist/variables.d.ts#fillTitle
+fillValue: dist/variables.d.ts#fillValue
+fillValuesOf: dist/variables.d.ts#fillValuesOf
+fillVariables: dist/variables.d.ts#fillVariables
+filterMatchers: dist/variables.d.ts#filterMatchers
+filterOfText: dist/variables.d.ts#filterOfText
+filterText: dist/variables.d.ts#filterText
+fitValue: dist/variables.d.ts#fitValue
+folderPath: dist/dashboard-manage.d.ts#folderPath
+formInputs: dist/panel-edit.d.ts#formInputs
+formText: dist/panel-edit.d.ts#formText
+formValue: dist/panel-edit.d.ts#formValue
+formatPanelUnit: dist/field-options.d.ts#formatPanelUnit
+framesOfAnswer: dist/transformations.d.ts#framesOfAnswer
+framesToSeries: dist/transformations.d.ts#framesToSeries
+fromGrafana: dist/dashboard-grafana.d.ts#fromGrafana
+graphLayout: dist/service-graph.d.ts#graphLayout
+graphRangeClipped: dist/service-graph.d.ts#graphRangeClipped
+gridPosOf: dist/dashboard.d.ts#gridPosOf
+groupCards: dist/dashboard-manage.d.ts#groupCards
+heightOf: dist/dashboard.d.ts#heightOf
 histogramQueries: dist/metrics.d.ts#histogramQueries
+initialState: dist/variables.d.ts#initialState
+inlineOf: dist/panel-data.d.ts#inlineOf
 instantText: dist/range.d.ts#instantText
+intervalMs: dist/variables.d.ts#intervalMs
+intervalText: dist/dashboard-manage.d.ts#intervalText
+isDashboardChange: dist/dashboard-versions.d.ts#isDashboardChange
+isFilter: dist/variables.d.ts#isFilter
+isPanelType: dist/panel-types.d.ts#isPanelType
+isRow: dist/dashboard.d.ts#isRow
+isZoneChoice: dist/time-zone.d.ts#isZoneChoice
+kindColor: dist/chart-events.d.ts#kindColor
 labelNameOf: dist/labels.d.ts#labelNameOf
 labelParams: dist/labels.d.ts#labelParams
 labelSelector: dist/labels.d.ts#labelSelector
+legendOf: dist/field-options.d.ts#legendOf
 levelOf: dist/model.d.ts#levelOf
+levelOfColor: dist/field-options.d.ts#levelOfColor
+libraryUses: dist/dashboard-manage.d.ts#libraryUses
+linkLibrary: dist/dashboard-manage.d.ts#linkLibrary
 linkSearch: dist/link.d.ts#linkSearch
 linkTarget: dist/traces.d.ts#linkTarget
+linkText: dist/data-links.d.ts#linkText
 linkedTraces: dist/traces.d.ts#linkedTraces
+loadOrder: dist/variables.d.ts#loadOrder
+logFields: dist/data-links.d.ts#logFields
 logParams: dist/model.d.ts#logParams
+logSignalLink: dist/correlations.d.ts#logSignalLink
 logVolume: dist/model.d.ts#logVolume
 logqlParams: dist/model.d.ts#logqlParams
+makeSnapshot: dist/dashboard-manage.d.ts#makeSnapshot
+mappingFor: dist/field-options.d.ts#mappingFor
+markPlace: dist/exemplars.d.ts#markPlace
+markPlaces: dist/chart-events.d.ts#markPlaces
+markdownBlocks: dist/panel-data.d.ts#markdownBlocks
+matchesSearch: dist/dashboard-manage.d.ts#matchesSearch
 mergeTail: dist/tail.d.ts#mergeTail
 metricDetail: dist/metrics.d.ts#metricDetail
 metricNameParams: dist/metrics.d.ts#metricNameParams
 metricOfQuery: dist/metrics.d.ts#metricOfQuery
 metricQuery: dist/metrics.d.ts#metricQuery
 metricSelector: dist/metrics.d.ts#metricSelector
+moveItem: dist/panel-edit.d.ts#moveItem
+msOfNoteInput: dist/chart-events.d.ts#msOfNoteInput
+namesIn: dist/variables.d.ts#namesIn
+newTraceparent: dist/dashboard.d.ts#newTraceparent
+normalTags: dist/dashboard-manage.d.ts#normalTags
 notAfter: dist/range.d.ts#notAfter
+noteInputOf: dist/chart-events.d.ts#noteInputOf
+noteRequest: dist/chart-events.d.ts#noteRequest
+offsetText: dist/time-zone.d.ts#offsetText
+optionInputs: dist/panel-edit.d.ts#optionInputs
+optionNames: dist/panel-types.d.ts#optionNames
+optionsFor: dist/field-options.d.ts#optionsFor
+optionsOfAnswer: dist/variables.d.ts#optionsOfAnswer
+overrideApplies: dist/field-options.d.ts#overrideApplies
+panelAnswer: dist/dashboard.d.ts#panelAnswer
+panelFailure: dist/dashboard.d.ts#panelFailure
+panelLinksOf: dist/data-links.d.ts#panelLinksOf
+panelRequest: dist/dashboard.d.ts#panelRequest
+panelSeriesName: dist/panel-data.d.ts#panelSeriesName
+panelType: dist/panel-types.d.ts#panelType
+panelUnit: dist/field-options.d.ts#panelUnit
+paramsOfValue: dist/variables.d.ts#paramsOfValue
 parseInstant: dist/range.d.ts#parseInstant
+parseZoned: dist/time-zone.d.ts#parseZoned
 personChoices: dist/traces.d.ts#personChoices
 personText: dist/traces.d.ts#personText
+placePanels: dist/dashboard.d.ts#placePanels
+playlistOrder: dist/dashboard-manage.d.ts#playlistOrder
+playlistStepMs: dist/dashboard-manage.d.ts#playlistStepMs
 positionOf: dist/model.d.ts#positionOf
 problemOf: dist/model.d.ts#problemOf
 promqlParams: dist/metrics.d.ts#promqlParams
 promqlSeriesName: dist/metrics.d.ts#promqlSeriesName
 queryLogPage: dist/model.d.ts#queryLogPage
+queryOfGrafana: dist/dashboard-grafana.d.ts#queryOfGrafana
 queryPage: dist/model.d.ts#queryPage
 queryTracePage: dist/traces.d.ts#queryTracePage
 rangeOf: dist/model.d.ts#rangeOf
 rangeText: dist/range.d.ts#rangeText
+rateText: dist/service-graph.d.ts#rateText
+readCard: dist/dashboard-manage.d.ts#readCard
+readChartEvents: dist/chart-events.d.ts#readChartEvents
+readDashboard: dist/dashboard.d.ts#readDashboard
+readDashboardResult: dist/dashboard-versions.d.ts#readDashboardResult
+readExemplars: dist/exemplars.d.ts#readExemplars
+readFieldOptions: dist/field-options.d.ts#readFieldOptions
+readFolder: dist/dashboard-manage.d.ts#readFolder
 readLabelRows: dist/labels.d.ts#readLabelRows
 readLink: dist/link.d.ts#readLink
 readLogPage: dist/model.d.ts#readLogPage
@@ -141,30 +490,74 @@ readLogql: dist/model.d.ts#readLogql
 readLogqlLogs: dist/model.d.ts#readLogqlLogs
 readLogqlSeries: dist/model.d.ts#readLogqlSeries
 readLogs: dist/model.d.ts#readLogs
+readMappings: dist/field-options.d.ts#readMappings
 readMetricNames: dist/metrics.d.ts#readMetricNames
+readOverridesJson: dist/panel-edit.d.ts#readOverridesJson
 readPage: dist/model.d.ts#readPage
+readPanelJson: dist/panel-edit.d.ts#readPanelJson
+readPlaylist: dist/dashboard-manage.d.ts#readPlaylist
 readPromql: dist/metrics.d.ts#readPromql
 readResource: dist/model.d.ts#readResource
 readScope: dist/model.d.ts#readScope
 readSeries: dist/model.d.ts#readSeries
+readServiceGraph: dist/service-graph.d.ts#readServiceGraph
 readServices: dist/model.d.ts#readServices
 readShapeRecord: dist/shape.d.ts#readShapeRecord
+readSnapshot: dist/dashboard-manage.d.ts#readSnapshot
+readThresholds: dist/field-options.d.ts#readThresholds
 readTrace: dist/traces.d.ts#readTrace
 readTracePage: dist/traces.d.ts#readTracePage
 readTraceql: dist/traceql.d.ts#readTraceql
 readTraces: dist/traces.d.ts#readTraces
+readTransformations: dist/transformations.d.ts#readTransformations
+readVariableLink: dist/variables.d.ts#readVariableLink
+readVariables: dist/variables.d.ts#readVariables
+readVersion: dist/dashboard-versions.d.ts#readVersion
+recordAnswers: dist/dashboard-manage.d.ts#recordAnswers
+recordTrace: dist/correlations.d.ts#recordTrace
+reduceSeries: dist/panel-data.d.ts#reduceSeries
+reducerOf: dist/panel-data.d.ts#reducerOf
+refreshInterval: dist/refresh.d.ts#refreshInterval
+refreshMs: dist/refresh.d.ts#refreshMs
+repeatPanels: dist/repeat.d.ts#repeatPanels
+repeatValuesOf: dist/variables.d.ts#repeatValuesOf
+resolveLibrary: dist/dashboard-manage.d.ts#resolveLibrary
+resolveLink: dist/data-links.d.ts#resolveLink
+resolvePanel: dist/dashboard-manage.d.ts#resolvePanel
+resolveVariables: dist/variables.d.ts#resolveVariables
+resolveZone: dist/time-zone.d.ts#resolveZone
 resourceEntries: dist/model.d.ts#resourceEntries
+rowCount: dist/transformations.d.ts#rowCount
+runsOf: dist/panel-data.d.ts#runsOf
+safeHref: dist/panel-data.d.ts#safeHref
+safeUrl: dist/data-links.d.ts#safeUrl
+sampleChartEvents: dist/sample.d.ts#sampleChartEvents
+sampleDashboard: dist/sample-dashboard.d.ts#sampleDashboard
 sampleLogs: dist/sample.d.ts#sampleLogs
 sampleQuery: dist/sample.d.ts#sampleQuery
+sampleServiceGraph: dist/sample.d.ts#sampleServiceGraph
 sampleServices: dist/sample.d.ts#sampleServices
 sampleShapeRecord: dist/sample.d.ts#sampleShapeRecord
 sampleSpans: dist/sample.d.ts#sampleSpans
 sampleTraces: dist/sample.d.ts#sampleTraces
+scaleShare: dist/panel-data.d.ts#scaleShare
 scopeText: dist/model.d.ts#scopeText
+searchCards: dist/dashboard-manage.d.ts#searchCards
+sectionsOf: dist/dashboard.d.ts#sectionsOf
 selectedEntries: dist/traceql.d.ts#selectedEntries
+seriesLink: dist/correlations.d.ts#seriesLink
 seriesName: dist/model.d.ts#seriesName
+seriesService: dist/correlations.d.ts#seriesService
+seriesStats: dist/model.d.ts#seriesStats
 seriesTable: dist/model.d.ts#seriesTable
+seriesToFrames: dist/transformations.d.ts#seriesToFrames
+serviceGraphParams: dist/service-graph.d.ts#serviceGraphParams
+serviceOf: dist/variables.d.ts#serviceOf
 serviceParams: dist/model.d.ts#serviceParams
+setDefaults: dist/panel-edit.d.ts#setDefaults
+setOption: dist/panel-edit.d.ts#setOption
+setOverrides: dist/panel-edit.d.ts#setOverrides
+setTransformations: dist/panel-edit.d.ts#setTransformations
 severityName: dist/model.d.ts#severityName
 shapeAge: dist/shape.d.ts#shapeAge
 shapeLosses: dist/shape.d.ts#shapeLosses
@@ -172,34 +565,131 @@ shapeServices: dist/shape.d.ts#shapeServices
 shapeValueText: dist/shape.d.ts#shapeValueText
 shiftRange: dist/range.d.ts#shiftRange
 shortId: dist/traces.d.ts#shortId
+shownEvents: dist/chart-events.d.ts#shownEvents
+slicesOf: dist/panel-data.d.ts#slicesOf
+snapshotExpired: dist/dashboard-manage.d.ts#snapshotExpired
+snapshotQuery: dist/dashboard-manage.d.ts#snapshotQuery
+spanFields: dist/data-links.d.ts#spanFields
+spanLogsLink: dist/correlations.d.ts#spanLogsLink
 spanPerson: dist/traces.d.ts#spanPerson
 spanSetText: dist/traceql.d.ts#spanSetText
+spanSignalLink: dist/correlations.d.ts#spanSignalLink
+startDashboardRefresh: dist/dashboard.d.ts#startDashboardRefresh
+startRefresh: dist/refresh.d.ts#startRefresh
 startTail: dist/tail.d.ts#startTail
+stateOf: dist/panel-data.d.ts#stateOf
+staticOptions: dist/variables.d.ts#staticOptions
+stepOf: dist/panel-data.d.ts#stepOf
+tagCounts: dist/dashboard-manage.d.ts#tagCounts
 tailKey: dist/tail.d.ts#tailKey
 tailParams: dist/tail.d.ts#tailParams
+thinMarks: dist/exemplars.d.ts#thinMarks
+thresholdLevel: dist/panel-data.d.ts#thresholdLevel
+thresholdStep: dist/field-options.d.ts#thresholdStep
+thresholdsOf: dist/panel-data.d.ts#thresholdsOf
+timeAt: dist/chart-events.d.ts#timeAt
+toGrafana: dist/dashboard-grafana.d.ts#toGrafana
+toLibraryPanel: dist/dashboard-manage.d.ts#toLibraryPanel
+toggleRow: dist/dashboard.d.ts#toggleRow
+tooltipOf: dist/field-options.d.ts#tooltipOf
+tooltipOrder: dist/field-options.d.ts#tooltipOrder
+traceIdsOf: dist/dashboard.d.ts#traceIdsOf
+traceLogsLink: dist/correlations.d.ts#traceLogsLink
+traceLogsQuery: dist/correlations.d.ts#traceLogsQuery
 traceParams: dist/traces.d.ts#traceParams
 traceqlCountText: dist/traceql.d.ts#traceqlCountText
 traceqlParams: dist/traceql.d.ts#traceqlParams
+transformAnswer: dist/dashboard.d.ts#transformAnswer
+transformFrames: dist/transformations.d.ts#transformFrames
+unitOfQuery: dist/metrics.d.ts#unitOfQuery
+unlinkLibrary: dist/dashboard-manage.d.ts#unlinkLibrary
+updatePanel: dist/dashboard.d.ts#updatePanel
+urlWithKeys: dist/data-links.d.ts#urlWithKeys
+valueNamesOf: dist/panel-data.d.ts#valueNamesOf
+valueOfParams: dist/variables.d.ts#valueOfParams
 valueText: dist/model.d.ts#valueText
+variableFailure: dist/dashboard.d.ts#variableFailure
+variableProblems: dist/variables.d.ts#variableProblems
+variableQueryText: dist/variables.d.ts#variableQueryText
+variableRequest: dist/variables.d.ts#variableRequest
+versionList: dist/dashboard-versions.d.ts#versionList
 waterfall: dist/traces.d.ts#waterfall
+weekdayOf: dist/time-zone.d.ts#weekdayOf
+windowOf: dist/correlations.d.ts#windowOf
 withCursor: dist/model.d.ts#withCursor
 withLink: dist/link.d.ts#withLink
 withSelector: dist/labels.d.ts#withSelector
+withVariables: dist/dashboard.d.ts#withVariables
+writeVariableLink: dist/variables.d.ts#writeVariableLink
+xySeries: dist/panel-data.d.ts#xySeries
+zoneOptions: dist/time-zone.d.ts#zoneOptions
+zonedClock: dist/time-zone.d.ts#zonedClock
+zonedText: dist/time-zone.d.ts#zonedText
 zoomOut: dist/range.d.ts#zoomOut
 
 ## ./mount (dist/mount.d.ts): names
 
+type DataLink: dist/data-links.d.ts#DataLink
+type DerivedField: dist/correlations.d.ts#DerivedField
+type ExploreTemplate: dist/data-links.d.ts#ExploreTemplate
+type LinkOptions: dist/data-links.d.ts#LinkOptions
+type LinkTemplate: dist/data-links.d.ts#LinkTemplate
 MountOptions: dist/mount.d.ts#MountOptions
+type NoteRequest: dist/chart-events.d.ts#NoteRequest
+type NoteWrite: dist/chart-events.d.ts#NoteWrite
+type PaneLink: dist/link.d.ts#PaneLink
+type PanelLink: dist/data-links.d.ts#PanelLink
 type SinkParams: dist/model.d.ts#SinkParams
 type SinkQuery: dist/model.d.ts#SinkQuery
 type SinkRoute: dist/model.d.ts#SinkRoute
 type TabId: dist/model.d.ts#TabId
 type ThemeMode: dist/model.d.ts#ThemeMode
 type ViewLink: dist/link.d.ts#ViewLink
+fetchNoteWrite: dist/chart-events.d.ts#fetchNoteWrite
 mount: dist/mount.d.ts#mount
+
+## ./dashboards (dist/dashboards.d.ts): names
+
+type AdhocFilter: dist/variables.d.ts#AdhocFilter
+type Dashboard: dist/dashboard.d.ts#Dashboard
+type DashboardCard: dist/dashboard-manage.d.ts#DashboardCard
+type DashboardFolder: dist/dashboard-manage.d.ts#DashboardFolder
+type DashboardItem: dist/dashboard.d.ts#DashboardItem
+DashboardManagerPage: dist/dashboards.d.ts#DashboardManagerPage
+DashboardMountOptions: dist/dashboards.d.ts#DashboardMountOptions
+DashboardPage: dist/dashboards.d.ts#DashboardPage
+DashboardPageProps: dist/dashboards.d.ts#DashboardPageProps
+type DashboardPanel: dist/dashboard.d.ts#DashboardPanel
+type DashboardQuery: dist/dashboard.d.ts#DashboardQuery
+type DashboardRow: dist/dashboard.d.ts#DashboardRow
+type DashboardSave: dist/dashboard-store.d.ts#DashboardSave
+type DashboardStore: dist/dashboard-store.d.ts#DashboardStore
+type DashboardVariable: dist/variables.d.ts#DashboardVariable
+type LibraryPanel: dist/dashboard-manage.d.ts#LibraryPanel
+ManagerMountOptions: dist/dashboards.d.ts#ManagerMountOptions
+type PanelFailure: dist/dashboard.d.ts#PanelFailure
+type PanelTypeId: dist/panel-types.d.ts#PanelTypeId
+type Playlist: dist/dashboard-manage.d.ts#Playlist
+type PlaylistItem: dist/dashboard-manage.d.ts#PlaylistItem
+type QueryCall: dist/dashboard.d.ts#QueryCall
+type Snapshot: dist/dashboard-manage.d.ts#Snapshot
+type SnapshotAnswer: dist/dashboard-manage.d.ts#SnapshotAnswer
+type StoreCall: dist/dashboard-store.d.ts#StoreCall
+type StoreFailure: dist/dashboard-store.d.ts#StoreFailure
+type StoreOperation: dist/dashboard-store.d.ts#StoreOperation
+type StoredDashboard: dist/dashboard-store.d.ts#StoredDashboard
+type ThemeMode: dist/model.d.ts#ThemeMode
+type TimeRange: dist/model.d.ts#TimeRange
+type VariableFailure: dist/dashboard.d.ts#VariableFailure
+type VariableKind: dist/variables.d.ts#VariableKind
+type VariableValue: dist/variables.d.ts#VariableValue
+mount: dist/dashboards.d.ts#mount
+mountManager: dist/dashboards.d.ts#mountManager
+snapshotQuery: dist/dashboard-manage.d.ts#snapshotQuery
 
 ## ./catalog (dist/catalog/index.d.ts): names
 
+SINK_ALERTS_RECORD: dist/catalog/records.d.ts#SINK_ALERTS_RECORD
 SINK_EMIT_MESSAGE: dist/catalog/telemetry.d.ts#SINK_EMIT_MESSAGE
 SINK_FAULT_MESSAGE: dist/catalog/telemetry.d.ts#SINK_FAULT_MESSAGE
 SINK_LABELS: dist/catalog/props.d.ts#SINK_LABELS
@@ -218,6 +708,7 @@ SINK_ROWS_MESSAGE: dist/catalog/telemetry.d.ts#SINK_ROWS_MESSAGE
 SINK_TRACES_RECORD: dist/catalog/records.d.ts#SINK_TRACES_RECORD
 SINK_VIEWS: dist/catalog/props.d.ts#SINK_VIEWS
 SINK_VIEW_SCOPE: dist/catalog/telemetry.d.ts#SINK_VIEW_SCOPE
+type SinkAlertsProps: dist/catalog/props.d.ts#SinkAlertsProps
 SinkAttributes: dist/catalog/telemetry.d.ts#SinkAttributes
 type SinkCommonProps: dist/catalog/props.d.ts#SinkCommonProps
 SinkCounter: dist/catalog/telemetry.d.ts#SinkCounter
@@ -252,6 +743,7 @@ unreadableRows: dist/catalog/text.d.ts#unreadableRows
 SinkMount: dist/catalog/mount.d.ts#SinkMount
 SinkMountInput: dist/catalog/mount.d.ts#SinkMountInput
 SinkMounted: dist/catalog/mount.d.ts#SinkMounted
+mountSinkAlerts: dist/catalog/mount.d.ts#mountSinkAlerts
 mountSinkLogs: dist/catalog/mount.d.ts#mountSinkLogs
 mountSinkMetrics: dist/catalog/mount.d.ts#mountSinkMetrics
 mountSinkProfiles: dist/catalog/mount.d.ts#mountSinkProfiles
@@ -284,6 +776,9 @@ export interface SinkMounted<Props> {
     destroy(): void;
 }
 
+### dist/catalog/mount.d.ts#mountSinkAlerts
+export declare const mountSinkAlerts: SinkMount<"alerts">;
+
 ### dist/catalog/mount.d.ts#mountSinkLogs
 export declare const mountSinkLogs: SinkMount<"logs">;
 
@@ -308,6 +803,10 @@ export declare const SINK_PROP_NAMES: {
 
 ### dist/catalog/props.d.ts#SINK_VIEWS
 export declare const SINK_VIEWS: readonly TabId[];
+
+### dist/catalog/props.d.ts#SinkAlertsProps
+export interface SinkAlertsProps extends Omit<SinkCommonProps, "service"> {
+}
 
 ### dist/catalog/props.d.ts#SinkCommonProps
 export interface SinkCommonProps {
@@ -344,6 +843,7 @@ export interface SinkPropsOf {
     readonly traces: SinkTracesProps;
     readonly metrics: SinkMetricsProps;
     readonly profiles: SinkProfilesProps;
+    readonly alerts: SinkAlertsProps;
 }
 
 ### dist/catalog/props.d.ts#SinkStart
@@ -377,6 +877,124 @@ export declare const startOf: (view: TabId, props: unknown) => {
     readonly problems: readonly SinkPropProblem[];
 };
 
+### dist/catalog/records.d.ts#SINK_ALERTS_RECORD
+export declare const SINK_ALERTS_RECORD: {
+    readonly id: "sink.alerts";
+    readonly version: "1.0.0";
+    readonly kind: "table";
+    readonly places: readonly ["page"];
+    readonly title: "Alerts";
+    readonly hint: "The alert rules of the sink with the state of each instance, the firing rules first. It also has the silences and the state history of a time range.";
+    readonly icon: readonly ["M6 17h12", "M8 17v-6a4 4 0 0 1 8 0v6", "M12 5V3", "M11 20h2"];
+    readonly layer: "telemetry";
+    readonly order: 340;
+    readonly accepts: readonly [];
+    readonly props: {
+        readonly $schema: "https://json-schema.org/draft/2020-12/schema";
+        readonly type: "object";
+        readonly additionalProperties: false;
+        readonly properties: {
+            readonly label: {
+                readonly type: "string";
+                readonly minLength: 1;
+                readonly description: "The name of the view for a person who does not see it. It is also the title.";
+            };
+            readonly range: {
+                readonly enum: readonly ["5m", "15m", "30m", "1h", "3h", "6h", "12h", "24h", "2d", "7d", "30d"];
+                readonly description: "The time range of the state history, counted back from now. The default is 1h.";
+            };
+            readonly from: {
+                readonly type: "integer";
+                readonly minimum: 0;
+                readonly description: "The start of an absolute range, in milliseconds since the epoch. It needs `to`.";
+            };
+            readonly to: {
+                readonly type: "integer";
+                readonly minimum: 0;
+                readonly description: "The end of an absolute range, in milliseconds since the epoch. It needs `from`.";
+            };
+        };
+        readonly dependentRequired: {
+            readonly from: readonly ["to"];
+            readonly to: readonly ["from"];
+        };
+    };
+    readonly actions: readonly [{
+        readonly event: "pick";
+        readonly payload: {
+            readonly type: "object";
+            readonly additionalProperties: false;
+            readonly required: readonly ["traceId", "spanId", "from", "to"];
+            readonly properties: {
+                readonly traceId: {
+                    readonly type: readonly ["string", "null"];
+                    readonly description: "The id of the picked trace, or null.";
+                };
+                readonly spanId: {
+                    readonly type: readonly ["string", "null"];
+                    readonly description: "The id of the picked span, or null.";
+                };
+                readonly from: {
+                    readonly type: readonly ["integer", "null"];
+                    readonly description: "The start of the picked time range, in milliseconds since the epoch, or null.";
+                };
+                readonly to: {
+                    readonly type: readonly ["integer", "null"];
+                    readonly description: "The end of the picked time range, in milliseconds since the epoch, or null.";
+                };
+            };
+        };
+        readonly says: "A person chose a time range.";
+    }];
+    readonly module: {
+        readonly href: "/shared/otel-sink-ui/otel-sink-ui.js";
+        readonly export: "mountSinkAlerts";
+    };
+    readonly fits: readonly [{
+        readonly words: readonly ["alert", "alerts", "firing", "silence", "silences"];
+        readonly weight: 3;
+    }, {
+        readonly words: readonly ["rule", "rules", "threshold", "pending", "incident"];
+        readonly weight: 2;
+    }];
+    readonly preview: {
+        readonly props: {
+            readonly label: "The alerts of the sink";
+            readonly range: "6h";
+        };
+    };
+    readonly tests: {
+        readonly fit: readonly [{
+            readonly props: {};
+        }, {
+            readonly props: {
+                readonly range: "24h";
+            };
+        }, {
+            readonly props: {
+                readonly from: 1700000000000;
+                readonly to: 1700003600000;
+            };
+        }];
+        readonly misfit: readonly [{
+            readonly props: {
+                readonly range: "forever";
+            };
+            readonly field: "/props/range";
+        }, {
+            readonly props: {
+                readonly service: "api";
+            };
+            readonly field: "/props/service";
+        }, {
+            readonly props: {
+                readonly to: 5;
+            };
+            readonly field: "/props/from";
+        }];
+    };
+};
+
 ### dist/catalog/records.d.ts#SINK_LOGS_RECORD
 export declare const SINK_LOGS_RECORD: {
     readonly id: "sink.logs";
@@ -405,7 +1023,7 @@ export declare const SINK_LOGS_RECORD: {
                 readonly description: "The service whose telemetry the view shows. The default is all services.";
             };
             readonly range: {
-                readonly enum: readonly ["15m", "1h", "6h", "24h", "7d"];
+                readonly enum: readonly ["5m", "15m", "30m", "1h", "3h", "6h", "12h", "24h", "2d", "7d", "30d"];
                 readonly description: "The time range, counted back from now. The default is 1h.";
             };
             readonly from: {
@@ -558,7 +1176,7 @@ export declare const SINK_METRICS_RECORD: {
                 readonly description: "The service whose telemetry the view shows. The default is all services.";
             };
             readonly range: {
-                readonly enum: readonly ["15m", "1h", "6h", "24h", "7d"];
+                readonly enum: readonly ["5m", "15m", "30m", "1h", "3h", "6h", "12h", "24h", "2d", "7d", "30d"];
                 readonly description: "The time range, counted back from now. The default is 1h.";
             };
             readonly from: {
@@ -607,7 +1225,7 @@ export declare const SINK_METRICS_RECORD: {
                 };
             };
         };
-        readonly says: "A person chose a time range, for example with a drag over the chart.";
+        readonly says: "A person chose a time range, for example with a drag over the chart, or opened the trace of an exemplar.";
     }];
     readonly module: {
         readonly href: "/shared/otel-sink-ui/otel-sink-ui.js";
@@ -689,7 +1307,7 @@ export declare const SINK_PROFILES_RECORD: {
                 readonly description: "The service whose telemetry the view shows. The default is all services.";
             };
             readonly range: {
-                readonly enum: readonly ["15m", "1h", "6h", "24h", "7d"];
+                readonly enum: readonly ["5m", "15m", "30m", "1h", "3h", "6h", "12h", "24h", "2d", "7d", "30d"];
                 readonly description: "The time range, counted back from now. The default is 1h.";
             };
             readonly from: {
@@ -817,7 +1435,7 @@ export declare const SINK_TRACES_RECORD: {
                 readonly description: "The service whose telemetry the view shows. The default is all services.";
             };
             readonly range: {
-                readonly enum: readonly ["15m", "1h", "6h", "24h", "7d"];
+                readonly enum: readonly ["5m", "15m", "30m", "1h", "3h", "6h", "12h", "24h", "2d", "7d", "30d"];
                 readonly description: "The time range, counted back from now. The default is 1h.";
             };
             readonly from: {
@@ -836,8 +1454,8 @@ export declare const SINK_TRACES_RECORD: {
                 readonly description: "The TraceQL query. With it, the view opens the saved view TraceQL and runs it.";
             };
             readonly saved: {
-                readonly enum: readonly ["search", "traceql", "shape"];
-                readonly description: "The saved view: the search, the TraceQL view or the shape of the traces.";
+                readonly enum: readonly ["search", "traceql", "shape", "service-graph"];
+                readonly description: "The saved view: the search, the TraceQL view, the shape of the traces or the service graph.";
             };
             readonly trace: {
                 readonly type: "string";
@@ -939,7 +1557,7 @@ export declare const SINK_TRACES_RECORD: {
             readonly field: "/props/trace";
         }, {
             readonly props: {
-                readonly range: "30m";
+                readonly range: "45m";
             };
             readonly field: "/props/range";
         }, {
@@ -952,7 +1570,7 @@ export declare const SINK_TRACES_RECORD: {
 };
 
 ### dist/catalog/records.d.ts#SinkRecord
-export type SinkRecord = typeof SINK_LOGS_RECORD | typeof SINK_TRACES_RECORD | typeof SINK_METRICS_RECORD | typeof SINK_PROFILES_RECORD;
+export type SinkRecord = typeof SINK_LOGS_RECORD | typeof SINK_TRACES_RECORD | typeof SINK_METRICS_RECORD | typeof SINK_PROFILES_RECORD | typeof SINK_ALERTS_RECORD;
 
 ### dist/catalog/telemetry.d.ts#SINK_EMIT_MESSAGE
 export declare const SINK_EMIT_MESSAGE = "The host of the view threw on an event.";
@@ -1070,6 +1688,962 @@ export declare const dataText: (view: TabId, records: readonly QueryRecord[]) =>
 ### dist/catalog/text.d.ts#unreadableRows
 export declare const unreadableRows: (route: SinkRoute, answer: unknown) => number;
 
+### dist/chart-events.d.ts#CHART_EVENT_LIMIT
+export declare const CHART_EVENT_LIMIT = 500;
+
+### dist/chart-events.d.ts#ChartEvent
+export interface ChartEvent {
+    readonly id: number | null;
+    readonly kind: string;
+    readonly timeMs: number;
+    readonly timeEndMs: number | null;
+    readonly text: string;
+    readonly tags: readonly string[];
+    readonly service: string | null;
+    readonly url: string | null;
+    readonly traceId: string | null;
+    readonly login: string | null;
+}
+
+### dist/chart-events.d.ts#ChartEventFilter
+export interface ChartEventFilter {
+    readonly range: TimeRange;
+    readonly service?: string | undefined;
+    readonly names?: readonly string[] | undefined;
+}
+
+### dist/chart-events.d.ts#ChartEvents
+export interface ChartEvents {
+    readonly events: readonly ChartEvent[];
+    readonly kinds: readonly KindCount[];
+    readonly truncated: boolean;
+}
+
+### dist/chart-events.d.ts#KindCount
+export interface KindCount {
+    readonly kind: string;
+    readonly count: number;
+}
+
+### dist/chart-events.d.ts#MarkPlace
+export interface MarkPlace {
+    readonly event: ChartEvent;
+    readonly left: number;
+    readonly width: number;
+}
+
+### dist/chart-events.d.ts#NOTE_KIND
+export declare const NOTE_KIND = "note";
+
+### dist/chart-events.d.ts#NoteDraft
+export interface NoteDraft {
+    readonly timeMs: number;
+    readonly timeEndMs?: number | undefined;
+    readonly text: string;
+    readonly tags: string;
+}
+
+### dist/chart-events.d.ts#NoteRequest
+export interface NoteRequest {
+    readonly method: "POST" | "PUT" | "DELETE";
+    readonly path: string;
+    readonly body?: {
+        readonly time: number;
+        readonly timeEnd: number | null;
+        readonly text: string;
+        readonly tags: readonly string[];
+    } | undefined;
+}
+
+### dist/chart-events.d.ts#NoteWrite
+export type NoteWrite = (request: NoteRequest) => Promise<unknown>;
+
+### dist/chart-events.d.ts#chartEventParams
+export declare const chartEventParams: (filter: ChartEventFilter) => SinkParams;
+
+### dist/chart-events.d.ts#draftProblems
+export declare const draftProblems: (draft: NoteDraft) => string[];
+
+### dist/chart-events.d.ts#draftTags
+export declare const draftTags: (tags: string) => string[];
+
+### dist/chart-events.d.ts#fetchNoteWrite
+export declare const fetchNoteWrite: (base: string, send?: typeof fetch) => NoteWrite;
+
+### dist/chart-events.d.ts#kindColor
+export declare const kindColor: (kind: string) => string;
+
+### dist/chart-events.d.ts#markPlaces
+export declare const markPlaces: (events: readonly ChartEvent[], range: TimeRange, width: number) => MarkPlace[];
+
+### dist/chart-events.d.ts#msOfNoteInput
+export declare const msOfNoteInput: (value: string, zone?: ZoneChoice) => number;
+
+### dist/chart-events.d.ts#noteInputOf
+export declare const noteInputOf: (ms: number, zone?: ZoneChoice) => string;
+
+### dist/chart-events.d.ts#noteRequest
+export declare const noteRequest: (id: number | null, draft: NoteDraft | null) => NoteRequest;
+
+### dist/chart-events.d.ts#readChartEvents
+export declare const readChartEvents: (answer: unknown) => ChartEvents | undefined;
+
+### dist/chart-events.d.ts#shownEvents
+export declare const shownEvents: (events: readonly ChartEvent[], hidden: ReadonlySet<string>) => ChartEvent[];
+
+### dist/chart-events.d.ts#timeAt
+export declare const timeAt: (range: TimeRange, width: number, x: number) => number;
+
+### dist/correlations.d.ts#CORRELATIONS
+export declare const CORRELATIONS: readonly Correlation[];
+
+### dist/correlations.d.ts#CORRELATION_WINDOW_MS
+export declare const CORRELATION_WINDOW_MS = 60000;
+
+### dist/correlations.d.ts#Correlation
+export interface Correlation {
+    readonly from: TabId;
+    readonly to: TabId;
+    readonly key: CorrelationKey;
+    readonly state: "works" | "missing";
+    readonly note: string;
+}
+
+### dist/correlations.d.ts#CorrelationKey
+export type CorrelationKey = "trace id" | "service and time" | "exemplar" | "span id on sample" | "derived field";
+
+### dist/correlations.d.ts#DEFAULT_DERIVED_FIELDS
+export declare const DEFAULT_DERIVED_FIELDS: readonly DerivedField[];
+
+### dist/correlations.d.ts#DERIVED_LINK_LIMIT
+export declare const DERIVED_LINK_LIMIT = 20;
+
+### dist/correlations.d.ts#DERIVED_TEXT_LIMIT
+export declare const DERIVED_TEXT_LIMIT = 10000;
+
+### dist/correlations.d.ts#DerivedField
+export interface DerivedField {
+    readonly name: string;
+    readonly pattern: string;
+    readonly trace?: boolean | undefined;
+    readonly url?: string | undefined;
+}
+
+### dist/correlations.d.ts#DerivedLink
+export interface DerivedLink {
+    readonly name: string;
+    readonly value: string;
+    readonly trace?: string;
+    readonly href?: string;
+}
+
+### dist/correlations.d.ts#SpanPlace
+export interface SpanPlace {
+    readonly traceId: string;
+    readonly spanId: string;
+    readonly service: string;
+    readonly startMs: number;
+    readonly durationMs: number;
+}
+
+### dist/correlations.d.ts#TracePlace
+export interface TracePlace {
+    readonly traceId: string;
+    readonly startMs: number;
+    readonly durationMs: number;
+}
+
+### dist/correlations.d.ts#derivedLinks
+export declare const derivedLinks: (text: string, fields?: readonly DerivedField[]) => readonly DerivedLink[];
+
+### dist/correlations.d.ts#logSignalLink
+export declare const logSignalLink: (row: Pick<LogRow, "service" | "timeMs">, tab: "metrics" | "profiles") => ViewLink;
+
+### dist/correlations.d.ts#recordTrace
+export declare const recordTrace: (row: Pick<LogRow, "traceId" | "body">, fields?: readonly DerivedField[]) => string | undefined;
+
+### dist/correlations.d.ts#seriesLink
+export declare const seriesLink: (series: SeriesRow, stepMs: number, pageService: string, tab: "traces" | "logs") => ViewLink | undefined;
+
+### dist/correlations.d.ts#seriesService
+export declare const seriesService: (labels: Readonly<Record<string, string>>, fallback?: string) => string;
+
+### dist/correlations.d.ts#spanLogsLink
+export declare const spanLogsLink: (span: SpanPlace) => ViewLink;
+
+### dist/correlations.d.ts#spanSignalLink
+export declare const spanSignalLink: (span: SpanPlace, tab: "metrics" | "profiles") => ViewLink;
+
+### dist/correlations.d.ts#traceLogsLink
+export declare const traceLogsLink: (trace: TracePlace) => ViewLink;
+
+### dist/correlations.d.ts#traceLogsQuery
+export declare const traceLogsQuery: (traceId: string, service?: string) => string;
+
+### dist/correlations.d.ts#windowOf
+export declare const windowOf: (fromMs: number, toMs: number, marginMs?: number) => {
+    readonly from: number;
+    readonly to: number;
+};
+
+### dist/dashboard-grafana.d.ts#GRAFANA_SCHEMA_VERSION
+export declare const GRAFANA_SCHEMA_VERSION = 39;
+
+### dist/dashboard-grafana.d.ts#GRAFANA_TYPE_ALIASES
+export declare const GRAFANA_TYPE_ALIASES: Readonly<Record<string, PanelTypeId>>;
+
+### dist/dashboard-grafana.d.ts#GrafanaExportOptions
+export interface GrafanaExportOptions {
+    readonly uid?: string | undefined;
+    readonly tags?: readonly string[] | undefined;
+    readonly range?: string | undefined;
+    readonly version?: number | undefined;
+    readonly library?: readonly LibraryPanel[] | undefined;
+}
+
+### dist/dashboard-grafana.d.ts#GrafanaImport
+export interface GrafanaImport {
+    readonly dashboard: Dashboard;
+    readonly uid?: string | undefined;
+    readonly tags: readonly string[];
+    readonly range?: string | undefined;
+    readonly library: readonly LibraryPanel[];
+    readonly report: readonly string[];
+}
+
+### dist/dashboard-grafana.d.ts#fromGrafana
+export declare const fromGrafana: (data: unknown) => GrafanaImport | {
+    readonly problem: string;
+};
+
+### dist/dashboard-grafana.d.ts#queryOfGrafana
+export declare const queryOfGrafana: (query: string) => {
+    readonly text: string;
+    readonly changed: readonly string[];
+};
+
+### dist/dashboard-grafana.d.ts#toGrafana
+export declare const toGrafana: (dashboard: Dashboard, options?: GrafanaExportOptions) => Record<string, unknown>;
+
+### dist/dashboard-manage.d.ts#AnswerRecorder
+export interface AnswerRecorder {
+    readonly query: DashboardQuery;
+    readonly answers: () => Readonly<Record<string, SnapshotAnswer>>;
+}
+
+### dist/dashboard-manage.d.ts#CardGroup
+export interface CardGroup {
+    readonly id: string;
+    readonly title: string;
+    readonly cards: readonly DashboardCard[];
+}
+
+### dist/dashboard-manage.d.ts#DashboardCard
+export interface DashboardCard {
+    readonly uid: string;
+    readonly title: string;
+    readonly tags: readonly string[];
+    readonly folder?: string | undefined;
+    readonly starred: boolean;
+    readonly updatedMs?: number | undefined;
+}
+
+### dist/dashboard-manage.d.ts#DashboardFolder
+export interface DashboardFolder {
+    readonly uid: string;
+    readonly title: string;
+    readonly parent?: string | undefined;
+}
+
+### dist/dashboard-manage.d.ts#DashboardSearch
+export interface DashboardSearch {
+    readonly text?: string | undefined;
+    readonly tags?: readonly string[] | undefined;
+    readonly starred?: boolean | undefined;
+    readonly folder?: string | undefined;
+}
+
+### dist/dashboard-manage.d.ts#GENERAL_FOLDER
+export declare const GENERAL_FOLDER = "general";
+
+### dist/dashboard-manage.d.ts#LibraryPanel
+export interface LibraryPanel {
+    readonly uid: string;
+    readonly name: string;
+    readonly model: Omit<DashboardPanel, "id" | "gridPos" | "libraryPanel">;
+    readonly version: number;
+}
+
+### dist/dashboard-manage.d.ts#PLAYLIST_MIN_MS
+export declare const PLAYLIST_MIN_MS = 10000;
+
+### dist/dashboard-manage.d.ts#Playlist
+export interface Playlist {
+    readonly uid: string;
+    readonly name: string;
+    readonly interval: string;
+    readonly items: readonly PlaylistItem[];
+}
+
+### dist/dashboard-manage.d.ts#PlaylistItem
+export interface PlaylistItem {
+    readonly type: "dashboard_by_uid" | "dashboard_by_tag";
+    readonly value: string;
+}
+
+### dist/dashboard-manage.d.ts#SNAPSHOT_DATA_MAX
+export declare const SNAPSHOT_DATA_MAX: number;
+
+### dist/dashboard-manage.d.ts#Snapshot
+export interface Snapshot {
+    readonly dashboard: Dashboard;
+    readonly range: {
+        readonly fromMs: number;
+        readonly toMs: number;
+    };
+    readonly atMs: number;
+    readonly expiresMs?: number | undefined;
+    readonly answers: Readonly<Record<string, SnapshotAnswer>>;
+}
+
+### dist/dashboard-manage.d.ts#SnapshotAnswer
+export interface SnapshotAnswer {
+    readonly route: SinkRoute;
+    readonly params: SinkParams;
+    readonly answer: unknown;
+}
+
+### dist/dashboard-manage.d.ts#SnapshotInput
+export interface SnapshotInput {
+    readonly dashboard: Dashboard;
+    readonly range: {
+        readonly fromMs: number;
+        readonly toMs: number;
+    };
+    readonly answers: Readonly<Record<string, SnapshotAnswer>>;
+    readonly atMs: number;
+    readonly lifeMs?: number | undefined;
+}
+
+### dist/dashboard-manage.d.ts#TAGS_MAX
+export declare const TAGS_MAX = 20;
+
+### dist/dashboard-manage.d.ts#TAG_RULE
+export declare const TAG_RULE: RegExp;
+
+### dist/dashboard-manage.d.ts#TagCount
+export interface TagCount {
+    readonly tag: string;
+    readonly count: number;
+}
+
+### dist/dashboard-manage.d.ts#TagsRead
+export type TagsRead = {
+    readonly tags: readonly string[];
+} | {
+    readonly problem: string;
+};
+
+### dist/dashboard-manage.d.ts#cleanData
+export declare const cleanData: (value: unknown, depth?: number) => unknown;
+
+### dist/dashboard-manage.d.ts#folderPath
+export declare const folderPath: (uid: string | undefined, folders: readonly DashboardFolder[]) => DashboardFolder[];
+
+### dist/dashboard-manage.d.ts#groupCards
+export declare const groupCards: (cards: readonly DashboardCard[], folders: readonly DashboardFolder[]) => CardGroup[];
+
+### dist/dashboard-manage.d.ts#intervalText
+export declare const intervalText: (ms: number) => string;
+
+### dist/dashboard-manage.d.ts#libraryUses
+export declare const libraryUses: (dashboards: readonly Dashboard[]) => Map<string, number>;
+
+### dist/dashboard-manage.d.ts#linkLibrary
+export declare const linkLibrary: (panel: DashboardPanel, library: Pick<LibraryPanel, "uid" | "name">) => DashboardPanel;
+
+### dist/dashboard-manage.d.ts#makeSnapshot
+export declare const makeSnapshot: (input: SnapshotInput) => Snapshot | {
+    readonly problem: string;
+};
+
+### dist/dashboard-manage.d.ts#matchesSearch
+export declare const matchesSearch: (card: DashboardCard, search: DashboardSearch, folders?: readonly DashboardFolder[]) => boolean;
+
+### dist/dashboard-manage.d.ts#normalTags
+export declare const normalTags: (tags: readonly string[]) => TagsRead;
+
+### dist/dashboard-manage.d.ts#playlistOrder
+export declare const playlistOrder: (playlist: Playlist, cards: readonly DashboardCard[]) => string[];
+
+### dist/dashboard-manage.d.ts#playlistStepMs
+export declare const playlistStepMs: (playlist: Playlist) => number;
+
+### dist/dashboard-manage.d.ts#readCard
+export declare const readCard: (value: unknown) => DashboardCard | undefined;
+
+### dist/dashboard-manage.d.ts#readFolder
+export declare const readFolder: (value: unknown) => DashboardFolder | undefined;
+
+### dist/dashboard-manage.d.ts#readPlaylist
+export declare const readPlaylist: (value: unknown) => Playlist | undefined;
+
+### dist/dashboard-manage.d.ts#readSnapshot
+export declare const readSnapshot: (value: unknown) => Snapshot | undefined;
+
+### dist/dashboard-manage.d.ts#recordAnswers
+export declare const recordAnswers: (query: DashboardQuery) => AnswerRecorder;
+
+### dist/dashboard-manage.d.ts#resolveLibrary
+export declare const resolveLibrary: (dashboard: Dashboard, library: readonly LibraryPanel[]) => Dashboard;
+
+### dist/dashboard-manage.d.ts#resolvePanel
+export declare const resolvePanel: (panel: DashboardPanel, byUid: ReadonlyMap<string, LibraryPanel>) => DashboardPanel;
+
+### dist/dashboard-manage.d.ts#searchCards
+export declare const searchCards: (cards: readonly DashboardCard[], search: DashboardSearch, folders?: readonly DashboardFolder[]) => DashboardCard[];
+
+### dist/dashboard-manage.d.ts#snapshotExpired
+export declare const snapshotExpired: (snapshot: Pick<Snapshot, "expiresMs">, nowMs: number) => boolean;
+
+### dist/dashboard-manage.d.ts#snapshotQuery
+export declare const snapshotQuery: (snapshot: Snapshot) => DashboardQuery;
+
+### dist/dashboard-manage.d.ts#tagCounts
+export declare const tagCounts: (cards: readonly {
+    readonly tags: readonly string[];
+}[]) => TagCount[];
+
+### dist/dashboard-manage.d.ts#toLibraryPanel
+export declare const toLibraryPanel: (panel: DashboardPanel, uid: string, name: string, version?: number) => LibraryPanel;
+
+### dist/dashboard-manage.d.ts#unlinkLibrary
+export declare const unlinkLibrary: (panel: DashboardPanel) => DashboardPanel;
+
+### dist/dashboard-store.d.ts#DashboardSave
+export interface DashboardSave {
+    readonly uid?: string | undefined;
+    readonly dashboard: Dashboard;
+    readonly tags: readonly string[];
+    readonly folder?: string | undefined;
+    readonly version?: number | undefined;
+    readonly message?: string | undefined;
+    readonly restored?: number | undefined;
+}
+
+### dist/dashboard-store.d.ts#DashboardStore
+export interface DashboardStore {
+    readonly list: (call: StoreCall) => Promise<readonly unknown[]>;
+    readonly load: (uid: string, call: StoreCall) => Promise<StoredDashboard>;
+    readonly save: (save: DashboardSave, call: StoreCall) => Promise<{
+        readonly uid: string;
+        readonly version: number;
+    }>;
+    readonly folders?: ((call: StoreCall) => Promise<readonly unknown[]>) | undefined;
+    readonly saveFolder?: ((folder: {
+        readonly title: string;
+        readonly parent?: string | undefined;
+    }, call: StoreCall) => Promise<DashboardFolder>) | undefined;
+    readonly star?: ((uid: string, starred: boolean, call: StoreCall) => Promise<void>) | undefined;
+    readonly versions?: ((uid: string, call: StoreCall) => Promise<readonly unknown[]>) | undefined;
+    readonly version?: ((uid: string, version: number, call: StoreCall) => Promise<unknown>) | undefined;
+    readonly libraryPanels?: ((call: StoreCall) => Promise<readonly LibraryPanel[]>) | undefined;
+    readonly saveLibraryPanel?: ((panel: LibraryPanel, call: StoreCall) => Promise<void>) | undefined;
+    readonly playlists?: ((call: StoreCall) => Promise<readonly unknown[]>) | undefined;
+    readonly saveSnapshot?: ((snapshot: Snapshot, call: StoreCall) => Promise<{
+        readonly url: string;
+    }>) | undefined;
+}
+
+### dist/dashboard-store.d.ts#StoreCall
+export interface StoreCall {
+    readonly traceparent: string;
+    readonly operation: StoreOperation;
+}
+
+### dist/dashboard-store.d.ts#StoreFailure
+export interface StoreFailure {
+    readonly kind: "store-failure";
+    readonly operation: StoreOperation;
+    readonly message: string;
+    readonly traceId: string;
+    readonly spanId: string;
+    readonly atMs: number;
+}
+
+### dist/dashboard-store.d.ts#StoreOperation
+export type StoreOperation = "list" | "folders" | "saveFolder" | "load" | "save" | "star" | "versions" | "version" | "libraryPanels" | "saveLibraryPanel" | "playlists" | "saveSnapshot";
+
+### dist/dashboard-store.d.ts#StoredDashboard
+export interface StoredDashboard {
+    readonly uid: string;
+    readonly version: number;
+    readonly dashboard: unknown;
+    readonly tags?: readonly string[] | undefined;
+    readonly folder?: string | undefined;
+}
+
+### dist/dashboard-versions.d.ts#ChangeProblem
+export interface ChangeProblem {
+    readonly index: number;
+    readonly text: string;
+}
+
+### dist/dashboard-versions.d.ts#DashboardAlgebra
+export interface DashboardAlgebra {
+    readonly empty: () => Dashboard;
+    readonly diff: (before: Dashboard, after: Dashboard) => readonly DashboardChange[];
+    readonly apply: (doc: Dashboard, changes: readonly DashboardChange[]) => Result<Dashboard, readonly ChangeProblem[]>;
+    readonly read: (data: unknown) => Result<Dashboard, readonly ChangeProblem[]>;
+    readonly changeText: (change: DashboardChange, before: Dashboard) => string;
+    readonly problemText: (problem: ChangeProblem) => string;
+    readonly isChange: (value: unknown) => boolean;
+}
+
+### dist/dashboard-versions.d.ts#DashboardChange
+export type DashboardChange =
+{
+    readonly op: "title";
+    readonly value: string;
+}
+ | {
+    readonly op: "refresh";
+    readonly value: number;
+}
+ | {
+    readonly op: "variable";
+    readonly name: string;
+    readonly value?: string | undefined;
+}
+ | {
+    readonly op: "templating";
+    readonly value: readonly DashboardVariable[];
+}
+ | {
+    readonly op: "item";
+    readonly id: string;
+    readonly value?: DashboardItem | undefined;
+}
+ | {
+    readonly op: "order";
+    readonly ids: readonly string[];
+};
+
+### dist/dashboard-versions.d.ts#DashboardVersion
+export interface DashboardVersion {
+    readonly version: number;
+    readonly atMs: number;
+    readonly by: string;
+    readonly message?: string | undefined;
+    readonly restored?: number | undefined;
+}
+
+### dist/dashboard-versions.d.ts#applyChanges
+export declare const applyChanges: (doc: Dashboard, changes: readonly DashboardChange[]) => Result<Dashboard, readonly ChangeProblem[]>;
+
+### dist/dashboard-versions.d.ts#changeText
+export declare const changeText: (change: DashboardChange, before: Dashboard) => string;
+
+### dist/dashboard-versions.d.ts#dashboardAlgebra
+export declare const dashboardAlgebra: DashboardAlgebra;
+
+### dist/dashboard-versions.d.ts#diffDashboards
+export declare const diffDashboards: (before: Dashboard, after: Dashboard) => DashboardChange[];
+
+### dist/dashboard-versions.d.ts#diffWords
+export declare const diffWords: (before: Dashboard, after: Dashboard) => string[];
+
+### dist/dashboard-versions.d.ts#emptyDashboard
+export declare const emptyDashboard: () => Dashboard;
+
+### dist/dashboard-versions.d.ts#isDashboardChange
+export declare const isDashboardChange: (value: unknown) => value is DashboardChange;
+
+### dist/dashboard-versions.d.ts#readDashboardResult
+export declare const readDashboardResult: (data: unknown) => Result<Dashboard, readonly ChangeProblem[]>;
+
+### dist/dashboard-versions.d.ts#readVersion
+export declare const readVersion: (value: unknown) => DashboardVersion | undefined;
+
+### dist/dashboard-versions.d.ts#versionList
+export declare const versionList: (values: readonly unknown[]) => DashboardVersion[];
+
+### dist/dashboard.d.ts#Dashboard
+export interface Dashboard {
+    readonly title: string;
+    readonly panels: readonly DashboardItem[];
+    readonly variables: Readonly<Record<string, string>>;
+    readonly templating?: readonly DashboardVariable[] | undefined;
+    readonly refreshMs: number;
+}
+
+### dist/dashboard.d.ts#DashboardItem
+export type DashboardItem = DashboardPanel | DashboardRow;
+
+### dist/dashboard.d.ts#DashboardPanel
+export interface DashboardPanel {
+    readonly id: string;
+    readonly type: PanelTypeId;
+    readonly title: string;
+    readonly description?: string | undefined;
+    readonly gridPos: GridPos;
+    readonly query?: PanelQuery | undefined;
+    readonly options: Readonly<Record<string, unknown>>;
+    readonly fieldConfig?: FieldConfig | undefined;
+    readonly transformations?: readonly Transformation[] | undefined;
+    readonly repeat?: string | undefined;
+    readonly repeatDirection?: "h" | "v" | undefined;
+    readonly maxPerRow?: number | undefined;
+    readonly scopedVars?: Readonly<Record<string, string>> | undefined;
+    readonly repeatOf?: string | undefined;
+    readonly libraryPanel?: LibraryPanelRef | undefined;
+}
+
+### dist/dashboard.d.ts#DashboardQuery
+export type DashboardQuery = (route: SinkRoute, params: SinkParams, call: QueryCall) => Promise<unknown>;
+
+### dist/dashboard.d.ts#DashboardRead
+export interface DashboardRead {
+    readonly dashboard: Dashboard;
+    readonly problems: readonly string[];
+}
+
+### dist/dashboard.d.ts#DashboardRefreshOptions
+export interface DashboardRefreshOptions {
+    readonly everyMs: number;
+    readonly clock: Clock;
+    readonly busy: () => boolean;
+    readonly hidden: () => boolean;
+    readonly refresh: () => void;
+}
+
+### dist/dashboard.d.ts#DashboardRow
+export interface DashboardRow {
+    readonly type: "row";
+    readonly id: string;
+    readonly title: string;
+    readonly y: number;
+    readonly collapsed: boolean;
+    readonly panels: readonly DashboardPanel[];
+    readonly repeat?: string | undefined;
+    readonly scopedVars?: Readonly<Record<string, string>> | undefined;
+    readonly repeatOf?: string | undefined;
+}
+
+### dist/dashboard.d.ts#DashboardSection
+export interface DashboardSection {
+    readonly row: DashboardRow | undefined;
+    readonly panels: readonly DashboardPanel[];
+    readonly height: number;
+}
+
+### dist/dashboard.d.ts#GRID_COLUMNS
+export declare const GRID_COLUMNS = 24;
+
+### dist/dashboard.d.ts#GRID_UNIT_PX
+export declare const GRID_UNIT_PX = 30;
+
+### dist/dashboard.d.ts#GridPos
+export interface GridPos {
+    readonly x: number;
+    readonly y: number;
+    readonly w: number;
+    readonly h: number;
+}
+
+### dist/dashboard.d.ts#LibraryPanelRef
+export interface LibraryPanelRef {
+    readonly uid: string;
+    readonly name: string;
+}
+
+### dist/dashboard.d.ts#PANELS_MAX
+export declare const PANELS_MAX = 200;
+
+### dist/dashboard.d.ts#PanelAnswer
+export type PanelAnswer = {
+    readonly kind: "series";
+    readonly result: SeriesResult;
+} | {
+    readonly kind: "logs";
+    readonly rows: readonly LogRow[];
+} | {
+    readonly kind: "traces";
+    readonly rows: readonly TraceRow[];
+} | {
+    readonly kind: "flame";
+    readonly graph: FlameGraph | undefined;
+} | {
+    readonly kind: "none";
+};
+
+### dist/dashboard.d.ts#PanelFailure
+export interface PanelFailure {
+    readonly kind: "panel-failure";
+    readonly panel: string;
+    readonly title: string;
+    readonly type: PanelTypeId;
+    readonly stage: "read" | "draw";
+    readonly route: SinkRoute | undefined;
+    readonly message: string;
+    readonly position: number | undefined;
+    readonly traceId: string;
+    readonly spanId: string;
+    readonly atMs: number;
+}
+
+### dist/dashboard.d.ts#PanelQuery
+export interface PanelQuery {
+    readonly lang: QueryLang;
+    readonly text: string;
+}
+
+### dist/dashboard.d.ts#PanelRequest
+export interface PanelRequest {
+    readonly route: SinkRoute;
+    readonly params: SinkParams;
+}
+
+### dist/dashboard.d.ts#QueryCall
+export interface QueryCall {
+    readonly traceparent: string;
+    readonly panel: string;
+}
+
+### dist/dashboard.d.ts#Refresh
+export interface Refresh {
+    readonly shown: () => void;
+    readonly stop: () => void;
+    readonly counts: () => {
+        readonly refreshes: number;
+        readonly busy: number;
+        readonly hidden: number;
+    };
+}
+
+### dist/dashboard.d.ts#TransformedAnswer
+export interface TransformedAnswer {
+    readonly answer: PanelAnswer;
+    readonly frames: readonly PanelFrame[] | undefined;
+}
+
+### dist/dashboard.d.ts#VariableFailure
+export interface VariableFailure {
+    readonly kind: "variable-failure";
+    readonly variable: string;
+    readonly route: SinkRoute;
+    readonly message: string;
+    readonly position: number | undefined;
+    readonly traceId: string;
+    readonly spanId: string;
+    readonly atMs: number;
+}
+
+### dist/dashboard.d.ts#allPanels
+export declare const allPanels: (dashboard: Dashboard) => DashboardPanel[];
+
+### dist/dashboard.d.ts#changeType
+export declare const changeType: (panel: DashboardPanel, type: PanelTypeId) => DashboardPanel;
+
+### dist/dashboard.d.ts#dashboardOfSections
+export declare const dashboardOfSections: (base: Dashboard, sections: readonly DashboardSection[]) => Dashboard;
+
+### dist/dashboard.d.ts#gridPosOf
+export declare const gridPosOf: (value: unknown) => GridPos;
+
+### dist/dashboard.d.ts#heightOf
+export declare const heightOf: (panels: readonly DashboardPanel[]) => number;
+
+### dist/dashboard.d.ts#isRow
+export declare const isRow: (item: DashboardItem) => item is DashboardRow;
+
+### dist/dashboard.d.ts#newTraceparent
+export declare const newTraceparent: (random?: (bytes: Uint8Array<ArrayBuffer>) => Uint8Array) => string;
+
+### dist/dashboard.d.ts#panelAnswer
+export declare const panelAnswer: (type: PanelTypeId, request: PanelRequest | undefined, answer: unknown) => PanelAnswer;
+
+### dist/dashboard.d.ts#panelFailure
+export declare const panelFailure: (panel: DashboardPanel, request: PanelRequest | undefined, call: QueryCall | undefined, error: unknown, atMs: number, stage?: PanelFailure["stage"]) => PanelFailure;
+
+### dist/dashboard.d.ts#panelRequest
+export declare const panelRequest: (panel: DashboardPanel, range: TimeRange, values: FillValues, filters?: readonly AdhocFilter[]) => PanelRequest | undefined;
+
+### dist/dashboard.d.ts#placePanels
+export declare const placePanels: (panels: readonly DashboardPanel[]) => DashboardPanel[];
+
+### dist/dashboard.d.ts#readDashboard
+export declare const readDashboard: (value: unknown) => DashboardRead;
+
+### dist/dashboard.d.ts#sectionsOf
+export declare const sectionsOf: (dashboard: Dashboard) => DashboardSection[];
+
+### dist/dashboard.d.ts#startDashboardRefresh
+export declare const startDashboardRefresh: (options: DashboardRefreshOptions) => Refresh;
+
+### dist/dashboard.d.ts#toggleRow
+export declare const toggleRow: (dashboard: Dashboard, rowId: string) => Dashboard;
+
+### dist/dashboard.d.ts#traceIdsOf
+export declare const traceIdsOf: (traceparent: string) => {
+    readonly traceId: string;
+    readonly spanId: string;
+} | undefined;
+
+### dist/dashboard.d.ts#transformAnswer
+export declare const transformAnswer: (panel: Pick<DashboardPanel, "transformations">, answer: PanelAnswer) => TransformedAnswer;
+
+### dist/dashboard.d.ts#updatePanel
+export declare const updatePanel: (dashboard: Dashboard, id: string, change: (panel: DashboardPanel) => DashboardPanel) => Dashboard;
+
+### dist/dashboard.d.ts#variableFailure
+export declare const variableFailure: (variable: string, route: SinkRoute, call: QueryCall, error: unknown, atMs: number) => VariableFailure;
+
+### dist/dashboard.d.ts#withVariables
+export declare const withVariables: (text: string, variables: FillValues) => string;
+
+### dist/dashboards.d.ts#DashboardManagerPage
+export declare const DashboardManagerPage: (props: ManagerMountOptions) => ReactNode;
+
+### dist/dashboards.d.ts#DashboardMountOptions
+export interface DashboardMountOptions {
+    readonly query: DashboardQuery;
+    readonly dashboard: unknown;
+    readonly mode?: ThemeMode | undefined;
+    readonly range?: string | TimeRange | undefined;
+    readonly now?: (() => number) | undefined;
+    readonly traceparent?: (() => string) | undefined;
+    readonly onFailure?: ((failure: PanelFailure | VariableFailure) => void) | undefined;
+    readonly search?: string | undefined;
+    readonly onSearch?: ((search: string) => void) | undefined;
+    readonly onChange?: ((dashboard: Dashboard) => void) | undefined;
+    readonly editing?: boolean | undefined;
+    readonly kiosk?: boolean | undefined;
+}
+
+### dist/dashboards.d.ts#DashboardPage
+export declare const DashboardPage: (props: DashboardPageProps) => ReactNode;
+
+### dist/dashboards.d.ts#DashboardPageProps
+export interface DashboardPageProps extends DashboardMountOptions {
+}
+
+### dist/dashboards.d.ts#ManagerMountOptions
+export interface ManagerMountOptions {
+    readonly store: DashboardStore;
+    readonly query: DashboardQuery;
+    readonly mode?: ThemeMode | undefined;
+    readonly range?: string | TimeRange | undefined;
+    readonly open?: string | undefined;
+    readonly now?: (() => number) | undefined;
+    readonly traceparent?: (() => string) | undefined;
+    readonly onFailure?: ((failure: StoreFailure | PanelFailure | VariableFailure) => void) | undefined;
+    readonly download?: ((name: string, text: string) => void) | undefined;
+}
+
+### dist/dashboards.d.ts#mount
+export declare const mount: (element: Element, options: DashboardMountOptions) => (() => void);
+
+### dist/dashboards.d.ts#mountManager
+export declare const mountManager: (element: Element, options: ManagerMountOptions) => (() => void);
+
+### dist/data-links.d.ts#DEFAULT_DATA_LINKS
+export declare const DEFAULT_DATA_LINKS: readonly DataLink[];
+
+### dist/data-links.d.ts#DataLink
+export interface DataLink extends LinkTemplate {
+    readonly fields: readonly string[];
+}
+
+### dist/data-links.d.ts#ExploreTemplate
+export interface ExploreTemplate {
+    readonly tab: TabId;
+    readonly service?: string | undefined;
+    readonly logql?: string | undefined;
+    readonly promql?: string | undefined;
+    readonly traceql?: string | undefined;
+    readonly saved?: SavedView | undefined;
+    readonly trace?: string | undefined;
+    readonly span?: string | undefined;
+}
+
+### dist/data-links.d.ts#FillMode
+export type FillMode = "raw" | "url";
+
+### dist/data-links.d.ts#LinkOptions
+export interface LinkOptions {
+    readonly data?: readonly DataLink[] | undefined;
+    readonly panels?: readonly PanelLink[] | undefined;
+    readonly page?: readonly LinkTemplate[] | undefined;
+    readonly defaults?: boolean | undefined;
+}
+
+### dist/data-links.d.ts#LinkScope
+export interface LinkScope extends TemplateScope {
+    readonly range: TimeRange;
+    readonly preset?: string | undefined;
+    readonly variables: Readonly<Record<string, string>>;
+}
+
+### dist/data-links.d.ts#LinkTemplate
+export interface LinkTemplate {
+    readonly title: string;
+    readonly url?: string | undefined;
+    readonly explore?: ExploreTemplate | undefined;
+    readonly newTab?: boolean | undefined;
+    readonly keepTime?: boolean | undefined;
+    readonly keepVariables?: boolean | undefined;
+}
+
+### dist/data-links.d.ts#PanelLink
+export interface PanelLink extends LinkTemplate {
+    readonly panel: TabId;
+}
+
+### dist/data-links.d.ts#ResolvedLink
+export interface ResolvedLink {
+    readonly title: string;
+    readonly href: string;
+    readonly newTab: boolean;
+    readonly view?: ViewLink | undefined;
+}
+
+### dist/data-links.d.ts#TemplateScope
+export interface TemplateScope {
+    readonly range?: TimeRange | undefined;
+    readonly variables?: Readonly<Record<string, string>> | undefined;
+    readonly field?: string | undefined;
+    readonly value?: string | undefined;
+    readonly row?: Readonly<Record<string, string>> | undefined;
+}
+
+### dist/data-links.d.ts#dataLinksOf
+export declare const dataLinksOf: (options: LinkOptions | undefined, field: string) => readonly DataLink[];
+
+### dist/data-links.d.ts#exploreView
+export declare const exploreView: (explore: ExploreTemplate, scope: LinkScope) => ViewLink;
+
+### dist/data-links.d.ts#linkText
+export declare const linkText: (template: string, scope: TemplateScope, mode: FillMode) => string;
+
+### dist/data-links.d.ts#logFields
+export declare const logFields: (row: LogRow) => Readonly<Record<string, string>>;
+
+### dist/data-links.d.ts#panelLinksOf
+export declare const panelLinksOf: (options: LinkOptions | undefined, tab: TabId) => readonly PanelLink[];
+
+### dist/data-links.d.ts#resolveLink
+export declare const resolveLink: (link: LinkTemplate, scope: LinkScope, search?: string) => ResolvedLink | undefined;
+
+### dist/data-links.d.ts#safeUrl
+export declare const safeUrl: (url: string) => string | undefined;
+
+### dist/data-links.d.ts#spanFields
+export declare const spanFields: (span: Pick<SpanRow, "traceId" | "spanId" | "parentId" | "service" | "name" | "startMs" | "durationMs" | "attributes" | "resource">) => Readonly<Record<string, string>>;
+
+### dist/data-links.d.ts#urlWithKeys
+export declare const urlWithKeys: (url: string, keys: readonly (readonly [string, string])[]) => string;
+
 ### dist/event-links.d.ts#EVENT_ID_ATTRIBUTE
 export declare const EVENT_ID_ATTRIBUTE = "cloudevents.event_id";
 
@@ -1097,6 +2671,279 @@ export declare const eventTraceLinks: (event: LinkedEvent, options?: EventLinkOp
 
 ### dist/event-links.d.ts#eventTraceql
 export declare const eventTraceql: (id: string) => string;
+
+### dist/exemplars.d.ts#EXEMPLAR_SERIES_LIMIT
+export declare const EXEMPLAR_SERIES_LIMIT = 100;
+
+### dist/exemplars.d.ts#Exemplar
+export interface Exemplar {
+    readonly timeMs: number;
+    readonly value: number;
+    readonly traceId: string;
+    readonly spanId?: string;
+}
+
+### dist/exemplars.d.ts#ExemplarMark
+export interface ExemplarMark extends Exemplar {
+    readonly series: number;
+    readonly labels: Readonly<Record<string, string>>;
+}
+
+### dist/exemplars.d.ts#ExemplarResult
+export interface ExemplarResult {
+    readonly series: readonly ExemplarSeriesRow[];
+    readonly truncated: boolean;
+}
+
+### dist/exemplars.d.ts#ExemplarSeriesRow
+export interface ExemplarSeriesRow {
+    readonly labels: Readonly<Record<string, string>>;
+    readonly exemplars: readonly Exemplar[];
+}
+
+### dist/exemplars.d.ts#MARK_SIZE
+export declare const MARK_SIZE = 9;
+
+### dist/exemplars.d.ts#MAX_MARKS
+export declare const MAX_MARKS = 500;
+
+### dist/exemplars.d.ts#exemplarCountText
+export declare const exemplarCountText: (count: number, truncated: boolean) => string;
+
+### dist/exemplars.d.ts#exemplarMarks
+export declare const exemplarMarks: (chart: readonly SeriesRow[], result: ExemplarResult) => ExemplarMark[];
+
+### dist/exemplars.d.ts#exemplarParams
+export declare const exemplarParams: (filter: PromqlFilter) => SinkParams;
+
+### dist/exemplars.d.ts#exemplarText
+export declare const exemplarText: (mark: ExemplarMark, unit: string | undefined, seriesName: string | undefined, zone?: ZoneChoice) => string;
+
+### dist/exemplars.d.ts#markPlace
+export declare const markPlace: (x: number, y: number, width: number, height: number) => {
+    readonly x: number;
+    readonly y: number;
+} | undefined;
+
+### dist/exemplars.d.ts#readExemplars
+export declare const readExemplars: (answer: unknown) => ExemplarResult;
+
+### dist/exemplars.d.ts#thinMarks
+export declare const thinMarks: (marks: readonly ExemplarMark[], max?: number) => readonly ExemplarMark[];
+
+### dist/field-options.d.ts#COLOR_MODES
+export declare const COLOR_MODES: readonly ["fixed", "thresholds", "palette-classic"];
+
+### dist/field-options.d.ts#ColorMode
+export type ColorMode = (typeof COLOR_MODES)[number];
+
+### dist/field-options.d.ts#DECIMALS_MAX
+export declare const DECIMALS_MAX = 10;
+
+### dist/field-options.d.ts#DEFAULT_LEGEND
+export declare const DEFAULT_LEGEND: LegendOptions;
+
+### dist/field-options.d.ts#DEFAULT_TOOLTIP
+export declare const DEFAULT_TOOLTIP: TooltipOptions;
+
+### dist/field-options.d.ts#EMPTY_FIELD_CONFIG
+export declare const EMPTY_FIELD_CONFIG: FieldConfig;
+
+### dist/field-options.d.ts#FIELD_OPTION_IDS
+export declare const FIELD_OPTION_IDS: readonly ["unit", "decimals", "min", "max", "displayName", "noValue", "color", "thresholds", "mappings"];
+
+### dist/field-options.d.ts#FieldConfig
+export interface FieldConfig {
+    readonly defaults: FieldOptions;
+    readonly overrides: readonly FieldOverride[];
+}
+
+### dist/field-options.d.ts#FieldFacts
+export type FieldFacts = Pick<FrameField, "name" | "labels"> & {
+    readonly type: FrameFieldType;
+};
+
+### dist/field-options.d.ts#FieldOptionId
+export type FieldOptionId = (typeof FIELD_OPTION_IDS)[number];
+
+### dist/field-options.d.ts#FieldOptions
+export interface FieldOptions {
+    readonly unit?: string | undefined;
+    readonly decimals?: number | undefined;
+    readonly min?: number | undefined;
+    readonly max?: number | undefined;
+    readonly displayName?: string | undefined;
+    readonly noValue?: string | undefined;
+    readonly color?: {
+        readonly mode: ColorMode;
+        readonly fixedColor?: string | undefined;
+    } | undefined;
+    readonly thresholds?: Thresholds | undefined;
+    readonly mappings?: readonly ValueMapping[] | undefined;
+}
+
+### dist/field-options.d.ts#FieldOverride
+export interface FieldOverride {
+    readonly matcher: OverrideMatcher;
+    readonly properties: readonly {
+        readonly id: FieldOptionId;
+        readonly value: unknown;
+    }[];
+}
+
+### dist/field-options.d.ts#LEVEL_COLORS
+export declare const LEVEL_COLORS: Readonly<Record<Level, string>>;
+
+### dist/field-options.d.ts#LegendOptions
+export interface LegendOptions {
+    readonly showLegend: boolean;
+    readonly displayMode: "list" | "table";
+    readonly placement: "bottom" | "right";
+    readonly calcs: readonly FieldCalc[];
+}
+
+### dist/field-options.d.ts#MATCHER_IDS
+export declare const MATCHER_IDS: readonly ["byName", "byRegexp", "byType"];
+
+### dist/field-options.d.ts#MappingResult
+export interface MappingResult {
+    readonly text?: string | undefined;
+    readonly color?: string | undefined;
+}
+
+### dist/field-options.d.ts#NEW_THRESHOLDS
+export declare const NEW_THRESHOLDS: Thresholds;
+
+### dist/field-options.d.ts#OverrideMatcher
+export interface OverrideMatcher {
+    readonly id: (typeof MATCHER_IDS)[number];
+    readonly options: string;
+}
+
+### dist/field-options.d.ts#PANEL_UNITS
+export declare const PANEL_UNITS: readonly PanelUnit[];
+
+### dist/field-options.d.ts#PanelUnit
+export interface PanelUnit {
+    readonly id: string;
+    readonly title: string;
+    readonly group: "Misc" | "Time" | "Data" | "Rate" | "Percent";
+    readonly quantity?: string | undefined;
+    readonly to?: string | undefined;
+    readonly scale?: Scale | undefined;
+    readonly factor?: number | undefined;
+    readonly suffix?: string | undefined;
+    readonly short?: boolean | undefined;
+}
+
+### dist/field-options.d.ts#SPECIAL_MATCHES
+export declare const SPECIAL_MATCHES: readonly ["null", "nan", "null+nan", "true", "false", "empty"];
+
+### dist/field-options.d.ts#SpecialMatch
+export type SpecialMatch = (typeof SPECIAL_MATCHES)[number];
+
+### dist/field-options.d.ts#ThresholdStep
+export interface ThresholdStep {
+    readonly value: number | null;
+    readonly color: string;
+}
+
+### dist/field-options.d.ts#Thresholds
+export interface Thresholds {
+    readonly mode: "absolute" | "percentage";
+    readonly steps: readonly ThresholdStep[];
+}
+
+### dist/field-options.d.ts#TooltipOptions
+export interface TooltipOptions {
+    readonly mode: "single" | "multi" | "none";
+    readonly sort: "none" | "asc" | "desc";
+}
+
+### dist/field-options.d.ts#ValueDisplay
+export interface ValueDisplay {
+    readonly text: string;
+    readonly color: string | undefined;
+    readonly level: Level | undefined;
+    readonly mapped: boolean;
+}
+
+### dist/field-options.d.ts#ValueMapping
+export type ValueMapping = {
+    readonly type: "value";
+    readonly options: Readonly<Record<string, MappingResult>>;
+} | {
+    readonly type: "range";
+    readonly options: {
+        readonly from: number | null;
+        readonly to: number | null;
+        readonly result: MappingResult;
+    };
+} | {
+    readonly type: "regex";
+    readonly options: {
+        readonly pattern: string;
+        readonly result: MappingResult;
+    };
+} | {
+    readonly type: "special";
+    readonly options: {
+        readonly match: SpecialMatch;
+        readonly result: MappingResult;
+    };
+};
+
+### dist/field-options.d.ts#displayValue
+export declare const displayValue: (value: FrameValue, options: FieldOptions, unitText?: (value: number, unit: string, decimals: number | undefined) => string, range?: {
+    readonly min: number;
+    readonly max: number;
+}) => ValueDisplay;
+
+### dist/field-options.d.ts#fieldConfigOf
+export declare const fieldConfigOf: (panel: Pick<DashboardPanel, "options"> & {
+    readonly fieldConfig?: unknown;
+}) => FieldConfig;
+
+### dist/field-options.d.ts#formatPanelUnit
+export declare const formatPanelUnit: (value: number, unitId: string | undefined, decimals?: number) => string | undefined;
+
+### dist/field-options.d.ts#legendOf
+export declare const legendOf: (options: Readonly<Record<string, unknown>>) => LegendOptions;
+
+### dist/field-options.d.ts#levelOfColor
+export declare const levelOfColor: (color: string | undefined) => Level | undefined;
+
+### dist/field-options.d.ts#mappingFor
+export declare const mappingFor: (value: FrameValue, mappings: readonly ValueMapping[]) => MappingResult | undefined;
+
+### dist/field-options.d.ts#optionsFor
+export declare const optionsFor: (config: FieldConfig, field: FieldFacts) => FieldOptions;
+
+### dist/field-options.d.ts#overrideApplies
+export declare const overrideApplies: (matcher: OverrideMatcher, field: FieldFacts) => boolean;
+
+### dist/field-options.d.ts#panelUnit
+export declare const panelUnit: (id: string) => PanelUnit | undefined;
+
+### dist/field-options.d.ts#readFieldOptions
+export declare const readFieldOptions: (value: unknown) => FieldOptions;
+
+### dist/field-options.d.ts#readMappings
+export declare const readMappings: (value: unknown) => ValueMapping[] | undefined;
+
+### dist/field-options.d.ts#readThresholds
+export declare const readThresholds: (value: unknown) => Thresholds | undefined;
+
+### dist/field-options.d.ts#thresholdStep
+export declare const thresholdStep: (value: number, thresholds: Thresholds, min?: number, max?: number) => ThresholdStep | undefined;
+
+### dist/field-options.d.ts#tooltipOf
+export declare const tooltipOf: (options: Readonly<Record<string, unknown>>) => TooltipOptions;
+
+### dist/field-options.d.ts#tooltipOrder
+export declare const tooltipOrder: <T extends {
+    readonly value: number | undefined;
+}>(rows: readonly T[], sort: TooltipOptions["sort"]) => T[];
 
 ### dist/labels.d.ts#LABEL_LIMIT
 export declare const LABEL_LIMIT = 1000;
@@ -1131,6 +2978,9 @@ export declare const withSelector: (query: string, selector: string) => string;
 ### dist/link.d.ts#LINK_KEYS
 export declare const LINK_KEYS: readonly (keyof ViewLink)[];
 
+### dist/link.d.ts#PaneLink
+export type PaneLink = Omit<ViewLink, "range" | "from" | "to" | "refresh" | "zone" | "split">;
+
 ### dist/link.d.ts#ViewLink
 export interface ViewLink {
     readonly tab?: TabId | undefined;
@@ -1138,12 +2988,15 @@ export interface ViewLink {
     readonly range?: string | undefined;
     readonly from?: number | undefined;
     readonly to?: number | undefined;
+    readonly refresh?: string | undefined;
+    readonly zone?: string | undefined;
     readonly saved?: SavedView | undefined;
     readonly logql?: string | undefined;
     readonly promql?: string | undefined;
     readonly traceql?: string | undefined;
     readonly trace?: string | undefined;
     readonly span?: string | undefined;
+    readonly split?: PaneLink | undefined;
 }
 
 ### dist/link.d.ts#linkSearch
@@ -1164,6 +3017,7 @@ export interface MetricName {
     readonly count: number;
     readonly lastMs: number;
     readonly services: readonly string[];
+    readonly unit?: string;
 }
 
 ### dist/metrics.d.ts#PROMQL_EXAMPLES
@@ -1205,11 +3059,17 @@ export declare const readMetricNames: (answer: unknown) => readonly MetricName[]
 ### dist/metrics.d.ts#readPromql
 export declare const readPromql: (answer: unknown) => SeriesResult | undefined;
 
+### dist/metrics.d.ts#unitOfQuery
+export declare const unitOfQuery: (names: readonly MetricName[], query: string) => string | undefined;
+
 ### dist/model.d.ts#LOGQL_EXAMPLES
 export declare const LOGQL_EXAMPLES: readonly LogqlExample[];
 
 ### dist/model.d.ts#LOG_LIMIT
 export declare const LOG_LIMIT = 500;
+
+### dist/model.d.ts#LOG_PAGE_SIZE
+export declare const LOG_PAGE_SIZE = 1000;
 
 ### dist/model.d.ts#LogFilter
 export interface LogFilter {
@@ -1286,6 +3146,9 @@ export interface QueryFilter {
     readonly stepMs?: number | undefined;
 }
 
+### dist/model.d.ts#RANGE_BUTTONS
+export declare const RANGE_BUTTONS: readonly string[];
+
 ### dist/model.d.ts#RANGE_PRESETS
 export declare const RANGE_PRESETS: readonly RangePreset[];
 
@@ -1309,7 +3172,7 @@ export type Resource = Readonly<Record<string, unknown>>;
 export declare const SEVERITY_LEVELS: readonly SeverityLevel[];
 
 ### dist/model.d.ts#SavedView
-export type SavedView = "search" | "traceql" | "shape";
+export type SavedView = "search" | "traceql" | "shape" | "service-graph";
 
 ### dist/model.d.ts#Scope
 export interface Scope {
@@ -1335,6 +3198,13 @@ export interface SeriesResult {
 export interface SeriesRow {
     readonly labels: Readonly<Record<string, string>>;
     readonly points: readonly SeriesPoint[];
+}
+
+### dist/model.d.ts#SeriesStats
+export interface SeriesStats {
+    readonly min: number;
+    readonly max: number;
+    readonly last: number;
 }
 
 ### dist/model.d.ts#SeriesTable
@@ -1363,10 +3233,10 @@ export type SinkParams = Readonly<Record<string, string | number>>;
 export type SinkQuery = (route: SinkRoute, params: SinkParams) => Promise<unknown>;
 
 ### dist/model.d.ts#SinkRoute
-export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "traceql" | "flame" | "trace-shape/ratchet";
+export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "exemplars" | "traceql" | "flame" | "trace-shape/ratchet" | "service-graph" | "chart-events" | "alerts";
 
 ### dist/model.d.ts#TAB_IDS
-export declare const TAB_IDS: readonly ["logs", "traces", "metrics", "profiles"];
+export declare const TAB_IDS: readonly ["logs", "traces", "metrics", "profiles", "alerts"];
 
 ### dist/model.d.ts#TabId
 export type TabId = (typeof TAB_IDS)[number];
@@ -1464,6 +3334,9 @@ export declare const scopeText: (scope: Scope) => string;
 ### dist/model.d.ts#seriesName
 export declare const seriesName: (labels: Readonly<Record<string, string>>) => string;
 
+### dist/model.d.ts#seriesStats
+export declare const seriesStats: (points: readonly SeriesPoint[]) => SeriesStats | undefined;
+
 ### dist/model.d.ts#seriesTable
 export declare const seriesTable: (series: readonly SeriesRow[]) => SeriesTable;
 
@@ -1493,17 +3366,358 @@ export interface MountOptions {
     readonly traceql?: string | undefined;
     readonly service?: string | undefined;
     readonly range?: string | undefined;
+    readonly refresh?: string | undefined;
+    readonly zone?: string | undefined;
     readonly from?: number | undefined;
     readonly to?: number | undefined;
+    readonly split?: PaneLink | undefined;
     readonly link?: boolean | undefined;
     readonly onLink?: ((link: ViewLink) => void) | undefined;
+    readonly links?: LinkOptions | undefined;
+    readonly variables?: Readonly<Record<string, string>> | undefined;
+    readonly derivedFields?: readonly DerivedField[] | undefined;
+    readonly writeNote?: NoteWrite | undefined;
+    readonly eventNames?: readonly string[] | undefined;
 }
 
 ### dist/mount.d.ts#mount
 export declare const mount: (element: Element, options: MountOptions) => (() => void);
 
+### dist/panel-data.d.ts#Bin
+export interface Bin {
+    readonly from: number;
+    readonly to: number;
+    readonly count: number;
+}
+
+### dist/panel-data.d.ts#CallGraph
+export interface CallGraph {
+    readonly nodes: readonly {
+        readonly id: string;
+        readonly total: number;
+    }[];
+    readonly edges: readonly {
+        readonly from: string;
+        readonly to: string;
+        readonly value: number;
+    }[];
+}
+
+### dist/panel-data.d.ts#Cell
+export interface Cell {
+    readonly fromMs: number;
+    readonly toMs: number;
+    readonly value: number;
+}
+
+### dist/panel-data.d.ts#Inline
+export interface Inline {
+    readonly text: string;
+    readonly strong?: boolean;
+    readonly em?: boolean;
+    readonly code?: boolean;
+    readonly href?: string;
+}
+
+### dist/panel-data.d.ts#LEVEL_WORD
+export declare const LEVEL_WORD: Readonly<Record<Level, string>>;
+
+### dist/panel-data.d.ts#MarkdownBlock
+export type MarkdownBlock = {
+    readonly type: "heading";
+    readonly level: number;
+    readonly parts: readonly Inline[];
+} | {
+    readonly type: "paragraph";
+    readonly parts: readonly Inline[];
+} | {
+    readonly type: "list";
+    readonly ordered: boolean;
+    readonly items: readonly (readonly Inline[])[];
+} | {
+    readonly type: "code";
+    readonly text: string;
+};
+
+### dist/panel-data.d.ts#NODES_MAX
+export declare const NODES_MAX = 24;
+
+### dist/panel-data.d.ts#SLICES_MAX
+export declare const SLICES_MAX = 8;
+
+### dist/panel-data.d.ts#Slice
+export interface Slice {
+    readonly name: string;
+    readonly value: number;
+    readonly share: number;
+    readonly other: boolean;
+}
+
+### dist/panel-data.d.ts#StateRun
+export interface StateRun extends ValueState {
+    readonly fromMs: number;
+    readonly toMs: number;
+    readonly value: number;
+}
+
+### dist/panel-data.d.ts#Threshold
+export interface Threshold {
+    readonly value: number;
+    readonly level: Level;
+}
+
+### dist/panel-data.d.ts#ValueName
+export interface ValueName {
+    readonly value: number;
+    readonly text: string;
+    readonly level: Level | undefined;
+}
+
+### dist/panel-data.d.ts#ValueState
+export interface ValueState {
+    readonly name: string | undefined;
+    readonly level: Level | undefined;
+}
+
+### dist/panel-data.d.ts#XY_SERIES_MAX
+export declare const XY_SERIES_MAX = 8;
+
+### dist/panel-data.d.ts#XySeries
+export interface XySeries {
+    readonly name: string;
+    readonly pairs: readonly (readonly [number, number])[];
+}
+
+### dist/panel-data.d.ts#binsOf
+export declare const binsOf: (values: readonly number[], count: number) => Bin[];
+
+### dist/panel-data.d.ts#callGraphOf
+export declare const callGraphOf: (series: readonly SeriesRow[], source: string, target: string, reducer: Reducer) => CallGraph;
+
+### dist/panel-data.d.ts#cellsOf
+export declare const cellsOf: (points: readonly SeriesPoint[], fromMs: number, toMs: number, columns: number) => Cell[];
+
+### dist/panel-data.d.ts#extentOf
+export declare const extentOf: (values: readonly number[]) => {
+    readonly low: number;
+    readonly high: number;
+} | undefined;
+
+### dist/panel-data.d.ts#inlineOf
+export declare const inlineOf: (line: string) => Inline[];
+
+### dist/panel-data.d.ts#markdownBlocks
+export declare const markdownBlocks: (text: string) => MarkdownBlock[];
+
+### dist/panel-data.d.ts#panelSeriesName
+export declare const panelSeriesName: (labels: Readonly<Record<string, string>>) => string;
+
+### dist/panel-data.d.ts#reduceSeries
+export declare const reduceSeries: (points: readonly SeriesPoint[], reducer: Reducer) => number | undefined;
+
+### dist/panel-data.d.ts#reducerOf
+export declare const reducerOf: (value: unknown) => Reducer;
+
+### dist/panel-data.d.ts#runsOf
+export declare const runsOf: (points: readonly SeriesPoint[], state: (value: number) => ValueState) => StateRun[];
+
+### dist/panel-data.d.ts#safeHref
+export declare const safeHref: (href: string) => boolean;
+
+### dist/panel-data.d.ts#scaleShare
+export declare const scaleShare: (value: number, min: number, max: number) => number;
+
+### dist/panel-data.d.ts#slicesOf
+export declare const slicesOf: (parts: readonly {
+    readonly name: string;
+    readonly value: number;
+}[]) => Slice[];
+
+### dist/panel-data.d.ts#stateOf
+export declare const stateOf: (value: number, names: readonly ValueName[], thresholds: readonly Threshold[]) => ValueState;
+
+### dist/panel-data.d.ts#stepOf
+export declare const stepOf: (points: readonly SeriesPoint[]) => number;
+
+### dist/panel-data.d.ts#thresholdLevel
+export declare const thresholdLevel: (value: number, thresholds: readonly Threshold[]) => Level | undefined;
+
+### dist/panel-data.d.ts#thresholdsOf
+export declare const thresholdsOf: (options: unknown) => Threshold[];
+
+### dist/panel-data.d.ts#valueNamesOf
+export declare const valueNamesOf: (options: unknown) => ValueName[];
+
+### dist/panel-data.d.ts#xySeries
+export declare const xySeries: (series: readonly SeriesRow[]) => XySeries[];
+
+### dist/panel-edit.d.ts#FIELD_KEYS
+export declare const FIELD_KEYS: readonly string[];
+
+### dist/panel-edit.d.ts#FormInput
+export interface FormInput {
+    readonly key: string;
+    readonly label: string;
+    readonly kind: FormKind;
+    readonly values?: readonly string[] | undefined;
+    readonly mode?: string | undefined;
+    readonly pair?: string | undefined;
+}
+
+### dist/panel-edit.d.ts#FormKind
+export type FormKind = "text" | "number" | "boolean" | "enum" | "list" | "calcs" | "pairs" | "json" | "value";
+
+### dist/panel-edit.d.ts#OptionInput
+export interface OptionInput {
+    readonly key: string;
+    readonly kind: "text" | "number" | "boolean" | "enum";
+    readonly description: string;
+    readonly values: readonly string[];
+    readonly min: number | undefined;
+    readonly max: number | undefined;
+}
+
+### dist/panel-edit.d.ts#TRANSFORM_FORMS
+export declare const TRANSFORM_FORMS: Readonly<Record<TransformId, readonly FormInput[]>>;
+
+### dist/panel-edit.d.ts#changeStep
+export declare const changeStep: (step: Transformation, key: string, value: unknown) => {
+    readonly step: Transformation;
+} | {
+    readonly problem: string;
+};
+
+### dist/panel-edit.d.ts#editablePanel
+export declare const editablePanel: (panel: DashboardPanel) => DashboardPanel;
+
+### dist/panel-edit.d.ts#formInputs
+export declare const formInputs: (step: Transformation) => FormInput[];
+
+### dist/panel-edit.d.ts#formText
+export declare const formText: (input: FormInput, value: unknown) => string;
+
+### dist/panel-edit.d.ts#formValue
+export declare const formValue: (input: FormInput, text: string) => unknown;
+
+### dist/panel-edit.d.ts#moveItem
+export declare const moveItem: <T>(list: readonly T[], from: number, to: number) => T[];
+
+### dist/panel-edit.d.ts#optionInputs
+export declare const optionInputs: (panel: Pick<DashboardPanel, "type">) => OptionInput[];
+
+### dist/panel-edit.d.ts#readOverridesJson
+export declare const readOverridesJson: (text: string) => {
+    readonly overrides: readonly FieldOverride[];
+    readonly problem: string | undefined;
+};
+
+### dist/panel-edit.d.ts#readPanelJson
+export declare const readPanelJson: (text: string, id: string) => {
+    readonly panel: DashboardPanel;
+    readonly problems: readonly string[];
+} | {
+    readonly problems: readonly string[];
+};
+
+### dist/panel-edit.d.ts#setDefaults
+export declare const setDefaults: (panel: DashboardPanel, patch: Partial<Record<keyof FieldOptions, unknown>>) => DashboardPanel;
+
+### dist/panel-edit.d.ts#setOption
+export declare const setOption: (panel: DashboardPanel, key: string, value: unknown) => DashboardPanel;
+
+### dist/panel-edit.d.ts#setOverrides
+export declare const setOverrides: (panel: DashboardPanel, overrides: readonly FieldOverride[]) => DashboardPanel;
+
+### dist/panel-edit.d.ts#setTransformations
+export declare const setTransformations: (panel: DashboardPanel, transformations: readonly Transformation[]) => DashboardPanel;
+
+### dist/panel-query.d.ts#LANG_TITLES
+export declare const LANG_TITLES: Readonly<Record<QueryLang, string>>;
+
+### dist/panel-query.d.ts#LOGQL_FUNCTIONS
+export declare const LOGQL_FUNCTIONS: readonly string[];
+
+### dist/panel-query.d.ts#PROMQL_FUNCTIONS
+export declare const PROMQL_FUNCTIONS: readonly string[];
+
+### dist/panel-query.d.ts#QUERY_LANGS
+export declare const QUERY_LANGS: readonly ["promql", "logql", "traceql"];
+
+### dist/panel-query.d.ts#QUERY_SNIPPETS
+export declare const QUERY_SNIPPETS: Readonly<Record<QueryLang, readonly QueryExample[]>>;
+
+### dist/panel-query.d.ts#QueryLang
+export type QueryLang = (typeof QUERY_LANGS)[number];
+
+### dist/panel-query.d.ts#QueryProblem
+export interface QueryProblem {
+    readonly at: number;
+    readonly message: string;
+}
+
+### dist/panel-query.d.ts#checkQuery
+export declare const checkQuery: (lang: QueryLang, text: string) => QueryProblem[];
+
+### dist/panel-types.d.ts#JsonSchema
+export type JsonSchema = Readonly<Record<string, unknown>>;
+
+### dist/panel-types.d.ts#LEVELS
+export declare const LEVELS: readonly ["ok", "warn", "bad"];
+
+### dist/panel-types.d.ts#Level
+export type Level = (typeof LEVELS)[number];
+
+### dist/panel-types.d.ts#PANEL_TYPES
+export declare const PANEL_TYPES: readonly PanelType[];
+
+### dist/panel-types.d.ts#PANEL_TYPE_IDS
+export declare const PANEL_TYPE_IDS: readonly ["timeseries", "barchart", "stat", "gauge", "bargauge", "table", "piechart", "state-timeline", "status-history", "heatmap", "histogram", "xychart", "nodeGraph", "logs", "traces", "flamegraph", "text"];
+
+### dist/panel-types.d.ts#PanelData
+export type PanelData = "series" | "logs" | "traces" | "flame" | "none";
+
+### dist/panel-types.d.ts#PanelType
+export interface PanelType {
+    readonly id: PanelTypeId;
+    readonly name: string;
+    readonly hint: string;
+    readonly data: PanelData;
+    readonly options: JsonSchema;
+    readonly defaults: Readonly<Record<string, unknown>>;
+}
+
+### dist/panel-types.d.ts#PanelTypeId
+export type PanelTypeId = (typeof PANEL_TYPE_IDS)[number];
+
+### dist/panel-types.d.ts#REDUCERS
+export declare const REDUCERS: readonly ["last", "mean", "max", "min", "sum"];
+
+### dist/panel-types.d.ts#Reducer
+export type Reducer = (typeof REDUCERS)[number];
+
+### dist/panel-types.d.ts#isPanelType
+export declare const isPanelType: (value: unknown) => value is PanelTypeId;
+
+### dist/panel-types.d.ts#optionNames
+export declare const optionNames: (id: PanelTypeId) => readonly string[];
+
+### dist/panel-types.d.ts#panelType
+export declare const panelType: (id: PanelTypeId) => PanelType;
+
+### dist/range.d.ts#CALENDAR_RANGES
+export declare const CALENDAR_RANGES: readonly CalendarRange[];
+
+### dist/range.d.ts#CalendarRange
+export interface CalendarRange {
+    readonly id: "today" | "yesterday" | "day-before" | "week" | "last-week";
+    readonly label: string;
+}
+
 ### dist/range.d.ts#MIN_RANGE_MS
 export declare const MIN_RANGE_MS = 1000;
+
+### dist/range.d.ts#OPEN_CALENDAR
+export declare const OPEN_CALENDAR: readonly string[];
 
 ### dist/range.d.ts#RangeProblem
 export interface RangeProblem {
@@ -1512,22 +3726,25 @@ export interface RangeProblem {
 }
 
 ### dist/range.d.ts#absoluteRange
-export declare const absoluteRange: (fromText: string, toText: string) => Result<TimeRange, RangeProblem>;
+export declare const absoluteRange: (fromText: string, toText: string, zone?: ZoneChoice) => Result<TimeRange, RangeProblem>;
+
+### dist/range.d.ts#calendarRange
+export declare const calendarRange: (id: string, nowMs: number, zone?: ZoneChoice) => TimeRange | null;
 
 ### dist/range.d.ts#dragRange
 export declare const dragRange: (aMs: number, bMs: number, nowMs: number) => TimeRange | null;
 
 ### dist/range.d.ts#instantText
-export declare const instantText: (ms: number) => string;
+export declare const instantText: (ms: number, zone?: ZoneChoice) => string;
 
 ### dist/range.d.ts#notAfter
 export declare const notAfter: (range: TimeRange, nowMs: number) => TimeRange;
 
 ### dist/range.d.ts#parseInstant
-export declare const parseInstant: (text: string) => number | null;
+export declare const parseInstant: (text: string, zone?: ZoneChoice) => number | null;
 
 ### dist/range.d.ts#rangeText
-export declare const rangeText: (range: TimeRange) => string;
+export declare const rangeText: (range: TimeRange, zone?: ZoneChoice) => string;
 
 ### dist/range.d.ts#shiftRange
 export declare const shiftRange: (range: TimeRange, direction: -1 | 1, nowMs: number) => TimeRange;
@@ -1535,11 +3752,61 @@ export declare const shiftRange: (range: TimeRange, direction: -1 | 1, nowMs: nu
 ### dist/range.d.ts#zoomOut
 export declare const zoomOut: (range: TimeRange, nowMs: number, factor?: number) => TimeRange;
 
+### dist/refresh.d.ts#REFRESH_INTERVALS
+export declare const REFRESH_INTERVALS: readonly RefreshInterval[];
+
+### dist/refresh.d.ts#RefreshInterval
+export interface RefreshInterval {
+    readonly id: string;
+    readonly label: string;
+    readonly ms: number;
+}
+
+### dist/refresh.d.ts#RefreshOptions
+export interface RefreshOptions {
+    readonly clock: Pick<Clock, "after">;
+    readonly everyMs: number;
+    readonly onRefresh: () => void;
+    readonly active?: (() => boolean) | undefined;
+    readonly busy?: (() => boolean) | undefined;
+    readonly onShow?: ((listener: () => void) => () => void) | undefined;
+}
+
+### dist/refresh.d.ts#refreshInterval
+export declare const refreshInterval: (id: string | undefined) => RefreshInterval | null;
+
+### dist/refresh.d.ts#refreshMs
+export declare const refreshMs: (id: string | undefined) => number;
+
+### dist/refresh.d.ts#startRefresh
+export declare const startRefresh: ({ clock, everyMs, onRefresh, active, busy, onShow }: RefreshOptions) => (() => void);
+
+### dist/repeat.d.ts#MAX_PER_ROW
+export declare const MAX_PER_ROW = 4;
+
+### dist/repeat.d.ts#copyId
+export declare const copyId: (id: string, scope: Readonly<Record<string, string>>) => string;
+
+### dist/repeat.d.ts#expandRepeats
+export declare const expandRepeats: (dashboard: Dashboard, valuesOf: (name: string) => readonly string[]) => DashboardSection[];
+
+### dist/repeat.d.ts#repeatPanels
+export declare const repeatPanels: (panels: readonly DashboardPanel[], scope: Readonly<Record<string, string>>, valuesOf: (name: string) => readonly string[]) => DashboardPanel[];
+
+### dist/sample-dashboard.d.ts#sampleDashboard
+export declare const sampleDashboard: () => Record<string, unknown>;
+
+### dist/sample.d.ts#sampleChartEvents
+export declare const sampleChartEvents: (nowMs: number, params: SinkParams) => unknown;
+
 ### dist/sample.d.ts#sampleLogs
 export declare const sampleLogs: (nowMs: number) => LogRow[];
 
 ### dist/sample.d.ts#sampleQuery
 export declare const sampleQuery: (nowMs: number) => SinkQuery;
+
+### dist/sample.d.ts#sampleServiceGraph
+export declare const sampleServiceGraph: (params?: SinkParams) => unknown;
 
 ### dist/sample.d.ts#sampleServices
 export declare const sampleServices: () => ServiceRow[];
@@ -1552,6 +3819,90 @@ export declare const sampleSpans: (nowMs: number, k: number) => SpanRow[];
 
 ### dist/sample.d.ts#sampleTraces
 export declare const sampleTraces: (nowMs: number) => TraceRow[];
+
+### dist/service-graph.d.ts#GRAPH_BOX
+export declare const GRAPH_BOX: {
+    readonly width: 150;
+    readonly height: 48;
+    readonly columnGap: 90;
+    readonly rowGap: 28;
+    readonly margin: 16;
+};
+
+### dist/service-graph.d.ts#GRAPH_EDGE_LIMIT
+export declare const GRAPH_EDGE_LIMIT = 200;
+
+### dist/service-graph.d.ts#GRAPH_MAX_RANGE_MS
+export declare const GRAPH_MAX_RANGE_MS: number;
+
+### dist/service-graph.d.ts#GraphEdge
+export interface GraphEdge {
+    readonly client: string;
+    readonly server: string;
+    readonly calls: number;
+    readonly ratePerS: number;
+    readonly errors: number;
+    readonly errorShare: number;
+    readonly p50Ms: number;
+    readonly p95Ms: number;
+    readonly sampled: number;
+}
+
+### dist/service-graph.d.ts#GraphLayout
+export interface GraphLayout {
+    readonly nodes: readonly PlacedNode[];
+    readonly edges: readonly GraphEdge[];
+    readonly width: number;
+    readonly height: number;
+}
+
+### dist/service-graph.d.ts#GraphNode
+export interface GraphNode {
+    readonly service: string;
+    readonly spans: number;
+    readonly errors: number;
+}
+
+### dist/service-graph.d.ts#PlacedNode
+export interface PlacedNode extends GraphNode {
+    readonly x: number;
+    readonly y: number;
+    readonly column: number;
+}
+
+### dist/service-graph.d.ts#ServiceGraphView
+export interface ServiceGraphView {
+    readonly nodes: readonly GraphNode[];
+    readonly edges: readonly GraphEdge[];
+    readonly truncated: boolean;
+}
+
+### dist/service-graph.d.ts#edgeMiddle
+export declare const edgeMiddle: (from: PlacedNode, to: PlacedNode) => {
+    readonly x: number;
+    readonly y: number;
+};
+
+### dist/service-graph.d.ts#edgePath
+export declare const edgePath: (from: PlacedNode, to: PlacedNode) => string;
+
+### dist/service-graph.d.ts#errorShareText
+export declare const errorShareText: (share: number) => string;
+
+### dist/service-graph.d.ts#graphLayout
+export declare const graphLayout: (graph: ServiceGraphView) => GraphLayout;
+
+### dist/service-graph.d.ts#graphRangeClipped
+export declare const graphRangeClipped: (range: TimeRange) => boolean;
+
+### dist/service-graph.d.ts#rateText
+export declare const rateText: (ratePerS: number) => string;
+
+### dist/service-graph.d.ts#readServiceGraph
+export declare const readServiceGraph: (answer: unknown) => ServiceGraphView;
+
+### dist/service-graph.d.ts#serviceGraphParams
+export declare const serviceGraphParams: (range: TimeRange, service?: string) => SinkParams;
 
 ### dist/shape.d.ts#SHAPE_STALE_MS
 export declare const SHAPE_STALE_MS: number;
@@ -1568,6 +3919,14 @@ export interface ShapeRecord {
     readonly runs: number;
     readonly lastMs: number | null;
     readonly verdicts: readonly ShapeVerdict[];
+    readonly retired: readonly ShapeRetired[];
+}
+
+### dist/shape.d.ts#ShapeRetired
+export interface ShapeRetired {
+    readonly service: string;
+    readonly atMs: number;
+    readonly reason: string;
 }
 
 ### dist/shape.d.ts#ShapeService
@@ -1675,6 +4034,51 @@ export declare const tailKey: (row: LogRow) => string;
 
 ### dist/tail.d.ts#tailParams
 export declare const tailParams: (filter: TailFilter, sinceMs: number) => SinkParams;
+
+### dist/time-zone.d.ts#BROWSER_ZONE
+export declare const BROWSER_ZONE = "browser";
+
+### dist/time-zone.d.ts#UTC_ZONE
+export declare const UTC_ZONE = "utc";
+
+### dist/time-zone.d.ts#ZoneChoice
+export type ZoneChoice = string;
+
+### dist/time-zone.d.ts#ZoneOption
+export interface ZoneOption {
+    readonly label: string;
+    readonly value: ZoneChoice;
+}
+
+### dist/time-zone.d.ts#browserZone
+export declare const browserZone: () => string;
+
+### dist/time-zone.d.ts#dayStart
+export declare const dayStart: (ms: number, choice: ZoneChoice, daysBack?: number) => number;
+
+### dist/time-zone.d.ts#isZoneChoice
+export declare const isZoneChoice: (choice: string) => boolean;
+
+### dist/time-zone.d.ts#offsetText
+export declare const offsetText: (ms: number, choice: ZoneChoice) => string;
+
+### dist/time-zone.d.ts#parseZoned
+export declare const parseZoned: (text: string, choice?: ZoneChoice) => number | null;
+
+### dist/time-zone.d.ts#resolveZone
+export declare const resolveZone: (choice: ZoneChoice | undefined) => string;
+
+### dist/time-zone.d.ts#weekdayOf
+export declare const weekdayOf: (ms: number, choice?: ZoneChoice) => number;
+
+### dist/time-zone.d.ts#zoneOptions
+export declare const zoneOptions: () => readonly ZoneOption[];
+
+### dist/time-zone.d.ts#zonedClock
+export declare const zonedClock: (ms: number, choice?: ZoneChoice) => string;
+
+### dist/time-zone.d.ts#zonedText
+export declare const zonedText: (ms: number, choice?: ZoneChoice) => string;
 
 ### dist/traceql.d.ts#TRACEQL_EXAMPLES
 export declare const TRACEQL_EXAMPLES: readonly QueryExample[];
@@ -1887,3 +4291,390 @@ export declare const traceParams: (filter: TraceFilter) => SinkParams;
 
 ### dist/traces.d.ts#waterfall
 export declare const waterfall: (spans: readonly SpanRow[]) => Waterfall;
+
+### dist/transformations.d.ts#BINARY_OPS
+export declare const BINARY_OPS: readonly ["+", "-", "*", "/"];
+
+### dist/transformations.d.ts#BinaryOp
+export type BinaryOp = (typeof BINARY_OPS)[number];
+
+### dist/transformations.d.ts#CALC_TITLES
+export declare const CALC_TITLES: Readonly<Record<FieldCalc, string>>;
+
+### dist/transformations.d.ts#FIELD_CALCS
+export declare const FIELD_CALCS: readonly ["lastNotNull", "firstNotNull", "mean", "median", "p95", "max", "min", "sum", "count", "delta", "range"];
+
+### dist/transformations.d.ts#FILTER_OPS
+export declare const FILTER_OPS: readonly ["greater", "greaterOrEqual", "lower", "lowerOrEqual", "equal", "notEqual", "regex", "isNull", "isNotNull"];
+
+### dist/transformations.d.ts#FieldCalc
+export type FieldCalc = (typeof FIELD_CALCS)[number];
+
+### dist/transformations.d.ts#FilterCondition
+export interface FilterCondition {
+    readonly field: string;
+    readonly op: FilterOp;
+    readonly value?: number | string | undefined;
+}
+
+### dist/transformations.d.ts#FilterOp
+export type FilterOp = (typeof FILTER_OPS)[number];
+
+### dist/transformations.d.ts#FrameField
+export interface FrameField {
+    readonly name: string;
+    readonly type: FrameFieldType;
+    readonly values: readonly FrameValue[];
+    readonly labels?: Readonly<Record<string, string>> | undefined;
+}
+
+### dist/transformations.d.ts#FrameFieldType
+export type FrameFieldType = "time" | "number" | "string" | "boolean";
+
+### dist/transformations.d.ts#FrameValue
+export type FrameValue = number | string | boolean | null;
+
+### dist/transformations.d.ts#LIMIT_MAX
+export declare const LIMIT_MAX = 10000;
+
+### dist/transformations.d.ts#NEW_TRANSFORM
+export declare const NEW_TRANSFORM: Readonly<Record<TransformId, Transformation>>;
+
+### dist/transformations.d.ts#PanelFrame
+export interface PanelFrame {
+    readonly name: string;
+    readonly fields: readonly FrameField[];
+}
+
+### dist/transformations.d.ts#TRANSFORMS_MAX
+export declare const TRANSFORMS_MAX = 20;
+
+### dist/transformations.d.ts#TRANSFORM_IDS
+export declare const TRANSFORM_IDS: readonly ["reduce", "filterByValue", "organize", "groupBy", "joinByField", "calculateField", "sortBy", "limit"];
+
+### dist/transformations.d.ts#TRANSFORM_TITLES
+export declare const TRANSFORM_TITLES: Readonly<Record<TransformId, {
+    readonly title: string;
+    readonly hint: string;
+}>>;
+
+### dist/transformations.d.ts#TransformId
+export type TransformId = (typeof TRANSFORM_IDS)[number];
+
+### dist/transformations.d.ts#TransformOptions
+export interface TransformOptions {
+    readonly reduce: {
+        readonly calcs: readonly FieldCalc[];
+        readonly labels?: boolean | undefined;
+    };
+    readonly filterByValue: {
+        readonly type: "include" | "exclude";
+        readonly match: "any" | "all";
+        readonly conditions: readonly FilterCondition[];
+    };
+    readonly organize: {
+        readonly exclude: readonly string[];
+        readonly rename: Readonly<Record<string, string>>;
+        readonly order: readonly string[];
+    };
+    readonly groupBy: {
+        readonly by: readonly string[];
+        readonly aggregate: readonly {
+            readonly field: string;
+            readonly calc: FieldCalc;
+        }[];
+    };
+    readonly joinByField: {
+        readonly field?: string | undefined;
+        readonly mode: "outer" | "inner";
+    };
+    readonly calculateField: {
+        readonly mode: "binary";
+        readonly left: string;
+        readonly op: BinaryOp;
+        readonly right: string | number;
+        readonly alias?: string | undefined;
+        readonly replace?: boolean | undefined;
+    } | {
+        readonly mode: "row";
+        readonly calc: FieldCalc;
+        readonly fields?: readonly string[] | undefined;
+        readonly alias?: string | undefined;
+        readonly replace?: boolean | undefined;
+    };
+    readonly sortBy: {
+        readonly field: string;
+        readonly desc?: boolean | undefined;
+    };
+    readonly limit: {
+        readonly count: number;
+    };
+}
+
+### dist/transformations.d.ts#Transformation
+export type Transformation = {
+    [K in TransformId]: {
+        readonly id: K;
+        readonly options: TransformOptions[K];
+        readonly disabled?: boolean | undefined;
+    };
+}[TransformId];
+
+### dist/transformations.d.ts#TransformationsRead
+export interface TransformationsRead {
+    readonly transformations: readonly Transformation[];
+    readonly problems: readonly string[];
+}
+
+### dist/transformations.d.ts#agrees
+export declare const agrees: (value: FrameValue, condition: FilterCondition) => boolean;
+
+### dist/transformations.d.ts#applyTransformation
+export declare const applyTransformation: (frames: readonly PanelFrame[], step: Transformation) => PanelFrame[];
+
+### dist/transformations.d.ts#calcValues
+export declare const calcValues: (values: readonly FrameValue[], how: FieldCalc) => number | null;
+
+### dist/transformations.d.ts#fieldDisplayName
+export declare const fieldDisplayName: (field: Pick<FrameField, "name" | "labels">) => string;
+
+### dist/transformations.d.ts#framesOfAnswer
+export declare const framesOfAnswer: (answer: PanelAnswer) => PanelFrame[];
+
+### dist/transformations.d.ts#framesToSeries
+export declare const framesToSeries: (frames: readonly PanelFrame[]) => SeriesRow[];
+
+### dist/transformations.d.ts#readTransformations
+export declare const readTransformations: (value: unknown) => TransformationsRead;
+
+### dist/transformations.d.ts#rowCount
+export declare const rowCount: (frame: PanelFrame) => number;
+
+### dist/transformations.d.ts#seriesToFrames
+export declare const seriesToFrames: (series: readonly SeriesRow[]) => PanelFrame[];
+
+### dist/transformations.d.ts#transformFrames
+export declare const transformFrames: (frames: readonly PanelFrame[], steps: readonly Transformation[]) => PanelFrame[];
+
+### dist/variables.d.ts#ADHOC_FILTER_OPS
+export declare const ADHOC_FILTER_OPS: readonly ["=", "!=", "=~", "!~"];
+
+### dist/variables.d.ts#ALL
+export declare const ALL = "$__all";
+
+### dist/variables.d.ts#ALL_VALUE
+export declare const ALL_VALUE: RegExp;
+
+### dist/variables.d.ts#AUTO
+export declare const AUTO = "auto";
+
+### dist/variables.d.ts#AdhocFilter
+export interface AdhocFilter {
+    readonly key: string;
+    readonly op: AdhocFilterOp;
+    readonly value: string;
+}
+
+### dist/variables.d.ts#AdhocFilterOp
+export type AdhocFilterOp = (typeof ADHOC_FILTER_OPS)[number];
+
+### dist/variables.d.ts#DEFAULT_INTERVALS
+export declare const DEFAULT_INTERVALS: readonly string[];
+
+### dist/variables.d.ts#DashboardVariable
+export interface DashboardVariable {
+    readonly name: string;
+    readonly kind: VariableKind;
+    readonly label?: string | undefined;
+    readonly hide: "none" | "label" | "variable";
+    readonly multi: boolean;
+    readonly includeAll: boolean;
+    readonly allValue?: string | undefined;
+    readonly options: readonly string[];
+    readonly query?: VariableQuery | undefined;
+    readonly regex?: string | undefined;
+    readonly sort: "none" | "asc" | "desc";
+    readonly refresh: "load" | "range";
+    readonly auto: boolean;
+    readonly autoCount: number;
+    readonly autoMinMs: number;
+    readonly current: VariableValue;
+    readonly deps: readonly string[];
+}
+
+### dist/variables.d.ts#FILTERS_MAX
+export declare const FILTERS_MAX = 20;
+
+### dist/variables.d.ts#FORMATS
+export declare const FORMATS: readonly ["regex", "pipe", "csv", "raw", "text", "glob", "json", "doublequote", "singlequote", "queryparam"];
+
+### dist/variables.d.ts#FillValue
+export type FillValue = string | readonly string[] | {
+    readonly raw: string;
+};
+
+### dist/variables.d.ts#FillValues
+export type FillValues = Readonly<Record<string, FillValue | VariableValue>>;
+
+### dist/variables.d.ts#LABEL_NAME
+export declare const LABEL_NAME: RegExp;
+
+### dist/variables.d.ts#LINK_PREFIX
+export declare const LINK_PREFIX = "var-";
+
+### dist/variables.d.ts#OPTIONS_MAX
+export declare const OPTIONS_MAX = 200;
+
+### dist/variables.d.ts#OptionsLoad
+export type OptionsLoad = (variable: DashboardVariable, request: VariableRequest) => Promise<readonly string[]>;
+
+### dist/variables.d.ts#QUERY_MAX
+export declare const QUERY_MAX = 2000;
+
+### dist/variables.d.ts#REGEX_MAX
+export declare const REGEX_MAX = 200;
+
+### dist/variables.d.ts#REPEAT_MAX
+export declare const REPEAT_MAX = 50;
+
+### dist/variables.d.ts#VARIABLE_KINDS
+export declare const VARIABLE_KINDS: readonly ["query", "custom", "constant", "interval", "textbox", "adhoc"];
+
+### dist/variables.d.ts#VARIABLE_NAME
+export declare const VARIABLE_NAME: RegExp;
+
+### dist/variables.d.ts#VARIABLE_VALUE
+export declare const VARIABLE_VALUE: RegExp;
+
+### dist/variables.d.ts#ValueFormat
+export type ValueFormat = (typeof FORMATS)[number];
+
+### dist/variables.d.ts#VariableKind
+export type VariableKind = (typeof VARIABLE_KINDS)[number];
+
+### dist/variables.d.ts#VariableQuery
+export interface VariableQuery {
+    readonly lang: "promql" | "logql";
+    readonly text: string;
+    readonly label?: string | undefined;
+}
+
+### dist/variables.d.ts#VariableRequest
+export interface VariableRequest {
+    readonly route: Extract<SinkRoute, "promql" | "logql">;
+    readonly params: SinkParams;
+    readonly label: string;
+}
+
+### dist/variables.d.ts#VariableState
+export interface VariableState {
+    readonly values: Readonly<Record<string, VariableValue>>;
+    readonly options: Readonly<Record<string, readonly string[]>>;
+}
+
+### dist/variables.d.ts#VariableValue
+export type VariableValue = string | readonly string[] | readonly AdhocFilter[];
+
+### dist/variables.d.ts#VariablesRead
+export interface VariablesRead {
+    readonly variables: readonly DashboardVariable[];
+    readonly problems: readonly string[];
+}
+
+### dist/variables.d.ts#adhocFilters
+export declare const adhocFilters: (variables: readonly Pick<DashboardVariable, "name" | "kind">[], values: Readonly<Record<string, VariableValue>>) => AdhocFilter[];
+
+### dist/variables.d.ts#applyFilters
+export declare const applyFilters: (text: string, filters: readonly AdhocFilter[]) => string;
+
+### dist/variables.d.ts#autoInterval
+export declare const autoInterval: (rangeMs: number, count?: number, minMs?: number) => string;
+
+### dist/variables.d.ts#builtinValues
+export declare const builtinValues: (range: TimeRange) => Record<string, string>;
+
+### dist/variables.d.ts#dependents
+export declare const dependents: (variables: readonly Pick<DashboardVariable, "name" | "deps">[], name: string) => Set<string>;
+
+### dist/variables.d.ts#fillTitle
+export declare const fillTitle: (text: string, values: FillValues) => string;
+
+### dist/variables.d.ts#fillValue
+export declare const fillValue: (variable: Pick<DashboardVariable, "kind" | "allValue" | "autoCount" | "autoMinMs">, value: VariableValue, options: readonly string[], rangeMs: number) => FillValue;
+
+### dist/variables.d.ts#fillValuesOf
+export declare const fillValuesOf: (variables: readonly DashboardVariable[], state: VariableState, range: TimeRange) => Record<string, FillValue | VariableValue>;
+
+### dist/variables.d.ts#fillVariables
+export declare const fillVariables: (text: string, values: FillValues) => string;
+
+### dist/variables.d.ts#filterMatchers
+export declare const filterMatchers: (filters: readonly AdhocFilter[]) => string;
+
+### dist/variables.d.ts#filterOfText
+export declare const filterOfText: (text: string) => AdhocFilter | undefined;
+
+### dist/variables.d.ts#filterText
+export declare const filterText: (filter: AdhocFilter) => string;
+
+### dist/variables.d.ts#fitValue
+export declare const fitValue: (variable: Pick<DashboardVariable, "kind" | "multi" | "includeAll" | "current">, value: VariableValue, options: readonly string[]) => VariableValue;
+
+### dist/variables.d.ts#initialState
+export declare const initialState: (variables: readonly DashboardVariable[], link?: Readonly<Record<string, VariableValue>>) => VariableState;
+
+### dist/variables.d.ts#intervalMs
+export declare const intervalMs: (text: string) => number | undefined;
+
+### dist/variables.d.ts#isFilter
+export declare const isFilter: (value: unknown) => value is AdhocFilter;
+
+### dist/variables.d.ts#loadOrder
+export declare const loadOrder: (variables: readonly DashboardVariable[]) => string[];
+
+### dist/variables.d.ts#namesIn
+export declare const namesIn: (text: string) => string[];
+
+### dist/variables.d.ts#optionsOfAnswer
+export declare const optionsOfAnswer: (answer: unknown, label: string, regex?: string, sort?: DashboardVariable["sort"]) => string[];
+
+### dist/variables.d.ts#paramsOfValue
+export declare const paramsOfValue: (params: URLSearchParams, variable: Pick<DashboardVariable, "name" | "kind">, value: VariableValue | undefined) => void;
+
+### dist/variables.d.ts#readVariableLink
+export declare const readVariableLink: (variables: readonly DashboardVariable[], search: string) => Record<string, VariableValue>;
+
+### dist/variables.d.ts#readVariables
+export declare const readVariables: (dashboard: unknown) => VariablesRead;
+
+### dist/variables.d.ts#repeatValuesOf
+export declare const repeatValuesOf: (value: VariableValue | undefined, options: readonly string[]) => string[];
+
+### dist/variables.d.ts#resolveVariables
+export declare const resolveVariables: (variables: readonly DashboardVariable[], state: VariableState, names: ReadonlySet<string>, range: TimeRange, load: OptionsLoad, onError?: (variable: DashboardVariable, error: unknown) => void) => Promise<VariableState>;
+
+### dist/variables.d.ts#serviceOf
+export declare const serviceOf: (values: FillValues) => string;
+
+### dist/variables.d.ts#staticOptions
+export declare const staticOptions: (variable: Pick<DashboardVariable, "kind" | "options" | "auto">) => string[];
+
+### dist/variables.d.ts#valueOfParams
+export declare const valueOfParams: (variable: Pick<DashboardVariable, "name" | "kind" | "multi" | "includeAll">, params: URLSearchParams) => VariableValue | undefined;
+
+### dist/variables.d.ts#variableProblems
+export declare const variableProblems: (variable: DashboardVariable) => string[];
+
+### dist/variables.d.ts#variableQueryText
+export declare const variableQueryText: (query: VariableQuery) => {
+    readonly text: string;
+    readonly label: string;
+} | {
+    readonly problem: string;
+};
+
+### dist/variables.d.ts#variableRequest
+export declare const variableRequest: (variable: DashboardVariable, values: FillValues, range: TimeRange) => VariableRequest | undefined;
+
+### dist/variables.d.ts#writeVariableLink
+export declare const writeVariableLink: (search: string, variables: readonly DashboardVariable[], values: Readonly<Record<string, VariableValue>>) => string;

@@ -60,6 +60,10 @@ jobs:
           node-version: 24
           cache: pnpm
       - uses: mark1russell7/template/.github/actions/pnpm-install@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
+      # The views import the entries /error and /semconv of @mark1russell7/otel-ts. Their exports name dist, so the
+      # root package builds first.
+      - name: Build the root package
+        run: pnpm exec tsc -b
       - run: pnpm --filter @mark1russell7/otel-sink-ui run build
       - run: pnpm --filter @mark1russell7/otel-sink-ui run shots "$RUNNER_TEMP/sink-ui-shots"
       - if: ${{ !cancelled() }}

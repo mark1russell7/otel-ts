@@ -5,12 +5,15 @@
  * OTLP JSON gives the ids of a trace and a span in hex, and each time in nanoseconds as a string. A time of today
  * is past 2^53, so each time stays a `bigint`.
  *
+ * OTLP protobuf and the JSON mapping of protobuf leave out an empty string. Thus a key or a name that is not there is
+ * the empty string.
+ *
  * Each row has its resource and its scope. The rows of one resource share one `ResourceRow` object, with the content
  * hash of its attributes. Thus the store keeps each resource once.
  */
 
 import { canonicalJson, sha256Hex } from "@mark1russell7/rigor-generators";
-import type { AnyValue, KeyValue, LogsExport, MetricsExport, Nanos, OtlpResource, OtlpScope, OtlpSpan, TracesExport } from "@mark1russell7/otel-ts/otlp";
+import type { AnyValue, KeyValue, LogsExport, MetricsExport, Nanos, OtlpExemplar, OtlpResource, OtlpScope, OtlpSpan, TracesExport } from "@mark1russell7/otel-ts/otlp";
 
 // Each sender of OTLP JSON (the browser entry /page-health of otel-ts, a sender with no SDK) shares these types with the sink
 export type {
@@ -19,6 +22,7 @@ export type {
   LogsExport,
   MetricsExport,
   Nanos,
+  OtlpExemplar,
   OtlpHistogramPoint,
   OtlpLogRecord,
   OtlpMetric,
@@ -112,12 +116,19 @@ export interface PointRow extends RowContext {
   readonly value: number | null;
   /** The count and the buckets of a histogram, as JSON text, or null for a sum or a gauge */
   readonly histogram: string | null;
+  /** The unit of the metric in the form of UCUM, for example `s`, `By` or `{request}`. A metric with no unit has none. */
+  readonly unit?: string;
+  /**
+   * The exemplars with a trace id, as JSON text: a list of `{ timeNs, value, traceId, spanId, attributes }`, with the
+   * time in a string. Null for no such exemplar.
+   */
+  readonly exemplars?: string | null | undefined;
 }
 
 /** The service name of a resource without `service.name`, as in the SDK of OpenTelemetry */
 export const UNKNOWN_SERVICE = "unknown_service";
 
-/** This error tells that a body is not an export of OTLP JSON. The receiver answers it with 400. */
+/** This error tells that a body is not an export of OTLP. The receiver answers it with 400. */
 export class OtlpShapeError extends Error {
   override readonly name = "OtlpShapeError";
 }
@@ -137,7 +148,7 @@ export const valueOf = (value: AnyValue | undefined): Value => {
 
 /** This function gives the attributes of OTLP JSON as one object. */
 export const attributesOf = (list: readonly KeyValue[] = []): { readonly [key: string]: Value } =>
-  Object.fromEntries(list.map(({ key, value }) => [key, valueOf(value)]));
+  Object.fromEntries(list.map(({ key, value }) => [key ?? "", valueOf(value)]));
 
 /**
  * The service and the row of a resource. A resource with no attributes gives no row. The converter of profiles also
@@ -276,6 +287,63 @@ export const logRows = (body: LogsExport): LogRow[] => {
   return rows;
 };
 
+/** The value of a number of OTLP JSON: a double or an integer, or null when it has none */
+const otlpNumber = (given: { readonly asDouble?: number; readonly asInt?: string | number }): number | null =>
+  given.asDouble ?? (given.asInt === undefined ? null : Number(given.asInt));
+
+/**
+ * The most exemplars of one metric point that the sink keeps. A histogram of the SDK has one exemplar for each bucket at
+ * most, and the default buckets are 16.
+ */
+export const MAX_POINT_EXEMPLARS: number = 16;
+
+/** One exemplar of a point, as the column `exemplars` holds it */
+interface StoredExemplar {
+  readonly timeNs: string;
+  readonly value: number | null;
+  readonly traceId: string;
+  readonly spanId: string | null;
+  readonly attributes: ReturnType<typeof attributesOf>;
+}
+
+/**
+ * This function gives at most `MAX_POINT_EXEMPLARS` exemplars of a point, in the order of the export. With more, it
+ * keeps an even spread over the order of the values, then of the times. Thus it keeps the smallest value and the
+ * largest value, and the link from a point to its trace follows the same exemplar.
+ */
+const spreadOf = (exemplars: readonly StoredExemplar[]): readonly StoredExemplar[] => {
+  if (exemplars.length <= MAX_POINT_EXEMPLARS) return exemplars;
+  const rank = (exemplar: StoredExemplar): number => exemplar.value ?? Number.NEGATIVE_INFINITY;
+  const time = (exemplar: StoredExemplar): bigint => BigInt(exemplar.timeNs);
+  const order = exemplars
+    .map((exemplar, index) => ({ exemplar, index }))
+    .sort((a, b) => rank(a.exemplar) - rank(b.exemplar) || (time(a.exemplar) < time(b.exemplar) ? -1 : time(a.exemplar) > time(b.exemplar) ? 1 : 0) || a.index - b.index);
+  const last = order.length - 1;
+  const chosen = new Set(Array.from({ length: MAX_POINT_EXEMPLARS }, (_, step) => order[Math.round((step * last) / (MAX_POINT_EXEMPLARS - 1))]?.index ?? 0));
+  return exemplars.filter((_, index) => chosen.has(index));
+};
+
+/**
+ * The exemplars of a point as JSON text, or null when none has a trace id. An exemplar with no trace id names no span,
+ * thus the sink does not keep it. The sink keeps `MAX_POINT_EXEMPLARS` exemplars of each point at most (`spreadOf`).
+ */
+const exemplarsOf = (given: readonly OtlpExemplar[] | undefined): string | null => {
+  const kept = list(given, "exemplars").flatMap((exemplar): StoredExemplar[] => {
+    const traceId = id(exemplar.traceId, "exemplars.traceId");
+    if (traceId === null) return [];
+    return [
+      {
+        timeNs: ns(exemplar.timeUnixNano, "exemplars.timeUnixNano").toString(),
+        value: otlpNumber(exemplar),
+        traceId,
+        spanId: id(exemplar.spanId, "exemplars.spanId"),
+        attributes: attributesOf(exemplar.filteredAttributes),
+      },
+    ];
+  });
+  return kept.length === 0 ? null : JSON.stringify(spreadOf(kept));
+};
+
 /** This function gives a row for each point of a sum, a gauge or a histogram of an export of metrics. */
 export const pointRows = (body: MetricsExport): PointRow[] => {
   const rows: PointRow[] = [];
@@ -284,15 +352,18 @@ export const pointRows = (body: MetricsExport): PointRow[] => {
     for (const { scope: givenScope, metrics } of list(scopeMetrics, "scopeMetrics")) {
       const scope = scopeOf(givenScope);
       for (const metric of list(metrics, "metrics")) {
+        const unit = typeof metric.unit === "string" && metric.unit !== "" ? { unit: metric.unit } : {};
         const numbers = [...list(metric.sum?.dataPoints, "sum.dataPoints"), ...list(metric.gauge?.dataPoints, "gauge.dataPoints")];
         for (const point of numbers)
           rows.push({
             timeNs: ns(point.timeUnixNano, "timeUnixNano"),
             service,
-            metric: metric.name,
+            metric: metric.name ?? "",
             attributes: JSON.stringify(attributesOf(point.attributes)),
-            value: point.asDouble ?? (point.asInt === undefined ? null : Number(point.asInt)),
+            value: otlpNumber(point),
             histogram: null,
+            ...unit,
+            exemplars: exemplarsOf(point.exemplars),
             resource,
             scope,
           });
@@ -300,10 +371,12 @@ export const pointRows = (body: MetricsExport): PointRow[] => {
           rows.push({
             timeNs: ns(point.timeUnixNano, "timeUnixNano"),
             service,
-            metric: metric.name,
+            metric: metric.name ?? "",
             attributes: JSON.stringify(attributesOf(point.attributes)),
             value: point.sum ?? null,
             histogram: JSON.stringify({ count: Number(point.count ?? 0), explicitBounds: point.explicitBounds ?? [], bucketCounts: (point.bucketCounts ?? []).map(Number) }),
+            ...unit,
+            exemplars: exemplarsOf(point.exemplars),
             resource,
             scope,
           });

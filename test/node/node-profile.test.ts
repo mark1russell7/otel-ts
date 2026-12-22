@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { ProfilesExport } from "../../src/otlp-json.js";
 import {
   captureCpuProfile,
+  captureHeapProfile,
   cpuProfileToOtlp,
+  heapProfileToOtlp,
   postProfiles,
   profilesEndpoint,
   profilesHeaders,
@@ -49,6 +51,39 @@ function sampledFunctions(body: ProfilesExport): Set<string> {
   return new Set(sampledFrames(body).map((frame) => frame.name));
 }
 
+/** Objects that an allocation keeps alive, so the inuse kind of a heap capture has bytes */
+const kept: unknown[] = [];
+
+/** A function that allocates with a name that the samples of a heap profile must show */
+function allocateForProfile(count: number, keep: boolean): void {
+  for (let i = 0; i < count; i += 1) {
+    const object = { index: i, text: `item ${i}`, list: [i, i + 1, i + 2] };
+    if (keep) kept.push(object);
+  }
+}
+
+/** Allocate in steps for `ms` ms, with a turn of the event loop between the steps, so the timers of a capture fire */
+async function allocateWithTurns(ms: number, keep = false): Promise<void> {
+  const end = performance.now() + ms;
+  while (performance.now() < end) {
+    allocateForProfile(5_000, keep);
+    await nextTurn();
+  }
+}
+
+/** The type and the unit of the values of the first profile of `body` */
+function sampleTypeOf(body: ProfilesExport): [string, string] {
+  const strings = body.dictionary?.stringTable ?? [];
+  const type = body.resourceProfiles?.[0]?.scopeProfiles?.[0]?.profiles?.[0]?.sampleType;
+  return [strings[type?.typeStrindex ?? 0] ?? "", strings[type?.unitStrindex ?? 0] ?? ""];
+}
+
+/** The sum of the values of the samples of the first profile of `body` */
+function valueSum(body: ProfilesExport): number {
+  const samples = body.resourceProfiles?.[0]?.scopeProfiles?.[0]?.profiles?.[0]?.samples ?? [];
+  return samples.reduce((sum, sample) => sum + (sample.values ?? []).reduce<number>((all, value) => all + Number(value), 0), 0);
+}
+
 /** The file of this test, as the frames of the samples name it */
 const THIS_FILE = "node-profile.test.ts";
 
@@ -73,6 +108,45 @@ describe("captureCpuProfile", () => {
 
     expect(performance.now() - started).toBeLessThan(5_000);
     expect(capture.profile.nodes.length).toBeGreaterThan(0);
+  });
+});
+
+describe("captureHeapProfile", () => {
+  it("captures the allocations of a function, also the objects that the garbage collector frees", async () => {
+    const capturing = captureHeapProfile({ durationMs: 300, intervalBytes: 4096 });
+    await allocateWithTurns(400);
+    const capture = await capturing;
+    const body = heapProfileToOtlp(capture.profile, capture);
+    const names = [...sampledFunctions(body)].join(", ");
+
+    expect(sampledFunctions(body).has("allocateForProfile"), `the samples hold no allocateForProfile: ${names}`).toBe(true);
+    expect(sampleTypeOf(body)).toEqual(["alloc_space", "bytes"]);
+    expect(valueSum(body)).toBeGreaterThan(0);
+    expect(capture.intervalBytes).toBe(4096);
+    expect(capture.durationMs).toBeGreaterThanOrEqual(250);
+    expect(Math.abs(capture.startTimeMs - Date.now())).toBeLessThan(10_000);
+  });
+
+  it("gives the bytes that are alive at the end for the kind inuse", async () => {
+    const capturing = captureHeapProfile({ durationMs: 300, intervalBytes: 4096, kind: "inuse" });
+    await allocateWithTurns(400, true);
+    const capture = await capturing;
+    kept.length = 0;
+    const body = heapProfileToOtlp(capture.profile, capture);
+
+    expect(sampleTypeOf(body)).toEqual(["inuse_space", "bytes"]);
+    expect(sampledFunctions(body).has("allocateForProfile")).toBe(true);
+  });
+
+  it("ends early at an abort of its signal", async () => {
+    const abort = new AbortController();
+    const started = performance.now();
+    const capturing = captureHeapProfile({ durationMs: 60_000, signal: abort.signal });
+    setTimeout(() => abort.abort(), 50);
+    const capture = await capturing;
+
+    expect(performance.now() - started).toBeLessThan(5_000);
+    expect(capture.profile.head.callFrame.functionName).toBe("(root)");
   });
 });
 
@@ -132,7 +206,72 @@ describe("startNodeProfiles", () => {
     expect(errors).toHaveLength(sends);
   });
 
-  it("starts nothing with no endpoint and no send, or with OTEL_PROFILES_EXPORTER=none", () => {
+  it("sends a heap profile of each window next to the CPU profile with the option heap", async () => {
+    const bodies: ProfilesExport[] = [];
+    const profiles = startNodeProfiles({
+      serviceName: "test-service",
+      windowMs: 250,
+      everyMs: 300,
+      intervalUs: 1000,
+      heap: { intervalBytes: 4096 },
+      env: {},
+      send: async (body) => {
+        bodies.push(body);
+      },
+    });
+    await allocateWithTurns(700);
+    await profiles?.stop();
+    const heap = bodies.filter((body) => sampleTypeOf(body)[0] === "alloc_space");
+    const cpu = bodies.filter((body) => sampleTypeOf(body)[0] === "cpu");
+
+    expect(heap.length).toBeGreaterThanOrEqual(2);
+    expect(cpu).toHaveLength(heap.length);
+    expect(heap.some((body) => sampledFunctions(body).has("allocateForProfile"))).toBe(true);
+    expect(heap[0]?.resourceProfiles?.[0]?.resource?.attributes).toContainEqual({ key: "service.name", value: { stringValue: "test-service" } });
+  });
+
+  it("sends only heap profiles with cpu false, and gives an error of one kind to onError with no stop of the other", async () => {
+    const types: string[] = [];
+    const profiles = startNodeProfiles({
+      windowMs: 100,
+      everyMs: 120,
+      cpu: false,
+      heap: true,
+      env: {},
+      send: async (body) => {
+        types.push(sampleTypeOf(body)[0]);
+      },
+    });
+    await allocateWithTurns(300);
+    await profiles?.stop();
+
+    expect(types.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(types)).toEqual(new Set(["alloc_space"]));
+
+    const errors: unknown[] = [];
+    const sent: string[] = [];
+    const mixed = startNodeProfiles({
+      windowMs: 100,
+      everyMs: 120,
+      heap: true,
+      env: {},
+      send: async (body) => {
+        const [type] = sampleTypeOf(body);
+        if (type === "cpu") throw new Error("down");
+        sent.push(type);
+      },
+      onError: (error) => errors.push(error),
+    });
+    await allocateWithTurns(300);
+    await mixed?.stop();
+
+    expect(sent.length).toBeGreaterThanOrEqual(2);
+    expect(errors).toHaveLength(sent.length);
+  });
+
+  it("starts nothing with no endpoint and no send, with OTEL_PROFILES_EXPORTER=none, or with no kind of profile", () => {
+    expect(startNodeProfiles({ env: {}, send: async () => {}, cpu: false })).toBeUndefined();
+    expect(startNodeProfiles({ env: {}, send: async () => {}, cpu: false, heap: false })).toBeUndefined();
     expect(startNodeProfiles({ env: {} })).toBeUndefined();
     expect(startNodeProfiles({ env: { OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:1", OTEL_PROFILES_EXPORTER: "none" } })).toBeUndefined();
   });

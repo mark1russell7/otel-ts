@@ -7,7 +7,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanPages, stubCanvas, until } from "../../test/happy-dom.ts";
 import { sampleQuery } from "../sample.ts";
 import type { SinkQuery } from "../model.ts";
-import { mountSinkLogs, mountSinkMetrics, mountSinkProfiles, mountSinkTraces, type SinkMounted } from "./mount.tsx";
+import { mountSinkAlerts, mountSinkLogs, mountSinkMetrics, mountSinkProfiles, mountSinkTraces, type SinkMounted } from "./mount.tsx";
 import { SINK_EMIT_MESSAGE, SINK_FAULT_MESSAGE, SINK_PROP_MESSAGE, SINK_QUERY_MESSAGE, SINK_RENDER_METRICS, SINK_RENDER_SPAN, SINK_ROWS_MESSAGE, type SinkAttributes } from "./telemetry.ts";
 
 const NOW = Date.UTC(2026, 11, 5, 15, 0, 0);
@@ -220,6 +220,21 @@ describe("the event pick", () => {
     (await until(() => [...element.querySelectorAll("label")].find((l) => l.textContent === "6h"), "the preset 6h")).click();
     await until(() => seen.warnings.find((w) => w.message === SINK_EMIT_MESSAGE), "the log record");
     expect(element.querySelector("[data-otel-sink-ui]")?.getAttribute("data-range")).toBe("6h");
+  });
+});
+
+describe("the alerts view", () => {
+  it("draws the rules and their text, and warns about a rule that it cannot read", async () => {
+    const seen = recorder();
+    const element = open();
+    const wrong: SinkQuery = async (route, params) => {
+      const answer = await query(route, params);
+      return route === "alerts" ? { ...(answer as object), rules: [...(answer as { rules: unknown[] }).rules, { rule: {} }] } : answer;
+    };
+    mounted = mountSinkAlerts(element, { emit: () => undefined, theme: "dark", query: wrong, now: () => NOW, ...seen });
+    await until(() => element.querySelector('[data-rule="checkout-errors"]'), "the firing rule");
+    expect(element.querySelector('[data-testid="sink-data-text"]')?.textContent).toContain("3 alert rules");
+    expect(seen.warnings).toStrictEqual([{ message: SINK_ROWS_MESSAGE, attributes: { "otel_sink_ui.view": "alerts", "otel_sink_ui.route": "alerts", "otel_sink_ui.rows.unreadable": "1" } }]);
   });
 });
 

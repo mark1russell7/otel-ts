@@ -10,6 +10,8 @@ import { SAMPLE_SERVICES, sampleWindow, scannerOf, seriesAnswer, type SampleProb
 export interface SampleSeries {
   /** The name of the metric as OpenTelemetry writes it, with dots */
   readonly name: string;
+  /** The unit of the metric in the form of UCUM, as the semantic conventions of OpenTelemetry give it */
+  readonly unit: string;
   readonly service: string;
   readonly attributes: Readonly<Record<string, string>>;
   readonly points: readonly SeriesPoint[];
@@ -46,23 +48,25 @@ export const sampleSeries = (nowMs: number): SampleSeries[] => {
     return points((i) => totals[i] ?? 0);
   };
   return SAMPLE_SERVICES.flatMap((service, s): SampleSeries[] => [
-    { name: "nodejs.eventloop.delay.max", service, attributes: {}, points: points((i) => (4 + s * 3 + wave(i + s * 5, 30) + (i % 37 === 20 + s ? 60 : 0)) / 1000) },
-    { name: "nodejs.eventloop.utilization", service, attributes: {}, points: points((i) => activePercent(s, i) / 100) },
+    { name: "nodejs.eventloop.delay.max", unit: "s", service, attributes: {}, points: points((i) => (4 + s * 3 + wave(i + s * 5, 30) + (i % 37 === 20 + s ? 60 : 0)) / 1000) },
+    { name: "nodejs.eventloop.utilization", unit: "1", service, attributes: {}, points: points((i) => activePercent(s, i) / 100) },
     {
       name: "nodejs.eventloop.time",
+      unit: "s",
       service,
       attributes: { "nodejs.eventloop.state": "active" },
       points: counter((s + 1) * 900_000, (i) => (POINT_MS / 100) * activePercent(s, i)),
     },
     {
       name: "nodejs.eventloop.time",
+      unit: "s",
       service,
       attributes: { "nodejs.eventloop.state": "idle" },
       points: counter((s + 1) * 2_700_000, (i) => (POINT_MS / 100) * (100 - activePercent(s, i))),
     },
-    { name: "v8js.memory.heap.used", service, attributes: { "v8js.heap.space.name": "new_space" }, points: points((i) => (4 + ((i * 3 + s) % 8)) * (MEBIBYTE / 2)) },
+    { name: "v8js.memory.heap.used", unit: "By", service, attributes: { "v8js.heap.space.name": "new_space" }, points: points((i) => (4 + ((i * 3 + s) % 8)) * (MEBIBYTE / 2)) },
     // The old space grows, then a collection frees it.
-    { name: "v8js.memory.heap.used", service, attributes: { "v8js.heap.space.name": "old_space" }, points: points((i) => (48 + s * 16) * MEBIBYTE + ((i + s * 11) % 45) * (MEBIBYTE / 4)) },
+    { name: "v8js.memory.heap.used", unit: "By", service, attributes: { "v8js.heap.space.name": "old_space" }, points: points((i) => (48 + s * 16) * MEBIBYTE + ((i + s * 11) % 45) * (MEBIBYTE / 4)) },
   ]);
 };
 
@@ -71,18 +75,18 @@ const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
  * The route `names` of the sample, for the signal `metrics`: each metric name with the count of its points in the
- * window, the time of its newest point and its services. It has the filters `since`, `until`, `service` and `limit`
+ * window, the time of its newest point, its services and its unit. It has the filters `since`, `until`, `service` and `limit`
  * of the sink. Each other signal answers an empty array.
  */
 export const sampleMetricNames = (nowMs: number, all: readonly SampleSeries[], params: SinkParams): unknown => {
   if (params["of"] !== "metrics") return [];
   const { since, until, limit, service } = sampleWindow(nowMs, params);
-  const rows = new Map<string, { count: number; lastMs: number; readonly services: Set<string> }>();
+  const rows = new Map<string, { count: number; lastMs: number; readonly services: Set<string>; readonly unit: string }>();
   for (const series of all) {
     if (service !== undefined && series.service !== service) continue;
     const inWindow = series.points.filter((p) => p.timeMs >= since && p.timeMs < until);
     if (inWindow.length === 0) continue;
-    const row = rows.get(series.name) ?? { count: 0, lastMs: 0, services: new Set<string>() };
+    const row = rows.get(series.name) ?? { count: 0, lastMs: 0, services: new Set<string>(), unit: series.unit };
     rows.set(series.name, row);
     row.count += inWindow.length;
     row.lastMs = Math.max(row.lastMs, ...inWindow.map((p) => p.timeMs));
@@ -91,7 +95,7 @@ export const sampleMetricNames = (nowMs: number, all: readonly SampleSeries[], p
   return [...rows]
     .sort(([a], [b]) => byText(a, b))
     .slice(0, limit)
-    .map(([name, row]) => ({ name, count: row.count, lastMs: row.lastMs, services: [...row.services].sort(byText) }));
+    .map(([name, row]) => ({ name, count: row.count, lastMs: row.lastMs, services: [...row.services].sort(byText), unit: row.unit }));
 };
 
 /** The part of PromQL that the sample answers. A sink answers a larger part. */
@@ -287,4 +291,40 @@ export const samplePromql = (nowMs: number, all: readonly SampleSeries[], params
     .filter((one) => one.points.length > 0)
     .sort((a, b) => byText(JSON.stringify(a.labels), JSON.stringify(b.labels)));
   return seriesAnswer(window, series);
+};
+
+/** The time between two sample exemplars of one series: one exemplar each 8 points */
+const EXEMPLAR_EACH = 8;
+
+/**
+ * The route `exemplars` of the sample. It reads the query as the route `promql` of the sample does, and refuses the
+ * same queries. Each series of the query has an exemplar each 4 minutes, with the value of its point. The exemplar is 5
+ * seconds before the point, and 6 seconds more for each next service, so two services do not name one request. `traceAt` gives the trace and the span of a sample request at a time, so a click on a mark opens a sample
+ * trace.
+ */
+export const sampleExemplars = (
+  nowMs: number,
+  all: readonly SampleSeries[],
+  params: SinkParams,
+  traceAt: (timeMs: number) => { readonly traceId: string; readonly spanId: string },
+): unknown => {
+  const query = String(params["query"] ?? "");
+  if (query.trim() === "") throw { problems: ["query must be a PromQL query of 1 to 4096 characters"] } satisfies SampleProblem;
+  const plan = promqlPlan(query);
+  const window = sampleWindow(nowMs, params);
+  const series = all
+    .filter((one) => (window.service === undefined || one.service === window.service) && nameReads(plan.name, one.name))
+    .map((one) => ({ labels: labelsOf(one), points: one.points }))
+    .filter((one) => plan.matchers.every((m) => m.test(labelOf(one.labels, m.label))))
+    .map((one) => ({
+      labels: Object.fromEntries(Object.keys(one.labels).sort(byText).map((name) => [name, labelOf(one.labels, name)] as const)),
+      exemplars: one.points
+        .filter((_, i) => i % EXEMPLAR_EACH === EXEMPLAR_EACH - 1)
+        .map((p) => p.timeMs - 5_000 - 6_000 * Math.max(0, (SAMPLE_SERVICES as readonly string[]).indexOf(labelOf(one.labels, "service"))))
+        .map((timeMs, k) => ({ timeMs, value: one.points[k * EXEMPLAR_EACH + EXEMPLAR_EACH - 1]?.value ?? 0, ...traceAt(timeMs), attributes: {} }))
+        .filter((e) => e.timeMs >= window.since && e.timeMs <= window.until),
+    }))
+    .filter((one) => one.exemplars.length > 0)
+    .sort((a, b) => byText(JSON.stringify(a.labels), JSON.stringify(b.labels)));
+  return { kind: "exemplars", series: series.slice(0, window.limit), truncated: series.length > window.limit };
 };

@@ -3,9 +3,11 @@
  * query and the texts of a time and of a range.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { positionOf, problemOf, type Page, type TimeRange } from "./model.ts";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type Context, type RefObject } from "react";
+import { positionOf, problemOf, type Page } from "./model.ts";
+import { BROWSER_ZONE, zonedClock, type ZoneChoice } from "./time-zone.ts";
 import { startTail, type Tail, type TailOptions, type TailState } from "./tail.ts";
+import { startDraw, type PanelDraw } from "./telemetry.ts";
 
 /**
  * The colors that the views read from a theme. The theme types of @grafana/data 13.3.2 come from its zod schemas.
@@ -52,21 +54,82 @@ export type Load<T> =
   /** `position` is the position of the problem in a LogQL, PromQL or TraceQL query, when the answer gives it. */
   | { readonly state: "failed"; readonly problem: string; readonly position: number | undefined };
 
-/** This hook starts a query again when one of its keys changes. A late answer of an older run is dropped. */
-export const useLoad = <T>(run: () => Promise<T>, keys: readonly unknown[]): Load<T> => {
+/**
+/**
+ * The count of the loads that run. The page reads it to skip an auto refresh while a load runs: a query function has
+ * no way to cancel a fetch, so a refresh that starts at each tick would pile up slow loads.
+ */
+export interface LoadGate {
+  /** The count of the loads that started and did not end or leave */
+  pending: number;
+}
+
+/** The gate that `useLoad` counts in. A view that no page holds counts in a gate that nobody reads. */
+export const LoadGateContext: Context<LoadGate> = createContext<LoadGate>({ pending: 0 });
+
+/**
+ * This hook starts a query again when one of its keys changes. A late answer of an older run is dropped, and it does
+ * not count as a load that runs. Each run is the span `draw <panel>`: its queries are children of it, and it ends after
+ * React commits the data or the problem.
+ */
+export const useLoad = <T>(run: () => Promise<T>, keys: readonly unknown[], panel: string): Load<T> => {
   const [load, setLoad] = useState<Load<T>>({ state: "loading" });
+  const gate = useContext(LoadGateContext);
+  // The draw of the load that waits for its commit
+  const settled = useRef<{ readonly load: Load<T>; readonly draw: PanelDraw } | undefined>(undefined);
   useEffect(() => {
     let live = true;
+    // The load counts until it ends or the view leaves, whichever comes first.
+    let counted = true;
+    gate.pending++;
+    const uncount = (): void => {
+      if (counted) gate.pending--;
+      counted = false;
+    };
+    const draw = startDraw(panel);
     setLoad({ state: "loading" });
-    run().then(
-      (data) => live && setLoad({ state: "done", data }),
-      (error: unknown) => live && setLoad({ state: "failed", problem: problemOf(error), position: positionOf(error) }),
+    const settle = (next: Load<T>): void => {
+      settled.current = { load: next, draw };
+      setLoad(next);
+    };
+    let started: Promise<T>;
+    try {
+      started = draw.run(run);
+    } catch (error) {
+      uncount();
+      draw.drop();
+      throw error;
+    }
+    started.then(
+      (data) => {
+        uncount();
+        if (live) settle({ state: "done", data });
+        else draw.drop();
+      },
+      (error: unknown) => {
+        uncount();
+        if (!live) {
+          draw.drop();
+          return;
+        }
+        draw.fail(error);
+        settle({ state: "failed", problem: problemOf(error), position: positionOf(error) });
+      },
     );
     return () => {
       live = false;
+      uncount();
+      // A draw whose answer did not come yet, or did not draw yet, is dropped. A drawn draw is ended already.
+      draw.drop();
     };
     // The keys are the inputs of `run`.
   }, keys);
+  useEffect(() => {
+    const open = settled.current;
+    if (open?.load !== load) return;
+    settled.current = undefined;
+    open.draw.end();
+  }, [load]);
   return load;
 };
 
@@ -97,9 +160,10 @@ interface Older<T> {
 /**
  * This hook loads the first page of a list again when one of its keys changes, and gives the next pages on request.
  * `run` gives the page after a cursor, or the first page with no cursor. An answer for an old first page is dropped.
+ * Each load is a span `draw <panel>`. The load of an older page has `otel_sink_ui.page` `older`.
  */
-export const usePages = <T>(run: (cursor: string | undefined) => Promise<Page<T>>, keys: readonly unknown[]): Pages<T> => {
-  const load = useLoad(() => run(undefined), keys);
+export const usePages = <T>(run: (cursor: string | undefined) => Promise<Page<T>>, keys: readonly unknown[], panel: string): Pages<T> => {
+  const load = useLoad(() => run(undefined), keys, panel);
   const [state, setState] = useState<Older<T> | undefined>(undefined);
   const first = load.state === "done" ? load.data : undefined;
   const older = state !== undefined && state.of === first ? state : undefined;
@@ -112,9 +176,17 @@ export const usePages = <T>(run: (cursor: string | undefined) => Promise<Page<T>
     const of = first;
     const rows = older?.rows ?? [];
     setState({ of, rows, next, older: { state: "loading" } });
-    run(next).then(
-      (page) => setState((now) => (now?.of !== of ? now : { of, rows: [...now.rows, ...page.rows], next: page.next, older: { state: "idle" } })),
-      (error: unknown) => setState((now) => (now?.of !== of ? now : { ...now, older: { state: "failed", problem: problemOf(error) } })),
+    const draw = startDraw(panel, { page: "older" });
+    draw.run(() => run(next)).then(
+      (page) => {
+        setState((now) => (now?.of !== of ? now : { of, rows: [...now.rows, ...page.rows], next: page.next, older: { state: "idle" } }));
+        draw.end();
+      },
+      (error: unknown) => {
+        draw.fail(error);
+        setState((now) => (now?.of !== of ? now : { ...now, older: { state: "failed", problem: problemOf(error) } }));
+        draw.end();
+      },
     );
   };
   return {
@@ -158,17 +230,22 @@ export const useTail = (options: Omit<TailOptions, "onChange"> | undefined, keys
   return { state, pause: () => tail.current?.pause(), resume: () => tail.current?.resume() };
 };
 
-export const timeText = (ms: number): string => {
-  const d = new Date(ms);
-  const pad = (n: number, w = 2): string => String(n).padStart(w, "0");
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
+/** The time zone of the views. The page gives it. The default is the zone of the browser. */
+export const ZoneContext: Context<ZoneChoice> = createContext<ZoneChoice>(BROWSER_ZONE);
+
+/** This hook gives the function that writes the time of day of an instant in the zone of the page: `HH:mm:ss.SSS`. */
+export const useTimeText = (): ((ms: number) => string) => {
+  const zone = useContext(ZoneContext);
+  return useCallback((ms: number) => zonedClock(ms, zone), [zone]);
 };
 
-/** The text of an absolute range: the date and the time of its start and of its end */
-export const rangeText = ({ fromMs, toMs }: TimeRange): string => {
-  const text = (ms: number): string => {
-    const d = new Date(ms);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${timeText(ms)}`;
-  };
-  return `${text(fromMs)} – ${text(toMs)}`;
-};
+/**
+ * The parts of the global styles of Grafana that @grafana/ui assumes, only inside the root of the views. The first is
+ * border-box sizing. The second makes buttons take the text color of their parent: the legend items are buttons.
+ * `:where` gives the rules no specificity, so each class of @grafana/ui wins over them.
+ */
+export const BOX_SIZING: string = [
+  ":where([data-otel-sink-ui]), :where([data-otel-sink-ui]) *, :where([data-otel-sink-ui]) *::before, :where([data-otel-sink-ui]) *::after { box-sizing: border-box; }",
+  ":where([data-otel-sink-ui]) :where(button) { color: inherit; font: inherit; }",
+  ':where([data-otel-sink-ui]) [data-testid="log-volume"] .u-over { cursor: pointer; }',
+].join("\n");

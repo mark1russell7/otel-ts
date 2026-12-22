@@ -182,6 +182,56 @@ describe("the profiles of the store", () => {
     });
   });
 
+  it("keeps a heap profile of the collector next to a CPU profile, and the flame graph of its type sums its bytes", () => {
+    // The shape of heapProfileToOtlp() of the entry /node/profile: the type (alloc_space, bytes), the period type
+    // (space, bytes), one value for each stack, and no times.
+    const heapExport: ProfilesExport = {
+      resourceProfiles: [
+        {
+          resource: { attributes: [{ key: "service.name", value: { stringValue: "api" } }] },
+          scopeProfiles: [
+            {
+              scope: { name: "@mark1russell7/otel-ts/node/profile" },
+              profiles: [
+                {
+                  sampleType: { typeStrindex: 1, unitStrindex: 2 },
+                  periodType: { typeStrindex: 3, unitStrindex: 2 },
+                  period: "524288",
+                  timeUnixNano: nanos(T0),
+                  durationNano: nanos(10_000),
+                  samples: [
+                    { stackIndex: 1, values: ["100"] },
+                    { stackIndex: 2, values: ["4096"] },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      dictionary: {
+        stringTable: ["", "alloc_space", "bytes", "space", "main", "build", "src/main.ts"],
+        functionTable: [{}, { nameStrindex: 4, filenameStrindex: 6 }, { nameStrindex: 5, filenameStrindex: 6 }],
+        locationTable: [{}, { lines: [{ functionIndex: 1, line: 1 }] }, { lines: [{ functionIndex: 2, line: 10 }] }],
+        stackTable: [{}, { locationIndices: [1] }, { locationIndices: [2, 1] }],
+      },
+    };
+    withStore(undefined, (store) => {
+      store.insert({ profiles: profileRows(cpuExport(T0, { id: 1 })) });
+      store.insert({ profiles: profileRows(heapExport) });
+
+      const list = profiles(store.db, { sinceMs: T0 - HOUR, limit: 10 });
+      expect(list.map((view) => [view.sampleType, view.sampleUnit, view.total]).sort()).toEqual([
+        ["alloc_space", "bytes", 4196],
+        ["cpu", "nanoseconds", 7.5 * MS],
+      ]);
+      const heap = flame(store.db, { sinceMs: T0 - HOUR, limit: 10, type: "alloc_space", unit: "bytes" });
+      expect([heap.sampleType, heap.sampleUnit, heap.profiles]).toEqual(["alloc_space", "bytes", 1]);
+      expect(shape(heap.root)).toEqual([FLAME_ROOT, 0, 4196, [["main", 100, 4196, [["build", 4096, 4096, []]]]]]);
+      expect(flame(store.db, { sinceMs: T0 - HOUR, limit: 10 }).root.total).toBe(7.5 * MS);
+    });
+  });
+
   it("deletes the old profiles with their samples, and the prune removes the stacks that no sample uses", () => {
     const rules: RetentionRules = { ...DEFAULT_RETENTION, profiles: { maxAgeMs: HOUR, maxBytes: 16 * MiB } };
     withStore(rules, (store) => {
@@ -197,12 +247,16 @@ describe("the profiles of the store", () => {
   });
 
   it("holds the size of the profiles at its cap at each insert, and deletes the oldest profiles first", () => {
-    const one = withStore(undefined, (store) => {
+    // The first profile counts its stacks. A next profile with the same stacks counts only its own rows.
+    const [one, two] = withStore(undefined, (store) => {
       store.insert({ profiles: profileRows(cpuExport(T0)) });
-      return store.sizes().profiles.bytes;
+      const first = store.sizes().profiles.bytes;
+      store.insert({ profiles: profileRows(cpuExport(T0 + 1000, { id: 2 })) });
+      return [first, store.sizes().profiles.bytes];
     });
-    expect(one).toBeGreaterThan(0);
-    const maxBytes = Math.floor(3.5 * one);
+    expect(two - one).toBeGreaterThan(0);
+    expect(two - one).toBeLessThan(one);
+    const maxBytes = Math.floor(one + 2.5 * (two - one));
     withStore({ ...DEFAULT_RETENTION, profiles: { maxAgeMs: HOUR, maxBytes } }, (store) => {
       for (let i = 0; i < 10; i++) {
         store.insert({ profiles: profileRows(cpuExport(T0 + i * 1000, { id: i + 1 })) });

@@ -7,6 +7,7 @@ import { context, metrics, ROOT_CONTEXT, type Attributes } from "@opentelemetry/
 import { resourceFromAttributes } from "@opentelemetry/resources";
 import { AggregationTemporality, InMemoryMetricExporter, PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
 import { COMMON_CONTEXT_KEY_SPECS, contextWith, defineContextKeys, withContext } from "../../src/context.js";
+import { HIGH_CARDINALITY_ATTRIBUTES, highCardinalityKeysOf, isHighCardinalityKey } from "../../src/metric-keys.js";
 import { createContextAttributesProcessor, serviceVersionOf } from "../../src/context-processors.js";
 import { startNodeContext } from "../../src/node-context.js";
 import { exportMeterProvider } from "../../src/node-export.js";
@@ -91,6 +92,18 @@ describe.each(STARTS)("the metric points of %s", (_name, start) => {
     expect(pointsOf(exporter, "metric.work")).toEqual([{ route: "/a", ...LOW, ...VERSION }]);
   });
 
+  it("carry no attribute of a client, a request or a person, also when the caller sets it", async () => {
+    const exporter = new KeptMetricExporter();
+    const started = start(exporter);
+    stop = () => started.shutdown();
+    const own = Object.fromEntries(HIGH_CARDINALITY_ATTRIBUTES.map((key, index) => [key, `v-${index}`]));
+    const counter = metrics.getMeter("metric-context").createCounter("metric.request");
+    counter.add(1, { ...own, "http.request.method": "GET", "http.route": "/a/:id", "url.path": "/a" });
+    counter.add(1, { ...own, "client.address": "192.0.2.8", "url.full": "https://example.com/a?id=2", "http.request.method": "GET", "http.route": "/a/:id", "url.path": "/a" });
+    await started.shutdown();
+    expect(pointsOf(exporter, "metric.request")).toEqual([{ "http.request.method": "GET", "http.route": "/a/:id", "url.path": "/a", ...VERSION }]);
+  });
+
   it("keep an attribute that the caller set", async () => {
     const exporter = new KeptMetricExporter();
     const started = start(exporter);
@@ -162,5 +175,24 @@ describe("serviceVersionOf", () => {
 
   it("does not read a version that is still pending", () => {
     expect(serviceVersionOf(resourceFromAttributes({ "service.version": Promise.resolve("3.0.0") }))).toBeUndefined();
+  });
+});
+
+describe("isHighCardinalityKey and highCardinalityKeysOf", () => {
+  it("name each common key, each defined high key and each listed attribute, and no other key", () => {
+    for (const key of [...Object.keys(COMMON_CONTEXT_KEY_SPECS), "m.user", ...HIGH_CARDINALITY_ATTRIBUTES]) expect(isHighCardinalityKey(key), key).toBe(true);
+    for (const key of ["m.tenant", "m.flag", "service.version", "rpc.method", "rpc.status_code", "error.type", "url.path", "http.route", "not.defined"]) expect(isHighCardinalityKey(key), key).toBe(false);
+  });
+
+  it("give the keys that no point can have, in the order of the attributes", () => {
+    expect(highCardinalityKeysOf({ "rpc.method": "a.b", "url.full": "https://example.com/", "m.tenant": "acme", "enduser.id": "u-1" })).toEqual(["url.full", "enduser.id"]);
+    expect(highCardinalityKeysOf({ "rpc.method": "a.b", "service.version": "1.2.3" })).toEqual([]);
+  });
+
+  it("is the rule of the views: a point keeps no key that the gate names", () => {
+    const processor = createContextAttributesProcessor();
+    const all = Object.fromEntries([...HIGH_CARDINALITY_ATTRIBUTES, ...Object.keys(COMMON_CONTEXT_KEY_SPECS), "m.user", "m.tenant"].map((key) => [key, "x"]));
+    expect(highCardinalityKeysOf(processor.process(all, ROOT_CONTEXT))).toEqual([]);
+    expect(processor.process(all, ROOT_CONTEXT)).toEqual({ "m.tenant": "x" });
   });
 });

@@ -31,6 +31,17 @@ export const serviceParam = (window: Window): (string | bigint)[] => [
  */
 export const jsonPathOf = (key: string): string => `$.${JSON.stringify(key)}`;
 
+/** The problem of a name pattern: one name, or a prefix with a last `*` */
+export const patternProblems = (name: string, kind: string): string[] =>
+  name === "" || name.slice(0, -1).includes("*") ? [`name must be ${kind}, or a prefix with a last *`] : [];
+
+/** The GLOB pattern of an event name pattern: each character of GLOB in the name is a literal, and a last `*` matches the rest */
+export const globOf = (name: string): string => {
+  const prefix = name.endsWith("*");
+  const literal = (prefix ? name.slice(0, -1) : name).replace(/[*?[]/g, (c) => `[${c}]`);
+  return prefix ? `${literal}*` : literal;
+};
+
 /** The LIKE pattern of a text: each character of LIKE in the text is a literal, with the escape character `\` */
 export const containsOf = (text: string): string => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 

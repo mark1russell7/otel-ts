@@ -130,7 +130,7 @@ export const sinkStateDir = (ports: Pick<HostPorts, "platform" | "homeDir">): st
 
 export const sinkServiceSpec = (options: SinkServiceOptions, ports: HostPorts): ServiceSpec => ({
   name: SERVICE_NAME,
-  description: "otel-sink: an OTLP/HTTP JSON receiver with a SQLite store and queries over HTTP",
+  description: "otel-sink: an OTLP/HTTP receiver with a SQLite store and queries over HTTP",
   program: options.program,
   args: options.envFile === undefined ? [options.entry, "supervise"] : [options.entry, "supervise", `--env-file=${options.envFile}`],
   start: "logon",

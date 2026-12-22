@@ -6,7 +6,32 @@
 
 ## . (dist/index.d.ts): names
 
+ALERT_ATTRIBUTES: dist/alerting.d.ts#ALERT_ATTRIBUTES
+ALERT_EVENT_NAMES: dist/annotations.d.ts#ALERT_EVENT_NAMES
+ALERT_NOTIFICATION_EVENT: dist/alerting.d.ts#ALERT_NOTIFICATION_EVENT
+ALERT_SERVICE: dist/alerting.d.ts#ALERT_SERVICE
+ALERT_STATES: dist/alerting.d.ts#ALERT_STATES
+ALERT_STATE_EVENT: dist/alerting.d.ts#ALERT_STATE_EVENT
+ANNOTATION_ROUTES: dist/routes.d.ts#ANNOTATION_ROUTES
+ATTR_ALERT_PREVIOUS: dist/annotations.d.ts#ATTR_ALERT_PREVIOUS
+ATTR_ALERT_STATE: dist/annotations.d.ts#ATTR_ALERT_STATE
+ATTR_ANNOTATION_TAGS: dist/annotations.d.ts#ATTR_ANNOTATION_TAGS
+ATTR_ANNOTATION_TIME_END: dist/annotations.d.ts#ATTR_ANNOTATION_TIME_END
 Aggregation: dist/logql.d.ts#Aggregation
+AlertCounts: dist/alerting.d.ts#AlertCounts
+AlertEngine: dist/alerting.d.ts#AlertEngine
+AlertEngineOptions: dist/alerting.d.ts#AlertEngineOptions
+AlertNotification: dist/alerting.d.ts#AlertNotification
+AlertQuery: dist/alerting.d.ts#AlertQuery
+AlertRule: dist/alerting.d.ts#AlertRule
+AlertSeverity: dist/alerting.d.ts#AlertSeverity
+AlertState: dist/alerting.d.ts#AlertState
+AlertStore: dist/alerting.d.ts#AlertStore
+AlertingConfig: dist/alerting.d.ts#AlertingConfig
+AlertsView: dist/alerting.d.ts#AlertsView
+AnnotationAnswer: dist/annotations.d.ts#AnnotationAnswer
+AnnotationView: dist/annotations.d.ts#AnnotationView
+AnnotationWindow: dist/annotations.d.ts#AnnotationWindow
 type AnyValue: @mark1russell7/otel-ts/otlp#AnyValue (external)
 type ApiOptions: dist/api.d.ts#ApiOptions
 BURN_RULES: dist/slo-crossing.d.ts#BURN_RULES
@@ -15,12 +40,16 @@ BudgetView: dist/slo.d.ts#BudgetView
 BurnAlert: dist/slo-crossing.d.ts#BurnAlert
 BurnRule: dist/slo-crossing.d.ts#BurnRule
 CHECKPOINT_NOTE_KINDS: dist/store.d.ts#CHECKPOINT_NOTE_KINDS
+COMPARISONS: dist/alerting.d.ts#COMPARISONS
 CONVENTION_NAMESPACES: dist/shape.d.ts#CONVENTION_NAMESPACES
 COVERAGE_SIGNALS: dist/coverage.d.ts#COVERAGE_SIGNALS
 CROSS_SERVICE_TRACES: dist/shape-floor.d.ts#CROSS_SERVICE_TRACES
+CapValues: dist/alerting.d.ts#CapValues
 CheckpointNoteKind: dist/store.d.ts#CheckpointNoteKind
 CheckpointPlace: dist/store.d.ts#CheckpointPlace
 CheckpointStats: dist/store.d.ts#CheckpointStats
+Comparison: dist/alerting.d.ts#Comparison
+ContactPoint: dist/alerting.d.ts#ContactPoint
 CoverageSignal: dist/coverage.d.ts#CoverageSignal
 CoverageView: dist/coverage.d.ts#CoverageView
 CoverageWindow: dist/coverage.d.ts#CoverageWindow
@@ -28,13 +57,22 @@ CrossingOptions: dist/slo-crossing.d.ts#CrossingOptions
 CrossingState: dist/slo-crossing.d.ts#CrossingState
 CrossingTick: dist/slo-crossing.d.ts#CrossingTick
 DEFAULT_COVERAGE_KEYS: dist/coverage.d.ts#DEFAULT_COVERAGE_KEYS
+DEFAULT_DELIVERY_TIMEOUT_MS: dist/alerting.d.ts#DEFAULT_DELIVERY_TIMEOUT_MS
 DEFAULT_HYSTERESIS: dist/slo-crossing.d.ts#DEFAULT_HYSTERESIS
 DEFAULT_PROFILE_RULE: dist/retention.d.ts#DEFAULT_PROFILE_RULE
+DEFAULT_RANGE_MS: dist/alerting.d.ts#DEFAULT_RANGE_MS
+DEFAULT_REPEAT_MS: dist/alerting.d.ts#DEFAULT_REPEAT_MS
 DEFAULT_RETENTION: dist/retention.d.ts#DEFAULT_RETENTION
+DEFAULT_RULE_TIMEOUT_MS: dist/alerting.d.ts#DEFAULT_RULE_TIMEOUT_MS
+DEFAULT_STEP_MS: dist/alerting.d.ts#DEFAULT_STEP_MS
+DEFAULT_TICK_BUDGET_MS: dist/alerting.d.ts#DEFAULT_TICK_BUDGET_MS
+DeliveryContext: dist/alerting.d.ts#DeliveryContext
 ERROR_SEVERITY: dist/query.d.ts#ERROR_SEVERITY
 ErrorWindow: dist/query.d.ts#ErrorWindow
 EventRule: dist/retention.d.ts#EventRule
 EventWindow: dist/query.d.ts#EventWindow
+ExemplarSeries: dist/promql.d.ts#ExemplarSeries
+ExemplarView: dist/query.d.ts#ExemplarView
 FAST_BURN: dist/slo.d.ts#FAST_BURN
 FIRST_DELETE_ROWS: dist/store.d.ts#FIRST_DELETE_ROWS
 FLAME_ROOT: dist/profiles.d.ts#FLAME_ROOT
@@ -44,7 +82,9 @@ FlameWindow: dist/profiles.d.ts#FlameWindow
 Flip: dist/slo.d.ts#Flip
 FlipIndicator: dist/slo.d.ts#FlipIndicator
 Frame: dist/profile-otlp.d.ts#Frame
+GRAFANA_ANNOTATION_LIMIT: dist/annotations.d.ts#GRAFANA_ANNOTATION_LIMIT
 GRAFANA_ROUTES: dist/routes.d.ts#GRAFANA_ROUTES
+GrafanaAnnotation: dist/annotations.d.ts#GrafanaAnnotation
 HARD_LIMIT_BYTES: dist/retention.d.ts#HARD_LIMIT_BYTES
 HOLD_ENDS: dist/store.d.ts#HOLD_ENDS
 HOLD_MAX_MS: dist/store.d.ts#HOLD_MAX_MS
@@ -53,11 +93,16 @@ HistogramView: dist/query.d.ts#HistogramView
 Hold: dist/store.d.ts#Hold
 HoldEnd: dist/store.d.ts#HoldEnd
 Indicator: dist/slo.d.ts#Indicator
+InstanceState: dist/alerting.d.ts#InstanceState
+InstanceView: dist/alerting.d.ts#InstanceView
 KeyCoverage: dist/coverage.d.ts#KeyCoverage
 type KeyValue: @mark1russell7/otel-ts/otlp#KeyValue (external)
+KindCount: dist/annotations.d.ts#KindCount
 LINKS: dist/links.d.ts#LINKS
+LINK_ATTRIBUTES: dist/annotations.d.ts#LINK_ATTRIBUTES
 LINK_SIGNALS: dist/links.d.ts#LINK_SIGNALS
 LINK_WINDOW_MS: dist/links.d.ts#LINK_WINDOW_MS
+LabelMatcher: dist/alerting.d.ts#LabelMatcher
 Link: dist/links.d.ts#Link
 LinkKey: dist/links.d.ts#LinkKey
 LinkSignal: dist/links.d.ts#LinkSignal
@@ -75,26 +120,47 @@ LogqlPlan: dist/logql.d.ts#LogqlPlan
 LogqlSeries: dist/logql.d.ts#LogqlSeries
 LogqlWindow: dist/logql.d.ts#LogqlWindow
 type LogsExport: @mark1russell7/otel-ts/otlp#LogsExport (external)
+MAX_ALERT_RANGE_MS: dist/alerting.d.ts#MAX_ALERT_RANGE_MS
 MAX_BODY_BYTES: dist/api.d.ts#MAX_BODY_BYTES
 MAX_COVERAGE_KEYS: dist/coverage.d.ts#MAX_COVERAGE_KEYS
 MAX_COVERAGE_KEY_LENGTH: dist/coverage.d.ts#MAX_COVERAGE_KEY_LENGTH
 MAX_ENDUSER: dist/query.d.ts#MAX_ENDUSER
+MAX_EXEMPLARS: dist/promql.d.ts#MAX_EXEMPLARS
+MAX_KINDS: dist/annotations.d.ts#MAX_KINDS
 MAX_LIMIT: dist/query.d.ts#MAX_LIMIT
+MAX_NAMES: dist/annotations.d.ts#MAX_NAMES
+MAX_NOTES: dist/annotations.d.ts#MAX_NOTES
+MAX_NOTE_TEXT: dist/annotations.d.ts#MAX_NOTE_TEXT
 MAX_PATTERN: dist/logql.d.ts#MAX_PATTERN
 MAX_POINTS: dist/logql.d.ts#MAX_POINTS
 MAX_PROGRAM: dist/logql.d.ts#MAX_PROGRAM
 MAX_QUERY: dist/logql.d.ts#MAX_QUERY
 MAX_RANGE_MS: dist/logql.d.ts#MAX_RANGE_MS
+MAX_RETIRE_REASON_LENGTH: dist/shape-retire.d.ts#MAX_RETIRE_REASON_LENGTH
+MAX_RETIRE_SERVICE_LENGTH: dist/shape-retire.d.ts#MAX_RETIRE_SERVICE_LENGTH
+MAX_SERIES: dist/alerting.d.ts#MAX_SERIES
+MAX_SERVICE_GRAPH_MS: dist/service-graph.d.ts#MAX_SERVICE_GRAPH_MS
+MAX_TAG: dist/annotations.d.ts#MAX_TAG
+MAX_TAGS: dist/annotations.d.ts#MAX_TAGS
 MAX_TEXT: dist/query.d.ts#MAX_TEXT
 MIGRATIONS: dist/store.d.ts#MIGRATIONS
 Measure: dist/slo.d.ts#Measure
 type MetricsExport: @mark1russell7/otel-ts/otlp#MetricsExport (external)
 NAME_SIGNALS: dist/query.d.ts#NAME_SIGNALS
+NOTE_KIND: dist/annotations.d.ts#NOTE_KIND
 NameSignal: dist/query.d.ts#NameSignal
 NameView: dist/query.d.ts#NameView
 NameWindow: dist/query.d.ts#NameWindow
 type Nanos: @mark1russell7/otel-ts/otlp#Nanos (external)
+type NoteAction: dist/api.d.ts#NoteAction
+NoteInput: dist/annotations.d.ts#NoteInput
+NotePatch: dist/annotations.d.ts#NotePatch
+type NoteWriter: dist/api.d.ts#NoteWriter
+NotesFullError: dist/annotations.d.ts#NotesFullError
+NotificationPolicy: dist/alerting.d.ts#NotificationPolicy
+Observation: dist/alerting.d.ts#Observation
 Options: dist/index.d.ts#Options
+type OtlpExemplar: @mark1russell7/otel-ts/otlp#OtlpExemplar (external)
 type OtlpHistogramPoint: @mark1russell7/otel-ts/otlp#OtlpHistogramPoint (external)
 type OtlpLogRecord: @mark1russell7/otel-ts/otlp#OtlpLogRecord (external)
 type OtlpMetric: @mark1russell7/otel-ts/otlp#OtlpMetric (external)
@@ -118,6 +184,7 @@ ProfileView: dist/profiles.d.ts#ProfileView
 type ProfilesExport: @mark1russell7/otel-ts/otlp#ProfilesExport (external)
 PromqlAnswer: dist/promql.d.ts#PromqlAnswer
 PromqlError: dist/promql.d.ts#PromqlError
+PromqlExemplars: dist/promql.d.ts#PromqlExemplars
 PromqlPlan: dist/promql.d.ts#PromqlPlan
 PromqlWindow: dist/promql.d.ts#PromqlWindow
 PruneLimits: dist/store.d.ts#PruneLimits
@@ -127,19 +194,27 @@ PruneSteps: dist/store.d.ts#PruneSteps
 Pruned: dist/store.d.ts#Pruned
 QUERY_ROUTES: dist/routes.d.ts#QUERY_ROUTES
 RECEIVER_ROUTES: dist/api.d.ts#RECEIVER_ROUTES
+REDUCERS: dist/alerting.d.ts#REDUCERS
+RESTORE_PAGE: dist/alerting.d.ts#RESTORE_PAGE
 ROW_OVERHEAD: dist/store.d.ts#ROW_OVERHEAD
 RangeFunction: dist/logql.d.ts#RangeFunction
 RecordOf: dist/links.d.ts#RecordOf
+Reducer: dist/alerting.d.ts#Reducer
 type ResourceRow: dist/otlp.d.ts#ResourceRow
 ResourceView: dist/query.d.ts#ResourceView
 RetentionRules: dist/retention.d.ts#RetentionRules
+RouteTarget: dist/alerting.d.ts#RouteTarget
 type RowContext: dist/otlp.d.ts#RowContext
 RowCosts: dist/store.d.ts#RowCosts
 Rows: dist/store.d.ts#Rows
+RuleView: dist/alerting.d.ts#RuleView
 SECRET_ANCHORS: dist/shape.d.ts#SECRET_ANCHORS
+SERVICE_GRAPH_SAMPLE: dist/service-graph.d.ts#SERVICE_GRAPH_SAMPLE
 SERVICE_LABEL: dist/query.d.ts#SERVICE_LABEL
+SHAPE_CHECK_ATTRIBUTES: dist/shape-check.d.ts#SHAPE_CHECK_ATTRIBUTES
 SHAPE_CHECK_EVERY_MS: dist/shape-check.d.ts#SHAPE_CHECK_EVERY_MS
 SHAPE_CHECK_LAG_MS: dist/shape-check.d.ts#SHAPE_CHECK_LAG_MS
+SHAPE_CHECK_SPAN: dist/shape-check.d.ts#SHAPE_CHECK_SPAN
 SHAPE_CHECK_WINDOW_MS: dist/shape-check.d.ts#SHAPE_CHECK_WINDOW_MS
 SHAPE_RECORD_KEEP: dist/shape-check.d.ts#SHAPE_RECORD_KEEP
 SHAPE_RECORD_RUNS: dist/shape-check.d.ts#SHAPE_RECORD_RUNS
@@ -151,16 +226,22 @@ SampleView: dist/logql.d.ts#SampleView
 type ScopeRow: dist/otlp.d.ts#ScopeRow
 ScopeView: dist/query.d.ts#ScopeView
 SeriesView: dist/logql.d.ts#SeriesView
+ServiceGraph: dist/service-graph.d.ts#ServiceGraph
+ServiceGraphEdge: dist/service-graph.d.ts#ServiceGraphEdge
+ServiceGraphNode: dist/service-graph.d.ts#ServiceGraphNode
 ServiceView: dist/query.d.ts#ServiceView
 ShapeCheck: dist/shape-check.d.ts#ShapeCheck
 ShapeCheckOptions: dist/shape-check.d.ts#ShapeCheckOptions
 ShapeCount: dist/shape.d.ts#ShapeCount
 ShapeDirection: dist/shape.d.ts#ShapeDirection
 ShapeRecord: dist/shape-check.d.ts#ShapeRecord
+type ShapeRetirement: dist/shape-retire.d.ts#ShapeRetirement
+type ShapeRetirementInput: dist/shape-retire.d.ts#ShapeRetirementInput
 Signal: dist/retention.d.ts#Signal
 SignalPrune: dist/store.d.ts#SignalPrune
 SignalRule: dist/retention.d.ts#SignalRule
 SignalSize: dist/store.d.ts#SignalSize
+Silence: dist/alerting.d.ts#Silence
 type SinkIdentity: dist/api.d.ts#SinkIdentity
 SinkMetrics: dist/metrics.d.ts#SinkMetrics
 Slo: dist/slo.d.ts#Slo
@@ -189,6 +270,7 @@ TRACE_ID_KEY: dist/coverage.d.ts#TRACE_ID_KEY
 TRACE_SHAPE_FLOOR_MEASURES: dist/shape-floor.d.ts#TRACE_SHAPE_FLOOR_MEASURES
 TRACE_SHAPE_MEASURES: dist/shape.d.ts#TRACE_SHAPE_MEASURES
 ThresholdCrossing: dist/slo-crossing.d.ts#ThresholdCrossing
+TickResult: dist/alerting.d.ts#TickResult
 TraceDetail: dist/query.d.ts#TraceDetail
 TracePage: dist/pages.d.ts#TracePage
 TracePageWindow: dist/pages.d.ts#TracePageWindow
@@ -200,6 +282,7 @@ TraceShapeMeasure: dist/shape.d.ts#TraceShapeMeasure
 TraceShapeOptions: dist/shape.d.ts#TraceShapeOptions
 TraceShapeRatchetOptions: dist/shape-ratchet.d.ts#TraceShapeRatchetOptions
 TraceShapeReading: dist/shape.d.ts#TraceShapeReading
+TraceShapeRetirement: dist/shape-ratchet.d.ts#TraceShapeRetirement
 TraceShapeRun: dist/shape-ratchet.d.ts#TraceShapeRun
 TraceShapeVerdict: dist/shape-ratchet.d.ts#TraceShapeVerdict
 TraceShapeView: dist/shape.d.ts#TraceShapeView
@@ -222,11 +305,24 @@ type TracesExport: @mark1russell7/otel-ts/otlp#TracesExport (external)
 UNKNOWN_SERVICE: dist/otlp.d.ts#UNKNOWN_SERVICE
 type Value: dist/otlp.d.ts#Value
 WORKING_DIRECTORY: dist/profile-otlp.d.ts#WORKING_DIRECTORY
+WRITE_ROUTES: dist/routes.d.ts#WRITE_ROUTES
 Window: dist/query.d.ts#Window
 WindowBurn: dist/slo-crossing.d.ts#WindowBurn
+addNote: dist/annotations.d.ts#addNote
+alertEngine: dist/alerting.d.ts#alertEngine
+alertingOf: dist/alerting.d.ts#alertingOf
+alertingProblems: dist/alerting.d.ts#alertingProblems
+annotationApi: dist/api.d.ts#annotationApi
+annotationOfEvent: dist/annotations.d.ts#annotationOfEvent
+annotationRouteOf: dist/api.d.ts#annotationRouteOf
+annotationWindowOf: dist/api.d.ts#annotationWindowOf
+annotationWindowProblems: dist/annotations.d.ts#annotationWindowProblems
+annotations: dist/annotations.d.ts#annotations
 attachApi: dist/api.d.ts#attachApi
 attributesOf: dist/otlp.d.ts#attributesOf
+breaches: dist/alerting.d.ts#breaches
 budget: dist/slo.d.ts#budget
+changeNote: dist/annotations.d.ts#changeNote
 compileLogql: dist/logql.d.ts#compileLogql
 compilePromql: dist/promql.d.ts#compilePromql
 compileTraceql: dist/traceql.d.ts#compileTraceql
@@ -235,6 +331,8 @@ coverageWindowOf: dist/api.d.ts#coverageWindowOf
 coverageWindowProblems: dist/coverage.d.ts#coverageWindowProblems
 crossingKey: dist/slo-crossing.d.ts#crossingKey
 declare: dist/index.d.ts#declare
+defaultAlertError: dist/index.d.ts#defaultAlertError
+deleteNote: dist/annotations.d.ts#deleteNote
 downTime: dist/slo.d.ts#downTime
 enduserProblems: dist/query.d.ts#enduserProblems
 errorWindowOf: dist/api.d.ts#errorWindowOf
@@ -250,6 +348,11 @@ flameWindowOf: dist/api.d.ts#flameWindowOf
 flameWindowProblems: dist/profiles.d.ts#flameWindowProblems
 framePath: dist/profile-otlp.d.ts#framePath
 grafana: dist/api.d.ts#grafana
+grafanaAnnotationOf: dist/annotations.d.ts#grafanaAnnotationOf
+grafanaAnnotationWindow: dist/annotations.d.ts#grafanaAnnotationWindow
+instanceIdOf: dist/alerting.d.ts#instanceIdOf
+instanceLabels: dist/alerting.d.ts#instanceLabels
+isFiring: dist/alerting.d.ts#isFiring
 isOwnEndpoint: dist/index.d.ts#isOwnEndpoint
 labelNameOf: dist/logql.d.ts#labelNameOf
 labelPaths: dist/logql.d.ts#labelPaths
@@ -267,12 +370,14 @@ logqlWindowOf: dist/api.d.ts#logqlWindowOf
 logqlWindowProblems: dist/logql.d.ts#logqlWindowProblems
 logs: dist/query.d.ts#logs
 logsSql: dist/logql.d.ts#logsSql
+matchesAll: dist/alerting.d.ts#matchesAll
 measureStates: dist/slo.d.ts#measureStates
 nameWindowOf: dist/api.d.ts#nameWindowOf
 nameWindowProblems: dist/query.d.ts#nameWindowProblems
 names: dist/query.d.ts#names
 namesQuery: dist/query.d.ts#namesQuery
 newestTraceIds: dist/query.d.ts#newestTraceIds
+nextState: dist/alerting.d.ts#nextState
 openStore: dist/store.d.ts#openStore
 pointRows: dist/otlp.d.ts#pointRows
 pointWindowOf: dist/api.d.ts#pointWindowOf
@@ -282,17 +387,30 @@ profileRows: dist/profile-otlp.d.ts#profileRows
 profileRuleOf: dist/retention.d.ts#profileRuleOf
 profiles: dist/profiles.d.ts#profiles
 promql: dist/promql.d.ts#promql
+promqlExemplars: dist/promql.d.ts#promqlExemplars
 promqlSql: dist/promql.d.ts#promqlSql
 promqlWindowOf: dist/api.d.ts#promqlWindowOf
 promqlWindowProblems: dist/promql.d.ts#promqlWindowProblems
+readNote: dist/annotations.d.ts#readNote
 receiver: dist/api.d.ts#receiver
+reduce: dist/alerting.d.ts#reduce
 retentionOf: dist/retention.d.ts#retentionOf
 retentionProblems: dist/retention.d.ts#retentionProblems
+retireShapeService: dist/shape-retire.d.ts#retireShapeService
+routesOf: dist/alerting.d.ts#routesOf
+ruleSeries: dist/alerting.d.ts#ruleSeries
+safeUrl: dist/annotations.d.ts#safeUrl
 seriesSql: dist/logql.d.ts#seriesSql
+serviceGraph: dist/service-graph.d.ts#serviceGraph
+serviceGraphQuery: dist/service-graph.d.ts#serviceGraphQuery
+serviceGraphWindowProblems: dist/service-graph.d.ts#serviceGraphWindowProblems
 services: dist/query.d.ts#services
 shapeCheck: dist/shape-check.d.ts#shapeCheck
 shapeRecord: dist/shape-check.d.ts#shapeRecord
+shapeRetirementProblems: dist/shape-retire.d.ts#shapeRetirementProblems
+shapeRetirements: dist/shape-retire.d.ts#shapeRetirements
 shapeRuns: dist/shape-check.d.ts#shapeRuns
+silencesOf: dist/alerting.d.ts#silencesOf
 sinkMetrics: dist/metrics.d.ts#sinkMetrics
 sloCrossings: dist/slo-crossing.d.ts#sloCrossings
 sloOf: dist/slo.d.ts#sloOf
@@ -332,17 +450,534 @@ otel-sink: ./dist/main.js
 
 ## Declarations
 
+### dist/alerting.d.ts#ALERT_ATTRIBUTES
+export declare const ALERT_ATTRIBUTES: {
+    readonly rule: "otel_sink.alert.rule";
+    readonly instance: "otel_sink.alert.instance";
+    readonly labels: "otel_sink.alert.labels";
+    readonly state: "otel_sink.alert.state";
+    readonly previous: "otel_sink.alert.previous";
+    readonly value: "otel_sink.alert.value";
+    readonly activeMs: "otel_sink.alert.active_ms";
+    readonly silenced: "otel_sink.alert.silenced";
+    readonly error: "otel_sink.alert.error";
+    readonly operation: "otel_sink.alert.operation";
+    readonly contactPoint: "otel_sink.alert.contact_point";
+    readonly severity: "otel_sink.alert.severity";
+    readonly delivery: "otel_sink.alert.delivery";
+};
+
+### dist/alerting.d.ts#ALERT_NOTIFICATION_EVENT
+export declare const ALERT_NOTIFICATION_EVENT = "otel_sink.alert.notification";
+
+### dist/alerting.d.ts#ALERT_SERVICE
+export declare const ALERT_SERVICE = "otel-sink";
+
+### dist/alerting.d.ts#ALERT_STATES
+export declare const ALERT_STATES: readonly ["normal", "pending", "alerting", "recovering", "nodata", "error"];
+
+### dist/alerting.d.ts#ALERT_STATE_EVENT
+export declare const ALERT_STATE_EVENT = "otel_sink.alert.state";
+
+### dist/alerting.d.ts#AlertCounts
+export interface AlertCounts {
+    readonly instances: {
+        readonly [state in AlertState]: number;
+    };
+    readonly evaluations: {
+        readonly ok: number;
+        readonly error: number;
+        readonly timeout: number;
+        readonly skipped: number;
+    };
+    readonly notifications: {
+        readonly alert: number;
+        readonly update: number;
+        readonly cancel: number;
+        readonly silenced: number;
+        readonly failed: number;
+    };
+}
+
+### dist/alerting.d.ts#AlertEngine
+export interface AlertEngine {
+    readonly config: AlertingConfig;
+    tick(nowMs: number): Promise<TickResult>;
+    view(nowMs: number): AlertsView;
+    counts(): AlertCounts;
+}
+
+### dist/alerting.d.ts#AlertEngineOptions
+export interface AlertEngineOptions {
+    readonly onNotification?: ((notice: AlertNotification, context: DeliveryContext) => void | Promise<void>) | undefined;
+    readonly restoreMs?: number | undefined;
+    readonly ruleTimeoutMs?: number | undefined;
+    readonly tickBudgetMs?: number | undefined;
+    readonly deliveryTimeoutMs?: number | undefined;
+    readonly elapsed?: (() => number) | undefined;
+}
+
+### dist/alerting.d.ts#AlertNotification
+export interface AlertNotification {
+    readonly atMs: number;
+    readonly rule: string;
+    readonly instance: string;
+    readonly labels: {
+        readonly [name: string]: string;
+    };
+    readonly state: AlertState;
+    readonly value: number | null;
+    readonly contactPoint: string;
+    readonly cap: CapValues;
+}
+
+### dist/alerting.d.ts#AlertQuery
+export interface AlertQuery {
+    readonly language: "promql" | "logql";
+    readonly text: string;
+    readonly rangeMs?: number | undefined;
+    readonly stepMs?: number | undefined;
+    readonly savedQuery?: string | undefined;
+}
+
+### dist/alerting.d.ts#AlertRule
+export interface AlertRule {
+    readonly id: string;
+    readonly title: string;
+    readonly query: AlertQuery;
+    readonly reduce?: Reducer | undefined;
+    readonly condition: {
+        readonly op: Comparison;
+        readonly threshold: number;
+    };
+    readonly pendingMs: number;
+    readonly keepFiringMs?: number | undefined;
+    readonly noData?: "nodata" | "alerting" | "normal" | "keep" | undefined;
+    readonly onError?: "error" | "alerting" | "keep" | undefined;
+    readonly labels?: {
+        readonly [name: string]: string;
+    } | undefined;
+    readonly severity?: AlertSeverity | undefined;
+}
+
+### dist/alerting.d.ts#AlertSeverity
+export type AlertSeverity = "extreme" | "severe" | "moderate" | "minor" | "unknown";
+
+### dist/alerting.d.ts#AlertState
+export type AlertState = (typeof ALERT_STATES)[number];
+
+### dist/alerting.d.ts#AlertStore
+export interface AlertStore {
+    readonly db: DatabaseSync;
+    insert(rows: {
+        readonly logs: readonly LogRow[];
+    }): void;
+}
+
+### dist/alerting.d.ts#AlertingConfig
+export interface AlertingConfig {
+    readonly rules: readonly AlertRule[];
+    readonly contactPoints?: readonly ContactPoint[] | undefined;
+    readonly policy?: NotificationPolicy | undefined;
+    readonly silences?: readonly Silence[] | undefined;
+}
+
+### dist/alerting.d.ts#AlertsView
+export interface AlertsView {
+    readonly rules: readonly RuleView[];
+    readonly silences: readonly (Silence & {
+        readonly active: boolean;
+    })[];
+    readonly contactPoints: readonly ContactPoint[];
+    readonly policy: NotificationPolicy | null;
+}
+
+### dist/alerting.d.ts#COMPARISONS
+export declare const COMPARISONS: readonly [">", ">=", "<", "<=", "==", "!="];
+
+### dist/alerting.d.ts#CapValues
+export interface CapValues {
+    readonly status: "actual";
+    readonly msgType: "alert" | "update" | "cancel";
+    readonly category: "system";
+    readonly certainty: "observed";
+    readonly severity: AlertSeverity;
+    readonly urgency: "immediate" | "past";
+    readonly event: string;
+    readonly headline: string;
+}
+
+### dist/alerting.d.ts#Comparison
+export type Comparison = (typeof COMPARISONS)[number];
+
+### dist/alerting.d.ts#ContactPoint
+export interface ContactPoint {
+    readonly name: string;
+    readonly kind: string;
+    readonly settings?: {
+        readonly [key: string]: string;
+    } | undefined;
+}
+
+### dist/alerting.d.ts#DEFAULT_DELIVERY_TIMEOUT_MS
+export declare const DEFAULT_DELIVERY_TIMEOUT_MS = 10000;
+
+### dist/alerting.d.ts#DEFAULT_RANGE_MS
+export declare const DEFAULT_RANGE_MS: number;
+
+### dist/alerting.d.ts#DEFAULT_REPEAT_MS
+export declare const DEFAULT_REPEAT_MS: number;
+
+### dist/alerting.d.ts#DEFAULT_RULE_TIMEOUT_MS
+export declare const DEFAULT_RULE_TIMEOUT_MS = 10000;
+
+### dist/alerting.d.ts#DEFAULT_STEP_MS
+export declare const DEFAULT_STEP_MS: number;
+
+### dist/alerting.d.ts#DEFAULT_TICK_BUDGET_MS
+export declare const DEFAULT_TICK_BUDGET_MS = 30000;
+
+### dist/alerting.d.ts#DeliveryContext
+export interface DeliveryContext {
+    readonly signal: AbortSignal;
+}
+
+### dist/alerting.d.ts#InstanceState
+export interface InstanceState {
+    readonly state: AlertState;
+    readonly sinceMs: number;
+    readonly activeMs: number | null;
+    readonly value: number | null;
+    readonly error?: string | undefined;
+}
+
+### dist/alerting.d.ts#InstanceView
+export interface InstanceView extends InstanceState {
+    readonly instance: string;
+    readonly labels: {
+        readonly [name: string]: string;
+    };
+    readonly silencedBy: readonly string[];
+    readonly contactPoints: readonly string[];
+}
+
+### dist/alerting.d.ts#LabelMatcher
+export interface LabelMatcher {
+    readonly label: string;
+    readonly op: "=" | "!=" | "=~" | "!~";
+    readonly value: string;
+}
+
+### dist/alerting.d.ts#MAX_ALERT_RANGE_MS
+export declare const MAX_ALERT_RANGE_MS: number;
+
+### dist/alerting.d.ts#MAX_SERIES
+export declare const MAX_SERIES = 500;
+
+### dist/alerting.d.ts#NotificationPolicy
+export interface NotificationPolicy {
+    readonly matchers?: readonly LabelMatcher[] | undefined;
+    readonly contactPoint?: string | undefined;
+    readonly repeatIntervalMs?: number | undefined;
+    readonly continue?: boolean | undefined;
+    readonly routes?: readonly NotificationPolicy[] | undefined;
+}
+
+### dist/alerting.d.ts#Observation
+export type Observation = {
+    readonly kind: "value";
+    readonly value: number;
+}
+ | {
+    readonly kind: "absent";
+}
+ | {
+    readonly kind: "nodata";
+}
+ | {
+    readonly kind: "error";
+    readonly message: string;
+};
+
+### dist/alerting.d.ts#REDUCERS
+export declare const REDUCERS: readonly ["last", "min", "max", "mean", "sum", "count"];
+
+### dist/alerting.d.ts#RESTORE_PAGE
+export declare const RESTORE_PAGE = 1000;
+
+### dist/alerting.d.ts#Reducer
+export type Reducer = (typeof REDUCERS)[number];
+
+### dist/alerting.d.ts#RouteTarget
+export interface RouteTarget {
+    readonly contactPoint: string;
+    readonly repeatIntervalMs: number;
+}
+
+### dist/alerting.d.ts#RuleView
+export interface RuleView {
+    readonly rule: AlertRule;
+    readonly evaluatedMs: number | null;
+    readonly durationMs: number | null;
+    readonly instances: readonly InstanceView[];
+}
+
+### dist/alerting.d.ts#Silence
+export interface Silence {
+    readonly id: string;
+    readonly matchers: readonly LabelMatcher[];
+    readonly startsMs: number;
+    readonly endsMs: number;
+    readonly comment?: string | undefined;
+}
+
+### dist/alerting.d.ts#TickResult
+export interface TickResult {
+    readonly changes: number;
+    readonly notifications: readonly AlertNotification[];
+    readonly skipped: readonly string[];
+}
+
+### dist/alerting.d.ts#alertEngine
+export declare const alertEngine: (config: AlertingConfig, store: () => AlertStore, options?: AlertEngineOptions) => AlertEngine;
+
+### dist/alerting.d.ts#alertingOf
+export declare const alertingOf: (json: string) => AlertingConfig;
+
+### dist/alerting.d.ts#alertingProblems
+export declare const alertingProblems: (config: AlertingConfig) => string[];
+
+### dist/alerting.d.ts#breaches
+export declare const breaches: (value: number, condition: AlertRule["condition"]) => boolean;
+
+### dist/alerting.d.ts#instanceIdOf
+export declare const instanceIdOf: (labels: {
+    readonly [name: string]: string;
+}) => string;
+
+### dist/alerting.d.ts#instanceLabels
+export declare const instanceLabels: (rule: AlertRule, series: {
+    readonly [name: string]: string;
+}) => Record<string, string>;
+
+### dist/alerting.d.ts#isFiring
+export declare const isFiring: (state: AlertState) => boolean;
+
+### dist/alerting.d.ts#matchesAll
+export declare const matchesAll: (labels: {
+    readonly [name: string]: string;
+}, matchers: readonly LabelMatcher[] | undefined) => boolean;
+
+### dist/alerting.d.ts#nextState
+export declare const nextState: (rule: AlertRule, previous: InstanceState | undefined, observation: Observation, nowMs: number) => InstanceState;
+
+### dist/alerting.d.ts#reduce
+export declare const reduce: (values: readonly number[], reducer: Reducer) => number | null;
+
+### dist/alerting.d.ts#routesOf
+export declare const routesOf: (labels: {
+    readonly [name: string]: string;
+}, policy: NotificationPolicy | undefined) => RouteTarget[];
+
+### dist/alerting.d.ts#ruleSeries
+export declare const ruleSeries: (db: DatabaseSync, rule: AlertRule, nowMs: number) => readonly SeriesView[];
+
+### dist/alerting.d.ts#silencesOf
+export declare const silencesOf: (labels: {
+    readonly [name: string]: string;
+}, silences: readonly Silence[] | undefined, nowMs: number) => string[];
+
+### dist/annotations.d.ts#ALERT_EVENT_NAMES
+export declare const ALERT_EVENT_NAMES: readonly string[];
+
+### dist/annotations.d.ts#ATTR_ALERT_PREVIOUS
+export declare const ATTR_ALERT_PREVIOUS = "otel_sink.alert.previous";
+
+### dist/annotations.d.ts#ATTR_ALERT_STATE
+export declare const ATTR_ALERT_STATE = "otel_sink.alert.state";
+
+### dist/annotations.d.ts#ATTR_ANNOTATION_TAGS
+export declare const ATTR_ANNOTATION_TAGS = "annotation.tags";
+
+### dist/annotations.d.ts#ATTR_ANNOTATION_TIME_END
+export declare const ATTR_ANNOTATION_TIME_END = "annotation.time_end";
+
+### dist/annotations.d.ts#AnnotationAnswer
+export interface AnnotationAnswer {
+    readonly annotations: readonly AnnotationView[];
+    readonly kinds: readonly KindCount[];
+    readonly truncated: boolean;
+}
+
+### dist/annotations.d.ts#AnnotationView
+export interface AnnotationView {
+    readonly id: number | null;
+    readonly kind: string;
+    readonly timeMs: number;
+    readonly timeEndMs: number | null;
+    readonly text: string;
+    readonly tags: readonly string[];
+    readonly service: string | null;
+    readonly url: string | null;
+    readonly traceId: string | null;
+    readonly spanId: string | null;
+    readonly login: string | null;
+    readonly attributes: {
+        readonly [key: string]: Value;
+    };
+    readonly createdMs: number;
+    readonly updatedMs: number;
+}
+
+### dist/annotations.d.ts#AnnotationWindow
+export interface AnnotationWindow extends Window {
+    readonly names?: readonly string[] | undefined;
+    readonly notes?: boolean | undefined;
+    readonly tags?: readonly string[] | undefined;
+    readonly matchAny?: boolean | undefined;
+}
+
+### dist/annotations.d.ts#GRAFANA_ANNOTATION_LIMIT
+export declare const GRAFANA_ANNOTATION_LIMIT = 100;
+
+### dist/annotations.d.ts#GrafanaAnnotation
+export interface GrafanaAnnotation {
+    readonly id: number;
+    readonly alertId: number;
+    readonly dashboardId: number;
+    readonly dashboardUID: string;
+    readonly panelId: number;
+    readonly userId: number;
+    readonly newState: string;
+    readonly prevState: string;
+    readonly created: number;
+    readonly updated: number;
+    readonly time: number;
+    readonly timeEnd: number;
+    readonly text: string;
+    readonly tags: readonly string[];
+    readonly login: string;
+    readonly email: string;
+    readonly avatarUrl: string;
+    readonly data: {
+        readonly kind: string;
+        readonly service: string | null;
+        readonly url: string | null;
+        readonly traceId: string | null;
+        readonly spanId: string | null;
+    };
+}
+
+### dist/annotations.d.ts#KindCount
+export interface KindCount {
+    readonly kind: string;
+    readonly count: number;
+}
+
+### dist/annotations.d.ts#LINK_ATTRIBUTES
+export declare const LINK_ATTRIBUTES: readonly string[];
+
+### dist/annotations.d.ts#MAX_KINDS
+export declare const MAX_KINDS = 100;
+
+### dist/annotations.d.ts#MAX_NAMES
+export declare const MAX_NAMES = 32;
+
+### dist/annotations.d.ts#MAX_NOTES
+export declare const MAX_NOTES = 100000;
+
+### dist/annotations.d.ts#MAX_NOTE_TEXT
+export declare const MAX_NOTE_TEXT = 4000;
+
+### dist/annotations.d.ts#MAX_TAG
+export declare const MAX_TAG = 100;
+
+### dist/annotations.d.ts#MAX_TAGS
+export declare const MAX_TAGS = 16;
+
+### dist/annotations.d.ts#NOTE_KIND
+export declare const NOTE_KIND = "note";
+
+### dist/annotations.d.ts#NoteInput
+export interface NoteInput {
+    readonly timeMs: number;
+    readonly timeEndMs?: number | null | undefined;
+    readonly text: string;
+    readonly tags?: readonly string[] | undefined;
+    readonly login?: string | undefined;
+}
+
+### dist/annotations.d.ts#NotePatch
+export type NotePatch = Partial<Omit<NoteInput, "login">>;
+
+### dist/annotations.d.ts#NotesFullError
+export declare class NotesFullError extends Error {
+    readonly name = "NotesFullError";
+}
+
+### dist/annotations.d.ts#addNote
+export declare const addNote: (db: DatabaseSync, note: NoteInput, nowMs: number) => number;
+
+### dist/annotations.d.ts#annotationOfEvent
+export declare const annotationOfEvent: (record: {
+    readonly timeMs: number;
+    readonly service: string;
+    readonly body: string | null;
+    readonly traceId: string | null;
+    readonly spanId: string | null;
+    readonly eventName: string;
+    readonly attributes: {
+        readonly [key: string]: Value;
+    };
+}) => AnnotationView;
+
+### dist/annotations.d.ts#annotationWindowProblems
+export declare const annotationWindowProblems: (window: AnnotationWindow) => string[];
+
+### dist/annotations.d.ts#annotations
+export declare const annotations: (db: DatabaseSync, window: AnnotationWindow) => AnnotationAnswer;
+
+### dist/annotations.d.ts#changeNote
+export declare const changeNote: (db: DatabaseSync, id: number, patch: NotePatch, nowMs: number) => boolean;
+
+### dist/annotations.d.ts#deleteNote
+export declare const deleteNote: (db: DatabaseSync, id: number) => boolean;
+
+### dist/annotations.d.ts#grafanaAnnotationOf
+export declare const grafanaAnnotationOf: (event: AnnotationView) => GrafanaAnnotation;
+
+### dist/annotations.d.ts#grafanaAnnotationWindow
+export declare const grafanaAnnotationWindow: (params: URLSearchParams, nowMs: number) => AnnotationWindow;
+
+### dist/annotations.d.ts#readNote
+export declare const readNote: (body: unknown, partial: boolean) => {
+    readonly note: NotePatch;
+} | {
+    readonly problems: string[];
+};
+
+### dist/annotations.d.ts#safeUrl
+export declare const safeUrl: (value: unknown) => string | null;
+
 ### dist/api.d.ts#ApiOptions
 export interface ApiOptions {
     readonly port: number;
     readonly store: () => Store;
     readonly now?: (() => number) | undefined;
     readonly slos?: readonly Slo[] | undefined;
+    readonly alerts?: AlertEngine | undefined;
     readonly identity?: SinkIdentity | undefined;
+    readonly noteWriter?: NoteWriter | undefined;
 }
 
 ### dist/api.d.ts#MAX_BODY_BYTES
 export declare const MAX_BODY_BYTES: number;
+
+### dist/api.d.ts#NoteAction
+export type NoteAction = "add" | "change" | "delete";
+
+### dist/api.d.ts#NoteWriter
+export type NoteWriter = (req: IncomingMessage, action: NoteAction) => Principal | null | Promise<Principal | null>;
 
 ### dist/api.d.ts#RECEIVER_ROUTES
 export declare const RECEIVER_ROUTES: readonly ["POST /v1/traces", "POST /v1/logs", "POST /v1/metrics", "POST /v1development/profiles"];
@@ -353,6 +988,18 @@ export interface SinkIdentity {
     readonly pid: number;
     readonly startedAt: string;
 }
+
+### dist/api.d.ts#annotationApi
+export declare const annotationApi: (store: () => Store, now: () => number, writer?: NoteWriter) => RequestHandler;
+
+### dist/api.d.ts#annotationRouteOf
+export declare const annotationRouteOf: (method: string, path: string) => {
+    readonly route: (typeof ANNOTATION_ROUTES)[number];
+    readonly id: string;
+} | null;
+
+### dist/api.d.ts#annotationWindowOf
+export declare const annotationWindowOf: (url: string | undefined, nowMs: number) => AnnotationWindow;
 
 ### dist/api.d.ts#attachApi
 export declare const attachApi: (svc: ServiceBuilder, options: ApiOptions) => ServiceBuilder;
@@ -449,6 +1096,11 @@ export interface Options {
     readonly path: string;
     readonly rules?: RetentionRules | undefined;
     readonly slos?: readonly Slo[] | undefined;
+    readonly alerting?: AlertingConfig | undefined;
+    readonly alertEverySeconds?: number | undefined;
+    readonly onNotification?: ((notice: AlertNotification, context: DeliveryContext) => void | Promise<void>) | undefined;
+    readonly alertLimits?: Pick<AlertEngineOptions, "ruleTimeoutMs" | "tickBudgetMs" | "deliveryTimeoutMs"> | undefined;
+    readonly onAlertError?: ((error: unknown, failures: number) => void) | undefined;
     readonly pruneEverySeconds?: number | undefined;
     readonly pruneBudgetMs?: number | undefined;
     readonly checkpoints?: "commit" | "worker" | undefined;
@@ -460,6 +1112,7 @@ export interface Options {
     readonly onShapeCheckError?: ((error: unknown, failures: number) => void) | undefined;
     readonly discovery?: DependencyHandle | undefined;
     readonly identity?: SinkIdentity | undefined;
+    readonly noteWriter?: NoteWriter | undefined;
 }
 
 ### dist/index.d.ts#PROFILES
@@ -473,6 +1126,9 @@ export declare const PRUNE_BUDGET_MS = 50;
 
 ### dist/index.d.ts#declare
 export declare const declare: (options: Options) => ServiceBuilder;
+
+### dist/index.d.ts#defaultAlertError
+export declare const defaultAlertError: (error: unknown, failures: number) => void;
 
 ### dist/index.d.ts#isOwnEndpoint
 export declare const isOwnEndpoint: (endpoint: string | undefined, port: number) => boolean;
@@ -494,6 +1150,7 @@ export interface Link {
     readonly precision: "exact" | "window";
     readonly state: "live" | "missing";
     readonly reason: string | null;
+    readonly fallback?: "resource and time";
 }
 
 ### dist/links.d.ts#LinkKey
@@ -649,6 +1306,10 @@ export declare const SINK_METRICS: {
     readonly pruneHoldTime: "otel_sink.prune.hold.time";
     readonly shapeLosses: "otel_sink.shape.losses";
     readonly shapeAge: "otel_sink.shape.age";
+    readonly alertInstances: "otel_sink.alert.instances";
+    readonly alertEvaluations: "otel_sink.alert.evaluations";
+    readonly alertNotifications: "otel_sink.alert.notifications";
+    readonly shapeRetired: "otel_sink.shape.retired";
 };
 
 ### dist/metrics.d.ts#SinkMetrics
@@ -658,7 +1319,7 @@ export interface SinkMetrics {
 }
 
 ### dist/metrics.d.ts#sinkMetrics
-export declare function sinkMetrics(store: () => Store, now?: () => number): SinkMetrics;
+export declare function sinkMetrics(store: () => Store, now?: () => number, alerts?: () => AlertCounts): SinkMetrics;
 
 ### dist/otlp.d.ts#LogRow
 export interface LogRow extends RowContext {
@@ -685,6 +1346,8 @@ export interface PointRow extends RowContext {
     readonly attributes: string;
     readonly value: number | null;
     readonly histogram: string | null;
+    readonly unit?: string;
+    readonly exemplars?: string | null | undefined;
 }
 
 ### dist/otlp.d.ts#ResourceRow
@@ -886,6 +1549,17 @@ export declare const flameWindowProblems: (window: FlameWindow) => string[];
 ### dist/profiles.d.ts#profiles
 export declare const profiles: (db: DatabaseSync, window: Window) => ProfileView[];
 
+### dist/promql.d.ts#ExemplarSeries
+export interface ExemplarSeries {
+    readonly labels: {
+        readonly [name: string]: string;
+    };
+    readonly exemplars: readonly ExemplarView[];
+}
+
+### dist/promql.d.ts#MAX_EXEMPLARS
+export declare const MAX_EXEMPLARS = 10000;
+
 ### dist/promql.d.ts#PROMQL_LOOKBACK_MS
 export declare const PROMQL_LOOKBACK_MS = 300000;
 
@@ -896,6 +1570,13 @@ export type PromqlAnswer = LogqlSeries;
 export declare class PromqlError extends Error {
     readonly position: number;
     constructor(message: string, position: number);
+}
+
+### dist/promql.d.ts#PromqlExemplars
+export interface PromqlExemplars {
+    readonly kind: "exemplars";
+    readonly series: readonly ExemplarSeries[];
+    readonly truncated: boolean;
 }
 
 ### dist/promql.d.ts#PromqlPlan
@@ -917,6 +1598,9 @@ export declare const compilePromql: (query: string) => PromqlPlan;
 ### dist/promql.d.ts#promql
 export declare const promql: (db: DatabaseSync, window: PromqlWindow, nowMs: number) => PromqlAnswer;
 
+### dist/promql.d.ts#promqlExemplars
+export declare const promqlExemplars: (db: DatabaseSync, window: PromqlWindow, nowMs: number) => PromqlExemplars;
+
 ### dist/promql.d.ts#promqlSql
 export declare const promqlSql: (plan: PromqlPlan, window: PromqlWindow, nowMs: number, stepMs: number) => SqlPart;
 
@@ -935,6 +1619,17 @@ export interface ErrorWindow extends Window {
 export interface EventWindow extends Window {
     readonly name: string;
     readonly distinct?: string | undefined;
+}
+
+### dist/query.d.ts#ExemplarView
+export interface ExemplarView {
+    readonly timeMs: number;
+    readonly value: number | null;
+    readonly traceId: string;
+    readonly spanId: string | null;
+    readonly attributes: {
+        readonly [key: string]: Value;
+    };
 }
 
 ### dist/query.d.ts#HistogramView
@@ -997,6 +1692,7 @@ export interface NameView {
     readonly count: number;
     readonly lastMs: number;
     readonly services: readonly string[];
+    readonly unit?: string;
 }
 
 ### dist/query.d.ts#NameWindow
@@ -1015,6 +1711,7 @@ export interface PointView {
     };
     readonly value: number | null;
     readonly histogram: HistogramView | null;
+    readonly exemplars?: readonly ExemplarView[];
     readonly resource: ResourceView | null;
     readonly scope: ScopeView | null;
 }
@@ -1244,17 +1941,84 @@ export declare const retentionOf: (json: string) => RetentionRules;
 ### dist/retention.d.ts#retentionProblems
 export declare const retentionProblems: (rules: RetentionRules) => string[];
 
+### dist/routes.d.ts#ANNOTATION_ROUTES
+export declare const ANNOTATION_ROUTES: readonly ["GET /api/annotations", "POST /api/annotations", "PUT /api/annotations/{id}", "PATCH /api/annotations/{id}", "DELETE /api/annotations/{id}"];
+
 ### dist/routes.d.ts#GRAFANA_ROUTES
 export declare const GRAFANA_ROUTES: readonly ["GET /loki/api/v1/query_range", "GET /loki/api/v1/query", "GET /loki/api/v1/labels", "GET /loki/api/v1/label/{name}/values", "GET /api/v1/query", "POST /api/v1/query", "GET /api/v1/query_range", "POST /api/v1/query_range", "GET /api/v1/labels", "POST /api/v1/labels", "GET /api/v1/label/{name}/values", "GET /api/v1/series", "POST /api/v1/series", "GET /api/v1/metadata", "GET /api/v1/query_exemplars", "POST /api/v1/query_exemplars", "GET /api/v1/status/buildinfo", "GET /api/echo", "GET /api/status/buildinfo", "GET /api/traces/{id}", "GET /api/v2/traces/{id}", "GET /api/search", "GET /api/search/tags", "GET /api/v2/search/tags", "GET /api/search/tag/{name}/values", "GET /api/v2/search/tag/{name}/values"];
 
 ### dist/routes.d.ts#QUERY_ROUTES
-export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/logs/page", "GET /api/traces/page", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/traceql", "GET /api/coverage", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/profiles", "GET /api/flame", "GET /api/health"];
+export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/alerts", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/logs/page", "GET /api/traces/page", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/exemplars", "GET /api/traceql", "GET /api/coverage", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/service-graph", "GET /api/trace-shape/retired", "GET /api/profiles", "GET /api/flame", "GET /api/health", "GET /api/chart-events"];
+
+### dist/routes.d.ts#WRITE_ROUTES
+export declare const WRITE_ROUTES: readonly ["POST /api/trace-shape/retired"];
+
+### dist/service-graph.d.ts#MAX_SERVICE_GRAPH_MS
+export declare const MAX_SERVICE_GRAPH_MS: number;
+
+### dist/service-graph.d.ts#SERVICE_GRAPH_SAMPLE
+export declare const SERVICE_GRAPH_SAMPLE: number;
+
+### dist/service-graph.d.ts#ServiceGraph
+export interface ServiceGraph {
+    readonly sinceMs: number;
+    readonly untilMs: number;
+    readonly nodes: readonly ServiceGraphNode[];
+    readonly edges: readonly ServiceGraphEdge[];
+    readonly truncated: boolean;
+}
+
+### dist/service-graph.d.ts#ServiceGraphEdge
+export interface ServiceGraphEdge {
+    readonly client: string;
+    readonly server: string;
+    readonly calls: number;
+    readonly ratePerS: number;
+    readonly errors: number;
+    readonly errorShare: number;
+    readonly p50Ms: number;
+    readonly p95Ms: number;
+    readonly sampled: number;
+}
+
+### dist/service-graph.d.ts#ServiceGraphNode
+export interface ServiceGraphNode {
+    readonly service: string;
+    readonly spans: number;
+    readonly errors: number;
+}
+
+### dist/service-graph.d.ts#serviceGraph
+export declare const serviceGraph: (db: DatabaseSync, window: Window, nowMs: number) => ServiceGraph;
+
+### dist/service-graph.d.ts#serviceGraphQuery
+export declare const serviceGraphQuery: (window: Window) => SqlPart;
+
+### dist/service-graph.d.ts#serviceGraphWindowProblems
+export declare const serviceGraphWindowProblems: (window: Window, nowMs: number) => string[];
+
+### dist/shape-check.d.ts#SHAPE_CHECK_ATTRIBUTES
+export declare const SHAPE_CHECK_ATTRIBUTES: {
+    readonly kept: "otel_sink.shape.run.kept";
+    readonly readings: "otel_sink.shape.run.readings";
+    readonly runs: "otel_sink.shape.record.runs";
+    readonly losses: "otel_sink.shape.loss.count";
+    readonly service: "otel_sink.shape.service";
+    readonly measure: "otel_sink.shape.measure";
+    readonly value: "otel_sink.shape.value";
+    readonly state: "otel_sink.shape.state";
+    readonly quiet: "otel_sink.shape.quiet";
+    readonly limit: "otel_sink.shape.limit";
+};
 
 ### dist/shape-check.d.ts#SHAPE_CHECK_EVERY_MS
 export declare const SHAPE_CHECK_EVERY_MS: number;
 
 ### dist/shape-check.d.ts#SHAPE_CHECK_LAG_MS
 export declare const SHAPE_CHECK_LAG_MS: number;
+
+### dist/shape-check.d.ts#SHAPE_CHECK_SPAN
+export declare const SHAPE_CHECK_SPAN = "shape check";
 
 ### dist/shape-check.d.ts#SHAPE_CHECK_WINDOW_MS
 export declare const SHAPE_CHECK_WINDOW_MS: number;
@@ -1277,7 +2041,7 @@ export interface ShapeCheckOptions {
     readonly everyMs?: number | undefined;
     readonly runs?: number | undefined;
     readonly measures?: readonly TraceShapeMeasure[] | undefined;
-    readonly ratchet?: TraceShapeRatchetOptions | undefined;
+    readonly ratchet?: Omit<TraceShapeRatchetOptions, "retired"> | undefined;
 }
 
 ### dist/shape-check.d.ts#ShapeRecord
@@ -1286,6 +2050,7 @@ export interface ShapeRecord {
     readonly lastMs: number | null;
     readonly verdicts: readonly TraceShapeVerdict[];
     readonly losses: readonly TraceShapeVerdict[];
+    readonly retired: readonly ShapeRetirement[];
 }
 
 ### dist/shape-check.d.ts#lastShapeRun
@@ -1335,7 +2100,15 @@ export declare const traceShapeBreaks: (shape: TraceShape, floors: TraceShapeFlo
 export declare const traceShapeGains: (shape: TraceShape, floors: TraceShapeFloors, measures?: readonly TraceShapeMeasure[]) => TraceShapeBreak[];
 
 ### dist/shape-ratchet.d.ts#TraceShapeRatchetOptions
-export type TraceShapeRatchetOptions = Pick<RatchetOptions, "window" | "recent" | "k">;
+export type TraceShapeRatchetOptions = Pick<RatchetOptions, "window" | "recent" | "k"> & {
+    readonly retired?: readonly TraceShapeRetirement[] | undefined;
+};
+
+### dist/shape-ratchet.d.ts#TraceShapeRetirement
+export interface TraceShapeRetirement {
+    readonly service: string;
+    readonly atMs: number;
+}
 
 ### dist/shape-ratchet.d.ts#TraceShapeRun
 export interface TraceShapeRun {
@@ -1361,6 +2134,32 @@ export declare const traceShapeLosses: (verdicts: readonly TraceShapeVerdict[]) 
 
 ### dist/shape-ratchet.d.ts#traceShapeRatchet
 export declare const traceShapeRatchet: (runs: readonly TraceShapeRun[], measures?: readonly TraceShapeMeasure[], options?: TraceShapeRatchetOptions) => TraceShapeVerdict[];
+
+### dist/shape-retire.d.ts#MAX_RETIRE_REASON_LENGTH
+export declare const MAX_RETIRE_REASON_LENGTH = 1000;
+
+### dist/shape-retire.d.ts#MAX_RETIRE_SERVICE_LENGTH
+export declare const MAX_RETIRE_SERVICE_LENGTH = 255;
+
+### dist/shape-retire.d.ts#ShapeRetirement
+export interface ShapeRetirement extends TraceShapeRetirement {
+    readonly reason: string;
+}
+
+### dist/shape-retire.d.ts#ShapeRetirementInput
+export interface ShapeRetirementInput {
+    readonly service: string;
+    readonly reason: string;
+}
+
+### dist/shape-retire.d.ts#retireShapeService
+export declare const retireShapeService: (db: DatabaseSync, input: ShapeRetirementInput, atMs: number) => ShapeRetirement;
+
+### dist/shape-retire.d.ts#shapeRetirementProblems
+export declare const shapeRetirementProblems: (input: unknown) => string[];
+
+### dist/shape-retire.d.ts#shapeRetirements
+export declare const shapeRetirements: (db: DatabaseSync) => ShapeRetirement[];
 
 ### dist/shape.d.ts#CONVENTION_NAMESPACES
 export declare const CONVENTION_NAMESPACES: readonly string[];

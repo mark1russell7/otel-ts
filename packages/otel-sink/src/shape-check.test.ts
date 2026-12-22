@@ -1,13 +1,18 @@
+import { captureTelemetry, type OwnSdkTelemetryCapture } from "@mark1russell7/rigor-testkit/otel";
+import { context, SeverityNumber, SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
+import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import { afterEach, describe, expect, it } from "vitest";
 import { traces, type SpanSpec } from "./fixtures.test-util.ts";
 import { SINK_METRICS, sinkMetrics } from "./metrics.ts";
 import { spanRows } from "./otlp.ts";
 import {
   lastShapeRun,
+  SHAPE_CHECK_ATTRIBUTES,
   SHAPE_CHECK_EVERY_MS,
   SHAPE_CHECK_LAG_MS,
   SHAPE_CHECK_WINDOW_MS,
   SHAPE_RECORD_KEEP,
+  SHAPE_CHECK_SPAN,
   shapeCheck,
   shapeRecord,
   shapeRuns,
@@ -148,5 +153,121 @@ describe("shapeCheck", () => {
     expect(() => shapeCheck(opened.db, checkAt(0), { everyMs: 0 })).toThrow(/everyMs is 0/);
     expect(() => shapeCheck(opened.db, checkAt(0), { lagMs: Number.NaN })).toThrow(/lagMs is NaN/);
     expect(() => shapeRuns(opened.db, 0)).toThrow(/the limit of the runs is 0/);
+  });
+});
+
+describe("the telemetry of a check", () => {
+  const stops: (() => void | Promise<void>)[] = [];
+  afterEach(async () => {
+    for (const stop of stops.splice(0).reverse()) await stop();
+  });
+
+  /** This function registers a capture and a context manager, and removes them after the test. */
+  const captured = (): OwnSdkTelemetryCapture => {
+    const manager = new AsyncLocalStorageContextManager().enable();
+    context.setGlobalContextManager(manager);
+    const capture = captureTelemetry();
+    const unregister = capture.register();
+    stops.push(async () => {
+      unregister();
+      await capture.shutdown();
+      context.disable();
+      manager.disable();
+    });
+    return capture;
+  };
+
+  const a = SHAPE_CHECK_ATTRIBUTES;
+
+  it("makes one span in a new trace for each check, with the reads of the store as its children", async () => {
+    const capture = captured();
+    const opened = store();
+    add(opened, day(0, true));
+    // A tick of a loop is not a part of the work that is active: the check starts a new trace.
+    trace.getTracer("test").startActiveSpan("request", (request) => {
+      shapeCheck(opened.db, checkAt(0));
+      request.end();
+    });
+    shapeCheck(opened.db, checkAt(0) + 60 * 60 * 1000);
+    const spans = await capture.spans();
+    const checks = spans.filter((span) => span.name === SHAPE_CHECK_SPAN);
+    expect(checks.map((span) => [span.kind, span.parentSpanContext?.spanId, span.status.code])).toEqual([
+      [SpanKind.INTERNAL, undefined, SpanStatusCode.UNSET],
+      [SpanKind.INTERNAL, undefined, SpanStatusCode.UNSET],
+    ]);
+    const request = spans.find((span) => span.name === "request");
+    expect(checks[0]?.spanContext().traceId).not.toBe(request?.spanContext().traceId);
+    expect(checks.map((span) => [span.attributes[a.kept], span.attributes[a.readings], span.attributes[a.runs], span.attributes[a.losses]])).toEqual([
+      [true, TRACE_SHAPE_MEASURES.length, 1, 0],
+      [false, 0, 1, 0],
+    ]);
+    // Each check is a deep trace: the SQLite reads of the check are its children.
+    for (const check of checks) {
+      const children = spans.filter((span) => span.parentSpanContext?.spanId === check.spanContext().spanId);
+      expect(children.length).toBeGreaterThan(0);
+      expect(children.every((span) => span.spanContext().traceId === check.spanContext().traceId)).toBe(true);
+    }
+    expect((await capture.logRecords()).filter((record) => record.severityNumber !== undefined && record.severityNumber >= SeverityNumber.WARN)).toEqual([]);
+  });
+
+  it("gives one WARN log record for each loss of a new run, in the trace of the check, and none for a check with no new run", async () => {
+    const capture = captured();
+    const opened = store();
+    for (let d = 0; d < 7; d++) {
+      add(opened, day(d, true));
+      shapeCheck(opened.db, checkAt(d));
+    }
+    expect(await capture.logRecords()).toEqual([]);
+    add(opened, day(7, false));
+    const check = shapeCheck(opened.db, checkAt(7));
+    expect(check.losses.length).toBeGreaterThan(0);
+    // One hour later: no new run, thus no new record of the same losses
+    shapeCheck(opened.db, checkAt(7) + 60 * 60 * 1000);
+    const records = await capture.logRecords();
+    expect(records).toHaveLength(check.losses.length);
+    const span = (await capture.spans()).filter((s) => s.name === SHAPE_CHECK_SPAN).at(-2);
+    expect(span?.attributes[a.losses]).toBe(check.losses.length);
+    for (const record of records) {
+      expect(record.severityNumber).toBe(SeverityNumber.WARN);
+      expect(record.spanContext?.spanId).toBe(span?.spanContext().spanId);
+    }
+    expect(records.map((record) => [record.attributes[a.service], record.attributes[a.measure], record.attributes[a.quiet]])).toEqual(
+      check.losses.map((verdict) => [verdict.service, verdict.measure, false]),
+    );
+    const deep = records.find((record) => record.attributes[a.measure] === "deep.share");
+    expect(deep?.attributes).toMatchObject({ [a.service]: "api", [a.value]: 0, [a.state]: "loss" });
+    expect(typeof deep?.attributes[a.limit]).toBe("number");
+    expect(String(deep?.body)).toContain("deep.share");
+  });
+
+  it("names a quiet service in the record of its loss", async () => {
+    const capture = captured();
+    const opened = store();
+    for (let d = 0; d < 7; d++) {
+      add(opened, [...day(d, true), ...day(d, true, "web")]);
+      shapeCheck(opened.db, checkAt(d));
+    }
+    add(opened, day(7, true, "web"));
+    shapeCheck(opened.db, checkAt(7));
+    const records = await capture.logRecords();
+    expect(records).toHaveLength(TRACE_SHAPE_MEASURES.length);
+    expect(records.every((record) => record.attributes[a.service] === "api" && record.attributes[a.quiet] === true)).toBe(true);
+    expect(String(records[0]?.body)).toContain("sent no traces");
+  });
+
+  it("fails its span and gives an ERROR log record with an error record when the check throws, and the error passes through", async () => {
+    const capture = captured();
+    const opened = openStore(":memory:");
+    opened.close();
+    expect(() => shapeCheck(opened.db, checkAt(0))).toThrow();
+    const [span] = (await capture.spans()).filter((s) => s.name === SHAPE_CHECK_SPAN);
+    expect(span?.status.code).toBe(SpanStatusCode.ERROR);
+    expect(span?.attributes["error.type"]).toBe("Error");
+    expect(span?.events.map((event) => event.name)).toEqual(["exception"]);
+    const records = await capture.logRecords();
+    expect(records.map((record) => record.severityNumber)).toEqual([SeverityNumber.ERROR]);
+    expect(records[0]?.spanContext?.spanId).toBe(span?.spanContext().spanId);
+    expect(records[0]?.attributes["exception.type"]).toBe("Error");
+    expect(records[0]?.attributes["error.record.id"]).toEqual(expect.any(String));
   });
 });

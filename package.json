@@ -41,6 +41,11 @@
       "import": "./dist/context.js",
       "default": "./dist/context.js"
     },
+    "./metric-keys": {
+      "types": "./dist/metric-keys.d.ts",
+      "import": "./dist/metric-keys.js",
+      "default": "./dist/metric-keys.js"
+    },
     "./incoming-span": {
       "types": "./dist/incoming-span.d.ts",
       "import": "./dist/incoming-span.js",
@@ -130,6 +135,16 @@
       "types": "./dist/node-profile.d.ts",
       "import": "./dist/node-profile.js",
       "default": "./dist/node-profile.js"
+    },
+    "./inspector": {
+      "types": "./dist/inspector.d.ts",
+      "import": "./dist/inspector.js",
+      "default": "./dist/inspector.js"
+    },
+    "./inspector-view": {
+      "types": "./dist/inspector-view.d.ts",
+      "import": "./dist/inspector-view.js",
+      "default": "./dist/inspector-view.js"
     }
   },
   "files": [
@@ -296,6 +311,12 @@
         "baseline": 0,
         "failFrom": "2026-12-03",
         "reason": "The sources have no console calls. Each new call fails."
+      },
+      "home-shape": {
+        "ignore": [
+          "packages/otel-sink-ui/src/panel-editor.test.ts"
+        ],
+        "reason": "The DOM test helper pick sets the value of a native select and sends a change event. It has the shape of setField of @mark1russell7/site-pages/demo, but otel-sink-ui does not depend on site-pages, and a test helper is no reason to add that dependency."
       }
     }
   }

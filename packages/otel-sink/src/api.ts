@@ -1,9 +1,10 @@
 import { createServer, type IncomingMessage } from "node:http";
 import { gunzip } from "node:zlib";
 import { promisify } from "node:util";
-import type { ServiceBuilder } from "@mark1russell7/service";
+import type { Principal, ServiceBuilder } from "@mark1russell7/service";
 import { handle, httpTransport, pathOf, type RequestHandler } from "@mark1russell7/service/http";
 import { logRows, OtlpShapeError, pointRows, spanRows, type LogsExport, type MetricsExport, type TracesExport } from "./otlp.ts";
+import { PROTOBUF_TYPE, protobufBody, takesProtobuf } from "./otlp-protobuf.ts";
 import { sinkMetrics } from "./metrics.ts";
 import { coverage, coverageWindowProblems, type CoverageWindow } from "./coverage.ts";
 import {
@@ -35,15 +36,31 @@ import {
 import { logPage, logPageWindowProblems, tracePage, tracePageWindowProblems, type LogPageWindow, type TracePageWindow } from "./pages.ts";
 import { LINKS } from "./links.ts";
 import { budget, type Slo } from "./slo.ts";
+import type { AlertEngine } from "./alerting.ts";
 import { logql, LogqlError, logqlWindowProblems, type LogqlWindow } from "./logql.ts";
-import { promql, PromqlError, promqlWindowProblems, type PromqlWindow } from "./promql.ts";
+import { promql, PromqlError, promqlExemplars, promqlWindowProblems, type PromqlWindow } from "./promql.ts";
 import { traceql, TraceqlError, traceqlWindowProblems, type TraceqlWindow } from "./traceql.ts";
 import { profileRows, type ProfilesExport } from "./profile-otlp.ts";
 import { flame, flameWindowProblems, profiles, type FlameWindow } from "./profiles.ts";
-import { GRAFANA_ROUTES, QUERY_ROUTES } from "./routes.ts";
+import { ANNOTATION_ROUTES, GRAFANA_ROUTES, QUERY_ROUTES, WRITE_ROUTES } from "./routes.ts";
+import {
+  addNote,
+  annotations,
+  annotationWindowProblems,
+  changeNote,
+  deleteNote,
+  grafanaAnnotationOf,
+  grafanaAnnotationWindow,
+  NotesFullError,
+  readNote,
+  type AnnotationWindow,
+  type NoteInput,
+} from "./annotations.ts";
 import { grafanaAnswer, grafanaRouteOf, type GrafanaReply } from "./grafana.ts";
+import { serviceGraph, serviceGraphWindowProblems } from "./service-graph.ts";
 import { traceShape } from "./shape.ts";
 import { shapeRecord } from "./shape-check.ts";
+import { retireShapeService, shapeRetirementProblems, shapeRetirements, type ShapeRetirementInput } from "./shape-retire.ts";
 import type { Rows, Store } from "./store.ts";
 
 const unzip = promisify(gunzip);
@@ -58,9 +75,23 @@ export interface ApiOptions {
   readonly now?: (() => number) | undefined;
   /** These SLOs give the answer of `GET /api/slo`. The default is no SLO. */
   readonly slos?: readonly Slo[] | undefined;
+  /** This engine gives the answer of `GET /api/alerts`: the rules, their instances and the silences. The default is no rule. */
+  readonly alerts?: AlertEngine | undefined;
   /** This record is the answer of `GET /api/health`. The default has no version, the process ID and the time of the attach. */
   readonly identity?: SinkIdentity | undefined;
+  /** This hook gives the principal of a write of a note. With no hook, the sink refuses each write of a note with 403. */
+  readonly noteWriter?: NoteWriter | undefined;
 }
+
+/** The change of a note that a write request asks for */
+export type NoteAction = "add" | "change" | "delete";
+
+/**
+ * The request hook of the writes of notes. It authenticates the request and checks the right of its principal to do
+ * the action. It gives the principal, or null to refuse the write with 403. The login of a new note is the id of the
+ * principal, not a field of the body. The sink gives the hook no body, so the hook reads only the headers.
+ */
+export type NoteWriter = (req: IncomingMessage, action: NoteAction) => Principal | null | Promise<Principal | null>;
 
 /**
  * The identity of the process of the sink: the answer of `GET /api/health`. The command `otel-sink service restart`
@@ -92,7 +123,7 @@ export const DEFAULT_WINDOW_MS: number = 60 * 60 * 1000;
 /** The most rows of a query without `limit` */
 export const DEFAULT_LIMIT = 50;
 
-export { GRAFANA_ROUTES, QUERY_ROUTES };
+export { ANNOTATION_ROUTES, GRAFANA_ROUTES, QUERY_ROUTES, WRITE_ROUTES };
 
 const s = (value: number) => ({ value, unit: "s" });
 
@@ -100,11 +131,16 @@ const s = (value: number) => ({ value, unit: "s" });
 interface JsonReply {
   readonly status: number;
   readonly body: unknown;
+  /** The reply is the empty response message of OTLP protobuf, and `body` is not in it. */
+  readonly protobuf?: true;
 }
 
 /** These options of `handle` write a JSON reply with its status. A 4xx is a reply, not a failure of the work. */
 const asJson = {
-  done: (reply: JsonReply) => ({ status: reply.status, headers: { "content-type": "application/json" }, body: JSON.stringify(reply.body) }),
+  done: (reply: JsonReply) =>
+    reply.protobuf
+      ? { status: reply.status, headers: { "content-type": PROTOBUF_TYPE }, body: "" }
+      : { status: reply.status, headers: { "content-type": "application/json" }, body: JSON.stringify(reply.body) },
 };
 
 class TooLargeError extends Error {}
@@ -172,12 +208,19 @@ const receiverRouteOf = (req: IncomingMessage): string | null => {
  * work. A 4xx is an error of the client, thus the request tracking records it as done.
  */
 const receive = async (req: IncomingMessage, store: () => Store): Promise<JsonReply> => {
-  const toRows = RECEIVERS[pathOf(req.url)];
-  if (toRows === undefined) throw new Error(`no receiver for ${pathOf(req.url)}`);
+  const path = pathOf(req.url);
+  const toRows = RECEIVERS[path];
+  if (toRows === undefined) throw new Error(`no receiver for ${path}`);
   const type = String(req.headers["content-type"] ?? "").split(";")[0]?.trim().toLowerCase();
-  if (type !== "application/json") {
+  const protobuf = type === PROTOBUF_TYPE && takesProtobuf(path);
+  if (type !== "application/json" && !protobuf) {
     await discard(req);
-    return refusal(415, "the sink takes only OTLP JSON. Set OTEL_EXPORTER_OTLP_PROTOCOL=http/json in the sender.");
+    return refusal(
+      415,
+      takesProtobuf(path)
+        ? "the sink takes only OTLP JSON or OTLP protobuf. Set OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf or http/json in the sender."
+        : "the sink takes only OTLP JSON on this path",
+    );
   }
   const encoding = String(req.headers["content-encoding"] ?? "identity").toLowerCase();
   if (encoding !== "identity" && encoding !== "gzip") {
@@ -187,8 +230,8 @@ const receive = async (req: IncomingMessage, store: () => Store): Promise<JsonRe
   let rows: Rows;
   try {
     const raw = await readBody(req);
-    const text = encoding === "gzip" ? await unzip(raw, { maxOutputLength: MAX_BODY_BYTES }) : raw;
-    rows = toRows(JSON.parse(text.toString("utf8")) as unknown);
+    const data = encoding === "gzip" ? await unzip(raw, { maxOutputLength: MAX_BODY_BYTES }) : raw;
+    rows = toRows(protobuf ? protobufBody(path, data) : (JSON.parse(data.toString("utf8")) as unknown));
   } catch (error) {
     if (error instanceof TooLargeError || (error as { code?: unknown }).code === "ERR_BUFFER_TOO_LARGE")
       return refusal(413, `the body is larger than ${MAX_BODY_BYTES} bytes`);
@@ -197,17 +240,46 @@ const receive = async (req: IncomingMessage, store: () => Store): Promise<JsonRe
     throw error;
   }
   store().insert(rows);
-  // The success of OTLP/HTTP JSON: an empty response message, thus no partial success
-  return { status: 200, body: {} };
+  // The success of OTLP/HTTP: an empty response message in the format of the request, thus no partial success
+  return { status: 200, body: {}, ...(protobuf ? { protobuf } : {}) };
 };
 
 /**
  * This function gives the handler of the OTLP/HTTP receiver: `POST /v1/traces`, `/v1/logs` and `/v1/metrics` with a
- * body of OTLP JSON, with gzip or without it. It answers 415 to another type, 413 to a large body and 400 to a body
- * that is not OTLP JSON. Each export goes through the service, as each query does. Thus the drain waits for it.
+ * body of OTLP JSON or OTLP protobuf, with gzip or without it. `POST /v1development/profiles` takes only OTLP JSON.
+ * The handler answers 415 to another type, 413 to a large body and 400 to a body that it cannot decode. Each export
+ * goes through the service, as each query does. Thus the drain waits for it.
  */
 export const receiver = (store: () => Store): RequestHandler =>
   handle<JsonReply>("receiver", receiverRouteOf, (req) => receive(req, store), asJson);
+
+/**
+ * This function reads the input of one retire and stores its record with the time of the sink. It takes only the content
+ * type `application/json`. A browser asks the sink before it sends that type from another origin, and the sink does not
+ * permit it. Thus a web page of another origin cannot retire a service.
+ */
+const retire = async (req: IncomingMessage, store: () => Store, now: () => number): Promise<JsonReply> => {
+  const type = String(req.headers["content-type"] ?? "").split(";")[0]?.trim().toLowerCase();
+  if (type !== "application/json") {
+    await discard(req);
+    return refusal(415, "a retire takes only JSON with the content type application/json");
+  }
+  let input: unknown;
+  try {
+    input = JSON.parse((await readBody(req)).toString("utf8")) as unknown;
+  } catch (error) {
+    if (error instanceof TooLargeError) return refusal(413, `the body is larger than ${MAX_BODY_BYTES} bytes`);
+    if (error instanceof SyntaxError) return refusal(400, error.message);
+    throw error;
+  }
+  const problems = shapeRetirementProblems(input);
+  if (problems.length > 0) return { status: 400, body: { problems } };
+  return { status: 200, body: retireShapeService(store().db, input as ShapeRetirementInput, now()) };
+};
+
+/** This function gives the handler of the write of one retire. It goes through the service, as each query does. */
+const retirement = (store: () => Store, now: () => number): RequestHandler =>
+  handle<JsonReply>("api", WRITE_ROUTES[0], (req) => retire(req, store, now), asJson);
 
 /** This function gives the window of a query from the query string of its target. */
 export const windowOf = (url: string | undefined, nowMs: number): Window => {
@@ -229,6 +301,27 @@ export const eventWindowOf = (url: string | undefined, nowMs: number): EventWind
   const query = new URL(url ?? "/", "http://sink").searchParams;
   const distinct = query.get("distinct");
   return { ...windowOf(url, nowMs), name: query.get("name") ?? "", ...(distinct === null ? {} : { distinct }) };
+};
+
+/** This function gives the texts of a list parameter: each value of the key, with a comma between two texts. */
+const listOf = (query: URLSearchParams, key: string): string[] => query.getAll(key).flatMap((list) => list.split(",")).filter((text) => text !== "");
+
+/**
+ * This function gives the window of a read of the events of the charts: the window, `name` (patterns of event names),
+ * `notes` (`false` for no notes), `tags` and `matchAny` of the query string. `name` and `tags` are lists with a comma
+ * between two texts. A query string can also give them more than one time.
+ */
+export const annotationWindowOf = (url: string | undefined, nowMs: number): AnnotationWindow => {
+  const query = new URL(url ?? "/", "http://sink").searchParams;
+  const names = listOf(query, "name");
+  const tags = listOf(query, "tags");
+  return {
+    ...windowOf(url, nowMs),
+    ...(names.length === 0 ? {} : { names }),
+    ...(query.get("notes") === "false" ? { notes: false } : {}),
+    ...(tags.length === 0 ? {} : { tags }),
+    ...(query.get("matchAny") === "true" ? { matchAny: true } : {}),
+  };
 };
 
 /** This function gives the window of a query of metric points: the window and `name` of the query string. */
@@ -361,9 +454,11 @@ const problemsOf = (route: (typeof QUERY_ROUTES)[number], url: string | undefine
   if (route === "GET /api/names") return nameWindowProblems(nameWindowOf(url, nowMs));
   if (route === "GET /api/coverage") return coverageWindowProblems(coverageWindowOf(url, nowMs));
   if (route === "GET /api/logql") return logqlWindowProblems(logqlWindowOf(url, nowMs), nowMs);
-  if (route === "GET /api/promql") return promqlWindowProblems(promqlWindowOf(url, nowMs), nowMs);
+  if (route === "GET /api/promql" || route === "GET /api/exemplars") return promqlWindowProblems(promqlWindowOf(url, nowMs), nowMs);
   if (route === "GET /api/traceql") return traceqlWindowProblems(traceqlWindowOf(url, nowMs));
   if (route === "GET /api/flame") return flameWindowProblems(flameWindowOf(url, nowMs));
+  if (route === "GET /api/service-graph") return serviceGraphWindowProblems(window, nowMs);
+  if (route === "GET /api/chart-events") return annotationWindowProblems(annotationWindowOf(url, nowMs));
   return windowProblems(window);
 };
 
@@ -444,6 +539,101 @@ export const grafana = (store: () => Store, now: () => number): RequestHandler =
     { done: (reply) => ({ status: reply.status, headers: { "content-type": reply.contentType }, body: reply.body }) },
   );
 
+/** The most bytes of the JSON body of a note: 64 KiB */
+const MAX_NOTE_BODY_BYTES = 64 * 1024;
+
+/** The route of the annotations API of a method and a path, and the id of its path, or null for a request of another handler */
+export const annotationRouteOf = (method: string, path: string): { readonly route: (typeof ANNOTATION_ROUTES)[number]; readonly id: string } | null => {
+  if (path === "/api/annotations") return method === "GET" ? { route: "GET /api/annotations", id: "" } : method === "POST" ? { route: "POST /api/annotations", id: "" } : null;
+  const match = /^\/api\/annotations\/([^/]+)$/.exec(path);
+  if (match === null) return null;
+  const route = `${method} /api/annotations/{id}`;
+  return (ANNOTATION_ROUTES as readonly string[]).includes(route) ? { route: route as (typeof ANNOTATION_ROUTES)[number], id: match[1] ?? "" } : null;
+};
+
+/**
+ * This function reads the JSON body of a write of a note, up to `MAX_NOTE_BODY_BYTES`. A body of another type gets 415.
+ * Thus a page of another origin cannot write a note without the preflight of CORS, and the sink answers no preflight.
+ */
+const noteBodyOf = async (req: IncomingMessage): Promise<{ readonly json: unknown } | JsonReply> => {
+  const type = String(req.headers["content-type"] ?? "").split(";")[0]?.trim().toLowerCase();
+  if (type !== "application/json") {
+    await discard(req);
+    return refusal(415, "a note must be a JSON body with the type application/json");
+  }
+  const parts: Buffer[] = [];
+  let size = 0;
+  for await (const part of req as AsyncIterable<Buffer>) {
+    size += part.length;
+    if (size > MAX_NOTE_BODY_BYTES) {
+      await discard(req, size);
+      return refusal(413, `the body is larger than ${MAX_NOTE_BODY_BYTES} bytes`);
+    }
+    parts.push(part);
+  }
+  try {
+    return { json: JSON.parse(Buffer.concat(parts).toString("utf8")) as unknown };
+  } catch (error) {
+    return refusal(400, error instanceof Error ? error.message : String(error));
+  }
+};
+
+/** The action of each write route of the annotations API */
+const NOTE_ACTIONS: Readonly<Record<Exclude<(typeof ANNOTATION_ROUTES)[number], "GET /api/annotations">, NoteAction>> = {
+  "POST /api/annotations": "add",
+  "PUT /api/annotations/{id}": "change",
+  "PATCH /api/annotations/{id}": "change",
+  "DELETE /api/annotations/{id}": "delete",
+};
+
+/** This function answers one request of the annotations API of Grafana. */
+const annotate = async (req: IncomingMessage, store: () => Store, nowMs: number, writer: NoteWriter | undefined): Promise<JsonReply> => {
+  const match = annotationRouteOf(req.method ?? "GET", pathOf(req.url));
+  if (match === null) throw new Error(`no annotation route for ${req.method ?? "GET"} ${pathOf(req.url)}`);
+  const db = store().db;
+  if (match.route === "GET /api/annotations") {
+    const window = grafanaAnnotationWindow(new URL(req.url ?? "/", "http://sink").searchParams, nowMs);
+    const problems = annotationWindowProblems(window);
+    if (problems.length > 0) return { status: 400, body: { message: problems.join("; ") } };
+    return { status: 200, body: annotations(db, window).annotations.map(grafanaAnnotationOf) };
+  }
+  const id = Number(match.id);
+  if (match.route !== "POST /api/annotations" && !(Number.isSafeInteger(id) && id > 0)) {
+    await discard(req);
+    return { status: 404, body: { message: "Annotation not found: only a note has an id" } };
+  }
+  // The hook decides before the sink reads the body. The login of a note is the id of its principal.
+  const principal = writer === undefined ? null : await writer(req, NOTE_ACTIONS[match.route]);
+  if (principal === null) {
+    await discard(req);
+    return { status: 403, body: { message: writer === undefined ? "This sink takes no write of a note: it has no request hook for notes" : "The request has no right to this change of a note" } };
+  }
+  if (match.route === "DELETE /api/annotations/{id}") return deleteNote(db, id) ? { status: 200, body: { message: "Annotation deleted" } } : { status: 404, body: { message: "Annotation not found" } };
+  const read = await noteBodyOf(req);
+  if (!("json" in read)) return read;
+  const note = readNote(read.json, match.route === "PATCH /api/annotations/{id}");
+  if ("problems" in note) return { status: 400, body: { message: note.problems.join("; ") } };
+  if (match.route === "POST /api/annotations") {
+    try {
+      return { status: 200, body: { message: "Annotation added", id: addNote(db, { ...(note.note as NoteInput), login: principal.id }, nowMs) } };
+    } catch (error) {
+      if (error instanceof NotesFullError) return { status: 409, body: { message: error.message } };
+      throw error;
+    }
+  }
+  const changed = changeNote(db, id, note.note, nowMs);
+  if (!changed) return { status: 404, body: { message: "Annotation not found" } };
+  return { status: 200, body: { message: match.route === "PATCH /api/annotations/{id}" ? "Annotation patched" : "Annotation updated" } };
+};
+
+/**
+ * This function gives the handler of the annotations API of Grafana: the read of the events of the charts, and the
+ * add, the change and the delete of a note. Each request goes through the service. A refusal is a reply with its status.
+ * Each write goes through `writer` first. With no `writer`, the handler refuses each write with 403.
+ */
+export const annotationApi = (store: () => Store, now: () => number, writer?: NoteWriter): RequestHandler =>
+  handle<JsonReply>("annotations", (req) => annotationRouteOf(req.method ?? "GET", pathOf(req.url))?.route ?? null, (req) => annotate(req, store, now(), writer), asJson);
+
 /**
  * This function gives the API to the service of the entry: an HTTP server with the OTLP/HTTP receiver and the
  * queries. The API is a component. It does not start the server, and it does not use `run()`.
@@ -476,11 +666,14 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
     ),
   );
   // The metrics of the sink: a pull reader collects them at each request, with no timer and no export.
-  const metrics = sinkMetrics(store, now);
+  const metrics = sinkMetrics(store, now, options.alerts === undefined ? undefined : () => options.alerts!.counts());
   http.mount(query("GET /api/metrics", () => metrics.readings(now()), now));
   // The error budget of each SLO at the time of the request
   const slos = options.slos ?? [];
   http.mount(query("GET /api/slo", () => slos.map((slo) => budget(store().db, slo, now())), now));
+  // The alert rules with the state of each instance, the silences, the contact points and the policy tree
+  const alerts = options.alerts;
+  http.mount(query("GET /api/alerts", (_window, _req, nowMs) => alerts?.view(nowMs) ?? { rules: [], silences: [], contactPoints: [], policy: null }, now));
   http.mount(query("GET /api/logs", (window, req) => logs(store().db, { ...logWindowOf(req.url, 0), ...window }), now));
   // The search of traces by their spans, and the names of each signal for the pickers of a page
   http.mount(query("GET /api/traces", (window, req) => traceSearch(store().db, { ...traceWindowOf(req.url, 0), ...window }), now));
@@ -494,10 +687,17 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   http.mount(query("GET /api/trace-shape", (window) => traceShape(store().db, window), now));
   // The ratchet of each measure of the shape over the record of the daily checks, and its losses
   http.mount(query("GET /api/trace-shape/ratchet", () => shapeRecord(store().db), now));
+  // The service graph: the calls between the services, with the rate, the errors and the p95 of each edge
+  http.mount(query("GET /api/service-graph", (window, _req, nowMs) => serviceGraph(store().db, window, nowMs), now));
+  // The retired services: each record, and the write of a new one. The ratchet skips the series of a retired service.
+  http.mount(query("GET /api/trace-shape/retired", () => shapeRetirements(store().db), now));
+  http.mount(retirement(store, now));
   // A LogQL query: log records, or series on a step. Each query compiles to one SQLite query.
   http.mount(query("GET /api/logql", (window, req, nowMs) => logql(store().db, { ...logqlWindowOf(req.url, 0), ...window }, nowMs), now));
   // A PromQL query: series on a step, or one point of each series at a time. Each query compiles to one SQLite query.
   http.mount(query("GET /api/promql", (window, req, nowMs) => promql(store().db, { ...promqlWindowOf(req.url, 0), ...window }, nowMs), now));
+  // The exemplars of the series of a PromQL query: each one names the trace of a sample measurement, for a mark on a chart.
+  http.mount(query("GET /api/exemplars", (window, req, nowMs) => promqlExemplars(store().db, { ...promqlWindowOf(req.url, 0), ...window }, nowMs), now));
   http.mount(query("GET /api/traceql", (window, req) => traceql(store().db, { ...traceqlWindowOf(req.url, 0), ...window }), now));
   // The profiles of a window, and the flame graph of their samples
   http.mount(query("GET /api/profiles", (window) => profiles(store().db, window), now));
@@ -507,6 +707,10 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   // The identity of the process: its version, its ID and its start time
   const identity: SinkIdentity = options.identity ?? { version: null, pid: process.pid, startedAt: new Date(now()).toISOString() };
   http.mount(query("GET /api/health", () => identity, now));
+  // The events of the charts: the event records of the logs and the notes of persons, as marks and regions
+  http.mount(query("GET /api/chart-events", (window, req) => annotations(store().db, { ...annotationWindowOf(req.url, 0), ...window }), now));
+  // The annotations API of Grafana: the same events, and the add, the change and the delete of a note
+  http.mount(annotationApi(store, now, options.noteWriter));
   // The query APIs of Loki, Prometheus and Tempo: a Grafana server reads the sink as three data sources.
   http.mount(grafana(store, now));
   const received = svc.controller("receiver").requires("store");
@@ -515,5 +719,9 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   for (const route of QUERY_ROUTES) api.route(route, { idempotent: true });
   const grafanaApis = svc.controller("grafana").requires("store");
   for (const route of GRAFANA_ROUTES) grafanaApis.route(route, { idempotent: true });
+  // A new note is not idempotent: a retry adds a second note.
+  const annotationApis = svc.controller("annotations").requires("store");
+  for (const route of ANNOTATION_ROUTES) annotationApis.route(route, { idempotent: !route.startsWith("POST ") });
+  for (const route of WRITE_ROUTES) api.route(route, { idempotent: false });
   return svc.server("http", http.knobs, http);
 };

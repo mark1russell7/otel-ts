@@ -1,6 +1,6 @@
 /**
  * The mounts of the catalog components of the views. The record of each view names one of these functions in its field
- * `module`. A mount puts one view of the page of the sink views (the logs, the traces, the metrics or the profiles) into
+ * `module`. A mount puts one view of the page of the sink views (the logs, the traces, the metrics, the profiles or the alerts) into
  * an element, with no tab bar. The host gives the props and the query function. The view makes each request through that
  * function. It gives each pick of a person to the host as the event `pick`: a trace, a span or a time range. Another block
  * can use a pick as its own props.
@@ -229,3 +229,6 @@ export const mountSinkMetrics: SinkMount<"metrics"> = mountView("metrics");
 
 /** This function puts the profiles view into an element. The record `sink.profiles` names it. */
 export const mountSinkProfiles: SinkMount<"profiles"> = mountView("profiles");
+
+/** This function puts the alerts view into an element. The record `sink.alerts` names it. */
+export const mountSinkAlerts: SinkMount<"alerts"> = mountView("alerts");

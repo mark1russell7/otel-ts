@@ -41,7 +41,7 @@ export const LogqlView = ({ query, range, service, theme, reload, width, narrow,
     const result = readLogql(await query("logql", logqlParams({ range, query: box.run.text, service })));
     if (result === undefined) throw new Error("The answer of the sink is not a LogQL answer.");
     return result;
-  }, [query, range.fromMs, range.toMs, service, box.run, reload]);
+  }, [query, range.fromMs, range.toMs, service, box.run, reload], "logql");
   const c = colorsOf(theme);
   const result = load.state === "done" ? load.data : null;
   return (

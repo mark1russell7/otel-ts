@@ -34,6 +34,7 @@ describe("startOf", () => {
     expect(start).toStrictEqual({});
     expect(problems.map((p) => p.prop).sort()).toStrictEqual(["from", "promql", "range", "service"]);
     expect(startOf("traces", { trace: "abc", span: 3 }).problems.map((p) => p.prop)).toStrictEqual(["trace", "span"]);
+    expect(startOf("alerts", { service: "api", range: "6h" })).toStrictEqual({ start: { range: "6h" }, problems: [{ prop: "service", reason: "the alerts view has no prop service" }] });
     expect(startOf("logs", 5).problems).toStrictEqual([{ prop: "", reason: "the props are not an object" }]);
   });
 

@@ -23,7 +23,7 @@ describe("the entry ./catalog", () => {
   it("loads neither React nor a Grafana package, from the entry down", () => {
     const loaded = [...packagesOf(join(here, "index.ts"))].sort();
     expect(loaded.filter((name) => name.startsWith("@grafana/") || name === "react" || name === "react-dom")).toStrictEqual([]);
-    expect(loaded).toStrictEqual(["@mark1russell7/algebra", "@mark1russell7/optional"]);
+    expect(loaded).toStrictEqual(["@mark1russell7/algebra", "@mark1russell7/optional", "@mark1russell7/quantity"]);
   });
 
   it("has the module mount.tsx as the one that loads them", () => {

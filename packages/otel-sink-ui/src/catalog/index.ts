@@ -3,13 +3,14 @@
  * pure functions. This entry has no import of React or of the Grafana packages. A page that lists the components loads
  * only this entry. The live views are in the entry `./catalog/mount`, which the record of each view names.
  */
-export { SINK_LOGS_RECORD, SINK_METRICS_RECORD, SINK_PROFILES_RECORD, SINK_RECORD_OF, SINK_RECORDS, SINK_TRACES_RECORD, type SinkRecord } from "./records.ts";
+export { SINK_ALERTS_RECORD, SINK_LOGS_RECORD, SINK_METRICS_RECORD, SINK_PROFILES_RECORD, SINK_RECORD_OF, SINK_RECORDS, SINK_TRACES_RECORD, type SinkRecord } from "./records.ts";
 export {
   labelOf,
   SINK_LABELS,
   SINK_PROP_NAMES,
   SINK_VIEWS,
   startOf,
+  type SinkAlertsProps,
   type SinkCommonProps,
   type SinkLogsProps,
   type SinkMetricsProps,

@@ -1,17 +1,42 @@
 /**
  * The model of the otel-sink views, with no React. It has the query function type, the time ranges, the changes of a
- * time range and the severity levels. It also has the decoders of the answers, the PromQL query of a metric, the stream
- * selector of the label browser and the sample data. The views are in the entry `./mount`, and the browser bundle in
- * the entry `./bundle`.
+ * time range and the severity levels. It also has the decoders of the answers, the PromQL query of a metric, the
+ * exemplars of a chart, the stream selector of the label browser and the sample data. It also has the model of a
+ * dashboard, the catalog of the panel types, the data of each panel type, the transformations, the field options, the
+ * checks of a query, the changes of the panel editor, the variables of a dashboard and the repeat of panels and rows.
+ * It has the model of many dashboards too: the search, the folders, the tags and the stars. It has the change algebra
+ * of the versions, the Grafana JSON model, the library panels, the playlists and the snapshots. The views are in the
+ * entry `./mount`, the dashboards and the panel editor in the entry `./dashboards`, and the browser bundle in the entry
+ * `./bundle`.
  */
 export * from "./model.ts";
 export * from "./metrics.ts";
+export * from "./exemplars.ts";
 export * from "./labels.ts";
 export * from "./traces.ts";
 export * from "./traceql.ts";
 export * from "./shape.ts";
+export * from "./service-graph.ts";
 export * from "./link.ts";
+export * from "./data-links.ts";
+export * from "./correlations.ts";
 export * from "./event-links.ts";
 export * from "./tail.ts";
 export * from "./range.ts";
-export { sampleLogs, sampleQuery, sampleServices, sampleShapeRecord, sampleSpans, sampleTraces } from "./sample.ts";
+export * from "./refresh.ts";
+export * from "./time-zone.ts";
+export * from "./chart-events.ts";
+export { sampleChartEvents, sampleLogs, sampleQuery, sampleServiceGraph, sampleServices, sampleShapeRecord, sampleSpans, sampleTraces } from "./sample.ts";
+export * from "./dashboard.ts";
+export * from "./panel-types.ts";
+export * from "./panel-data.ts";
+export * from "./transformations.ts";
+export * from "./field-options.ts";
+export * from "./panel-query.ts";
+export * from "./panel-edit.ts";
+export * from "./variables.ts";
+export * from "./repeat.ts";
+export * from "./dashboard-manage.ts";
+export * from "./dashboard-versions.ts";
+export * from "./dashboard-grafana.ts";
+export { sampleDashboard } from "./sample-dashboard.ts";

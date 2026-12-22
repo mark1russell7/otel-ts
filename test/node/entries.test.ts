@@ -141,6 +141,24 @@ describe("the module graph of each entry", () => {
     expect(runtimePackages("src/context.ts")).toEqual(["@opentelemetry/api"]);
   });
 
+  it("@mark1russell7/otel-ts/metric-keys imports @opentelemetry/api only", () => {
+    // A gate of a program reads the rule of the metric attributes with this entry, so it must not bring an SDK
+    expect(runtimePackages("src/metric-keys.ts")).toEqual(["@opentelemetry/api"]);
+  });
+
+  it("/node/context loads only the modules that its start uses", () => {
+    // Each module adds its source and its code to the heap of each small service (the memory gate). A new module here
+    // needs a reason: a rule that only the metric views or the handler of a call reads stays out.
+    expect(runtimeFiles("src/node-context.ts")).toEqual([
+      "context-attributes.ts",
+      "context-keys.ts",
+      "context-propagator.ts",
+      "logs-api.ts",
+      "node-context.ts",
+      "node-registration.ts",
+    ]);
+  });
+
   it("@mark1russell7/otel-ts/incoming-span imports @opentelemetry/api only, and /node/context does not load it", () => {
     expect(runtimePackages("src/incoming-span.ts")).toEqual(["@opentelemetry/api"]);
     // Each service loads /node/context, so the span of the server stays out of it and out of /context.
@@ -157,9 +175,11 @@ describe("the module graph of each entry", () => {
   });
 
   it("@mark1russell7/otel-ts/node/profile imports the inspector of Node and the API only, and no other entry loads it", () => {
-    // The collector needs no SDK and no native package. A service that does not profile pays nothing for it.
+    // The collector of CPU and heap profiles needs no SDK and no native package. A service that does not profile pays nothing for it.
     expect(runtimePackages("src/node-profile.ts")).toEqual(["@opentelemetry/api", "node:inspector/promises"]);
     expect(runtimePackages("src/cpu-profile.ts")).toEqual([]);
+    expect(runtimePackages("src/heap-profile.ts")).toEqual([]);
+    expect(runtimePackages("src/profile-dictionary.ts")).toEqual([]);
     for (const entry of ["src/node.ts", "src/node-context.ts", "src/node-export.ts", "src/index.ts"]) {
       expect(runtimeFiles(entry)).not.toContain("node-profile.ts");
     }
@@ -224,6 +244,12 @@ describe("the module graph of each entry", () => {
     ]);
   });
 
+  it("@mark1russell7/otel-ts/inspector and /inspector-view import the API only, and no framework", () => {
+    // Each page mounts the inspector, also a page with no SDK, so it must not bring an SDK or a framework
+    expect(runtimePackages("src/inspector.ts")).toEqual(["@opentelemetry/api"]);
+    expect(runtimePackages("src/inspector-view.ts")).toEqual(["@opentelemetry/api"]);
+  });
+
   it("the engines of the memory gate are the packages that its children load", () => {
     // The child loads the API with import(), and the two entries from dist with import(): their source graphs count.
     const child = staticImports(resolve(root, "bench/memory-child.ts"), false).filter((specifier) => !specifier.startsWith("."));
@@ -244,6 +270,7 @@ describe("the module graph of each entry", () => {
       "./zone": { types: "./dist/zone.d.ts", import: "./dist/zone.js", default: "./dist/zone.js" },
       "./core": { types: "./dist/core.d.ts", import: "./dist/core.js", default: "./dist/core.js" },
       "./context": { types: "./dist/context.d.ts", import: "./dist/context.js", default: "./dist/context.js" },
+      "./metric-keys": { types: "./dist/metric-keys.d.ts", import: "./dist/metric-keys.js", default: "./dist/metric-keys.js" },
       "./incoming-span": { types: "./dist/incoming-span.d.ts", import: "./dist/incoming-span.js", default: "./dist/incoming-span.js" },
       "./node": { types: "./dist/node.d.ts", import: "./dist/node.js", default: "./dist/node.js" },
       "./node/context": { types: "./dist/node-context.d.ts", import: "./dist/node-context.js", default: "./dist/node-context.js" },
@@ -262,6 +289,8 @@ describe("the module graph of each entry", () => {
       "./semconv": { types: "./dist/semconv.d.ts", import: "./dist/semconv.js", default: "./dist/semconv.js" },
       "./spans": { types: "./dist/spans.d.ts", import: "./dist/spans.js", default: "./dist/spans.js" },
       "./node/profile": { types: "./dist/node-profile.d.ts", import: "./dist/node-profile.js", default: "./dist/node-profile.js" },
+      "./inspector": { types: "./dist/inspector.d.ts", import: "./dist/inspector.js", default: "./dist/inspector.js" },
+      "./inspector-view": { types: "./dist/inspector-view.d.ts", import: "./dist/inspector-view.js", default: "./dist/inspector-view.js" },
     });
   });
 });

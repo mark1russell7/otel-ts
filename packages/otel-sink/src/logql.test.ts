@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { logs as logExport } from "./fixtures.test-util.ts";
+import { logs as logExport, spanId, traceId } from "./fixtures.test-util.ts";
 import { compileLogql, labelPaths, logfmtValue, logql, LogqlError, logqlWindowProblems, logsSql, MAX_PATTERN, seriesSql, type LogqlSeries, type SqlPart } from "./logql.ts";
 import { logRows } from "./otlp.ts";
 import { openStore, type Store } from "./store.ts";
@@ -322,6 +322,46 @@ describe("LogQL log queries", () => {
     } finally {
       store.close();
     }
+  });
+});
+
+describe("LogQL trace and span ids", () => {
+  /** The bodies of the records of a query over four records: two of trace 1, one of trace 2 and one with no trace */
+  const bodiesOf = (query: string): readonly (string | null)[] => {
+    const store = openStore(":memory:");
+    try {
+      store.insert({
+        logs: logRows(
+          logExport([
+            { timeMs: T0 + 1000, severity: 9, body: "one", trace: 1 },
+            { timeMs: T0 + 2000, severity: 9, body: "two", trace: 2, attributes: { trace_id: traceId(1) } },
+            { timeMs: T0 + 3000, severity: 9, body: "attribute", attributes: { trace_id: traceId(1), span_id: spanId(7) } },
+            { timeMs: T0 + 4000, severity: 9, body: "none" },
+          ]),
+        ),
+      });
+      const answer = logql(store.db, { ...WINDOW, query }, NOW);
+      return answer.kind === "logs" ? answer.records.map((r) => r.body) : [];
+    } finally {
+      store.close();
+    }
+  };
+
+  it("gives the records of one trace for the label trace_id: the id of the record first, then its attribute", () => {
+    // The record "two" has trace 2: its attribute trace_id does not count. The record "attribute" has no trace id.
+    expect(bodiesOf(`{service="api"} | trace_id="${traceId(1)}"`)).toEqual(["attribute", "one"]);
+    expect(bodiesOf(`{service="api"} | trace_id="${traceId(2)}"`)).toEqual(["two"]);
+    expect(bodiesOf(`{service=~".+"} | trace_id=~"${traceId(1)}|${traceId(9)}"`)).toEqual(["attribute", "one"]);
+  });
+
+  it("gives the records of one span for the label span_id, and a record with no id has the value \"\"", () => {
+    expect(bodiesOf(`{service="api"} | span_id="${spanId(1)}"`)).toEqual(["two", "one"]);
+    expect(bodiesOf(`{service="api"} | span_id="${spanId(7)}"`)).toEqual(["attribute"]);
+    expect(bodiesOf('{service="api"} | trace_id=""')).toEqual(["none"]);
+  });
+
+  it("reads the trace id in the stream selector too", () => {
+    expect(bodiesOf(`{trace_id="${traceId(2)}"}`)).toEqual(["two"]);
   });
 });
 

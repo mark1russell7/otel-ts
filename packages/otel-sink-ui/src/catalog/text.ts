@@ -2,10 +2,13 @@
  * The text of the data of a view, for a person who does not see the view, and the check of an answer for rows that the
  * view cannot read. It has no React and no Grafana.
  */
+import { arrayOf } from "@mark1russell7/optional/read";
+import { labelsText, readAlerts } from "../alerts.ts";
 import { answerRows, type QueryRecord } from "../inspector.ts";
 import { readPromql } from "../metrics.ts";
 import { readLogPage, readLogql, readLogs, seriesName, severityName, valueText, type LogRow, type SeriesRow, type SinkRoute, type TabId } from "../model.ts";
 import { flameValueText, readFlame, shareText, type FlameNode } from "../profiles.ts";
+import { readServiceGraph } from "../service-graph.ts";
 import { durationText, readTrace, readTracePage, readTraces, SPAN_STATUS } from "../traces.ts";
 
 /** The most rows that the text of a view lists. */
@@ -17,9 +20,10 @@ export const TEXT_LINE = 240;
 /** The routes whose answers the text of each view reads. */
 export const TEXT_ROUTES: { readonly [V in TabId]: readonly SinkRoute[] } = {
   logs: ["logs/page", "logs", "logql"],
-  traces: ["trace", "traces/page", "traces", "traceql"],
+  traces: ["trace", "traces/page", "traces", "traceql", "service-graph"],
   metrics: ["promql"],
   profiles: ["flame"],
+  alerts: ["alerts"],
 };
 
 const clip = (line: string): string => (line.length > TEXT_LINE ? `${line.slice(0, TEXT_LINE - 1)}…` : line);
@@ -86,6 +90,14 @@ export const dataText = (view: TabId, records: readonly QueryRecord[]): readonly
       ];
     }
     if (record.route === "traceql") return [`${answerRows(answer) ?? 0} traces matched the TraceQL query`];
+    if (record.route === "service-graph") {
+      const { nodes, edges } = readServiceGraph(answer);
+      return [
+        `${nodes.length} services, ${edges.length} edges`,
+        ...edges.slice(0, TEXT_ROWS).map((e) => clip(`${e.client} to ${e.server}: ${e.calls} calls, ${e.errors} failed, p95 ${durationText(e.p95Ms)}`)),
+        ...more(TEXT_ROWS, edges.length),
+      ];
+    }
     const traces = record.route === "traces" ? readTraces(answer) : readTracePage(answer).rows;
     return [
       `${traces.length} traces`,
@@ -105,6 +117,14 @@ export const dataText = (view: TabId, records: readonly QueryRecord[]): readonly
         return clip(`${seriesName(s.labels)}: ${s.points.length} points${last === undefined ? "" : `, last value ${valueText(last.value)}`}`);
       }),
       ...more(TEXT_ROWS, series.length),
+    ];
+  }
+  if (view === "alerts") {
+    const { rules } = readAlerts(answer);
+    return [
+      `${rules.length} alert rules`,
+      ...rules.slice(0, TEXT_ROWS).map((r) => clip(`${r.title}: ${r.state}${r.instances.map((one) => `; ${labelsText(one.labels) || "no labels"} ${one.state}`).join("")}`)),
+      ...more(TEXT_ROWS, rules.length),
     ];
   }
   const flame = readFlame(answer);
@@ -141,6 +161,11 @@ export const unreadableRows = (route: SinkRoute, answer: unknown): number => {
         return lost(readTrace(answer).spans.length);
       case "promql":
         return lost(readPromql(answer)?.series.length);
+      // These two answers have their rows in fields that `answerRows` does not count.
+      case "alerts":
+        return (arrayOf(answer, "rules", (rule) => rule)?.length ?? 1) - readAlerts(answer).rules.length;
+      case "service-graph":
+        return (arrayOf(answer, "edges", (edge) => edge)?.length ?? 1) - readServiceGraph(answer).edges.length;
       case "flame":
         return readFlame(answer) === undefined ? 1 : 0;
       default:

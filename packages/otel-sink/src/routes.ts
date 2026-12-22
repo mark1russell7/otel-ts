@@ -1,5 +1,5 @@
 /**
- * The routes of the queries. Each one is idempotent.
+ * The routes of the queries. Each one is idempotent. After them: the routes that write what a person decides.
  * This module has no imports, so a build tool can read the list without the store and the server.
  * For example, the Vite config of the site counts the routes for its measures.
  */
@@ -13,6 +13,7 @@ export const QUERY_ROUTES = [
   "GET /api/stats",
   "GET /api/metrics",
   "GET /api/slo",
+  "GET /api/alerts",
   "GET /api/logs",
   "GET /api/links",
   "GET /api/traces",
@@ -21,13 +22,17 @@ export const QUERY_ROUTES = [
   "GET /api/names",
   "GET /api/logql",
   "GET /api/promql",
+  "GET /api/exemplars",
   "GET /api/traceql",
   "GET /api/coverage",
   "GET /api/trace-shape",
   "GET /api/trace-shape/ratchet",
+  "GET /api/service-graph",
+  "GET /api/trace-shape/retired",
   "GET /api/profiles",
   "GET /api/flame",
   "GET /api/health",
+  "GET /api/chart-events",
 ] as const;
 
 /**
@@ -62,3 +67,18 @@ export const GRAFANA_ROUTES = [
   "GET /api/search/tag/{name}/values",
   "GET /api/v2/search/tag/{name}/values",
 ] as const;
+
+/**
+ * The routes of the annotations API of Grafana (`./annotations.ts`): the read of the events of the charts, and the add,
+ * the change and the delete of a note. A `{id}` part of a path is the id of a note. With the read, a Grafana server
+ * (for example with a JSON data source) and each other client of that API read the events of the sink.
+ */
+export const ANNOTATION_ROUTES = [
+  "GET /api/annotations",
+  "POST /api/annotations",
+  "PUT /api/annotations/{id}",
+  "PATCH /api/annotations/{id}",
+  "DELETE /api/annotations/{id}",
+] as const;
+/** The routes that write a decision of a person. No one is idempotent: each call has its own time. */
+export const WRITE_ROUTES = ["POST /api/trace-shape/retired"] as const;

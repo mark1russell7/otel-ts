@@ -7,6 +7,8 @@
 import type { GrafanaTheme2 } from "@grafana/data";
 import { Alert, Badge, type BadgeColor, EmptyState } from "@grafana/ui";
 import type { CSSProperties, ReactNode } from "react";
+import { DownloadButtons } from "./download-buttons.tsx";
+import { traceqlTable } from "./download.ts";
 import type { SinkQuery, TimeRange } from "./model.ts";
 import { QueryBox, useQueryBox } from "./query-parts.tsx";
 import { colorsOf, useLoad } from "./shared.ts";
@@ -41,7 +43,7 @@ export const TraceqlView = ({ query, range, service, theme, reload, narrow, firs
     const result = readTraceql(await query("traceql", traceqlParams({ range, query: box.run.text, service })));
     if (result === undefined) throw new Error("The answer of the sink is not a TraceQL answer.");
     return result;
-  }, [query, range.fromMs, range.toMs, service, box.run, reload]);
+  }, [query, range.fromMs, range.toMs, service, box.run, reload], "traceql");
   const c = colorsOf(theme);
   const result = load.state === "done" ? load.data : null;
   return (
@@ -69,7 +71,10 @@ export const TraceqlView = ({ query, range, service, theme, reload, narrow, firs
           Pick a longer range, or change the query.
         </EmptyState>
       ) : (
-        traceList(result.traces, (row) => <SpanSet row={row} theme={theme} onOpen={(spanId) => onTrace(row.traceId, spanId)} />)
+        <>
+          <DownloadButtons name="traceql" table={() => traceqlTable(result.traces)} json={() => result.traces} />
+          {traceList(result.traces, (row) => <SpanSet row={row} theme={theme} onOpen={(spanId) => onTrace(row.traceId, spanId)} />)}
+        </>
       )}
     </div>
   );

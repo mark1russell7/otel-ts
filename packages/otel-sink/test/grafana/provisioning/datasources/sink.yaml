@@ -19,6 +19,10 @@ datasources:
     url: http://127.0.0.1:4318
     jsonData:
       httpMethod: POST
+      # A mark of an exemplar on a chart opens its trace in the traces data source.
+      exemplarTraceIdDestinations:
+        - name: trace_id
+          datasourceUid: sink-tempo
   - name: Sink traces
     uid: sink-tempo
     type: tempo
@@ -29,4 +33,5 @@ datasources:
         datasourceUid: sink-loki
         filterByTraceID: false
         customQuery: true
-        query: '{service="$${__span.tags["service.name"]}"}'
+        # The logs of the span: its service and its trace id, in the time of the span
+        query: '{service="$${__span.tags["service.name"]}"} | trace_id="$${__span.traceId}"'

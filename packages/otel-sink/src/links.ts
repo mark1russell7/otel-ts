@@ -1,9 +1,9 @@
 /**
  * The links between the signals: from a record of one signal to the records of another signal. Logs, metrics, traces
  * and profiles give 12 directed links. Each link is data: its key, its precision and its state. A live link has a
- * function that gives the query of the API for one record.
+ * function that gives the query of the API for one record. A link can have a fallback key for a record without its key.
  */
-import type { LogView, PointView, SpanView } from "./query.ts";
+import type { ExemplarView, LogView, PointView, SpanView } from "./query.ts";
 
 /** The signals of OpenTelemetry */
 export const LINK_SIGNALS = ["logs", "metrics", "traces", "profiles"] as const;
@@ -23,7 +23,7 @@ export interface RecordOf {
  * The key of a link:
  * - `trace id`: the records with the same trace id.
  * - `resource and time`: the records of the same service in a window around the time of the record.
- * - `exemplar`: the trace id and the span id on a metric point.
+ * - `exemplar`: the trace id and the span id on a sample measurement of a metric point.
  * - `span id on sample`: the span id on each sample of a profile.
  */
 export type LinkKey = "trace id" | "resource and time" | "exemplar" | "span id on sample";
@@ -39,6 +39,8 @@ export interface Link {
   readonly state: "live" | "missing";
   /** The reason of a missing link, or null for a live link */
   readonly reason: string | null;
+  /** The key of a record that does not have the key of the link. That target has the precision `window`. */
+  readonly fallback?: "resource and time";
 }
 
 /**
@@ -54,7 +56,8 @@ export const LINKS: readonly Link[] = [
   { from: "logs", to: "traces", key: "trace id", precision: "exact", state: "live", reason: null },
   { from: "traces", to: "logs", key: "trace id", precision: "exact", state: "live", reason: null },
   { from: "traces", to: "metrics", key: "resource and time", precision: "window", state: "live", reason: null },
-  { from: "metrics", to: "traces", key: "resource and time", precision: "window", state: "live", reason: null },
+  // Only a sender that records exemplars gives the key. The OpenTelemetry SDK for JavaScript records none yet.
+  { from: "metrics", to: "traces", key: "exemplar", precision: "exact", state: "live", reason: null, fallback: "resource and time" },
   { from: "logs", to: "metrics", key: "resource and time", precision: "window", state: "live", reason: null },
   { from: "metrics", to: "logs", key: "resource and time", precision: "window", state: "live", reason: null },
   { from: "traces", to: "profiles", key: "span id on sample", precision: "exact", state: "missing", reason: NO_PROFILES },
@@ -82,6 +85,18 @@ const windowQuery = (signal: LinkSignal, record: RecordOf[LinkSignal]): string =
   return `service=${encodeURIComponent(place.service)}&since=${String(since)}&until=${String(until)}&limit=1000`;
 };
 
+/**
+ * The exemplar that a link follows: the one with the largest value, for example the slowest request of a histogram of
+ * durations. Of equal values, the newest one. A point with no exemplar gives `undefined`.
+ */
+const exemplarOf = (point: PointView): ExemplarView | undefined => {
+  const rank = (exemplar: ExemplarView): number => exemplar.value ?? Number.NEGATIVE_INFINITY;
+  let best: ExemplarView | undefined;
+  for (const each of point.exemplars ?? [])
+    if (best === undefined || rank(each) > rank(best) || (rank(each) === rank(best) && each.timeMs > best.timeMs)) best = each;
+  return best;
+};
+
 /** The route of the records of each signal in a window */
 const WINDOW_ROUTES: Readonly<Record<LinkSignal, string | null>> = {
   logs: "/api/logs",
@@ -93,12 +108,19 @@ const WINDOW_ROUTES: Readonly<Record<LinkSignal, string | null>> = {
 /**
  * This function gives the target of a link for one record: the path and the query of the API that give the linked
  * records. It gives null for a missing link, and for a record with no key (a log with no trace id).
+ *
+ * A metric point with exemplars gives the trace of the exemplar with the largest value. A point with none gives the
+ * fallback of the link: the traces of its service in the window.
  */
 export const linkTarget = <F extends LinkSignal>(link: Link & { readonly from: F }, record: RecordOf[F]): string | null => {
   if (link.state === "missing") return null;
   if (link.key === "trace id") {
     const traceId = link.from === "logs" ? (record as LogView).traceId : (record as SpanView).traceId;
     return traceId === null ? null : `/api/trace?id=${traceId}`;
+  }
+  if (link.key === "exemplar") {
+    const exemplar = exemplarOf(record as PointView);
+    if (exemplar !== undefined) return `/api/trace?id=${exemplar.traceId}`;
   }
   const route = WINDOW_ROUTES[link.to];
   if (route === null) return null;

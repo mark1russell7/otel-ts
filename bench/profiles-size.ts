@@ -9,7 +9,8 @@
  *
  * After each profile, the script prints one JSON line with the counts of the store. At the end it prints a summary:
  *
- * - `bytesPerProfile`: the mean bytes that the store counts for one profile, over the second half of the run.
+ * - `bytesPerProfile`: the mean bytes that the store counts for one profile, over the second half of the run. The store
+ *   counts each stack once, so this count holds only the new stacks of each profile.
  * - `bytesPerDay`: `bytesPerProfile` times 1440, the profiles of one service in one day.
  * - `newStacksPerProfile`: the mean count of new stacks of one profile, in the first and in the second half of the run.
  *   A smaller count in the second half is the gain of the dedup of the stacks.

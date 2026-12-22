@@ -17,7 +17,7 @@
 import { context, isSpanContextValid, logs, SeverityNumber, SpanStatusCode, trace, type Attributes, type Context } from "@opentelemetry/api";
 import { errorMessage } from "@mark1russell7/text";
 import { CONTEXT_SHAPES, redactSecretShapes, SECRET_SHAPES } from "@mark1russell7/text/redact";
-import { contextValues } from "./context.js";
+import { contextValues } from "./context-keys.js";
 
 /** The format of an error record. A change that breaks a reader gives a new number. */
 export const ERROR_RECORD_FORMAT = "otel-ts.error/1";

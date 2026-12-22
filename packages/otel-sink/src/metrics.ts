@@ -1,7 +1,7 @@
 /**
  * The metrics of the sink: the rows and the bytes of each signal, the size of the file and the deleted rows. They also
  * give the times of the prunes and their holds, the cost of the delete of a row and the state of the checkpoints. They
- * also give the losses and the age of the record of the checks of the shape.
+ * also give the losses, the age and the retired services of the record of the checks of the shape.
  * A pull reader of otel-ts (`/pull`) reads them when a caller asks, for example through
  * `GET /api/metrics`. The reader has no timer and no export. Thus the sink does not send telemetry to itself.
  */
@@ -10,6 +10,7 @@ import type { Attributes } from "@opentelemetry/api";
 import { MeterProvider } from "@opentelemetry/sdk-metrics";
 import { SIGNALS, type Signal } from "./retention.ts";
 import { shapeRecord } from "./shape-check.ts";
+import { ALERT_STATES, type AlertCounts } from "./alerting.ts";
 import { CHECKPOINT_NOTE_KINDS, HOLD_ENDS, type SignalPrune, type SignalSize, type Store } from "./store.ts";
 
 /** The names of the metrics of the sink */
@@ -48,6 +49,14 @@ export const SINK_METRICS = {
   shapeLosses: "otel_sink.shape.losses",
   /** The time from the end of the window of the newest check of the shape, in seconds. No value when the record has no run. */
   shapeAge: "otel_sink.shape.age",
+  /** The instances of the alert rules in each state, at the time of the reading */
+  alertInstances: "otel_sink.alert.instances",
+  /** The evaluations of the alert rules after the start, by outcome: `ok` or `error` */
+  alertEvaluations: "otel_sink.alert.evaluations",
+  /** The notices of the alert rules after the start, by operation: `alert`, `update`, `cancel`, `silenced` or `failed` */
+  alertNotifications: "otel_sink.alert.notifications",
+  /** The services of the record of the checks that are retired now, so the gate skips them */
+  shapeRetired: "otel_sink.shape.retired",
 } as const;
 
 /** The metrics of a sink, read on demand */
@@ -68,9 +77,10 @@ const partsOf = <T>(all: { readonly [signal in Signal]: T } & { readonly profile
 /**
  * This function gives the metrics of the store that `store` gives. It makes a meter provider of its own with one pull
  * reader. Thus the metrics of the sink do not mix with the metrics of the process. The function `store` can throw
- * before the store opens. The reading then has no values of the store and one error.
+ * before the store opens. The reading then has no values of the store and one error. The function `alerts` gives the
+ * counts of the alert engine. With no function, the reading has no alert metrics.
  */
-export function sinkMetrics(store: () => Store, now: () => number = Date.now): SinkMetrics {
+export function sinkMetrics(store: () => Store, now: () => number = Date.now, alerts?: () => AlertCounts): SinkMetrics {
   const reader = new PullMetricReader();
   const meter = new MeterProvider({ readers: [reader] }).getMeter("@mark1russell7/otel-sink");
   const rows = meter.createObservableGauge(SINK_METRICS.rows, { description: "The rows of each signal", unit: "{row}" });
@@ -90,6 +100,20 @@ export function sinkMetrics(store: () => Store, now: () => number = Date.now): S
   const pruneHoldTime = meter.createObservableCounter(SINK_METRICS.pruneHoldTime, { description: "The sum of the times of the holds of the prunes", unit: "s" });
   const shapeLosses = meter.createObservableGauge(SINK_METRICS.shapeLosses, { description: "The measures of the shape with a loss or with no reading in the newest runs", unit: "{measure}" });
   const shapeAge = meter.createObservableGauge(SINK_METRICS.shapeAge, { description: "The time from the end of the newest check of the shape", unit: "s" });
+  const alertInstances = meter.createObservableGauge(SINK_METRICS.alertInstances, { description: "The instances of the alert rules in each state", unit: "{instance}" });
+  const alertEvaluations = meter.createObservableCounter(SINK_METRICS.alertEvaluations, { description: "The evaluations of the alert rules", unit: "{evaluation}" });
+  const alertNotifications = meter.createObservableCounter(SINK_METRICS.alertNotifications, { description: "The notices of the alert rules", unit: "{notification}" });
+  if (alerts !== undefined)
+    meter.addBatchObservableCallback(
+      (result) => {
+        const counts = alerts();
+        for (const state of ALERT_STATES) result.observe(alertInstances, counts.instances[state], { "otel_sink.alert.state": state });
+        for (const [outcome, value] of Object.entries(counts.evaluations)) result.observe(alertEvaluations, value, { "otel_sink.alert.outcome": outcome });
+        for (const [operation, value] of Object.entries(counts.notifications)) result.observe(alertNotifications, value, { "otel_sink.alert.operation": operation });
+      },
+      [alertInstances, alertEvaluations, alertNotifications],
+    );
+  const shapeRetired = meter.createObservableGauge(SINK_METRICS.shapeRetired, { description: "The retired services that the gate of the shape skips", unit: "{service}" });
   meter.addBatchObservableCallback(
     (result) => {
       const opened = store();
@@ -119,9 +143,10 @@ export function sinkMetrics(store: () => Store, now: () => number = Date.now): S
       result.observe(pruneHoldTime, checkpoints.holdMs / 1000);
       const shape = shapeRecord(opened.db);
       result.observe(shapeLosses, shape.losses.length);
+      result.observe(shapeRetired, shape.retired.length);
       if (shape.lastMs !== null) result.observe(shapeAge, Math.max(0, (now() - shape.lastMs) / 1000));
     },
-    [rows, bytes, fileSize, deleted, prunes, pruneTime, pruneLongest, pruneLogStartLongest, pruneBehind, rowCost, checkpointWorker, checkpointNotes, checkpointBehind, pruneHolds, pruneHoldTime, shapeLosses, shapeAge],
+    [rows, bytes, fileSize, deleted, prunes, pruneTime, pruneLongest, pruneLogStartLongest, pruneBehind, rowCost, checkpointWorker, checkpointNotes, checkpointBehind, pruneHolds, pruneHoldTime, shapeLosses, shapeAge, shapeRetired],
   );
   return { reader, readings: (at) => collectReadings(reader, at) };
 }

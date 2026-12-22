@@ -1,6 +1,6 @@
 /**
  * The component records of the views, for the entry `/catalog` of `@mark1russell7/splay`. A record is plain data: it
- * holds no function. Each of the four views has one record. The host serves the bundle of this package, the file
+ * holds no function. Each view has one record. The host serves the bundle of this package, the file
  * `dist/bundle/otel-sink-ui.js`, below `/shared/otel-sink-ui/`. A host with a different address changes `module.href`.
  *
  * A view takes no rows. It reads its data through the query function of the host, which the host gives to the mount.
@@ -28,7 +28,7 @@ export const SINK_LOGS_RECORD = {
     properties: {
       label: { type: "string", minLength: 1, description: "The name of the view for a person who does not see it. It is also the title." },
       service: { type: "string", minLength: 1, description: "The service whose telemetry the view shows. The default is all services." },
-      range: { enum: ["15m", "1h", "6h", "24h", "7d"], description: "The time range, counted back from now. The default is 1h." },
+      range: { enum: ["5m", "15m", "30m", "1h", "3h", "6h", "12h", "24h", "2d", "7d", "30d"], description: "The time range, counted back from now. The default is 1h." },
       from: { type: "integer", minimum: 0, description: "The start of an absolute range, in milliseconds since the epoch. It needs `to`." },
       to: { type: "integer", minimum: 0, description: "The end of an absolute range, in milliseconds since the epoch. It needs `from`." },
       logql: { type: "string", minLength: 1, description: "The LogQL query. With it, the view opens in its LogQL mode and runs it." },
@@ -95,11 +95,11 @@ export const SINK_TRACES_RECORD = {
     properties: {
       label: { type: "string", minLength: 1, description: "The name of the view for a person who does not see it. It is also the title." },
       service: { type: "string", minLength: 1, description: "The service whose telemetry the view shows. The default is all services." },
-      range: { enum: ["15m", "1h", "6h", "24h", "7d"], description: "The time range, counted back from now. The default is 1h." },
+      range: { enum: ["5m", "15m", "30m", "1h", "3h", "6h", "12h", "24h", "2d", "7d", "30d"], description: "The time range, counted back from now. The default is 1h." },
       from: { type: "integer", minimum: 0, description: "The start of an absolute range, in milliseconds since the epoch. It needs `to`." },
       to: { type: "integer", minimum: 0, description: "The end of an absolute range, in milliseconds since the epoch. It needs `from`." },
       traceql: { type: "string", minLength: 1, description: "The TraceQL query. With it, the view opens the saved view TraceQL and runs it." },
-      saved: { enum: ["search", "traceql", "shape"], description: "The saved view: the search, the TraceQL view or the shape of the traces." },
+      saved: { enum: ["search", "traceql", "shape", "service-graph"], description: "The saved view: the search, the TraceQL view, the shape of the traces or the service graph." },
       trace: { type: "string", pattern: "^[0-9a-fA-F]{32}$", description: "The trace that the view opens, with 32 hexadecimal digits. Another block can set it from its event pick." },
       span: { type: "string", pattern: "^[0-9a-fA-F]{16}$", description: "The span of that trace whose details are open, with 16 hexadecimal digits." },
     },
@@ -139,7 +139,7 @@ export const SINK_TRACES_RECORD = {
       { props: { trace: "abc" }, field: "/props/trace" },
       { props: { trace: "0af7651916cd43dd8448eb211c80319c", span: "xyz" }, field: "/props/span" },
       { props: { span: "b7ad6b7169203331" }, field: "/props/trace" },
-      { props: { range: "30m" }, field: "/props/range" },
+      { props: { range: "45m" }, field: "/props/range" },
       { props: { logql: "{}" }, field: "/props/logql" },
     ],
   },
@@ -164,7 +164,7 @@ export const SINK_METRICS_RECORD = {
     properties: {
       label: { type: "string", minLength: 1, description: "The name of the view for a person who does not see it. It is also the title." },
       service: { type: "string", minLength: 1, description: "The service whose telemetry the view shows. The default is all services." },
-      range: { enum: ["15m", "1h", "6h", "24h", "7d"], description: "The time range, counted back from now. The default is 1h." },
+      range: { enum: ["5m", "15m", "30m", "1h", "3h", "6h", "12h", "24h", "2d", "7d", "30d"], description: "The time range, counted back from now. The default is 1h." },
       from: { type: "integer", minimum: 0, description: "The start of an absolute range, in milliseconds since the epoch. It needs `to`." },
       to: { type: "integer", minimum: 0, description: "The end of an absolute range, in milliseconds since the epoch. It needs `from`." },
       promql: { type: "string", minLength: 1, description: "The PromQL query that the view runs first." },
@@ -185,7 +185,7 @@ export const SINK_METRICS_RECORD = {
           to: { type: ["integer", "null"], description: "The end of the picked time range, in milliseconds since the epoch, or null." },
         },
       },
-      says: "A person chose a time range, for example with a drag over the chart.",
+      says: "A person chose a time range, for example with a drag over the chart, or opened the trace of an exemplar.",
     },
   ],
   module: { href: "/shared/otel-sink-ui/otel-sink-ui.js", export: "mountSinkMetrics" },
@@ -224,7 +224,7 @@ export const SINK_PROFILES_RECORD = {
     properties: {
       label: { type: "string", minLength: 1, description: "The name of the view for a person who does not see it. It is also the title." },
       service: { type: "string", minLength: 1, description: "The service whose telemetry the view shows. The default is all services." },
-      range: { enum: ["15m", "1h", "6h", "24h", "7d"], description: "The time range, counted back from now. The default is 1h." },
+      range: { enum: ["5m", "15m", "30m", "1h", "3h", "6h", "12h", "24h", "2d", "7d", "30d"], description: "The time range, counted back from now. The default is 1h." },
       from: { type: "integer", minimum: 0, description: "The start of an absolute range, in milliseconds since the epoch. It needs `to`." },
       to: { type: "integer", minimum: 0, description: "The end of an absolute range, in milliseconds since the epoch. It needs `from`." },
     },
@@ -263,8 +263,65 @@ export const SINK_PROFILES_RECORD = {
   },
 } as const;
 
+/** The component record of the alerts view: the alert rules with the state of each instance, and the state history. */
+export const SINK_ALERTS_RECORD = {
+  id: "sink.alerts",
+  version: "1.0.0",
+  kind: "table",
+  places: ["page"],
+  title: "Alerts",
+  hint: "The alert rules of the sink with the state of each instance, the firing rules first. It also has the silences and the state history of a time range.",
+  icon: ["M6 17h12", "M8 17v-6a4 4 0 0 1 8 0v6", "M12 5V3", "M11 20h2"],
+  layer: "telemetry",
+  order: 340,
+  accepts: [],
+  props: {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      label: { type: "string", minLength: 1, description: "The name of the view for a person who does not see it. It is also the title." },
+      range: { enum: ["5m", "15m", "30m", "1h", "3h", "6h", "12h", "24h", "2d", "7d", "30d"], description: "The time range of the state history, counted back from now. The default is 1h." },
+      from: { type: "integer", minimum: 0, description: "The start of an absolute range, in milliseconds since the epoch. It needs `to`." },
+      to: { type: "integer", minimum: 0, description: "The end of an absolute range, in milliseconds since the epoch. It needs `from`." },
+    },
+    dependentRequired: { from: ["to"], to: ["from"] },
+  },
+  actions: [
+    {
+      event: "pick",
+      payload: {
+        type: "object",
+        additionalProperties: false,
+        required: ["traceId", "spanId", "from", "to"],
+        properties: {
+          traceId: { type: ["string", "null"], description: "The id of the picked trace, or null." },
+          spanId: { type: ["string", "null"], description: "The id of the picked span, or null." },
+          from: { type: ["integer", "null"], description: "The start of the picked time range, in milliseconds since the epoch, or null." },
+          to: { type: ["integer", "null"], description: "The end of the picked time range, in milliseconds since the epoch, or null." },
+        },
+      },
+      says: "A person chose a time range.",
+    },
+  ],
+  module: { href: "/shared/otel-sink-ui/otel-sink-ui.js", export: "mountSinkAlerts" },
+  fits: [
+    { words: ["alert", "alerts", "firing", "silence", "silences"], weight: 3 },
+    { words: ["rule", "rules", "threshold", "pending", "incident"], weight: 2 },
+  ],
+  preview: { props: { label: "The alerts of the sink", range: "6h" } },
+  tests: {
+    fit: [{ props: {} }, { props: { range: "24h" } }, { props: { from: 1_700_000_000_000, to: 1_700_003_600_000 } }],
+    misfit: [
+      { props: { range: "forever" }, field: "/props/range" },
+      { props: { service: "api" }, field: "/props/service" },
+      { props: { to: 5 }, field: "/props/from" },
+    ],
+  },
+} as const;
+
 /** A component record of a view. */
-export type SinkRecord = typeof SINK_LOGS_RECORD | typeof SINK_TRACES_RECORD | typeof SINK_METRICS_RECORD | typeof SINK_PROFILES_RECORD;
+export type SinkRecord = typeof SINK_LOGS_RECORD | typeof SINK_TRACES_RECORD | typeof SINK_METRICS_RECORD | typeof SINK_PROFILES_RECORD | typeof SINK_ALERTS_RECORD;
 
 /** The component record of each view, by the id of the view. A new tab of the page needs a record here: the type checks it. */
 export const SINK_RECORD_OF: { readonly [V in TabId]: SinkRecord } = {
@@ -272,6 +329,7 @@ export const SINK_RECORD_OF: { readonly [V in TabId]: SinkRecord } = {
   traces: SINK_TRACES_RECORD,
   metrics: SINK_METRICS_RECORD,
   profiles: SINK_PROFILES_RECORD,
+  alerts: SINK_ALERTS_RECORD,
 };
 
 /** The component records of the views, in the order of the tab bar. */

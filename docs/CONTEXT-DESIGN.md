@@ -40,6 +40,8 @@ The change: both calls register the context manager and the propagators **also w
 
 A second registration is refused with an error that names the first caller. The OpenTelemetry API itself keeps the first registration and only writes a diagnostic message, which nobody reads.
 
+A registration over an SDK outside otel-ts is refused too. Without the error, the stop of otel-ts turns off that SDK.
+
 ### 3. One call adds context ids
 
 The entry `@mark1russell7/otel-ts/context` is light: it depends on `@opentelemetry/api` only, so application code and tests can import it in the browser and on Node.
@@ -93,9 +95,10 @@ Each metric point also has the `service.version` of its resource.
 - OpenTelemetry JS has two logs APIs: the logs API of `@opentelemetry/api` (from 1.10) and the package `@opentelemetry/api-logs`. Each API has its own global logger provider. Each start gives its logger provider to the two (`src/logs-api.ts`). Thus a log record of each API has the same processors, the same trace context and the same keys.
 - The global of `@opentelemetry/api-logs` has a `Symbol.for` key, so one write serves each copy of the package in the program. A provider that the program set there first stays. The stop removes only the provider of the start.
 - A limit: a logger that a module took from `@opentelemetry/api-logs` before the start stays a no-op logger. Take that logger at the call or after the start. A logger of `@opentelemetry/api` or of `diagnostics()` has no such limit.
-- A metric attribute of high cardinality makes one time series for each value. Mimir then stores one series for each user. So a view of the meter provider removes each high cardinality key from the metric attributes, and a test holds it. The view also removes `client.address`.
+- A metric attribute of high cardinality makes one time series for each value. Mimir then stores one series for each user. So a view of the meter provider removes each high cardinality key from the metric attributes, and a test holds it. The view also removes each name of `HIGH_CARDINALITY_ATTRIBUTES` of `/metric-keys`: the address and the port of the other side, the full URL and its query, and the data of a person. These names are not context keys. `url.path` stays, because a service with a fixed set of paths uses it.
+- One rule names these keys: `isHighCardinalityKey` of `/metric-keys`. The views use it, and a gate of a program calls `highCardinalityKeysOf` on each point that it reads. Each gate thus has the same list as the views. The rule has its own entry, so `/node/context` does not load the list.
 - The same view adds each low cardinality key of the context to each measurement, and the `service.version` of the resource. An attribute that the caller set wins. An observable instrument has no context, so its points get only the version. `contextAttributes: false` adds no context key.
-- **Exemplars: none in the SDK.** `@opentelemetry/sdk-metrics` 2.6.1 and 2.12.0 have the reservoir classes (`build/src/exemplar/`), but no aggregator or exporter uses them (read on 2026-11-08). 3.1.1 has no exemplar code (read on 2026-11-18). So no metric point carries a trace id. The link from a metric to a trace comes from the storage: the metrics generator of Tempo makes the request rate, error and duration metrics from the spans, with exemplars. This is the link of a metric to its trace, and a part of item C9. Item C16 stays open: when an aggregator of the SDK records exemplars, the meter provider turns them on, and the gate reads one.
+- **Exemplars: none in the SDK.** `@opentelemetry/sdk-metrics` 2.6.1 and 2.12.0 have the reservoir classes (`build/src/exemplar/`), but no aggregator or exporter uses them (read on 2026-11-08). 3.1.1 has no exemplar code (read on 2026-11-18). So no metric point carries a trace id. The link from a metric to a trace comes from the storage: the metrics generator of Tempo makes the request rate, error and duration metrics from the spans, with exemplars. This is the link of a metric to its trace, and a part of item C9. Item C16 stays open: when an aggregator of the SDK records exemplars, the meter provider turns them on, and the gate reads one. The sink (`@mark1russell7/otel-sink`) is ready: it keeps the exemplars of each point from a sender that records them, and its link from a metric point to a trace follows them.
 
 ### 5. Baggage crosses only trusted calls
 
@@ -164,6 +167,36 @@ The helpers of the entry `/spans`:
 
 The entry `/semconv` has the names of the conventions for HTTP, RPC, databases, messaging and CloudEvents, with the values of `@opentelemetry/semantic-conventions` 1.45. Each library takes the names from it, not from a local copy. A test compares each value with that package.
 
+### 10. A junction
+
+A junction is a third shape, between a parent and a link. The work of the callee continues in its own trace, and the caller keeps a short record of the call in its trace.
+
+- The caller starts a **stub span**: a child of the active span, in the trace of the caller.
+- The callee starts a **root span** of a new trace for the remote work.
+- The stub has a **forward link** to the root, and the root has a **back link** to the stub. Thus each side finds the other side.
+
+Use a junction when one trace for the two sides is too large, or when the two sides must stay apart:
+
+- a run of hours: the trace of the caller stays short.
+- a call across a workspace boundary: each trace follows the access rule of its own side.
+- a fan-out to many children: the trace of the caller shows one stub for each child, not each child tree.
+- a separate sampling: the root samples as a new trace, so each side keeps its own sampling.
+
+Use a parent when the caller waits for short work of the same request. Use a link when the work has no single caller (a batch, a tick of a loop).
+
+The links go both ways by default. The caller plans the trace id and the span id of the root before the call. Thus the stub writes the forward link at its start, and the root writes the back link at its start. Neither side waits for the other side. The sink indexes each link in both directions, so a link that only one side wrote reads both ways too.
+
+The helpers of the entry `/spans`:
+
+- `runInJunction(name, fn, options)` starts the stub, plans the ids of the root, and gives `fn` the junction as data: `{ root, stub }`, two W3C `traceparent` values. The call sends the junction, or the queue stores it with the job.
+- `continueJunction(name, junction, fn, options)` starts the root with the planned ids and the back link. The option `trust` reads as in `incomingContext()`. With "trace" (the default), the root takes the planned ids, and the sampler of `/node` decides on a new random id. With "all", the sampler decides on the planned id. With "none", the root gets new ids and no back link.
+- `init()`, `/node` and `/node/context` put the id generator of their tracer provider in a global slot. `continueJunction` gives the planned ids to that generator for the one span start of the root. The junction code stays in `/spans`, so the registration of `/node/context` keeps only the slot, and each other span start does not change.
+- `plannedIdGenerator()` is the id generator that gives the planned ids to the root in a tracer provider that a program makes itself. The program gives it as the option `idGenerator`. With another id generator, the root gets new ids. Then the forward link names a trace with no spans, and the back link still joins the two traces.
+
+The stub has the attribute `junction.role` with the value `stub`, and the root has `junction.role` with the value `root`. Each junction link has the attribute `junction.link`, with the value `forward` or `back`. Thus the sink can tell a junction link from the link of a cause.
+
+The next parts are not in this repository yet: a policy as data that picks the shape at each call edge in `@procedures/client`, the stitched query of the sink, and the view that expands a stub in place.
+
 ## The decisions to make
 
 | ID | Question | Proposal | Who |
@@ -175,6 +208,7 @@ The entry `/semconv` has the names of the conventions for HTTP, RPC, databases, 
 | D5 | Does `@procedures/client` keep its own W3C code and span records? | Its W3C code goes: the API propagator replaces it. `tracingInterceptor` and its `onSpan` records stay for the trace view of the site, and take their ids from the active OpenTelemetry span. | This role, with the owner of client |
 | D6 | What does `@procedures/client` do when no program registered an SDK? | **Decided on 2026-11-08 with the client role.** The API propagator then does nothing. So C8 is additive: with an SDK, the client uses the API propagator and the active span. With no SDK, it keeps its W3C code, now `@deprecated`. A later break removes that code only when the site and each private application register an SDK in a released version. | This role, with the owner of client |
 | D8 | When is a span a child, and when does it get a link? | **Decided on 2026-12-07 by this role.** A child when the caller waits, or the work is a part of the request. A link for a queue, a batch, a detached job, a tick of a loop and a retry in a new trace (section 9). | This role |
+| D9 | How does a junction join its two traces? | **Decided on 2026-12-21 by this role.** With links both ways. The caller plans the ids of the root, so each side writes its link at its start. The trust of the callee decides whether the sampler reads the planned trace id (section 10). | This role |
 
 ## What this design does not do
 

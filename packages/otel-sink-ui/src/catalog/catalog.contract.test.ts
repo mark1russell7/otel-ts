@@ -83,6 +83,7 @@ describe("the records of the views", () => {
     expect(first(["logs"])).toBe("sink.logs");
     expect(first(["promql"])).toBe("sink.metrics");
     expect(first(["flamegraph"])).toBe("sink.profiles");
+    expect(first(["alerts"])).toBe("sink.alerts");
     expect(rank(RECORDS, { shapes: ["time-series"] })).toStrictEqual([]);
   });
 });
@@ -112,6 +113,7 @@ const asMount: { readonly [V in (typeof TAB_IDS)[number]]: Mount } = {
   traces: (el, input) => mounts.mountSinkTraces(el, { ...input, props: input.props as never, query: sampleQuery(NOW) }),
   metrics: (el, input) => mounts.mountSinkMetrics(el, { ...input, props: input.props as never, query: sampleQuery(NOW) }),
   profiles: (el, input) => mounts.mountSinkProfiles(el, { ...input, props: input.props as never, query: sampleQuery(NOW) }),
+  alerts: (el, input) => mounts.mountSinkAlerts(el, { ...input, props: input.props as never, query: sampleQuery(NOW) }),
 };
 
 describe("the mount of each record", () => {

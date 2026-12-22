@@ -20,7 +20,7 @@ export const SINK_RENDER_METRICS = {
 
 /** The names of the attributes of the span, the metric points and the log records of a view. */
 export const SINK_RENDER_ATTRIBUTES = {
-  /** The id of the view: `logs`, `traces`, `metrics` or `profiles`. */
+  /** The id of the view: `logs`, `traces`, `metrics`, `profiles` or `alerts`. */
   view: "otel_sink_ui.view",
   /** The cause of the render: `create`, `update` or `theme`. */
   cause: "otel_sink_ui.render.cause",

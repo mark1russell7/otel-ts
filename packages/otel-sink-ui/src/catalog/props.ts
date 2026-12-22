@@ -11,7 +11,7 @@ export interface SinkCommonProps {
   readonly label?: string | undefined;
   /** The service whose telemetry the view shows. The default is all services. */
   readonly service?: string | undefined;
-  /** The id of a time range preset: `15m`, `1h`, `6h`, `24h` or `7d`. The default is `1h`. */
+  /** The id of a time range preset of `RANGE_PRESETS`, for example `6h`. The default is `1h`. */
   readonly range?: string | undefined;
   /** The start of an absolute range, in milliseconds since the epoch. It takes the place of `range`, and it needs `to`. */
   readonly from?: number | undefined;
@@ -29,7 +29,7 @@ export interface SinkLogsProps extends SinkCommonProps {
 export interface SinkTracesProps extends SinkCommonProps {
   /** The TraceQL query. With it, the view opens the saved view "TraceQL" and runs the query. */
   readonly traceql?: string | undefined;
-  /** The saved view: the search, the TraceQL view or the shape of the traces. */
+  /** The saved view: the search, the TraceQL view, the shape of the traces or the service graph. */
   readonly saved?: SavedView | undefined;
   /** The trace that the view opens: 32 hexadecimal digits. Another block can set it from the event `pick`. */
   readonly trace?: string | undefined;
@@ -46,12 +46,16 @@ export interface SinkMetricsProps extends SinkCommonProps {
 /** The props of the profiles view. It has the common props only. */
 export interface SinkProfilesProps extends SinkCommonProps {}
 
+/** The props of the alerts view. An alert rule is not of one service, so it has no prop `service`. */
+export interface SinkAlertsProps extends Omit<SinkCommonProps, "service"> {}
+
 /** The props of a view, by the id of the view. */
 export interface SinkPropsOf {
   readonly logs: SinkLogsProps;
   readonly traces: SinkTracesProps;
   readonly metrics: SinkMetricsProps;
   readonly profiles: SinkProfilesProps;
+  readonly alerts: SinkAlertsProps;
 }
 
 /** The names of the props of each view, in the order of their documentation. */
@@ -60,6 +64,7 @@ export const SINK_PROP_NAMES: { readonly [V in TabId]: readonly (keyof SinkProps
   traces: ["label", "service", "range", "from", "to", "traceql", "saved", "trace", "span"],
   metrics: ["label", "service", "range", "from", "to", "promql"],
   profiles: ["label", "service", "range", "from", "to"],
+  alerts: ["label", "range", "from", "to"],
 };
 
 /** The first state that the props give to a view. A field that the props do not set is absent. */
@@ -84,7 +89,7 @@ export interface SinkPropProblem {
 
 const TRACE_ID = /^[0-9a-f]{32}$/i;
 const SPAN_ID = /^[0-9a-f]{16}$/i;
-const SAVED: readonly SavedView[] = ["search", "traceql", "shape"];
+const SAVED: readonly SavedView[] = ["search", "traceql", "shape", "service-graph"];
 
 /** The default name of each view. */
 export const SINK_LABELS: { readonly [V in TabId]: string } = {
@@ -92,6 +97,7 @@ export const SINK_LABELS: { readonly [V in TabId]: string } = {
   traces: "Traces",
   metrics: "Metrics",
   profiles: "Profiles",
+  alerts: "Alerts",
 };
 
 /** This function gives the name of a view: the prop `label` when it is a text, else the default name. */
@@ -136,21 +142,19 @@ const readStart = (view: TabId, props: unknown): { readonly start: SinkStart; re
     if (typeof value === "string" && pattern.test(value)) start[name] = value.toLowerCase();
     else problems.push({ prop: name, reason: `expected ${digits} hexadecimal digits` });
   };
-  if (view !== "profiles") {
-    if (view === "logs") text("logql");
-    if (view === "metrics") text("promql");
-    if (view === "traces") {
-      text("traceql");
-      id("trace", TRACE_ID, 32);
-      id("span", SPAN_ID, 16);
-      const saved = props["saved"];
-      if (saved !== undefined) {
-        if (SAVED.includes(saved as SavedView)) start.saved = saved as SavedView;
-        else problems.push({ prop: "saved", reason: `expected one of ${SAVED.join(", ")}` });
-      }
+  if (view === "logs") text("logql");
+  if (view === "metrics") text("promql");
+  if (view === "traces") {
+    text("traceql");
+    id("trace", TRACE_ID, 32);
+    id("span", SPAN_ID, 16);
+    const saved = props["saved"];
+    if (saved !== undefined) {
+      if (SAVED.includes(saved as SavedView)) start.saved = saved as SavedView;
+      else problems.push({ prop: "saved", reason: `expected one of ${SAVED.join(", ")}` });
     }
   }
-  text("service");
+  if (view !== "alerts") text("service");
   const range = props["range"];
   if (range !== undefined) {
     if (RANGE_PRESETS.some((preset) => preset.id === range)) start.range = range as string;

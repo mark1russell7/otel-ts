@@ -25,7 +25,7 @@ import {
   type TextMapSetter,
 } from "@opentelemetry/api";
 import { W3CBaggagePropagator, W3CTraceContextPropagator } from "@opentelemetry/core";
-import { contextKeyRule, isInternalCall } from "./context.js";
+import { contextKeyRule, contextOwner, isInternalCall, OTHER_SDK } from "./context-keys.js";
 
 /** The baggage with only the defined internal keys, each value in its maxLength; undefined when no entry stays */
 export function allowedBaggage(baggage: Baggage): Baggage | undefined {
@@ -73,12 +73,17 @@ const OWNER = Symbol.for("@mark1russell7/otel-ts/context owner");
  * Take the registration of the context for `caller` (for example "init()" or
  * "startNodeTelemetry()"), and give the function that gives it back. A second
  * registration while the first holds is an error that names the first caller.
- * The OpenTelemetry API itself keeps the first registration and only writes a
- * diagnostic message.
+ * A registration over an SDK outside otel-ts is an error too (`OTHER_SDK` of
+ * `contextOwner()`). The OpenTelemetry API itself keeps the first registration
+ * and only writes a diagnostic message. Without the error, the stop of the
+ * caller turns off that SDK.
  */
 export function claimContextRegistration(caller: string): () => void {
   const holder = globalThis as { [OWNER]?: string };
-  const owner = holder[OWNER];
+  const owner = contextOwner();
+  if (owner === OTHER_SDK) {
+    throw new Error(`The context is registered already by ${OTHER_SDK}, outside otel-ts. Thus ${caller} does not start: its stop turns off that SDK. Stop that SDK first, or call ${caller} only when contextOwner() gives undefined.`);
+  }
   if (owner !== undefined) {
     throw new Error(`The context is registered already by ${owner}. Only one part of a program registers it: call the shutdown() of ${owner} first.`);
   }
@@ -95,3 +100,12 @@ export function claimContextRegistration(caller: string): () => void {
 export function contextRegistrationOwner(): string | undefined {
   return (globalThis as { [OWNER]?: string })[OWNER];
 }
+
+/**
+ * The global slot of the id generator of a registration. `continueJunction` of `/spans` gives the planned ids of a
+ * junction root to it (docs/CONTEXT-DESIGN.md, section 10).
+ */
+export const JUNCTION_IDS = Symbol.for("@mark1russell7/otel-ts/spans id generator");
+
+/** The global object with the slot of the junction ids */
+export type JunctionIdsSlot = { [JUNCTION_IDS]?: object };

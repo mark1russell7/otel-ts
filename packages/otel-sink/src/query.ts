@@ -7,7 +7,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { readTransaction } from "@mark1russell7/sqlite";
 import type { SqlPart } from "./logql.ts";
 import type { Value } from "./otlp.ts";
-import { ALL_LOGS, containsOf, contextsOf, enduserFilter, jsonPathOf, LOG_COLUMNS, logsOf, serviceFilter, serviceParam, sinceNs, tracesOf, type Contexts } from "./tables.ts";
+import { ALL_LOGS, containsOf, contextsOf, enduserFilter, globOf, jsonPathOf, LOG_COLUMNS, logsOf, patternProblems, serviceFilter, serviceParam, sinceNs, tracesOf, type Contexts } from "./tables.ts";
 
 /** The attributes of the resource of a record, for example `service.name`, `service.version` and `host.name` */
 export type ResourceView = { readonly [key: string]: Value };
@@ -315,9 +315,6 @@ export interface EventWindow extends Window {
   readonly distinct?: string | undefined;
 }
 
-/** The problem of a name pattern: one name, or a prefix with a last `*` */
-const patternProblems = (name: string, kind: string): string[] =>
-  name === "" || name.slice(0, -1).includes("*") ? [`name must be ${kind}, or a prefix with a last *`] : [];
 
 /** This function gives the problems of a window of events. The receiver answers a window with problems with 400. */
 export const eventWindowProblems = (window: EventWindow): string[] => {
@@ -326,12 +323,6 @@ export const eventWindowProblems = (window: EventWindow): string[] => {
   return problems;
 };
 
-/** The GLOB pattern of an event name pattern: each character of GLOB in the name is a literal, and a last `*` matches the rest */
-const globOf = (name: string): string => {
-  const prefix = name.endsWith("*");
-  const literal = (prefix ? name.slice(0, -1) : name).replace(/[*?[]/g, (c) => `[${c}]`);
-  return prefix ? `${literal}*` : literal;
-};
 
 /**
  * This function gives the events of the window, the newest first. They are the log records whose event name matches
@@ -412,6 +403,17 @@ export interface HistogramView {
   readonly bucketCounts: readonly number[];
 }
 
+/** A sample measurement of a metric point, with the span that was active at the measurement */
+export interface ExemplarView {
+  readonly timeMs: number;
+  /** The measured value, or null when the sender gave none */
+  readonly value: number | null;
+  readonly traceId: string;
+  readonly spanId: string | null;
+  /** The attributes of the measurement that are not on the point */
+  readonly attributes: { readonly [key: string]: Value };
+}
+
 /** A metric point in a result */
 export interface PointView {
   readonly timeMs: number;
@@ -422,6 +424,8 @@ export interface PointView {
   readonly value: number | null;
   /** The count and the buckets of a histogram, or null for a sum or a gauge */
   readonly histogram: HistogramView | null;
+  /** The exemplars of the point, in the order of the export. A point with none has no such field. */
+  readonly exemplars?: readonly ExemplarView[];
   /** The attributes of the resource of the point, or null for a point from a sink before 0.4.10 */
   readonly resource: ResourceView | null;
   /** The instrumentation scope of the point, or null when it has none */
@@ -437,7 +441,14 @@ export interface PointWindow extends Window {
 /** This function gives the problems of a window of metric points. The receiver answers a window with problems with 400. */
 export const pointWindowProblems = (window: PointWindow): string[] => [...windowProblems(window), ...patternProblems(window.name, "a metric name")];
 
-const POINT_COLUMNS = "time_ns / 1000000 AS timeMs, service, metric, attributes, value, histogram, resource_id AS resourceId, scope_id AS scopeId";
+const POINT_COLUMNS = "time_ns / 1000000 AS timeMs, service, metric, attributes, value, histogram, exemplars, resource_id AS resourceId, scope_id AS scopeId";
+
+/** The exemplars of the column of a point, with each time in milliseconds */
+const exemplarViews = (json: string): ExemplarView[] =>
+  (JSON.parse(json) as (Omit<ExemplarView, "timeMs"> & { readonly timeNs: string })[]).map(({ timeNs, ...exemplar }) => ({
+    timeMs: Number(BigInt(timeNs) / 1_000_000n),
+    ...exemplar,
+  }));
 
 const pointOf = (row: Row, contexts: Contexts): PointView => ({
   timeMs: Number(row["timeMs"]),
@@ -446,6 +457,7 @@ const pointOf = (row: Row, contexts: Contexts): PointView => ({
   attributes: JSON.parse(String(row["attributes"])) as PointView["attributes"],
   value: row["value"] === null ? null : Number(row["value"]),
   histogram: row["histogram"] === null ? null : (JSON.parse(String(row["histogram"])) as HistogramView),
+  ...(row["exemplars"] === null ? {} : { exemplars: exemplarViews(String(row["exemplars"])) }),
   resource: contexts.resource(row),
   scope: contexts.scope(row),
 });
@@ -570,6 +582,11 @@ export interface NameView {
   readonly lastMs: number;
   /** The services of the rows, in the order of their names */
   readonly services: readonly string[];
+  /**
+   * The unit of a metric in the form of UCUM, for example `s` or `By`. A span, an event and a metric with no unit have
+   * none. When the points of a metric have more than one unit, the unit is the last of them in the order of the text.
+   */
+  readonly unit?: string;
 }
 
 /** The window and the signal of a query of names */
@@ -598,11 +615,11 @@ export const nameWindowProblems = (window: NameWindow): string[] => [
         : []),
 ];
 
-/** The table, the name column and the time column of each signal of a query of names, other than `labels` */
-const NAME_SOURCES: Readonly<Record<Exclude<NameSignal, "labels">, { readonly from: string; readonly name: string; readonly time: string }>> = {
-  metrics: { from: "points", name: "metric", time: "time_ns" },
-  spans: { from: "spans", name: "name", time: "start_ns" },
-  events: { from: ALL_LOGS, name: "event_name", time: "time_ns" },
+/** The table, the name column, the time column and the unit column of each signal of a query of names, other than `labels` */
+const NAME_SOURCES: Readonly<Record<Exclude<NameSignal, "labels">, { readonly from: string; readonly name: string; readonly time: string; readonly unit: string }>> = {
+  metrics: { from: "points", name: "metric", time: "time_ns", unit: "MAX(unit)" },
+  spans: { from: "spans", name: "name", time: "start_ns", unit: "NULL" },
+  events: { from: ALL_LOGS, name: "event_name", time: "time_ns", unit: "NULL" },
 };
 
 /**
@@ -614,7 +631,7 @@ export const namesQuery = (window: NameWindow): SqlPart => {
   if (window.signal === "labels") return labelsQuery(window);
   const source = NAME_SOURCES[window.signal as Exclude<NameSignal, "labels">];
   return {
-    sql: `SELECT ${source.name} AS name, COUNT(*) AS count, MAX(${source.time}) / 1000000 AS lastMs, json_group_array(DISTINCT service) AS services
+    sql: `SELECT ${source.name} AS name, COUNT(*) AS count, MAX(${source.time}) / 1000000 AS lastMs, json_group_array(DISTINCT service) AS services, ${source.unit} AS unit
        FROM ${source.from} WHERE ${source.name} IS NOT NULL AND ${source.time} >= ?${serviceFilter(window, source.time)}
        GROUP BY +${source.name} ORDER BY +${source.name} LIMIT ?`,
     params: [sinceNs(window), ...serviceParam(window), window.limit],
@@ -669,5 +686,6 @@ export const names = (db: DatabaseSync, window: NameWindow): NameView[] => {
       count: Number(row["count"]),
       lastMs: Number(row["lastMs"]),
       services: (JSON.parse(String(row["services"])) as string[]).sort(),
+      ...(typeof row["unit"] === "string" && row["unit"] !== "" ? { unit: row["unit"] } : {}),
     }));
 };

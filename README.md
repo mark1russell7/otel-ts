@@ -25,6 +25,7 @@ The package depends only on `@opentelemetry/api` and `@mark1russell7/text`. Each
 | `./zone` | `@grafana/faro-web-sdk`, `@mark1russell7/lag` (on demand), `@opentelemetry/auto-instrumentations-web`, `@opentelemetry/context-zone`, `@opentelemetry/core`, `@opentelemetry/exporter-logs-otlp-http`, `@opentelemetry/exporter-metrics-otlp-http`, `@opentelemetry/exporter-trace-otlp-http`, `@opentelemetry/instrumentation`, `@opentelemetry/instrumentation-long-task`, `@opentelemetry/resources`, `@opentelemetry/sdk-logs`, `@opentelemetry/sdk-metrics`, `@opentelemetry/sdk-trace`, `@opentelemetry/semantic-conventions`, `page-lifecycle-tracker` |
 | `./core` | `@grafana/faro-web-sdk`, `@mark1russell7/lag` (on demand), `@opentelemetry/auto-instrumentations-web`, `@opentelemetry/core`, `@opentelemetry/exporter-logs-otlp-http`, `@opentelemetry/exporter-metrics-otlp-http`, `@opentelemetry/exporter-trace-otlp-http`, `@opentelemetry/instrumentation`, `@opentelemetry/instrumentation-long-task`, `@opentelemetry/resources`, `@opentelemetry/sdk-logs`, `@opentelemetry/sdk-metrics`, `@opentelemetry/sdk-trace`, `@opentelemetry/semantic-conventions`, `page-lifecycle-tracker` |
 | `./context` | none |
+| `./metric-keys` | none |
 | `./incoming-span` | none |
 | `./node` | `@opentelemetry/context-async-hooks`, `@opentelemetry/core`, `@opentelemetry/exporter-logs-otlp-http` (on demand), `@opentelemetry/exporter-logs-otlp-proto` (on demand), `@opentelemetry/exporter-trace-otlp-http` (on demand), `@opentelemetry/exporter-trace-otlp-proto` (on demand), `@opentelemetry/instrumentation`, `@opentelemetry/resources`, `@opentelemetry/sdk-logs`, `@opentelemetry/sdk-metrics`, `@opentelemetry/sdk-node`, `@opentelemetry/sdk-trace`, `@opentelemetry/semantic-conventions` |
 | `./node/context` | `@opentelemetry/context-async-hooks`, `@opentelemetry/core`, `@opentelemetry/resources`, `@opentelemetry/sdk-trace`, `@opentelemetry/semantic-conventions` |
@@ -43,6 +44,8 @@ The package depends only on `@opentelemetry/api` and `@mark1russell7/text`. Each
 | `./semconv` | none |
 | `./spans` | none |
 | `./node/profile` | none |
+| `./inspector` | none |
+| `./inspector-view` | none |
 <!-- entry-peers:end -->
 
 An entry loads a package marked (on demand) only when the variables name its signal and its protocol. The main entries load `@mark1russell7/lag` only in a page, after `init()`, when the option `lagMonitors` is not `false`. The bundler of an app resolves each `import()`, so an app of the main entries installs lag also with `lagMonitors: false`.
@@ -299,9 +302,11 @@ In the browser, `init()` registers the context when `tracing` is on (the default
 - The context manager of the entry, so a value of `withContext()` stays after `await` (refer to [Context manager](#context-manager)).
 - The propagator of otel-ts. The fetch and XHR instrumentations add `traceparent` to each request that [`propagateTraceHeaderCorsUrls`](#trace-headers-to-other-origins) permits. They add `baggage` only to an internal call: start the calls to your own API in `withInternalCall()`.
 - Processors that add the value of each context key to each span and each log record. An attribute that the caller sets stays. One processor writes `session.id`: a `session.id` of `withContext()` wins over the session of the page. The option `contextAttributes: false` removes the context keys, and `session.id` of the session stays.
-- Metric views that set the attributes of each point. A point gets the `serviceVersion` of the app as `service.version`, and the value of each context key with `cardinality: "low"`. The views remove each key with `cardinality: "high"`, and `client.address`.
+- Metric views that set the attributes of each point. A point gets the `serviceVersion` of the app as `service.version`, and the value of each context key with `cardinality: "low"`. The views remove each key with `cardinality: "high"`, and each name of `HIGH_CARDINALITY_ATTRIBUTES` of the entry `/metric-keys` (for example `client.address` and `url.full`).
 
 Only one part of a program registers the context. A second `init()` before the `shutdown()` of the first is an error. `shutdown()` removes the registration. With `tracing: false`, `init()` registers no context manager and no propagator.
+
+An SDK outside otel-ts can hold the global tracer provider, context manager or propagator. Then `init()` with tracing, `startNodeTelemetry()` and `startNodeContext()` each throw an error, and that SDK stays on. Stop that SDK before the start, or make the start only when `contextOwner()` gives `undefined`.
 
 `contextOwner()` of `/context` tells which part of the program registered the context. It gives the call of otel-ts that holds it, for example `"startNodeContext()"`. It gives `OTHER_SDK` (`"another SDK"`) when a part outside otel-ts registered the global tracer provider, context manager or propagator, for example the capture of a test. It gives `undefined` when nothing did. A runner that starts the context for a program does it only on `undefined`:
 
@@ -399,6 +404,37 @@ slot.replaceChildren(view);
 - The element keeps the redacted copy of the record (`redactErrorRecord`), so the view, the copy and a report hold no secret.
 - The colors follow the `color-scheme` of the page. Set `--otel-error-bg`, `--otel-error-ink`, `--otel-error-muted`, `--otel-error-rule`, `--otel-error-accent` and `--otel-error-accent-ink` to use the colors of your page.
 - With `init()`, the log record of `reportError()` goes to the export of the page, with the trace id and the session.
+
+### The context inspector of a page
+
+The entry `@mark1russell7/otel-ts/inspector-view` adds a panel that shows the context of the page, live. The panel shows these items:
+
+- the active trace id and span id;
+- each context key of `defineContextKeys`, with its value and its source;
+- the baggage;
+- the last spans and log records, with their ids.
+
+A key with no value shows as missing, and the head of the panel gives the count of the missing keys.
+
+```ts
+import { recentSignals } from "@mark1russell7/otel-ts/inspector";
+import { mountContextInspector } from "@mark1russell7/otel-ts/inspector-view";
+
+const recent = recentSignals();
+mountContextInspector({
+  keys: ["workspace", "url.template"],
+  optional: ["request.id", "record.id"],
+  sources: () => [{ name: "router", values: { "url.template": router.template, workspace: router.workspace } }],
+  recent,
+});
+```
+
+- Alt+Shift+C opens and closes the panel. The option `key` sets another key press, and `key: null` adds no listener.
+- An open panel reads the context each second (option `refreshMs`). A closed panel does no read.
+- The source `context` is the active context of `@opentelemetry/api`. Each source of the option `sources` comes after it. When two sources give different values, the panel shows both.
+- Add `recent.spanProcessor` and `recent.logProcessor` to the providers of the page. A page with no SDK calls `recent.addSpan()` and `recent.addLog()`.
+- The entry `@mark1russell7/otel-ts/inspector` has the model with no DOM: `inspectContext()` is a pure function of the facts, and `readContext()` reads the facts. A test or a check of a page uses it.
+- The colors follow the `color-scheme` of the page. Set the custom properties `--otel-inspector-*` to use the colors of your page.
 
 ### The health of a page with no SDK
 
@@ -699,7 +735,7 @@ The instrumentations patch a module when it loads, so this module must load befo
 
 - AsyncLocalStorage as the context manager, so a value of `withContext()` stays after `await`.
 - The propagator of otel-ts: `traceparent` and `tracestate` go on each call, and the context keys go in `baggage` only on an internal call (`withInternalCall()`).
-- A metric view that sets the attributes of each point. A point gets the `service.version` of the resource, and the value of each context key with `cardinality: "low"`. The view removes each key with `cardinality: "high"`, and `client.address`.
+- A metric view that sets the attributes of each point. A point gets the `service.version` of the resource, and the value of each context key with `cardinality: "low"`. The view removes each key with `cardinality: "high"`, and each name of `HIGH_CARDINALITY_ATTRIBUTES` of the entry `/metric-keys` (for example `client.address` and `url.full`).
 - A processor that adds the value of each context key to each span and each log record. An attribute that the caller sets stays. The option `contextAttributes: false` installs no such processor, and the metric points then get no context key.
 
 Only one part of a program registers the context. A second `startNodeTelemetry()` before the `shutdown()` of the first is an error. `shutdown()` removes the registration.
@@ -729,7 +765,7 @@ export const telemetry = startNodeContext({
 - The context keys go on each span and on each log record of `loggerProvider`. The context processor goes first in the span processors, unless the list has one. The option `contextAttributes: false` adds nothing.
 - It adds no listener for a signal. Call `telemetry.shutdown()` in the last stage of the service.
 
-`startNodeContext()` and `startNodeTelemetry()` refuse each other: only one part of a program registers the context.
+`startNodeContext()` and `startNodeTelemetry()` refuse each other: only one part of a program registers the context. Each of them also refuses to start over an SDK outside otel-ts.
 
 To export the spans, the metrics and the logs with no SDK of `sdk-node`, give the processors and the providers of the entry `@mark1russell7/otel-ts/node/export`. Import it only when the program exports:
 
@@ -861,14 +897,14 @@ socket.onChange((msg) =>
 - The span ends when the function returns, or when its promise settles. An error sets the status `ERROR` and passes through.
 - Each entry exports it: the browser entries and `@mark1russell7/otel-ts/node`.
 
-### CPU profiles
+### CPU and heap profiles
 
-The entry `@mark1russell7/otel-ts/node/profile` captures CPU profiles of a Node program with the Profiler of `node:inspector`. It installs no package. By default it captures 10 s in each minute, with a sample each 10 ms. It sends each capture as OTLP profiles JSON to `/v1development/profiles` of `OTEL_EXPORTER_OTLP_ENDPOINT`:
+The entry `@mark1russell7/otel-ts/node/profile` captures CPU profiles of a Node program with the Profiler of `node:inspector`. It installs no package. By default it captures 10 s in each minute, with a sample each 10 ms. With the option `heap`, the HeapProfiler also samples the allocations of the same windows. It sends each capture as OTLP profiles JSON to `/v1development/profiles` of `OTEL_EXPORTER_OTLP_ENDPOINT`:
 
 ```ts no-run
 import { startNodeProfiles } from "@mark1russell7/otel-ts/node/profile";
 
-const profiles = startNodeProfiles({ serviceName: "my-service" });
+const profiles = startNodeProfiles({ serviceName: "my-service", heap: true });
 // The work of the program, then:
 await profiles?.stop();
 ```
@@ -877,8 +913,11 @@ await profiles?.stop();
 - `OTEL_EXPORTER_OTLP_PROFILES_ENDPOINT` and `OTEL_EXPORTER_OTLP_PROFILES_HEADERS` replace the general variables for this signal.
 - The timers of the collector let the process exit. `stop()` ends a capture in progress and sends its samples.
 - `captureCpuProfile()` gives one capture, and `cpuProfileToOtlp()` converts a CPU profile of V8 to OTLP profiles.
+- A heap profile has the type `alloc_space` in `bytes`: the bytes that the code allocated in the window, also the objects that the garbage collector freed. `heap: { kind: "inuse" }` gives `inuse_space`: the bytes that are alive at the end of the window. The default is one sample for each 512 KiB.
+- `cpu: false` with `heap: true` captures only heap profiles. An error of one kind of capture does not stop the other.
+- `captureHeapProfile()` gives one heap capture, and `heapProfileToOtlp()` converts a sampling heap profile of V8 to OTLP profiles.
 
-The profiles signal of OpenTelemetry is in development, so a later version of the format can change. The format here is that of opentelemetry-proto 1.12.0. The collector links no sample to a span. The sink links the samples to the spans of the service by the time of each sample.
+The profiles signal of OpenTelemetry is in development, so a later version of the format can change. The format here is that of opentelemetry-proto 1.12.0. The collector links no sample to a span. The sink links the samples to the spans of the service by the time of each CPU sample. A heap sample has no time, so the sink links it by the window of its profile.
 
 ### Make sure that the spans arrive
 

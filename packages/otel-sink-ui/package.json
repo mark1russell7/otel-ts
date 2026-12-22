@@ -18,6 +18,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./mount": "./src/mount.tsx",
+    "./dashboards": "./src/dashboards.tsx",
     "./catalog": "./src/catalog/index.ts",
     "./catalog/mount": "./src/catalog/mount.tsx",
     "./package.json": "./package.json"
@@ -27,6 +28,7 @@
     "!dist/**/.tsbuildinfo",
     "src",
     "!src/**/*.test.ts",
+    "!src/**/*.bench.ts",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"
@@ -44,6 +46,10 @@
       "./mount": {
         "types": "./dist/mount.d.ts",
         "default": "./dist/bundle/otel-sink-ui.js"
+      },
+      "./dashboards": {
+        "types": "./dist/dashboards.d.ts",
+        "default": "./dist/bundle/dashboards.js"
       },
       "./catalog": {
         "types": "./dist/catalog/index.d.ts",
@@ -72,12 +78,19 @@
     "build": "tsc -p tsconfig.json && node scripts/bundle.ts",
     "test": "vitest run",
     "shots": "node scripts/shots.ts",
+    "bench": "vitest bench --run",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
     "@mark1russell7/algebra": "^0.9.18",
+    "@mark1russell7/collections": "^0.11.6",
+    "@mark1russell7/files": "^0.0.13",
     "@mark1russell7/optional": "^1.6.0",
-    "@mark1russell7/text": "^0.0.30"
+    "@mark1russell7/otel-ts": "workspace:^",
+    "@mark1russell7/quantity": "^0.5.4",
+    "@mark1russell7/rigor-statistics": "^0.2.44",
+    "@mark1russell7/text": "^0.0.30",
+    "@opentelemetry/api": "^1.10.0"
   },
   "devDependencies": {
     "@grafana/data": "13.3.2",
@@ -85,7 +98,10 @@
     "@grafana/ui": "13.3.2",
     "@mark1russell7/cue": "^2.0.0",
     "@mark1russell7/rigor-generators": "^0.2.10",
+    "@mark1russell7/rigor-testkit": "^0.2.7",
     "@mark1russell7/splay": "^0.2.10",
+    "@opentelemetry/context-async-hooks": "^3.1.1",
+    "@opentelemetry/sdk-trace": "^3.1.1",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "esbuild": "^0.28.2",

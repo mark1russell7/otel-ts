@@ -1,0 +1,25 @@
+{
+  "source": "https://grafana.com/docs/grafana/latest/developers/http_api/annotations/#find-annotations",
+  "body": [
+    {
+      "id": 1124,
+      "alertId": 0,
+      "dashboardId": 468,
+      "dashboardUID": "uGlb_lG7z",
+      "panelId": 2,
+      "userId": 1,
+      "newState": "",
+      "prevState": "",
+      "created": 1507266395000,
+      "updated": 1507266395000,
+      "time": 1507266395000,
+      "timeEnd": 1507266395000,
+      "text": "test",
+      "tags": ["tag1", "tag2"],
+      "login": "admin",
+      "email": "admin@localhost",
+      "avatarUrl": "/avatar/46d229b033af06a191ff2267bca9ae56",
+      "data": {}
+    }
+  ]
+}

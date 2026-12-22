@@ -1,19 +1,42 @@
 // The reader of the screenshot gate: from the DOM of the frame page, the facts of the demo and the problems. It has no
 // browser and no file, so a test can give it a DOM.
+import type { ViewLink } from "../src/link.ts";
+import { SPLIT_MIN_WIDTH } from "../src/panes.ts";
+import { PANEL_TYPE_IDS } from "../src/panel-types.ts";
 
 /**
  * The views that the gate shows. They are the logs, the trace search and one trace with the details of one span. They
  * are also the series of a LogQL metric query and the problem of a refused LogQL query. The metrics view shows the
  * series of a PromQL query, and the problem of a refused PromQL query. The saved view "TraceQL" shows the traces of a
- * TraceQL query, and the problem of a refused TraceQL query. The view "link" opens a shareable link.
+ * TraceQL query, and the problem of a refused TraceQL query. The view "link" opens a shareable link. The view "split"
+ * opens the link of a split view: two panes on a wide screen, and one pane on a phone. The view "service-graph" shows the
+ * service graph of the saved view "Service graph". The view "dashboard" opens the sample dashboard, with one panel of
+ * each panel type.
  */
-export type GateView = "logs" | "traces" | "trace" | "logql" | "logql-problem" | "metrics" | "promql-problem" | "traceql" | "traceql-problem" | "profiles" | "link";
+export type GateView =
+  | "logs"
+  | "traces"
+  | "trace"
+  | "logql"
+  | "logql-problem"
+  | "metrics"
+  | "promql-problem"
+  | "traceql"
+  | "traceql-problem"
+  | "profiles"
+  | "link"
+  | "split"
+  | "service-graph"
+  | "dashboard";
 
 /**
  * The shareable link that the view "link" opens: the logs of one service in the last 6 hours, and a TraceQL query of
  * the traces tab. It names no saved view.
  */
 export const GATE_LINK = { tab: "logs", service: "checkout", range: "6h", traceql: "{ status = error }" } as const;
+
+/** The split view that the view "split" opens: the logs in the left pane, and one metric in the right pane */
+export const GATE_SPLIT: ViewLink = { tab: "logs", split: { tab: "metrics", promql: "max by (service) (nodejs_eventloop_delay_max)" } };
 
 /**
  * The keys that the URL of the view "link" holds after the page opens it. The page keeps the keys of the link, and it
@@ -51,11 +74,24 @@ const METRIC_PARTS: readonly GatePart[] = [
   { re: /data-testid="metric-picker"/g, missing: "the metrics view shows no metric picker" },
 ];
 
+/**
+ * The parts of the series of a picked metric: the unit of the metric, and the smallest, largest and last values of each
+ * series in the legend
+ */
+const METRIC_SERIES_PARTS: readonly GatePart[] = [
+  ...METRIC_PARTS,
+  { re: /data-testid="series-unit"/g, missing: "the series of a picked metric show no unit" },
+  { re: /data-series-stats=/g, missing: "the legend shows no smallest, largest and last values" },
+];
+
 /** The parts of each result of a TraceQL query: the first matched spans, and the fields of `select` */
 const TRACEQL_PARTS: readonly GatePart[] = [
   { re: /data-set-span=/g, missing: "the TraceQL results show no matched span" },
   { re: /data-selected=/g, missing: "the matched spans show no field of select" },
 ];
+
+/** The parts of the sample dashboard: a drawn panel of each panel type, and no failed panel */
+const DASHBOARD_PARTS: readonly GatePart[] = PANEL_TYPE_IDS.map((type) => ({ re: new RegExp(`data-type="${type}" data-state="done"`, "g"), missing: `the panel of the type ${type} did not draw` }));
 
 /**
  * The facts that the gate counts in each view. `records` counts the rows of the view, and `charts` counts its chart or
@@ -69,7 +105,7 @@ const COUNTS: Readonly<
   trace: { records: /role="treeitem"/g, charts: /data-testid="span-details"/g, noRecords: "the waterfall shows no span", noCharts: "the span details are not open", parts: TRACE_PARTS },
   logql: { records: /<li [^>]*data-series=/g, charts: /class="u-over"/g, noRecords: "the LogQL view shows no series", noCharts: "the LogQL series chart did not render" },
   "logql-problem": { records: /<mark[ >]/g, charts: /data-testid="logql-problem"/g, noRecords: "the LogQL problem has no mark at its position", noCharts: "the LogQL view shows no problem" },
-  metrics: { records: /<li [^>]*data-series=/g, charts: /class="u-over"/g, noRecords: "the metrics view shows no series", noCharts: "the metrics chart did not render", parts: METRIC_PARTS },
+  metrics: { records: /<li [^>]*data-series=/g, charts: /class="u-over"/g, noRecords: "the metrics view shows no series", noCharts: "the metrics chart did not render", parts: METRIC_SERIES_PARTS },
   "promql-problem": {
     records: /<mark[ >]/g,
     charts: /data-testid="promql-problem"/g,
@@ -80,7 +116,16 @@ const COUNTS: Readonly<
   traceql: { records: /<li [^>]*data-trace=/g, charts: /data-testid="span-set"/g, noRecords: "the TraceQL view shows no trace", noCharts: "the TraceQL view shows no span set", parts: TRACEQL_PARTS },
   "traceql-problem": { records: /<mark[ >]/g, charts: /data-testid="traceql-problem"/g, noRecords: "the TraceQL problem has no mark at its position", noCharts: "the TraceQL view shows no problem" },
   profiles: { records: /role="treeitem"/g, charts: /aria-label="Flame graph"/g, noRecords: "the flame graph shows no function", noCharts: "the flame graph did not render" },
+  "service-graph": {
+    records: /<tr [^>]*data-row=/g,
+    charts: /<g [^>]*data-edge=/g,
+    noRecords: "the service graph shows no edge in its table",
+    noCharts: "the service graph draws no edge",
+    parts: [{ re: /<g [^>]*data-node=/g, missing: "the service graph draws no service" }],
+  },
   link: { records: /<li data-severity=/g, charts: /class="u-over"/g, noRecords: "the logs of the link show no record", noCharts: "the log volume of the link did not render", parts: LINK_PARTS },
+  dashboard: { records: /data-state="done"/g, charts: /data-section=/g, noRecords: "the dashboard shows no drawn panel", noCharts: "the dashboard shows no section", parts: DASHBOARD_PARTS },
+  split: { records: /<li data-severity=/g, charts: /class="u-over"/g, noRecords: "the left pane shows no record", noCharts: "the log volume of the left pane did not render" },
 };
 
 /** The facts of one screenshot of the demo, and the GATE lines of its catcher */
@@ -131,8 +176,15 @@ export function readGate(top: string, name: string, width: number, view: GateVie
   if (attr("wide") !== "") problems.push(`${name}: a form control is wider than its box: ${attr("wide")}`);
   if (records === 0) problems.push(`${name}: ${expect.noRecords}`);
   if (charts === 0) problems.push(`${name}: ${expect.noCharts}`);
-  if (tabs < 4) problems.push(`${name}: the tabs did not render`);
+  // The dashboard has no tabs of the views.
+  if (tabs < 4 && view !== "dashboard") problems.push(`${name}: the tabs did not render`);
+  if (view === "dashboard" && count(/data-state="failed"/g) > 0) problems.push(`${name}: a panel of the dashboard failed`);
   for (const part of expect.parts ?? []) if (count(part.re) === 0) problems.push(`${name}: ${part.missing}`);
+  if (view === "split") {
+    const right = count(/data-pane="right"/g);
+    if (width < SPLIT_MIN_WIDTH && right > 0) problems.push(`${name}: a screen of ${width} px shows two panes`);
+    if (width >= SPLIT_MIN_WIDTH && (right === 0 || count(/<li [^>]*data-series=/g) === 0)) problems.push(`${name}: the right pane shows no metric series`);
+  }
   if (view === "link") for (const [key, value] of Object.entries(LINK_URL)) if (url.get(key) !== value) problems.push(`${name}: the URL of the page does not hold ${key}=${value}`);
   for (const line of lines) if (!ACCEPTED.test(line)) problems.push(`${name}: ${line}`);
   return { records, charts, tabs, viewport, page, lines, problems };

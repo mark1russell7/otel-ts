@@ -12,7 +12,7 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { labelNameOf, logql, LogqlError, logqlWindowProblems, MAX_POINTS, type SeriesView } from "./logql.ts";
-import { promql, PromqlError, promqlWindowProblems } from "./promql.ts";
+import { promql, promqlExemplars, PromqlError, promqlWindowProblems } from "./promql.ts";
 import { MAX_LIMIT, names, trace, TRACE_ID, type LogView } from "./query.ts";
 import type { Value } from "./otlp.ts";
 import { GRAFANA_ROUTES, QUERY_ROUTES } from "./routes.ts";
@@ -274,6 +274,37 @@ const promQuery = (db: DatabaseSync, req: GrafanaRequest, nowMs: number): Grafan
   if (problems.length > 0) return promError(400, "bad_data", problems.join("; "));
   const answer = promql(db, window, nowMs);
   return promData({ resultType: "vector", result: vectorOf(answer.series) }, answer.truncated ? [`the answer has the first ${MAX_LIMIT} series`] : []);
+};
+
+/** The text of an attribute value of an exemplar as a label value of Prometheus */
+const labelValueText = (value: unknown): string => (typeof value === "string" ? value : JSON.stringify(value));
+
+/**
+ * `GET` or `POST /api/v1/query_exemplars`: the exemplars of the series of the selectors of `query` from `start` to `end`.
+ * Each exemplar has the labels `trace_id` and `span_id` and its filtered attributes. Grafana shows each one as a mark on
+ * the chart, with a link to its trace by the label `trace_id`.
+ */
+const promQueryExemplars = (db: DatabaseSync, req: GrafanaRequest, nowMs: number): GrafanaReply => {
+  const endMs = promTimeMs(req.params.get("end"), nowMs);
+  const startMs = promTimeMs(req.params.get("start"), endMs - DEFAULT_RANGE_MS);
+  if (!(endMs > startMs)) return promError(400, "bad_data", "end timestamp must not be before start time");
+  const window = { sinceMs: Math.max(0, startMs), untilMs: endMs, limit: MAX_LIMIT, query: req.params.get("query") ?? "" };
+  const problems = promqlWindowProblems(window, nowMs);
+  if (problems.length > 0) return promError(400, "bad_data", problems.join("; "));
+  const answer = promqlExemplars(db, window, nowMs);
+  const data = answer.series.map((s) => ({
+    seriesLabels: s.labels,
+    exemplars: s.exemplars.map((e) => ({
+      labels: {
+        ...Object.fromEntries(Object.entries(e.attributes).map(([key, value]) => [labelNameOf(key), labelValueText(value)])),
+        trace_id: e.traceId,
+        ...(e.spanId === null ? {} : { span_id: e.spanId }),
+      },
+      value: String(e.value ?? Number.NaN),
+      timestamp: e.timeMs / 1000,
+    })),
+  }));
+  return promData(data, answer.truncated ? ["the answer has the first exemplars only"] : []);
 };
 
 /** The window of a metadata request of Prometheus: `start` and `end`, else the last hour */
@@ -571,8 +602,8 @@ const ANSWERS: Readonly<Record<GrafanaRoute, Answer>> = {
   "GET /api/v1/series": promSeries,
   "POST /api/v1/series": promSeries,
   "GET /api/v1/metadata": () => promData({}),
-  "GET /api/v1/query_exemplars": () => promData([]),
-  "POST /api/v1/query_exemplars": () => promData([]),
+  "GET /api/v1/query_exemplars": promQueryExemplars,
+  "POST /api/v1/query_exemplars": promQueryExemplars,
   "GET /api/v1/status/buildinfo": promBuildInfo,
   "GET /api/echo": () => text(200, "echo"),
   "GET /api/status/buildinfo": tempoBuildInfo,

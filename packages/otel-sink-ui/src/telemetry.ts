@@ -1,0 +1,216 @@
+/**
+ * The telemetry of the views, with no React. Each query gets a span and a point of its duration. Each panel draw and
+ * each link open gets a span. Each failed read gets an error record and a log record in the context of its span.
+ *
+ * The views use the global providers of the OpenTelemetry API. They register no tracer, meter, logger, context
+ * manager or propagator: the page starts the SDK, for example with `init()` of `@mark1russell7/otel-ts`. That SDK
+ * keeps the context across each `await` in a browser. With no SDK, each record goes to the no-op of the API.
+ */
+import { context, isSpanContextValid, metrics, SpanKind, SpanStatusCode, trace, TraceFlags, type Attributes, type Context, type Histogram, type Link, type MeterProvider, type Span } from "@opentelemetry/api";
+import { realClock, type Clock } from "@mark1russell7/algebra/clock";
+import { redactText, reportError } from "@mark1russell7/otel-ts/error";
+import {
+  ATTR_DB_OPERATION_NAME,
+  ATTR_DB_QUERY_SUMMARY,
+  ATTR_DB_QUERY_TEXT,
+  ATTR_DB_SYSTEM_NAME,
+  ATTR_ERROR_TYPE,
+  ERROR_TYPE_VALUE_OTHER,
+} from "@mark1russell7/otel-ts/semconv";
+import type { SinkQuery } from "./model.ts";
+
+/** The name of the scope of the spans, the metric and the log records of the views */
+export const TELEMETRY_SCOPE = "@mark1russell7/otel-sink-ui";
+
+/** The value of `db.system.name` for the queries of an otel-sink. The conventions do not define it, so it is the lower-case name of the system. */
+export const DB_SYSTEM_NAME_VALUE_OTEL_SINK = "otel-sink";
+
+/** The histogram of the duration of each query, in seconds, from the database conventions */
+export const METRIC_DB_CLIENT_OPERATION_DURATION = "db.client.operation.duration";
+
+/** The name of a panel of the views, on the span of each draw */
+export const ATTR_PANEL = "otel_sink_ui.panel";
+
+/** The value `older` tells that a draw loads an older page of a list. */
+export const ATTR_PAGE = "otel_sink_ui.page";
+
+/** The value `true` tells that a newer draw of the same panel took the place of this draw before its data came. */
+export const ATTR_DROPPED = "otel_sink_ui.dropped";
+
+/** The source of a link open: `log` for a log record, `span` for a span link, `list` for a row of a list of traces */
+export const ATTR_LINK_FROM = "otel_sink_ui.link.from";
+
+/** The sources of a link open, as values of `otel_sink_ui.link.from` */
+export type LinkFrom = "log" | "span" | "list" | "exemplar";
+
+/** The tab of the views that a user action opens */
+export const ATTR_TAB = "otel_sink_ui.tab";
+
+/** The bucket boundaries of the duration histogram, in seconds, from the advice of the database conventions */
+const DURATION_BUCKETS = [0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 5, 10];
+
+const tracer = () => trace.getTracer(TELEMETRY_SCOPE);
+
+/**
+ * The histogram follows the global meter provider. The metrics API has no proxy provider: an instrument of the no-op
+ * provider stays a no-op after the page registers its SDK. Thus the views make the histogram again after each change of
+ * the provider.
+ */
+let histogramFrom: MeterProvider | undefined;
+let histogram: Histogram | undefined;
+const durationHistogram = (): Histogram => {
+  const provider = metrics.getMeterProvider();
+  if (histogram === undefined || provider !== histogramFrom) {
+    histogram = provider.getMeter(TELEMETRY_SCOPE).createHistogram(METRIC_DB_CLIENT_OPERATION_DURATION, {
+      description: "The duration of each query of the views to the sink",
+      unit: "s",
+      advice: { explicitBucketBoundaries: DURATION_BUCKETS },
+    });
+    histogramFrom = provider;
+  }
+  return histogram;
+};
+
+/** This function gives the `error.type` of a thrown value: the name of an error, else `_OTHER`. */
+export const errorTypeOf = (error: unknown): string => (error instanceof Error && error.name !== "" ? error.name : ERROR_TYPE_VALUE_OTHER);
+
+/** The errors that have an error record. A failed query and the failed draw of its panel give one record, not two. */
+const reported = new WeakSet<object>();
+
+/**
+ * This function marks `span` as failed with `error`. The first time for each error object, it also makes the error
+ * record and emits its log record in the context of the span.
+ */
+const fail = (span: Span, from: Context, error: unknown, attributes: Readonly<Record<string, string>>): void => {
+  span.setAttribute(ATTR_ERROR_TYPE, errorTypeOf(error));
+  const object = typeof error === "object" && error !== null ? error : undefined;
+  if (object !== undefined && reported.has(object)) {
+    span.setStatus({ code: SpanStatusCode.ERROR, message: error instanceof Error ? redactText(error.message) : "" });
+    return;
+  }
+  if (object !== undefined) reported.add(object);
+  reportError(error, { logger: TELEMETRY_SCOPE, from, attributes });
+};
+
+/** The options of `tracedQuery` */
+export interface QueryTelemetryOptions {
+  /** The monotonic clock of the duration. The default is the clock of the platform. A test gives a fake clock. */
+  readonly clock?: Clock | undefined;
+}
+
+/**
+ * This function wraps the query function of a page. Each query gets a CLIENT span with the names of the database
+ * conventions, and a point of `db.client.operation.duration`. The page function runs with the span active, so the span
+ * of its fetch is a child. A failed query gets `error.type`, an error record and its log record. The function gives the
+ * answers and the errors of the page as they are.
+ */
+export const tracedQuery = (query: SinkQuery, options: QueryTelemetryOptions = {}): SinkQuery => {
+  const clock = options.clock ?? realClock;
+  return (route, params) => {
+    const parent = context.active();
+    const summary = `sink ${route}`;
+    const text = params["query"];
+    const span = tracer().startSpan(
+      summary,
+      {
+        kind: SpanKind.CLIENT,
+        attributes: {
+          [ATTR_DB_SYSTEM_NAME]: DB_SYSTEM_NAME_VALUE_OTEL_SINK,
+          [ATTR_DB_OPERATION_NAME]: route,
+          [ATTR_DB_QUERY_SUMMARY]: summary,
+          ...(typeof text === "string" && text !== "" ? { [ATTR_DB_QUERY_TEXT]: redactText(text) } : {}),
+        },
+      },
+      parent,
+    );
+    const active = trace.setSpan(parent, span);
+    const start = clock.now();
+    const finish = (errorType: string | undefined): void => {
+      const attributes = { [ATTR_DB_SYSTEM_NAME]: DB_SYSTEM_NAME_VALUE_OTEL_SINK, [ATTR_DB_OPERATION_NAME]: route, ...(errorType === undefined ? {} : { [ATTR_ERROR_TYPE]: errorType }) };
+      durationHistogram().record(Math.max(0, clock.now() - start) / 1000, attributes, active);
+      span.end();
+    };
+    let answer: Promise<unknown>;
+    try {
+      answer = context.with(active, () => query(route, params));
+    } catch (error) {
+      answer = Promise.reject(error);
+    }
+    return answer.then(
+      (value) => {
+        finish(undefined);
+        return value;
+      },
+      (error: unknown) => {
+        fail(span, active, error, { [ATTR_DB_OPERATION_NAME]: route });
+        finish(errorTypeOf(error));
+        throw error;
+      },
+    );
+  };
+};
+
+/** The draw of one panel: from the start of its load to the commit of its data or its problem */
+export interface PanelDraw {
+  /** The context of the draw, with its span active */
+  readonly context: Context;
+  /** This function runs `fn` in the context of the draw, so each query of `fn` is a child of the draw. */
+  run<T>(fn: () => T): T;
+  /** This function marks the draw as failed, with an error record when the query did not give one. */
+  fail(error: unknown): void;
+  /** This function ends the span of the draw. A second end does nothing. */
+  end(): void;
+  /** This function ends the span of a draw whose data came too late or never, with `otel_sink_ui.dropped`. */
+  drop(): void;
+}
+
+/** The options of a draw */
+export interface DrawOptions {
+  /** `older` for the load of an older page of a list */
+  readonly page?: "older" | undefined;
+}
+
+/** This function starts the span `draw <panel>` of one draw of a panel, in the active context. */
+export const startDraw = (panel: string, options: DrawOptions = {}): PanelDraw => {
+  const parent = context.active();
+  const span = tracer().startSpan(
+    `draw ${panel}`,
+    { kind: SpanKind.INTERNAL, attributes: { [ATTR_PANEL]: panel, ...(options.page === undefined ? {} : { [ATTR_PAGE]: options.page }) } },
+    parent,
+  );
+  const active = trace.setSpan(parent, span);
+  let open = true;
+  return {
+    context: active,
+    run: (fn) => context.with(active, fn),
+    fail: (error) => {
+      if (open) fail(span, active, error, { [ATTR_PANEL]: panel });
+    },
+    end: () => {
+      if (!open) return;
+      open = false;
+      span.end();
+    },
+    drop: () => {
+      if (!open) return;
+      open = false;
+      span.setAttribute(ATTR_DROPPED, true);
+      span.end();
+    },
+  };
+};
+
+/** This function records one user action of the views as a span with no duration of its own, in the active context. */
+export const userAction = (name: string, attributes: Attributes = {}, links: readonly Link[] = []): void => {
+  tracer().startSpan(name, { kind: SpanKind.INTERNAL, attributes, links: [...links] }, context.active()).end();
+};
+
+/**
+ * This function records a link open to a trace: the span `open trace` with `otel_sink_ui.link.from`. When the link
+ * names a span too, the span of the open has an OpenTelemetry link to it, so a trace view finds the trace that the
+ * person read.
+ */
+export const openTraceAction = (from: LinkFrom, traceId: string, spanId: string | undefined): void => {
+  const target = { traceId, spanId: spanId ?? "", traceFlags: TraceFlags.NONE, isRemote: true };
+  userAction("open trace", { [ATTR_LINK_FROM]: from }, isSpanContextValid(target) ? [{ context: target }] : []);
+};

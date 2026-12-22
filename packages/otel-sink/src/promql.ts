@@ -15,7 +15,7 @@ import { ATTR_DB_COLLECTION_NAME, ATTR_DB_OPERATION_NAME, ATTR_DB_QUERY_SUMMARY,
 import { SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
 import type { RE2JS } from "re2js";
 import { MAX_PATTERN, MAX_POINTS, MAX_PROGRAM, MAX_QUERY, MAX_RANGE_MS, type LogqlSeries, type SeriesView, type SqlPart, type SqlValue } from "./logql.ts";
-import { windowProblems, type Window } from "./query.ts";
+import { windowProblems, type ExemplarView, type Window } from "./query.ts";
 import { defaultStepMs, jsonPathOf, nanosOf, pointCount, re2Of } from "./tables.ts";
 
 /** The lookback of an instant selector: the newest point of a series in the last 5 minutes, as in Prometheus */
@@ -733,6 +733,165 @@ export const promql = (db: DatabaseSync, window: PromqlWindow, nowMs: number): P
         const name = error instanceof Error ? error.name : "Error";
         span.setAttribute(ATTR_ERROR_TYPE, name);
         // The position of a refused query is a number on the span, thus a view can point at the problem.
+        if (error instanceof PromqlError) span.setAttribute("otel_sink.promql.error_position", error.position);
+        span.recordException(error instanceof Error ? error : String(error));
+        span.setStatus({ code: SpanStatusCode.ERROR, message: error instanceof Error ? error.message : String(error) });
+        throw error;
+      } finally {
+        span.end();
+      }
+    },
+  );
+
+/** The most exemplars of one answer of `promqlExemplars`. A point keeps 16 at most, thus this is 625 full points or more. */
+export const MAX_EXEMPLARS = 10_000;
+
+/** The exemplars of one series: the labels of the series, and its exemplars in the order of their times */
+export interface ExemplarSeries {
+  readonly labels: { readonly [name: string]: string };
+  readonly exemplars: readonly ExemplarView[];
+}
+
+/** The answer of `promqlExemplars`: the series that have exemplars, in the order of the text of their labels */
+export interface PromqlExemplars {
+  readonly kind: "exemplars";
+  readonly series: readonly ExemplarSeries[];
+  /** True when the window has more than `limit` series or more than `MAX_EXEMPLARS` exemplars */
+  readonly truncated: boolean;
+}
+
+/**
+ * The exemplars of the points as the series of Prometheus. Each branch gives the name and the `le` of the series of an
+ * exemplar. As in Prometheus, the exemplar of a histogram is on the bucket that holds its value: the smallest bound that
+ * is not less than the value, else `+Inf`. The count and the sum of a histogram have the same exemplars.
+ */
+const EXEMPLAR_BRANCHES: readonly { readonly suffix: string; readonly name: string; readonly le: string; readonly where: string }[] = [
+  { suffix: "", name: "p.metric", le: "NULL", where: "p.histogram IS NULL" },
+  { suffix: "_count", name: "p.metric || '_count'", le: "NULL", where: "p.histogram IS NOT NULL" },
+  { suffix: "_sum", name: "p.metric || '_sum'", le: "NULL", where: "p.histogram IS NOT NULL" },
+  {
+    suffix: "_bucket",
+    name: "p.metric || '_bucket'",
+    le: "COALESCE((SELECT MIN(b.value) FROM json_each(p.histogram, '$.explicitBounds') b WHERE b.value >= json_extract(e.value, '$.value')), '+Inf')",
+    where: "p.histogram IS NOT NULL",
+  },
+];
+
+/**
+ * This function gives the selectors of a query. It compiles the query first, thus a query that `promql` refuses gets
+ * the same `PromqlError`.
+ */
+const selectorsOf = (query: string): Matcher[][] => {
+  compilePromql(query);
+  const c: Compile = { text: query, ctes: [] };
+  const found: Matcher[][] = [];
+  parser.parse(query).iterate({
+    enter: (ref) => {
+      if (ref.name !== "VectorSelector") return undefined;
+      found.push(matchersOf(c, ref.node));
+      return false;
+    },
+  });
+  return found;
+};
+
+/**
+ * This function gives the SQL of the exemplars of the selectors. A point is in the window from `since` to the end plus
+ * the lookback, because a point comes after its exemplars. An exemplar is in the window from `since` to the end. The
+ * order is the text of the labels of a series, then the time of an exemplar.
+ */
+const exemplarSql = (selectors: readonly Matcher[][], window: PromqlWindow, nowMs: number): SqlPart => {
+  const { startMs, endMs } = spanOf(window, nowMs);
+  const isName = (m: Matcher): boolean => m.label === "__name__" && (m.op === "=" || m.op === "!=");
+  const service = window.service ?? "";
+  const parts: SqlPart[] = [];
+  for (const selector of selectors) {
+    const arms: SqlPart[] = [];
+    for (const branch of EXEMPLAR_BRANCHES) {
+      const names = selector.filter(isName).map((m) => nameCondition(branch.suffix, m));
+      if (names.includes(null)) continue;
+      const conditions = names.filter((n): n is SqlPart => n !== null && n !== "none");
+      arms.push({
+        sql: `SELECT promql_labels(${branch.name}, p.service, p.attributes, ${branch.le}) AS labels, CAST(json_extract(e.value, '$.timeNs') AS INTEGER) AS time_ns,
+            json_extract(e.value, '$.value') AS value, json_extract(e.value, '$.traceId') AS trace_id, json_extract(e.value, '$.spanId') AS span_id,
+            json_extract(e.value, '$.attributes') AS attributes
+          FROM points p, json_each(p.exemplars) e
+          WHERE p.exemplars IS NOT NULL AND ${branch.where} AND p.time_ns >= ? AND p.time_ns <= ? AND (? = '' OR p.service = ?)${conditions.map((n) => ` AND ${n.sql}`).join("")}`,
+        params: [nanosOf(startMs), nanosOf(endMs + PROMQL_LOOKBACK_MS), service, service, ...conditions.flatMap((n) => n.params)],
+      });
+    }
+    if (arms.length === 0) continue;
+    const labels = selector.filter((m) => !isName(m)).map(labelCondition);
+    parts.push({
+      sql: `SELECT * FROM (${arms.map((a) => a.sql).join(" UNION ALL ")}) WHERE time_ns >= ? AND time_ns <= ?${labels.map((l) => ` AND ${l.sql}`).join("")}`,
+      params: [...arms.flatMap((a) => a.params), nanosOf(startMs), nanosOf(endMs), ...labels.flatMap((l) => l.params)],
+    });
+  }
+  if (parts.length === 0) return part("SELECT NULL AS labels, NULL AS time_ns, NULL AS value, NULL AS trace_id, NULL AS span_id, NULL AS attributes WHERE 0");
+  // UNION drops an exemplar that two selectors both read.
+  return {
+    sql: `SELECT labels, time_ns / 1000000 AS timeMs, value, trace_id AS traceId, span_id AS spanId, attributes FROM (${parts.map((p) => p.sql).join(" UNION ")})
+      ORDER BY labels, time_ns, trace_id, span_id LIMIT ?`,
+    params: [...parts.flatMap((p) => p.params), MAX_EXEMPLARS + 1],
+  };
+};
+
+/** This function reads the exemplars of a query with no span. `promqlExemplars` gives it its span. */
+const readExemplars = (db: DatabaseSync, window: PromqlWindow, nowMs: number): PromqlExemplars => {
+  const selectors = selectorsOf(window.query);
+  addFunctions(db);
+  const sql = exemplarSql(selectors, window, nowMs);
+  const rows = db.prepare(sql.sql).all(...sql.params);
+  const series: { labels: Record<string, string>; exemplars: ExemplarView[] }[] = [];
+  let last: string | undefined;
+  for (const row of rows.slice(0, MAX_EXEMPLARS)) {
+    const labels = String(row["labels"]);
+    if (labels !== last) {
+      series.push({ labels: JSON.parse(labels) as Record<string, string>, exemplars: [] });
+      last = labels;
+    }
+    series[series.length - 1]!.exemplars.push({
+      timeMs: Number(row["timeMs"]),
+      value: row["value"] === null ? null : Number(row["value"]),
+      traceId: String(row["traceId"]),
+      spanId: row["spanId"] === null ? null : String(row["spanId"]),
+      attributes: row["attributes"] === null ? {} : (JSON.parse(String(row["attributes"])) as ExemplarView["attributes"]),
+    });
+  }
+  return { kind: "exemplars", series: series.slice(0, window.limit), truncated: rows.length > MAX_EXEMPLARS || series.length > window.limit };
+};
+
+/**
+ * This function gives the exemplars of the series that a PromQL query reads: the exemplars of the points of each
+ * selector of the query, from `since` to `until` or `nowMs`. Each exemplar names the trace of a sample measurement, so
+ * a chart can put a mark at its time and value, and a click on the mark opens the trace. The function ignores `step`,
+ * `time`, the ranges and the offsets of the query, as the `query_exemplars` API of Prometheus does. It gives at most
+ * `limit` series and `MAX_EXEMPLARS` exemplars. Each call is one span `promql exemplars`. It throws a `PromqlError` for
+ * a query that `promql` refuses.
+ */
+export const promqlExemplars = (db: DatabaseSync, window: PromqlWindow, nowMs: number): PromqlExemplars =>
+  tracer().startActiveSpan(
+    "promql exemplars",
+    {
+      kind: SpanKind.CLIENT,
+      attributes: {
+        [ATTR_DB_SYSTEM_NAME]: DB_SYSTEM_NAME_VALUE_SQLITE,
+        [ATTR_DB_OPERATION_NAME]: "promql exemplars",
+        [ATTR_DB_COLLECTION_NAME]: "points",
+        [ATTR_DB_QUERY_SUMMARY]: "promql exemplars points",
+      },
+    },
+    (span) => {
+      try {
+        const answer = readExemplars(db, window, nowMs);
+        span.setAttributes({
+          "otel_sink.promql.series": answer.series.length,
+          "otel_sink.promql.exemplars": answer.series.reduce((sum, s) => sum + s.exemplars.length, 0),
+          "otel_sink.promql.truncated": answer.truncated,
+        });
+        return answer;
+      } catch (error) {
+        span.setAttribute(ATTR_ERROR_TYPE, error instanceof Error ? error.name : "Error");
         if (error instanceof PromqlError) span.setAttribute("otel_sink.promql.error_position", error.position);
         span.recordException(error instanceof Error ? error : String(error));
         span.setStatus({ code: SpanStatusCode.ERROR, message: error instanceof Error ? error.message : String(error) });

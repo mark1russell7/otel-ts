@@ -5,8 +5,11 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app.tsx";
-import { readLink, withLink, type ViewLink } from "./link.ts";
+import type { NoteWrite } from "./chart-events.ts";
+import { readLink, withLink, type PaneLink, type ViewLink } from "./link.ts";
+import type { DerivedField } from "./correlations.ts";
 import type { SavedView, SinkQuery, TabId, ThemeMode } from "./model.ts";
+import type { LinkOptions } from "./data-links.ts";
 
 /** The options of a mount */
 export interface MountOptions {
@@ -35,12 +38,21 @@ export interface MountOptions {
   readonly traceql?: string | undefined;
   /** The first service filter. The default is all services. */
   readonly service?: string | undefined;
-  /** The id of the first time range preset: `15m`, `1h`, `6h`, `24h` or `7d`. The default is `1h`. */
+  /** The id of the first time range preset: `5m`, `15m`, `30m`, `1h`, `3h`, `6h`, `12h`, `24h`, `2d`, `7d` or `30d`. Or the id of a calendar range: `today`, `yesterday`, `day-before`, `week` or `last-week`. The default is `1h`. */
   readonly range?: string | undefined;
+  /** The id of the first auto refresh interval: `off`, or from `5s` to `1d` (see `REFRESH_INTERVALS`). The default is `off`. */
+  readonly refresh?: string | undefined;
+  /** The first time zone: `browser`, `utc` or an IANA name such as `Europe/Berlin`. The default is `browser`. */
+  readonly zone?: string | undefined;
   /** The start of the first absolute range, in milliseconds since the epoch. With `to`, it takes the place of `range`. */
   readonly from?: number | undefined;
   /** The end of the first absolute range, in milliseconds since the epoch */
   readonly to?: number | undefined;
+  /**
+   * The right pane of a split view: its tab, service, queries and open trace. The other options are the left pane,
+   * and the two panes share `range`. A page narrower than 800 px shows only the left pane.
+   */
+  readonly split?: PaneLink | undefined;
   /**
    * When it is true, the URL of the page is the shareable link of the view. The views open the view of the link in the
    * URL, before the other options. After each change of the view, they write it into the URL with `history.replaceState`.
@@ -49,6 +61,26 @@ export interface MountOptions {
   readonly link?: boolean | undefined;
   /** This function gets the view as a link: first, and then after each change of the view. */
   readonly onLink?: ((link: ViewLink) => void) | undefined;
+  /**
+   * The links of the views: data links on the values of the details, panel links of each view and page links in the
+   * header. Each link is a template, and an internal link opens a view of the page with the same time range.
+   */
+  readonly links?: LinkOptions | undefined;
+  /** The variables of the link templates, for example `{ env: "prod" }`. The page adds `service` and `tab`, and they win. */
+  readonly variables?: Readonly<Record<string, string>> | undefined;
+  /**
+   * The derived fields of the log records: each one turns a match of a regular expression in a body into a link to a
+   * trace or to an outside address. The default finds a trace id after `trace_id=` or `traceId:` in a body. An empty
+   * list turns them off.
+   */
+  readonly derivedFields?: readonly DerivedField[] | undefined;
+  /**
+   * The function that sends a change of a note on a chart, in the shape of the annotations API of Grafana. For a sink
+   * on this computer, give `fetchNoteWrite("<sink>")`. Without it, the charts show the notes, and a person cannot change them.
+   */
+  readonly writeNote?: NoteWrite | undefined;
+  /** The patterns of the event names that the charts show: a name, or a prefix with a last `*`. The default is each name. */
+  readonly eventNames?: readonly string[] | undefined;
 }
 
 /** This function puts the link of the view into the URL of the page, and keeps its path, its other keys and its hash. */
@@ -86,9 +118,17 @@ export const mount = (element: Element, options: MountOptions): (() => void) => 
         traceql={first.traceql}
         service={first.service}
         range={first.range}
+        refresh={first.refresh}
+        zone={first.zone}
         from={first.from}
         to={first.to}
+        split={first.split}
         onLink={onLink}
+        links={first.links}
+        variables={first.variables}
+        derivedFields={first.derivedFields}
+        writeNote={first.writeNote}
+        eventNames={first.eventNames}
       />
     </StrictMode>,
   );
@@ -96,4 +136,7 @@ export const mount = (element: Element, options: MountOptions): (() => void) => 
 };
 
 export type { SinkParams, SinkQuery, SinkRoute, TabId, ThemeMode } from "./model.ts";
-export type { ViewLink } from "./link.ts";
+export type { PaneLink, ViewLink } from "./link.ts";
+export type { DataLink, ExploreTemplate, LinkOptions, LinkTemplate, PanelLink } from "./data-links.ts";
+export type { DerivedField } from "./correlations.ts";
+export { fetchNoteWrite, type NoteRequest, type NoteWrite } from "./chart-events.ts";

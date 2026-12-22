@@ -10,13 +10,15 @@
  *   time. The type of the values and of the period is (`cpu`, `nanoseconds`).
  * - A sample of `(idle)` is time off the CPU, so it is not in the profile. The frame `(root)` is the top of each path,
  *   so it is not in a stack. The frames `(program)` and `(garbage collector)` are CPU time, so they stay.
- * - Each table of the dictionary has the zero value at index 0, and the string table has the empty string there.
+ * - Each table of the dictionary has the zero value at index 0, and the string table has the empty string there. The
+ *   dictionary builder of `profile-dictionary.ts` makes the tables.
  * - The converter links no sample to a span. A reader links the samples of a profile to the spans of its service by
  *   the time of each sample.
  *
- * The module has no import: the entry `/node/profile` gives it the profile, and a test gives it a fixed profile.
+ * The module imports only the dictionary builder: the entry `/node/profile` gives it the profile, and a test gives it a fixed profile.
  */
-import type { KeyValue, OtlpProfileFunction, OtlpProfileLocation, OtlpProfileSample, OtlpProfileStack, OtlpScope, ProfilesExport } from "./otlp-json.js";
+import type { KeyValue, OtlpProfileSample, OtlpScope, ProfilesExport } from "./otlp-json.js";
+import { ProfileDictionary, randomProfileId, ROOT_FRAME } from "./profile-dictionary.js";
 
 /** A call frame of a node of a CPU profile of V8. The line and the column count from 0. */
 export interface CpuProfileCallFrame {
@@ -62,53 +64,15 @@ export interface CpuProfileOptions {
   readonly profileId?: string;
 }
 
-/** The name of the frame at the top of each path of a CPU profile of V8 */
-const ROOT_FRAME = "(root)";
-
 /** The name of the frame of a sample off the CPU */
 const IDLE_FRAME = "(idle)";
-
-/** The name of a function with no name */
-const ANONYMOUS = "(anonymous)";
-
-/** 16 random bytes in base64: the default id of a profile */
-function randomProfileId(): string {
-  const bytes = new Uint8Array(16);
-  globalThis.crypto.getRandomValues(bytes);
-  return btoa(String.fromCharCode(...bytes));
-}
-
-/** A table that gives each new key the next index, from 1. Index 0 is the zero value of the table. */
-class Interner<Value> {
-  readonly values: Value[];
-  readonly #indexes = new Map<string, number>();
-
-  constructor(zero: Value) {
-    this.values = [zero];
-  }
-
-  /** The index of `key`, with `make()` as its value when the key is new */
-  index(key: string, make: () => Value): number {
-    let index = this.#indexes.get(key);
-    if (index === undefined) {
-      index = this.values.length;
-      this.values.push(make());
-      this.#indexes.set(key, index);
-    }
-    return index;
-  }
-}
 
 /**
  * The JSON of OTLP profiles for the CPU profile `profile`: one resource, one scope, one profile, and the dictionary
  * of its stacks. A profile with no sample on the CPU gives a profile with no sample.
  */
 export function cpuProfileToOtlp(profile: CpuProfile, options: CpuProfileOptions): ProfilesExport {
-  const strings = new Interner<string>("");
-  const string = (value: string): number => (value === "" ? 0 : strings.index(value, () => value));
-  const functions = new Interner<OtlpProfileFunction>({});
-  const locations = new Interner<OtlpProfileLocation>({});
-  const stacks = new Interner<OtlpProfileStack>({});
+  const dictionary = new ProfileDictionary();
 
   const nodes = new Map<number, CpuProfileNode>();
   const parents = new Map<number, number>();
@@ -116,20 +80,6 @@ export function cpuProfileToOtlp(profile: CpuProfile, options: CpuProfileOptions
     nodes.set(node.id, node);
     for (const child of node.children ?? []) parents.set(child, node.id);
   }
-
-  /** The index of the location of the call frame `frame` */
-  const location = (frame: CpuProfileCallFrame): number => {
-    const name = frame.functionName === "" ? ANONYMOUS : frame.functionName;
-    const line = frame.lineNumber + 1;
-    const column = frame.columnNumber + 1;
-    const functionIndex = functions.index(`${name}\0${frame.url}\0${line}`, () => ({
-      nameStrindex: string(name),
-      systemNameStrindex: string(name),
-      filenameStrindex: string(frame.url),
-      startLine: line,
-    }));
-    return locations.index(`${functionIndex}\0${column}`, () => ({ lines: [{ functionIndex, line, column }] }));
-  };
 
   const stackOfNode = new Map<number, number>();
   /** The index of the stack of the node `id`: the leaf frame first, with no frame `(root)` */
@@ -140,9 +90,9 @@ export function cpuProfileToOtlp(profile: CpuProfile, options: CpuProfileOptions
     for (let at: number | undefined = id; at !== undefined; at = parents.get(at)) {
       const node = nodes.get(at);
       if (node === undefined || node.callFrame.functionName === ROOT_FRAME) continue;
-      locationIndices.push(location(node.callFrame));
+      locationIndices.push(dictionary.location(node.callFrame));
     }
-    const index = stacks.index(locationIndices.join(","), () => ({ locationIndices }));
+    const index = dictionary.stack(locationIndices);
     stackOfNode.set(id, index);
     return index;
   };
@@ -173,7 +123,7 @@ export function cpuProfileToOtlp(profile: CpuProfile, options: CpuProfileOptions
     values: sample.values,
     timestampsUnixNano: sample.times,
   }));
-  const cpuNanoseconds = { typeStrindex: string("cpu"), unitStrindex: string("nanoseconds") };
+  const cpuNanoseconds = dictionary.valueType("cpu", "nanoseconds");
 
   return {
     resourceProfiles: [
@@ -197,14 +147,6 @@ export function cpuProfileToOtlp(profile: CpuProfile, options: CpuProfileOptions
         ],
       },
     ],
-    dictionary: {
-      mappingTable: [{}],
-      locationTable: locations.values,
-      functionTable: functions.values,
-      linkTable: [{}],
-      stringTable: strings.values,
-      attributeTable: [{}],
-      stackTable: stacks.values,
-    },
+    dictionary: dictionary.tables(),
   };
 }
