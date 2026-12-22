@@ -148,7 +148,7 @@ The search of the traces and the query of the names read the rows of the window 
 | `otel_sink.checkpoint.behind` | The pages of the write-ahead log that wait for a copy into the file. It has no value on a SQLite with no checkpoint mode `NOOP` (3.51.0). |
 | `otel_sink.prune.holds` | The holds of the prunes for the worker of checkpoints, by the attribute `otel_sink.prune.hold.end`: `none`, `caught-up`, `rounds`, `limit` or `abort` |
 | `otel_sink.prune.hold.time` | The sum of the times of the holds of the prunes, in seconds |
-| `otel_sink.shape.losses` | The measures of the shape with the state `loss` in the record of the daily checks |
+| `otel_sink.shape.losses` | The measures of the shape that fail the gate in the record of the daily checks: the state `loss`, and each quiet measure of a service that stopped its traces |
 | `otel_sink.shape.retired` | The retired services that the gate of the shape skips. Refer to [Retire a service](#retire-a-service). |
 | `otel_sink.shape.age` | The time from the end of the window of the newest daily check, in seconds. It has no value before the first check. |
 
@@ -516,6 +516,7 @@ type TraceShapeAnswer = {
 - **The measures of a gate.** `TRACE_SHAPE_MEASURES` gives each measure with the direction of its gain (`higher` or `lower`) and the least change that matters. `traceShapeReadings(shape)` gives one row for each service and each measure. A record of these rows over time is the input of a ratchet: each measure can only get better.
 - **The ratchet.** `traceShapeRatchet(runs)` reads a record of runs, each with its time and its readings. It gives the `ratchet` of `@mark1russell7/rigor-statistics` for each measure of each service, with the direction and the margin of the measure. The level of a measure moves only in the direction of its gain. A reading that is worse than the level beyond the noise and the margin is a loss.
 - **The losses.** `traceShapeLosses(verdicts)` gives the losses: the gate fails when the list is not empty. A record with fewer than 5 runs of a measure has the state `too-few`, which is not a loss.
+- **The quiet measures.** A service that stops its traces gives no reading, so its level cannot fall. Each verdict thus counts the silence of its measure. `silentRuns` is the count of the runs after the newest reading, and `longestGap` is the longest silence of the record before it. `quiet` is true when `silentRuns` is more than `longestGap`, and a quiet measure is a loss. A measure with the state `too-few` is not quiet. To stop a service on purpose, refer to [Retire a service](#retire-a-service).
 - **The limit.** The parameter `limit` is the most services, in the order of their names. The totals count each trace one time, also when it has spans of a service past the limit.
 - **The cost.** SQLite reads the spans of the window through the index on the time, and the spans of each trace through the index on the trace. The four queries read one snapshot. The time of a query grows with the count of the spans in the window.
 
