@@ -209,6 +209,12 @@ describe("the module graph of each entry", () => {
     expect(runtimePackages("src/error-record.ts")).toEqual(["@mark1russell7/text", "@mark1russell7/text/redact", "@opentelemetry/api"]);
   });
 
+  it("@mark1russell7/otel-ts/error-kind imports the API only, and /node/context does not load it", () => {
+    // Each shared library puts a kind on its errors with this entry, so it must cost no package
+    expect(runtimePackages("src/error-kind.ts")).toEqual(["@opentelemetry/api"]);
+    expect(runtimeFiles("src/node-context.ts")).not.toContain("error-kind.ts");
+  });
+
   it("@mark1russell7/otel-ts/error-view imports the same packages as /error, and no framework", () => {
     // Each front end uses the view, so it must not bring a framework or an SDK
     expect(runtimePackages("src/error-view.ts")).toEqual(["@mark1russell7/text", "@mark1russell7/text/redact", "@opentelemetry/api"]);
@@ -285,6 +291,7 @@ describe("the module graph of each entry", () => {
       "./lag": { types: "./dist/lag.d.ts", import: "./dist/lag.js", default: "./dist/lag.js" },
       "./pull": { types: "./dist/pull.d.ts", import: "./dist/pull.js", default: "./dist/pull.js" },
       "./error": { types: "./dist/error-record.d.ts", import: "./dist/error-record.js", default: "./dist/error-record.js" },
+      "./error-kind": { types: "./dist/error-kind.d.ts", import: "./dist/error-kind.js", default: "./dist/error-kind.js" },
       "./error-view": { types: "./dist/error-view.d.ts", import: "./dist/error-view.js", default: "./dist/error-view.js" },
       "./trace-words": { types: "./dist/trace-words.d.ts", import: "./dist/trace-words.js", default: "./dist/trace-words.js" },
       "./call-trace": { types: "./dist/call-trace.d.ts", import: "./dist/call-trace.js", default: "./dist/call-trace.js" },

@@ -36,7 +36,8 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   button "Load older records" (or "Load older traces") under the list. It reads the next page from the routes
   `logs/page` and `traces/page` of the sink, by the cursor of the page before. A page of the logs view has 1,000
   records (`LOG_PAGE_SIZE`). A query function with no page routes gets the old routes `logs` and `traces`: the newest
-  1,000 records or 100 traces, with no count.
+  1,000 records or 100 traces, with no count. The LogQL mode has the same count and button for a log query, with 500
+  records on a page. A sink with no pages of LogQL gives the newest 500 records.
 - the virtual list of the logs view and of the trace search: the page has only the lines near the scroll place, so a
   range of 50,000 records stays fast. The list is a scroll box. Near its end, it loads the next page with no click.
   After a failed load, only the button tries again. With "Oldest first", only the button loads older records.
@@ -61,6 +62,11 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   the time of the event. A span opens its details: its times, its ids, its status message and its scope. The details also show its
   context keys, its attributes, its resource, its events, its links and its log records. A log record of a span opens
   its own details.
+- the stitched trace. Some work continues in another trace: a call with a junction of `@mark1russell7/otel-ts/spans`, a
+  batch or a job of a queue. The span of the caller then has a button that shows that trace in place, on the same time axis.
+  The switch "Stitched" shows each such trace, and "Split" shows only the open trace. A trace that the reader does not
+  see shows as a closed call. The button "Caller" goes from a trace to the span that started it. The view reads the
+  route `trace/stitched` at the first expand. The route needs an otel-sink later than 0.5.0.
 - the person menu of the traces view: it shows when the traces carry persons (`endusers` of the sink). A pick keeps the
   traces of one person, for example the errors of one reader. A reader whose answers carry no persons sees no menu.
 - the saved view "TraceQL" of the traces view: one query box for the route `traceql` of the sink, with example queries.
@@ -90,7 +96,8 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   the query. Under the series are the newest 20 points of each metric that the query reads, for at most 3 metrics. They
   come from the route `points`. A point opens its details: its value, its buckets when it is a histogram, its scope, its
   attributes and its resource.
-- the profiles view: the flame graph of the CPU profiles of the time range and the service, from the route `flame`. The
+- the profiles view: the flame graph of the profiles of the time range and the service, from the route `flame`. A switch
+  selects the kind: CPU, Allocations (`alloc_space`) or Heap in use (`inuse_space`), with bytes as `1.50 MiB`. The
   root is at the top, and the width of each function is in proportion to its total. A click, Enter or Space on a
   function fills the width with it, and "Show all" goes back. The tooltip shows its file and its total and self values.
   Below the graph, the view lists the spans that ran during the profiles of that function, from the route
@@ -131,6 +138,11 @@ The details show the full record of otel-sink 0.4.10 and later:
 A record from a sink before 0.4.10 has no resource, no scope, no events and no links. The views do not show these
 parts for such a record.
 
+A sink can be older than a route. The query function then gives an error with the code `SINK_TOO_OLD`, as the
+procedures of the sink do. The tab shows a plain state in place of the problem: its name, the version of the sink
+that it needs, and the two commands of the upgrade. The version comes from the field `needs` of the error, from its
+attribute `sink.version.needed`, or from its message.
+
 ## Links between the signals
 
 One click goes from a record of one signal to the records of another signal. The page then shows the tab, the
@@ -144,6 +156,7 @@ service and the absolute time range of the link.
 | a span | its logs | "Logs" in the details of the span | trace id, service and time |
 | a span | metrics, profiles | "Metrics" and "Profiles" in the details of the span | service and time |
 | a log record | metrics, profiles | "Metrics" and "Profiles" in the details of the record | service and time |
+| a metric point | its trace | a mark on the chart | the exemplar: its trace id and span id |
 | a series | traces, logs | "Traces" and "Logs" on the line of the series | service, near the largest value |
 | profiles | the other signals | the tabs | service and time range |
 | a function of a flame graph | traces | a span in the list below the graph | service and the time of the profiles |
@@ -153,11 +166,9 @@ is longer. The service of a series is its label `service`, `service_name`, `serv
 of the page. The logs of a span use the LogQL query `{service="<service>"} | trace_id="<trace id>"`. This query needs an
 otel-sink that reads the label `trace_id` as the trace id of a record.
 
-These links do not work yet:
-
-- a metric point to its exact trace (an exemplar): the PromQL answer of the sink has no exemplars.
-- a span to its exact profile samples, and back: the profiles in the sink have no span id on a sample. The list of the
-  spans of a function gives the spans by time only.
+The marks need the route `/api/exemplars` of the sink and a sender that records exemplars. One link does not work yet: a
+span to its exact profile samples, and back. The profiles in the sink have no span id on a sample. The list of the
+spans of a function gives the spans by time only.
 
 The root entry has the map of the links (`CORRELATIONS`) and the functions that give each link as a `ViewLink`.
 
@@ -266,6 +277,11 @@ The panel types have the ids of the panel types of Grafana:
 - `logs` shows the records of a LogQL log query, `traces` the traces of a search, and `flamegraph` the CPU profiles of
   the time range. `text` shows a small part of Markdown as text, never as HTML. A link goes only to an `http`, `https`,
   `/` or `#` address.
+- `alertlist` shows the alerts of the sink (the route `alerts`) with the word of each state. The option `show` keeps
+  the firing ones, the active ones (firing and pending) or all of them.
+- `dashlist` shows the dashboards of the page. A sink has no dashboards, so the page gives them in the option
+  `dashboards` of `mount`: `{ list(call), folders(call), open(uid) }`. The manager gives its store. With no list, the
+  panel tells that the page gives none.
 
 The root entry has the catalog of the panel types (`PANEL_TYPES`). Each record has a name, the data that it reads, the
 JSON Schema of its options and its default options. A color of a status level always shows with its word: OK, Warning
@@ -327,8 +343,9 @@ editor with no React: `transformFrames`, `readTransformations`, `fieldConfigOf`,
 
 The query function of a dashboard gets a third argument: `{ traceparent, panel }`. Each call of a panel has its own
 W3C `traceparent`. Send it as the header `traceparent`, so the sink and the page join one trace. The option
-`traceparent` gives the context of each call, for example a child of the span of the page. Without it, each call starts
-a new trace. A failed read shows as a record with the problem, the route and the trace id of the call. The option
+`traceparent` gives the parent of each call, for example the span of the page. Without it, the parent is the active span
+of the page. With no active span, each call starts a new trace. With an SDK, the `traceparent` of a call is the context
+of its own span (the part "Telemetry"). A failed read shows as a record with the problem, the route and the trace id of the call. The option
 `onFailure` gets each record, so the page can log it with its trace.
 
 The auto refresh (`refreshMs`) does not refresh while a panel loads. It pauses while the page is hidden, and it
@@ -628,16 +645,20 @@ register no SDK, context manager or propagator. The page starts the SDK, for exa
 | Signal | Name | When |
 | --- | --- | --- |
 | Span, CLIENT | `sink <route>` | Each query, with `db.system.name` `otel-sink`, `db.operation.name` and `db.query.text` |
-| Histogram | `db.client.operation.duration` | Each query, in seconds, with `error.type` for a failed query |
+| Span, CLIENT | `dashboard-store <operation>` | Each call of the store of the dashboards, with `db.system.name` `dashboard-store` |
+| Histogram | `db.client.operation.duration` | Each query and each call of the store, in seconds, with `error.type` for a failure |
 | Span | `draw <panel>` | Each load of a panel, until React shows its data or its problem |
+| Span | `draw dashboard panel` | Each load of a panel of a dashboard, with `otel_sink_ui.dashboard.panel` (its id) and `otel_sink_ui.dashboard.panel_type` |
 | Span | `open trace` | Each open of a trace from a log record, a span link or a list |
 | Span | `change tab`, `reload` | Each change of the tab and each reload |
-| Log record, ERROR | the message of the error | Each failed query, and each answer that a panel cannot read |
+| Span | `refresh dashboard`, `edit panel`, `pick variable` | Each of these actions of a person on a dashboard |
+| Log record, ERROR | the message of the error | Each failed query or call of the store, each answer that a panel cannot read, and each draw of a panel of a dashboard that throws |
 
 The query function of the page runs in the span of its query. Thus the span of a traced fetch of the page is a child
 of that span. The queries of a panel are children of its draw. A failed read gives one error record of
 `@mark1russell7/otel-ts/error`, with the trace id and the span id of the failed span. A failed query and the failed
-draw of its panel give one record, not two.
+draw of its panel give one record, not two. The query that loads the options of a variable has the name of the variable
+in `otel_sink_ui.dashboard.variable`.
 
 The scope of each signal is `@mark1russell7/otel-sink-ui`. The bundle has its own copy of `@opentelemetry/api`. That
 copy finds the providers of the page if the API of the page has the same major version and a minor version that is

@@ -74,6 +74,34 @@ const flag = (name: string, grafana: string, on: string, off: string): OptionMap
   back: (options) => (options[grafana] === on ? true : options[grafana] === off ? false : undefined),
 });
 
+/** The option `show` of an alert list as the state filter of Grafana. Grafana keeps an error and a missing value with the firing states. */
+const ALERT_STATE_FILTER: OptionMap = {
+  name: "show",
+  out: (value) => ["stateFilter", { firing: true, error: true, noData: true, pending: value !== "firing", normal: value === "all" }],
+  back: (options) => {
+    const filter = options["stateFilter"];
+    return isRecord(filter) ? (filter["normal"] === true || filter["inactive"] === true ? "all" : filter["pending"] === true ? "active" : "firing") : undefined;
+  },
+};
+
+/** The orders of the alert list of Grafana: 1 and 2 by the title, 3 by the importance, 4 and 5 by the time */
+const ALERT_SORT: Readonly<Record<string, number>> = { name: 1, severity: 3, newest: 5 };
+const ALERT_SORT_ORDER: OptionMap = {
+  name: "order",
+  out: (value) => ["sortOrder", ALERT_SORT[String(value)] ?? 3],
+  back: (options) => Object.keys(ALERT_SORT).find((order) => ALERT_SORT[order] === options["sortOrder"]),
+};
+
+/**
+ * The option `starred` of a dashboard list. Grafana shows the starred dashboards and the dashboards of the search as two
+ * lists, each with its own switch. Thus only the list of the starred ones, with no list of the search, is `starred`.
+ */
+const STARRED_ONLY: OptionMap = {
+  name: "starred",
+  out: (value) => ["showStarred", value === true],
+  back: (options) => (options["showStarred"] === true && options["showSearch"] !== true ? true : undefined),
+};
+
 /** The renamed options of each panel type */
 const OPTION_MAPS: Partial<Readonly<Record<PanelTypeId, readonly OptionMap[]>>> = {
   barchart: [flag("stacked", "stacking", "normal", "none")],
@@ -82,6 +110,8 @@ const OPTION_MAPS: Partial<Readonly<Record<PanelTypeId, readonly OptionMap[]>>> 
   piechart: [flag("donut", "pieType", "donut", "pie")],
   histogram: [renamed("bins", "bucketCount")],
   logs: [renamed("wrap", "wrapLogMessage"), renamed("time", "showTime")],
+  alertlist: [renamed("limit", "maxItems"), renamed("name", "alertName"), ALERT_STATE_FILTER, ALERT_SORT_ORDER],
+  dashlist: [renamed("limit", "maxItems"), renamed("search", "query"), STARRED_ONLY, renamed("folder", "folderUID")],
 };
 
 /** The result of an import */
@@ -516,6 +546,8 @@ const panelToGrafana = (panel: DashboardPanel, id: number): Record<string, unkno
       options[name] = out;
     }
   }
+  // Grafana shows the list of the starred dashboards when a panel has no switch, so the export writes the two switches.
+  if (panel.type === "dashlist") Object.assign(options, { showStarred: options["showStarred"] === true, showSearch: options["showStarred"] !== true });
   const kind = panelSourceKind(panel);
   const out: Record<string, unknown> = {
     id,
@@ -532,7 +564,7 @@ const panelToGrafana = (panel: DashboardPanel, id: number): Record<string, unkno
     else if (panel.query !== undefined) out["targets"] = [{ refId: "A", datasource: source, expr: panel.query.text, ...(record.data === "logs" && typeof panel.options["limit"] === "number" ? { maxLines: panel.options["limit"] } : {}) }];
   }
   if (panel.fieldConfig !== undefined) out["fieldConfig"] = { defaults: { ...defaults, ...panel.fieldConfig.defaults }, overrides: panel.fieldConfig.overrides };
-  else if (record.data !== "none" && record.data !== "logs") out["fieldConfig"] = { defaults, overrides: [] };
+  else if (record.data === "series" || record.data === "traces" || record.data === "flame") out["fieldConfig"] = { defaults, overrides: [] };
   if (panel.transformations !== undefined && panel.transformations.length > 0) out["transformations"] = panel.transformations;
   out["options"] = options;
   if (panel.libraryPanel !== undefined) out["libraryPanel"] = { uid: panel.libraryPanel.uid, name: panel.libraryPanel.name };

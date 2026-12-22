@@ -9,6 +9,7 @@ import { NOTE_KIND } from "./chart-events.ts";
 import { attributeText, type LogRow, type Resource, type Scope, type SeriesRow, type ServiceRow, type SinkParams, type SinkQuery, type SinkRoute } from "./model.ts";
 import { sampleAlertEvents, sampleAlerts } from "./sample-alerts.ts";
 import { sampleExemplars, sampleMetricNames, samplePoints, samplePromql, sampleSeries } from "./sample-metrics.ts";
+import { linksInto, sampleReceipt, sampleStitched, sampleStub, type SampleCall } from "./sample-junctions.ts";
 import { sampleFlame, sampleFlameSpans } from "./sample-profiles.ts";
 import { nameMatches, numberParam, SAMPLE_SERVICES, sampleWindow, scannerOf, seriesAnswer, traceRowOf, type SampleProblem } from "./sample-parts.ts";
 import { sampleTraceql } from "./sample-traceql.ts";
@@ -106,6 +107,12 @@ const traceIdOf = (k: number): string => hex(0x5eed0000 + k, 32);
 /** The span id of span `n` of sample trace `k` */
 const spanIdOf = (k: number, n: number): string => hex(0xabc00000 + k * 16 + n, 16);
 
+/** This function gives the junction of sample trace `k`, when its request starts a receipt job. One of 11 young requests does. */
+const callOf = (k: number): SampleCall | undefined =>
+  k >= 0 && k % 11 === 4 && k * 18_000 < OLD_MS
+    ? { stub: { traceId: traceIdOf(k), spanId: spanIdOf(k, 6) }, root: { traceId: hex(0x0ece0000 + k, 32), spanId: hex(0x0ece0000 + k * 16, 16) } }
+    : undefined;
+
 /** This function gives the trace and the root span of the sample request nearest to a time: one starts each 18 seconds. */
 const sampleRequestAt = (nowMs: number, timeMs: number): { readonly traceId: string; readonly spanId: string } => {
   const k = Math.min(TRACES - 1, Math.max(0, Math.round((nowMs - 400 - timeMs) / 18_000)));
@@ -137,7 +144,7 @@ const sampleLinks = (k: number, n: number): SpanLink[] => {
 };
 /**
  * This function gives the spans of sample trace `k`: the gateway, then checkout with a database call, then inventory
- * with a cache call. Each eleventh trace fails in inventory.
+ * with a cache call. Each eleventh trace fails in inventory. Some requests start a receipt job in its own trace.
  */
 export const sampleSpans = (nowMs: number, k: number): SpanRow[] => {
   const traceId = traceIdOf(k);
@@ -167,6 +174,7 @@ export const sampleSpans = (nowMs: number, k: number): SpanRow[] => {
     events: old ? [] : sampleEvents(n, t0 + start, duration, status === 2),
     links: old ? [] : sampleLinks(k, n),
   });
+  const call = callOf(k);
   return [
     span(0, null, "gateway", ROOTS[k % 3] ?? "GET /api/cart", 2, 0, total, failed ? 2 : 0),
     span(1, 0, "checkout", "cart.load", 2, 3, inner),
@@ -174,6 +182,7 @@ export const sampleSpans = (nowMs: number, k: number): SpanRow[] => {
     span(3, 1, "inventory", "stock.read", 2, 5 + inner * 0.45, inner * 0.45, failed ? 2 : 0),
     span(4, 3, "inventory", "redis GET", 3, 6 + inner * 0.45, 2),
     span(5, 0, "gateway", "render", 1, total - 4, 3),
+    ...(call === undefined ? [] : [sampleStub(span(6, 1, "checkout", "start receipt", 4, inner, 1), call)]),
   ];
 };
 
@@ -188,13 +197,34 @@ const sampleEvents = (n: number, startMs: number, durationMs: number, failed: bo
     : []),
 ];
 
+/** This function gives the stub of sample trace `k`, or undefined for a request with no receipt job. */
+const stubOf = (nowMs: number, k: number): { readonly span: SpanRow; readonly call: SampleCall } | undefined => {
+  const call = callOf(k);
+  const span = call === undefined ? undefined : sampleSpans(nowMs, k).find((s) => s.spanId === call.stub.spanId);
+  return call === undefined || span === undefined ? undefined : { span, call };
+};
+
 /** This function gives the links into sample trace `k` from the spans of the sample traces, as the route `trace` gives them. */
 const sampleLinkedBy = (nowMs: number, k: number): LinkedBy[] => {
   const id = traceIdOf(k);
-  // A link of the sample goes at most one trace back: only traces k - 1 and k can link into trace k.
-  return [k - 1, k]
-    .filter((j) => j >= 0 && j < TRACES)
-    .flatMap((j) => sampleSpans(nowMs, j).flatMap((s) => s.links.filter((l) => l.traceId === id).map((l) => ({ traceId: s.traceId, spanId: s.spanId, linkedSpanId: l.spanId, attributes: l.attributes }))));
+  const stub = stubOf(nowMs, k);
+  // A link of the sample goes at most one trace back: only traces k - 1 and k can link into trace k. The receipt of the request links to it too.
+  return [
+    ...[k - 1, k].filter((j) => j >= 0 && j < TRACES).flatMap((j) => linksInto(sampleSpans(nowMs, j), id)),
+    ...(stub === undefined ? [] : linksInto(sampleReceipt(stub.span, stub.call), id)),
+  ];
+};
+
+/** This function gives the answer of the route `trace` for a trace id: a sample request, a receipt job or no spans. */
+const sampleDetail = (nowMs: number, id: string, logs: readonly LogRow[]): TraceDetail => {
+  const of = logs.filter((r) => r.traceId === id).sort((a, b) => a.timeMs - b.timeMs);
+  const all = Array.from({ length: TRACES }, (_, k) => k);
+  const k = all.find((j) => traceIdOf(j) === id);
+  if (k !== undefined) return { spans: sampleSpans(nowMs, k), logs: of, linkedBy: sampleLinkedBy(nowMs, k) };
+  const job = all.find((j) => callOf(j)?.root.traceId === id);
+  const stub = job === undefined ? undefined : stubOf(nowMs, job);
+  if (stub === undefined) return { spans: [], logs: of, linkedBy: [] };
+  return { spans: sampleReceipt(stub.span, stub.call), logs: of, linkedBy: linksInto([stub.span], id) };
 };
 
 /** This function gives the sample traces of the hour before `nowMs`, newest first, as the route `traces` gives them. */
@@ -309,15 +339,8 @@ export const sampleQuery = (nowMs: number): SinkQuery => {
     if (route === "traces") return searchTraces(nowMs, traces, params).slice(0, numberParam(params, "limit") ?? 100);
     if (route === "traces/page") return samplePage(searchTraces(nowMs, traces, params), "traces", params);
     if (route === "logs/page") return samplePage(filterLogs(nowMs, logs, params), "logs", params);
-    if (route === "trace") {
-      const id = String(params["id"] ?? "").toLowerCase();
-      const k = traces.findIndex((t) => t.traceId === id);
-      return {
-        spans: k < 0 ? [] : sampleSpans(nowMs, k),
-        logs: logs.filter((r) => r.traceId === id).sort((a, b) => a.timeMs - b.timeMs),
-        linkedBy: k < 0 ? [] : sampleLinkedBy(nowMs, k),
-      } satisfies TraceDetail;
-    }
+    if (route === "trace") return sampleDetail(nowMs, String(params["id"] ?? "").toLowerCase(), logs);
+    if (route === "trace/stitched") return sampleStitched(params, (id) => sampleDetail(nowMs, id, logs));
     if (route === "logql") return sampleLogql(nowMs, logs, params);
     if (route === "traceql") return sampleTraceql(nowMs, traces.map((_, k) => sampleSpans(nowMs, k)), params);
     if (route === "flame") return sampleFlame(params);
@@ -531,7 +554,10 @@ const sampleLogql = (nowMs: number, logs: readonly LogRow[], params: SinkParams)
   const window = sampleWindow(nowMs, params);
   const { since, until, limit, service } = window;
   const match = (r: LogRow): boolean => (service === undefined || r.service === service) && plan.selector(r) && plan.lines.every((line) => line(r.body)) && plan.labels.every((label) => label(r));
-  if (plan.metric === null) return { kind: "logs", records: logs.filter((r) => r.timeMs >= since && r.timeMs <= until && match(r)).slice(0, limit) };
+  if (plan.metric === null) {
+    const all = logs.filter((r) => r.timeMs >= since && r.timeMs <= until && match(r));
+    return { kind: "logs", ...(params["pages"] === "true" ? samplePage(all, "records", params) : { records: all.slice(0, limit) }) };
+  }
   const { rangeMs, byService } = plan.metric;
   const matched = logs.filter(match);
   const groups = byService ? [...new Set(matched.map((r) => r.service))].sort() : [undefined];

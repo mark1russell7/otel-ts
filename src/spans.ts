@@ -48,12 +48,15 @@ import {
   ATTR_SERVER_PORT,
   ATTR_URL_FULL,
   ATTR_MESSAGING_OPERATION_TYPE,
-  ERROR_TYPE_VALUE_OTHER,
   HTTP_REQUEST_METHOD_VALUE_OTHER,
   MESSAGING_OPERATION_TYPE_VALUE_PROCESS,
 } from "./semconv.js";
+import { failSpan } from "./error-kind.js";
 import { runInSpan } from "./span-run.js";
+import { formatTraceparent, parseTraceparent } from "./traceparent.js";
 import type { IncomingTrust } from "./incoming-context.js";
+
+export { parseTraceparent } from "./traceparent.js";
 
 /** The name of the default tracer of this entry */
 const TRACER_NAME = "@mark1russell7/otel-ts";
@@ -65,34 +68,6 @@ const TRACER_NAME = "@mark1russell7/otel-ts";
  * link.
  */
 export type LinkSource = string | SpanContext | Link;
-
-/** The form of version `00` of a W3C `traceparent`. A later version can add fields after the flags. */
-const TRACEPARENT = /^([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})(-.*)?$/;
-
-/**
- * The remote span context of a W3C `traceparent`, or undefined when the value is not valid. The version `ff` is not
- * valid, and the version `00` has no more fields. A trace id or a span id of only zeros is not valid.
- */
-export function parseTraceparent(value: string): SpanContext | undefined {
-  // Lower case only, as the W3C propagator of `@opentelemetry/core` reads it
-  const match = TRACEPARENT.exec(value.trim());
-  if (!match) return undefined;
-  const [, version, traceId, spanId, flags, rest] = match;
-  if (version === "ff" || (version === "00" && rest !== undefined)) return undefined;
-  const spanContext: SpanContext = {
-    traceId: traceId as string,
-    spanId: spanId as string,
-    traceFlags: Number.parseInt(flags as string, 16),
-    isRemote: true,
-  };
-  return isSpanContextValid(spanContext) ? spanContext : undefined;
-}
-
-/** The W3C `traceparent` of version `00` of a span context */
-function formatTraceparent(spanContext: SpanContext): string {
-  const flags = (spanContext.traceFlags & 0xff).toString(16).padStart(2, "0");
-  return `00-${spanContext.traceId}-${spanContext.spanId}-${flags}`;
-}
 
 /**
  * The trace of the active span as a W3C `traceparent`, or undefined when no valid span is active. A queue stores it
@@ -554,7 +529,8 @@ function requestAttributes(method: string, url: URL | undefined): Attributes {
  * This function runs a fetch in a CLIENT span with the HTTP names of the semantic conventions: `http.request.method`,
  * `server.address`, `server.port`, `url.full` (with no secrets) and `http.response.status_code`. The span name is the
  * method, or `HTTP` for a method that the conventions do not know. The span ends when the response headers arrive. A status of 400 or more, or an error of the fetch, sets the
- * status of the span to ERROR and `error.type`. An error passes through.
+ * status of the span to ERROR and `error.type`: the status code, or the kind of the error (the entry `/error-kind`),
+ * for example `unavailable` for a connection that the server refused. An error passes through.
  *
  * The request gets `traceparent` only when `propagateTo` permits its host, and `baggage` only on an internal call
  * (`withInternalCall` of `/context`) through the propagator of otel-ts. The fetch runs with the tracing of the
@@ -595,9 +571,7 @@ export async function tracedFetch(input: string | URL | Request, init?: RequestI
     }
     return response;
   } catch (error) {
-    span.setAttribute(ATTR_ERROR_TYPE, error instanceof Error && error.name ? error.name : ERROR_TYPE_VALUE_OTHER);
-    span.recordException(error instanceof Error ? error : String(error));
-    span.setStatus({ code: SpanStatusCode.ERROR, ...(error instanceof Error ? { message: error.message } : {}) });
+    failSpan(span, error);
     throw error;
   } finally {
     span.end();

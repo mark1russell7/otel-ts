@@ -6,9 +6,10 @@
 import type { GrafanaTheme2 } from "@grafana/data";
 import { Button, Combobox, Input, MultiCombobox, RadioButtonGroup } from "@grafana/ui";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { variableFailure, type DashboardQuery, type VariableFailure } from "./dashboard.ts";
+import { variableFailure, type DashboardQuery, type QueryCall, type VariableFailure } from "./dashboard.ts";
 import { problemOf, type TimeRange } from "./model.ts";
 import { colorsOf } from "./shared.ts";
+import { ATTR_DASHBOARD_VARIABLE, pageContext, tracedCall, userAction } from "./telemetry.ts";
 import {
   ALL,
   dependents,
@@ -38,7 +39,7 @@ export interface VariableStateOptions {
   readonly search?: string | undefined;
   /** This function gets the search part of the link with the `var-<name>` key of each value, after each change. */
   readonly onSearch?: ((search: string) => void) | undefined;
-  readonly traceparent: () => string;
+  readonly traceparent: (() => string) | undefined;
   readonly now: () => number;
   readonly onFailure?: ((failure: VariableFailure) => void) | undefined;
 }
@@ -99,13 +100,18 @@ export const useVariableState = (options: VariableStateOptions): VariableStateHo
         const errors: Record<string, string> = {};
         const load: OptionsLoad = async (variable, request) => {
           const { query, traceparent, now, onFailure } = latest.current;
-          const call = { traceparent: traceparent(), panel: "$" + variable.name };
-          try {
-            return optionsOfAnswer(await query(request.route, request.params, call), request.label, variable.regex, variable.sort);
-          } catch (error) {
-            onFailure?.(variableFailure(variable.name, request.route, call, error, now()));
-            throw error;
-          }
+          return tracedCall(
+            { operation: request.route, text: request.params["query"], from: pageContext(traceparent), attributes: { [ATTR_DASHBOARD_VARIABLE]: variable.name } },
+            async ({ traceparent: sent }) => {
+              const call: QueryCall = { traceparent: sent, panel: "$" + variable.name };
+              try {
+                return optionsOfAnswer(await query(request.route, request.params, call), request.label, variable.regex, variable.sort);
+              } catch (error) {
+                onFailure?.(variableFailure(variable.name, request.route, call, error, now()));
+                throw error;
+              }
+            },
+          );
         };
         const next = await resolveVariables(vars, stateRef.current, names, latest.current.range, load, (variable, error) => {
           errors[variable.name] = problemOf(error);
@@ -156,6 +162,7 @@ export const useVariableState = (options: VariableStateOptions): VariableStateHo
 
   const pick = useCallback(
     (name: string, value: VariableValue): void => {
+      userAction("pick variable", { [ATTR_DASHBOARD_VARIABLE]: name });
       const current = stateRef.current;
       commit({ ...current, values: { ...current.values, [name]: value } });
       run(dependents(variablesRef.current, name));

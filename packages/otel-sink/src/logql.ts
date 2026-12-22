@@ -7,6 +7,7 @@
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { parser } from "@grafana/lezer-logql";
 import type { RE2JS } from "re2js";
+import { logCursorProblems, logPageOf, type PageWindow } from "./pages.ts";
 import type { LogView, Window } from "./query.ts";
 import { windowProblems } from "./query.ts";
 import { readTransaction } from "@mark1russell7/sqlite";
@@ -73,8 +74,13 @@ export interface LogqlPlan {
 }
 
 /** The window of a LogQL query: the window of the other queries, the query and the step of a metric query */
-export interface LogqlWindow extends Window {
+export interface LogqlWindow extends Window, PageWindow {
   readonly query: string;
+  /**
+   * True when the answer of a log query has the count of all the matches and the cursor of the next page. A `cursor`
+   * also gives them. The count reads each record of the window, so the default is false.
+   */
+  readonly pages?: boolean | undefined;
   /** The time between two points of a series, in milliseconds. The default gives approximately 100 points. */
   readonly stepMs?: number | undefined;
 }
@@ -95,6 +101,10 @@ export interface SeriesView {
 export interface LogqlLogs {
   readonly kind: "logs";
   readonly records: readonly LogView[];
+  /** The count of all the matches of the window on all the pages. Only an answer with pages has it. */
+  readonly total?: number;
+  /** The cursor of the next page, or null on the last page. Only an answer with pages has it. */
+  readonly next?: string | null;
 }
 
 /** The answer of a metric query: the series, in the order of their labels */
@@ -520,7 +530,7 @@ const defaultStep = (window: Window, nowMs: number): number => defaultStepMs(win
 
 /** This function gives the problems of a window of a LogQL query. The receiver answers a window with problems with 400. */
 export const logqlWindowProblems = (window: LogqlWindow, nowMs: number): string[] => {
-  const problems = windowProblems(window);
+  const problems = [...windowProblems(window), ...logCursorProblems(window)];
   if (window.query.trim() === "" || window.query.length > MAX_QUERY) problems.push(`query must be a LogQL query of 1 to ${MAX_QUERY} characters`);
   if (window.stepMs !== undefined) {
     if (!(Number.isSafeInteger(window.stepMs) && window.stepMs >= 1)) problems.push("step must be a whole number of milliseconds from 1");
@@ -533,10 +543,15 @@ export const logqlWindowProblems = (window: LogqlWindow, nowMs: number): string[
 const conditions = (window: Window, plan: LogqlPlan): SqlPart =>
   join([...(window.service === undefined ? [] : [part(" AND service = ?", window.service)]), ...plan.where.map((w) => ({ ...w, sql: ` AND ${w.sql}` }))], "");
 
+/** The condition of the records of a log query: the window, its service and the conditions of the plan */
+const logsFilter = (plan: LogqlPlan, window: Window): SqlPart => {
+  const until = window.untilMs === undefined ? [] : [part(" AND time_ns < ?", nanosOf(window.untilMs))];
+  return join([part("time_ns >= ?", nanosOf(window.sinceMs)), ...until, conditions(window, plan)], "");
+};
+
 /** This function gives the SQL of a log query: the records of the window, the newest first, up to `limit` */
 export const logsSql = (plan: LogqlPlan, window: Window): SqlPart => {
-  const until = window.untilMs === undefined ? [] : [part(" AND time_ns < ?", nanosOf(window.untilMs))];
-  const filters = join([part("time_ns >= ?", nanosOf(window.sinceMs)), ...until, conditions(window, plan)], "");
+  const filters = logsFilter(plan, window);
   return part(`SELECT ${LOG_COLUMNS} FROM ${ALL_LOGS} WHERE ${filters.sql} ORDER BY time_ns DESC LIMIT ?`, ...filters.params, window.limit);
 };
 
@@ -625,13 +640,17 @@ const compareLabels = (a: Record<string, string>, b: Record<string, string>): nu
 
 /**
  * This function runs a LogQL query on the log records of the store. A log query gives the records of the window, the
- * newest first, up to `limit`. A metric query gives at most `limit` series, with a point at each step from `since` to
+ * newest first, up to `limit`. With `pages` or a `cursor`, it gives one page of them. A metric query gives at most `limit` series, with a point at each step from `since` to
  * the end. The end is `until`, or `nowMs` without it. It throws a `LogqlError` for a query that the sink cannot run.
  */
 export const logql = (db: DatabaseSync, window: LogqlWindow, nowMs: number): LogqlAnswer => {
   const plan = compileLogql(window.query);
   addFunctions(db);
   if (plan.metric === null) {
+    if (window.pages === true || window.cursor !== undefined) {
+      const page = logPageOf(db, logsFilter(plan, window), window);
+      return { kind: "logs", records: page.logs, total: page.total, next: page.next };
+    }
     const sql = logsSql(plan, window);
     return { kind: "logs", records: readTransaction(db, () => logsOf(db, db.prepare(sql.sql).all(...sql.params))) };
   }

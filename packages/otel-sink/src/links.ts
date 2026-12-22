@@ -3,6 +3,7 @@
  * and profiles give 12 directed links. Each link is data: its key, its precision and its state. A live link has a
  * function that gives the query of the API for one record. A link can have a fallback key for a record without its key.
  */
+import type { ProfileView } from "./profiles.ts";
 import type { ExemplarView, LogView, PointView, SpanView } from "./query.ts";
 
 /** The signals of OpenTelemetry */
@@ -11,12 +12,12 @@ export const LINK_SIGNALS = ["logs", "metrics", "traces", "profiles"] as const;
 /** One signal of OpenTelemetry */
 export type LinkSignal = (typeof LINK_SIGNALS)[number];
 
-/** The record of each signal in a result of the API. No query of links reads a profile yet. */
+/** The record of each signal in a result of the API */
 export interface RecordOf {
   readonly logs: LogView;
   readonly metrics: PointView;
   readonly traces: SpanView;
-  readonly profiles: never;
+  readonly profiles: ProfileView;
 }
 
 /**
@@ -41,6 +42,8 @@ export interface Link {
   readonly reason: string | null;
   /** The key of a record that does not have the key of the link. That target has the precision `window`. */
   readonly fallback?: "resource and time";
+  /** The exact key that the two signals can also have, and what it waits on. The link goes by its own key until then. */
+  readonly exact?: { readonly key: LinkKey; readonly reason: string };
 }
 
 /**
@@ -49,7 +52,7 @@ export interface Link {
  */
 export const LINK_WINDOW_MS = 60_000;
 
-const NO_PROFILES = "the sink keeps profiles (GET /api/profiles), but no query of links reads them yet";
+const NO_SPAN_ON_SAMPLE = { key: "span id on sample", reason: "the samples of the profiles in the sink have no span id" } as const;
 
 /** The 12 directed links between the 4 signals */
 export const LINKS: readonly Link[] = [
@@ -60,12 +63,12 @@ export const LINKS: readonly Link[] = [
   { from: "metrics", to: "traces", key: "exemplar", precision: "exact", state: "live", reason: null, fallback: "resource and time" },
   { from: "logs", to: "metrics", key: "resource and time", precision: "window", state: "live", reason: null },
   { from: "metrics", to: "logs", key: "resource and time", precision: "window", state: "live", reason: null },
-  { from: "traces", to: "profiles", key: "span id on sample", precision: "exact", state: "missing", reason: NO_PROFILES },
-  { from: "profiles", to: "traces", key: "span id on sample", precision: "exact", state: "missing", reason: NO_PROFILES },
-  { from: "logs", to: "profiles", key: "resource and time", precision: "window", state: "missing", reason: NO_PROFILES },
-  { from: "profiles", to: "logs", key: "resource and time", precision: "window", state: "missing", reason: NO_PROFILES },
-  { from: "metrics", to: "profiles", key: "resource and time", precision: "window", state: "missing", reason: NO_PROFILES },
-  { from: "profiles", to: "metrics", key: "resource and time", precision: "window", state: "missing", reason: NO_PROFILES },
+  { from: "traces", to: "profiles", key: "resource and time", precision: "window", state: "live", reason: null, exact: NO_SPAN_ON_SAMPLE },
+  { from: "profiles", to: "traces", key: "resource and time", precision: "window", state: "live", reason: null, exact: NO_SPAN_ON_SAMPLE },
+  { from: "logs", to: "profiles", key: "resource and time", precision: "window", state: "live", reason: null },
+  { from: "profiles", to: "logs", key: "resource and time", precision: "window", state: "live", reason: null },
+  { from: "metrics", to: "profiles", key: "resource and time", precision: "window", state: "live", reason: null },
+  { from: "profiles", to: "metrics", key: "resource and time", precision: "window", state: "live", reason: null },
 ];
 
 /** The time and the service of a record */
@@ -73,6 +76,10 @@ const placeOf = (signal: LinkSignal, record: RecordOf[LinkSignal]): { readonly s
   if (signal === "traces") {
     const span = record as SpanView;
     return { service: span.service, fromMs: span.startMs, toMs: span.startMs + span.durationMs };
+  }
+  if (signal === "profiles") {
+    const profile = record as ProfileView;
+    return { service: profile.service, fromMs: profile.timeMs, toMs: profile.timeMs + profile.durationMs };
   }
   const at = (record as LogView | PointView).timeMs;
   return { service: (record as LogView | PointView).service, fromMs: at, toMs: at };
@@ -98,11 +105,11 @@ const exemplarOf = (point: PointView): ExemplarView | undefined => {
 };
 
 /** The route of the records of each signal in a window */
-const WINDOW_ROUTES: Readonly<Record<LinkSignal, string | null>> = {
+const WINDOW_ROUTES: Readonly<Record<LinkSignal, string>> = {
   logs: "/api/logs",
   metrics: "/api/points?name=*&",
   traces: "/api/slowest",
-  profiles: null,
+  profiles: "/api/profiles",
 };
 
 /**
@@ -123,7 +130,6 @@ export const linkTarget = <F extends LinkSignal>(link: Link & { readonly from: F
     if (exemplar !== undefined) return `/api/trace?id=${exemplar.traceId}`;
   }
   const route = WINDOW_ROUTES[link.to];
-  if (route === null) return null;
   const query = windowQuery(link.from, record);
   return route.endsWith("&") ? `${route}${query}` : `${route}?${query}`;
 };

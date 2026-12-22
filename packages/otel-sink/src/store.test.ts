@@ -1,12 +1,15 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { logs, metrics, traces, traceId } from "./fixtures.test-util.ts";
 import { logRows, OtlpShapeError, pointRows, spanRows, UNKNOWN_SERVICE, valueOf } from "./otlp.ts";
 import { errors, points, pointWindowProblems, services, slowest, trace, windowProblems } from "./query.ts";
 import { DEFAULT_RETENTION, HARD_LIMIT_BYTES, retentionProblems, type RetentionRules } from "./retention.ts";
-import { FIRST_DELETE_ROWS, HOLD_PAGES, openStore } from "./store.ts";
+import { FIRST_DELETE_ROWS, HOLD_PAGES, MIGRATIONS, openStore } from "./store.ts";
 import { isOwnEndpoint } from "./index.ts";
 import { random, seedOf, seedsFrom } from "@mark1russell7/rigor-generators";
-import { hasNoopCheckpoint, openDatabase } from "@mark1russell7/sqlite";
+import { hasNoopCheckpoint, migrate, openDatabase } from "@mark1russell7/sqlite";
 import fc from "fast-check";
 
 const T0 = Date.UTC(2026, 10, 26, 12);
@@ -501,11 +504,54 @@ describe("the queries", () => {
     const store = filled();
     try {
       expect(services(store.db, window)).toEqual([
-        { service: "api", spans: 2, failed: 1, errorRate: 0.5, slowestMs: 900, lastMs: T0 + 900 },
-        { service: "db", spans: 1, failed: 0, errorRate: 0, slowestMs: 800, lastMs: T0 + 810 },
+        { service: "api", spans: 2, failed: 1, errorRate: 0.5, slowestMs: 900, lastMs: T0 + 900, newestMs: T0 + 900 },
+        { service: "db", spans: 1, failed: 0, errorRate: 0, slowestMs: 800, lastMs: T0 + 810, newestMs: T0 + 810 },
       ]);
     } finally {
       store.close();
+    }
+  });
+
+  it("give the newest record of each service, of each signal and of each window", () => {
+    const store = filled();
+    const newest = () => Object.fromEntries(services(store.db, window).map((row) => [row.service, row.newestMs - T0]));
+    const log = (timeMs: number) => logRows(logs([{ timeMs, severity: 9, body: "late" }], "db"));
+    try {
+      expect(newest()).toEqual({ api: 900, db: 810 });
+      store.insert({ logs: log(T0 + 5000) });
+      expect(newest()).toEqual({ api: 900, db: 5000 });
+      // The service `api` sends only metrics after its last span.
+      store.insert({ points: pointRows(metrics(T0 + 7000)) });
+      expect(newest()).toEqual({ api: 7000, db: 5000 });
+      // An older record that arrives late does not move the time back, and the end of the window does not cut it.
+      store.insert({ logs: log(T0 + 1) });
+      expect(services(store.db, { ...window, untilMs: T0 + 15 }).map((row) => [row.service, row.newestMs - T0])).toEqual([["api", 7000], ["db", 5000]]);
+      // A clock that is ahead gives the time of the insert.
+      store.insert({ logs: log(Date.now() + 10 * 60 * MINUTE) });
+      expect(newest()["db"]).toBeLessThanOrEqual(Date.now() - T0);
+      expect(newest()["db"]).toBeGreaterThan(5000);
+      expect(store.db.prepare("SELECT COUNT(*) AS n FROM service_newest").get()?.["n"]).toBe(2);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("read the newest record of each service in an old store from its spans and its logs", () => {
+    const folder = mkdtempSync(join(tmpdir(), "otel-sink-"));
+    const path = join(folder, "before-newest.db");
+    const step = MIGRATIONS.findIndex((sql) => typeof sql === "string" && sql.includes("CREATE TABLE service_newest"));
+    const old = openDatabase(path, { makeFolder: true });
+    migrate(old, MIGRATIONS.slice(0, step), { name: "otel-sink" });
+    const ns = (ms: number): bigint => BigInt(ms) * 1_000_000n;
+    old.prepare("INSERT INTO spans (trace_id, span_id, service, name, start_ns, end_ns, status, attributes, bytes) VALUES ('t', 's', 'api', 'call', ?, ?, 0, '{}', 100)").run(ns(T0), ns(T0 + 9));
+    old.prepare("INSERT INTO logs (time_ns, service, attributes, bytes) VALUES (?, 'api', '{}', 100)").run(ns(T0 + 50));
+    old.close();
+    const store = openStore(path);
+    try {
+      expect(services(store.db, window).map((row) => [row.service, row.lastMs - T0, row.newestMs - T0])).toEqual([["api", 9, 50]]);
+    } finally {
+      store.close();
+      rmSync(folder, { recursive: true, force: true });
     }
   });
 

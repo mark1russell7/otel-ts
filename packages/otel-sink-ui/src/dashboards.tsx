@@ -17,6 +17,7 @@ import { readDashboard, type Dashboard, type DashboardQuery, type PanelFailure, 
 import { DashboardManager } from "./dashboard-manager.tsx";
 import type { DashboardStore, StoreFailure } from "./dashboard-store.ts";
 import { DashboardView } from "./dashboard-view.tsx";
+import type { DashboardSource } from "./list-panels.ts";
 import { rangeOf, type ThemeMode, type TimeRange } from "./model.ts";
 import { BOX_SIZING, colorsOf } from "./shared.ts";
 
@@ -32,7 +33,7 @@ export interface DashboardMountOptions {
   readonly range?: string | TimeRange | undefined;
   /** The clock of a preset range. The default is `Date.now`. */
   readonly now?: (() => number) | undefined;
-  /** This function gives the `traceparent` of each call, for example a child of the trace of the page. The default is a new trace for each call. */
+  /** This function gives the `traceparent` of the parent of each call, for example the span of the page. The default is the active span of the page, else a new trace for each call. */
   readonly traceparent?: (() => string) | undefined;
   /** This function gets the record of each failed read of a panel and of each failed load of the options of a variable, for example to log it with its trace. */
   readonly onFailure?: ((failure: PanelFailure | VariableFailure) => void) | undefined;
@@ -46,6 +47,8 @@ export interface DashboardMountOptions {
   readonly editing?: boolean | undefined;
   /** True shows only the panels and the rows, with no title bar, for a screen on a wall */
   readonly kiosk?: boolean | undefined;
+  /** The dashboards of the page, for the dashboard list panels. The manager of many dashboards gives its store. */
+  readonly dashboards?: DashboardSource | undefined;
 }
 
 /** The props of the page of a dashboard */
@@ -92,6 +95,7 @@ export const DashboardPage = (props: DashboardPageProps): ReactNode => {
           now={props.now}
           editing={props.editing}
           kiosk={props.kiosk}
+          dashboards={props.dashboards}
         />
       </div>
     </ThemeContext.Provider>
@@ -123,7 +127,7 @@ export interface ManagerMountOptions {
   readonly open?: string | undefined;
   /** The clock of a preset range, of the failure records and of the snapshots. The default is `Date.now`. */
   readonly now?: (() => number) | undefined;
-  /** This function gives the `traceparent` of each call. The default is a new trace for each call. */
+  /** This function gives the `traceparent` of the parent of each call. The default is the active span of the page, else a new trace for each call. */
   readonly traceparent?: (() => string) | undefined;
   /** This function gets the record of each failed call of the store, of a panel or of a variable, for example to log it with its trace. */
   readonly onFailure?: ((failure: StoreFailure | PanelFailure | VariableFailure) => void) | undefined;
@@ -180,6 +184,7 @@ export const mountManager = (element: Element, options: ManagerMountOptions): ((
 export type { DashboardSave, DashboardStore, StoreCall, StoredDashboard, StoreFailure, StoreOperation } from "./dashboard-store.ts";
 export type { DashboardCard, DashboardFolder, LibraryPanel, Playlist, PlaylistItem, Snapshot, SnapshotAnswer } from "./dashboard-manage.ts";
 export { snapshotQuery } from "./dashboard-manage.ts";
+export type { DashboardSource } from "./list-panels.ts";
 export type { Dashboard, DashboardItem, DashboardPanel, DashboardQuery, DashboardRow, PanelFailure, QueryCall, VariableFailure } from "./dashboard.ts";
 export type { AdhocFilter, DashboardVariable, VariableKind, VariableValue } from "./variables.ts";
 export type { PanelTypeId } from "./panel-types.ts";

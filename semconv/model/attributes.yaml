@@ -155,6 +155,27 @@ groups:
         brief: False when a limit of the scan stopped the walk before the end of the window and before the limit of traces.
         examples: [true]
 
+  - id: registry.otel_sink.stitch
+    type: attribute_group
+    display_name: Stitched trace attributes
+    brief: The attributes of the span of the read of a stitched trace of otel-sink.
+    attributes:
+      - id: otel_sink.stitch.traces
+        type: int
+        stability: development
+        brief: The count of the traces in the answer, with the trace of the query.
+        examples: [3]
+      - id: otel_sink.stitch.junctions
+        type: int
+        stability: development
+        brief: The count of the junctions from the traces of the answer.
+        examples: [2]
+      - id: otel_sink.stitch.complete
+        type: boolean
+        stability: development
+        brief: False when a limit of the answer stopped the read before the end of the tree.
+        examples: [true]
+
   - id: registry.otel_sink.alert
     type: attribute_group
     display_name: Alert rule attributes
@@ -301,6 +322,89 @@ groups:
         stability: development
         brief: The limit of the ratchet of a loss. A loss with too few readings has no limit.
         examples: [0.8]
+
+  - id: registry.otel_sink.cardinality
+    type: attribute_group
+    display_name: Series budget attributes
+    brief: The attributes of the budgets of the series of the metrics, on the span of a check of the coverage and on the log record of an overrun.
+    attributes:
+      - id: otel_sink.cardinality.overrun.count
+        type: int
+        stability: development
+        brief: The count of the metrics with more series than their budget.
+        examples: [0]
+      - id: otel_sink.cardinality.metric
+        type: string
+        stability: development
+        brief: The name of the metric of an overrun.
+        examples: ["http.server.request.duration"]
+      - id: otel_sink.cardinality.series
+        type: int
+        stability: development
+        brief: The count of the series of the metric in the window of the check.
+        examples: [1200]
+      - id: otel_sink.cardinality.budget
+        type: int
+        stability: development
+        brief: The most series of the budget.
+        examples: [1000]
+
+  - id: registry.otel_sink.receive
+    type: attribute_group
+    display_name: Receiver attributes
+    brief: The attributes of the metrics of the receiver of otel-sink.
+    attributes:
+      - id: otel_sink.receive.service
+        type: string
+        stability: development
+        brief: The service name of the records of an export.
+        examples: ["api"]
+
+  - id: registry.otel_sink.coverage
+    type: attribute_group
+    display_name: Coverage check attributes
+    brief: The attributes of the span of a check of the coverage of the context keys of otel-sink, of the log record of a broken floor and of the metrics of the floors.
+    attributes:
+      - id: otel_sink.coverage.floor.count
+        type: int
+        stability: development
+        brief: The count of the floors that the check read.
+        examples: [6]
+      - id: otel_sink.coverage.break.count
+        type: int
+        stability: development
+        brief: The count of the floors that do not hold.
+        examples: [0]
+      - id: otel_sink.coverage.service
+        type: string
+        stability: development
+        brief: The service of a floor.
+        examples: ["api"]
+      - id: otel_sink.coverage.signal
+        type: string
+        stability: development
+        brief: The signal of a floor.
+        examples: ["spans", "logs", "metrics"]
+      - id: otel_sink.coverage.key
+        type: string
+        stability: development
+        brief: The key of a floor. It is an attribute key, or trace_id for the trace id of a record.
+        examples: ["enduser.id", "trace_id"]
+      - id: otel_sink.coverage.value
+        type: double
+        stability: development
+        brief: The measured share of the records with the key. A service with no record has no share.
+        examples: [0.5]
+      - id: otel_sink.coverage.limit
+        type: double
+        stability: development
+        brief: The share of the floor.
+        examples: [0.9]
+      - id: otel_sink.coverage.records
+        type: int
+        stability: development
+        brief: The count of the records of the service and the signal in the window of the check.
+        examples: [400]
 
   - id: otel_ts.node.resource
     type: attribute_group

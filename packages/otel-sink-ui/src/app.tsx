@@ -60,6 +60,7 @@ import type { NoteWrite } from "./chart-events.ts";
 import { ChartRangeContext, ChartZoom } from "./zoom.tsx";
 import { VirtualList } from "./virtual-list.tsx";
 import { ROW_ESTIMATE } from "./virtual.ts";
+import { LoadProblem } from "./too-old-view.tsx";
 
 /** The properties of the page */
 export interface AppProps {
@@ -356,7 +357,7 @@ const FilterLogs = ({ query, range, service, theme, reload, fixed, narrow, modeS
                 : ""}
         </span>
       </div>
-      {load.state === "failed" ? <Alert severity="error" title="The logs query failed">{load.problem}</Alert> : null}
+      {load.state === "failed" ? <LoadProblem tab="Logs" title="The logs query failed" load={load} theme={theme} /> : null}
       {tail.state?.problem !== undefined ? <Alert severity="warning" title="The live poll failed. It tries again in 2 s.">{tail.state.problem}</Alert> : null}
       {load.state === "done" && rows.length === 0 && (!live || fixed) ? (
         <EmptyState variant="not-found" message="No log records in this range" hideImage={narrow}>

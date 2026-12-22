@@ -20,7 +20,7 @@ export type SavedView = "search" | "traceql" | "shape" | "service-graph";
 export type ThemeMode = "light" | "dark";
 
 /** The query routes of an otel-sink that the views read */
-export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "exemplars" | "traceql" | "flame" | "flame/spans" | "trace-shape/ratchet" | "service-graph" | "chart-events" | "alerts";
+export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "trace/stitched" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "exemplars" | "traceql" | "flame" | "flame/spans" | "trace-shape/ratchet" | "service-graph" | "chart-events" | "alerts";
 
 /** The parameters of one query: the query string of the route */
 export type SinkParams = Readonly<Record<string, string | number>>;
@@ -418,7 +418,10 @@ export interface QueryFilter {
 }
 
 /** The inputs of a LogQL query. It has the fields of `QueryFilter`. */
-export interface LogqlFilter extends QueryFilter {}
+export interface LogqlFilter extends QueryFilter {
+  /** True when the answer of a log query must have the count of all the matches and the cursor of the next page */
+  readonly pages?: boolean | undefined;
+}
 
 /** This function gives the parameters of the route `logql` for a query. It leaves out each empty filter. */
 export const logqlParams = (filter: LogqlFilter): SinkParams => ({
@@ -428,6 +431,7 @@ export const logqlParams = (filter: LogqlFilter): SinkParams => ({
   limit: filter.limit ?? LOG_LIMIT,
   ...(filter.service === undefined || filter.service === "" ? {} : { service: filter.service }),
   ...(filter.stepMs === undefined ? {} : { step: Math.max(1, Math.round(filter.stepMs)) }),
+  ...(filter.pages === true ? { pages: "true" } : {}),
 });
 
 /** One point of a series of a metric query */
@@ -501,6 +505,24 @@ export const readLogql = (answer: unknown): LogqlResult | undefined => {
   if (kind === "logs") return readLogqlLogs(answer);
   if (kind === "series") return readLogqlSeries(answer);
   return undefined;
+};
+
+/** One page of the answer of a LogQL query. A metric query has no rows: `result` has its series, and the page is the last one. */
+export interface LogqlPage extends Page<LogRow> {
+  /** The answer, or null when the query is empty */
+  readonly result: LogqlResult | null;
+}
+
+/**
+ * This function reads one page of a LogQL query. An empty query gives an empty page with no read. A sink with no pages
+ * of LogQL gives the newest records with no count, and that page is the last one.
+ */
+export const queryLogqlPage = async (query: SinkQuery, filter: LogqlFilter, cursor: string | undefined): Promise<LogqlPage> => {
+  if (filter.query.trim() === "") return { rows: [], total: 0, next: null, result: null };
+  const answer = await query("logql", withCursor(logqlParams({ ...filter, pages: true }), cursor));
+  const result = readLogql(answer);
+  if (result === undefined) throw new Error("The answer of the sink is not a LogQL answer.");
+  return result.kind === "logs" ? { ...readPage(answer, "records", readLog), result } : { rows: [], total: undefined, next: null, result };
 };
 
 /** This function gives the name of a series in the form of LogQL, for example `{service="api"}`. The labels are sorted. */

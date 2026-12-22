@@ -3,7 +3,7 @@
  * at a time. A page starts after a cursor, and its answer gives the cursor of the next page (keyset, not offset). Thus
  * a new record does not move the records of the next page, and each record of the window comes on one page only.
  */
-import type { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { readTransaction } from "@mark1russell7/sqlite";
 import { LOG_COLUMNS, logsOf, tracesOf } from "./tables.ts";
 import { logFilter, logWindowProblems, traceFilter, traceWindowProblems, type LogView, type LogWindow, type TraceView, type TraceWindow } from "./query.ts";
@@ -69,7 +69,7 @@ const spanKeyOf = (cursor: string): SpanKey | undefined => {
 /** This function gives the problems of a window of a page of logs. The receiver answers a window with problems with 400. */
 export const logPageWindowProblems = (window: LogPageWindow): string[] => [
   ...logWindowProblems(window),
-  ...(window.cursor === undefined || logKeyOf(window.cursor) !== undefined ? [] : ["cursor must be the field next of a page of logs"]),
+  ...logCursorProblems(window),
 ];
 
 /** This function gives the problems of a window of a page of traces. The receiver answers a window with problems with 400. */
@@ -87,8 +87,17 @@ const KEYED_LOGS =
  * The filters are the filters of `logs`. The order is the time, then the table, then the row id, so two records with
  * the same time have an order too.
  */
-export const logPage = (db: DatabaseSync, window: LogPageWindow): LogPage => {
-  const filter = logFilter(window);
+export const logPage = (db: DatabaseSync, window: LogPageWindow): LogPage => logPageOf(db, logFilter(window), window);
+
+/** This function gives the problems of a cursor of a page of log records. */
+export const logCursorProblems = (window: PageWindow): string[] =>
+  window.cursor === undefined || logKeyOf(window.cursor) !== undefined ? [] : ["cursor must be the field next of a page of logs"];
+
+/**
+ * This function gives one page of the log records that a condition on the columns of `ALL_LOGS` keeps, and the count of
+ * all the matches. `logPage` uses it for the filters of a window, and `logql` uses it for a log query.
+ */
+export const logPageOf = (db: DatabaseSync, filter: { readonly sql: string; readonly params: readonly SQLInputValue[] }, window: PageWindow & { readonly limit: number }): LogPage => {
   const key = window.cursor === undefined ? undefined : logKeyOf(window.cursor);
   // The bound on time_ns lets SQLite start the index walk at the cursor. The row value gives the exact start.
   const after = key === undefined ? { sql: "", params: [] } : { sql: " AND time_ns <= ? AND (time_ns, tbl, row) < (?, ?, ?)", params: [key.timeNs, key.timeNs, key.table, key.row] };

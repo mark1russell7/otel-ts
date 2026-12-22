@@ -8,6 +8,7 @@ import { positionOf, problemOf, type Page } from "./model.ts";
 import { BROWSER_ZONE, zonedClock, type ZoneChoice } from "./time-zone.ts";
 import { startTail, type Tail, type TailOptions, type TailState } from "./tail.ts";
 import { startDraw, type PanelDraw } from "./telemetry.ts";
+import { tooOldOf, type TooOld } from "./too-old.ts";
 
 /**
  * The colors that the views read from a theme. The theme types of @grafana/data 13.4.0 come from its zod schemas.
@@ -47,14 +48,19 @@ export const useWidth = (): [RefObject<HTMLDivElement | null>, number] => {
   return [ref, width];
 };
 
-/** The state of one query: loading, its data, or its problem */
-export type Load<T> =
-  | { readonly state: "loading" }
-  | { readonly state: "done"; readonly data: T }
-  /** `position` is the position of the problem in a LogQL, PromQL or TraceQL query, when the answer gives it. */
-  | { readonly state: "failed"; readonly problem: string; readonly position: number | undefined };
+/** A load that failed, with its problem */
+export interface FailedLoad {
+  readonly state: "failed";
+  readonly problem: string;
+  /** The position of the problem in a LogQL, PromQL or TraceQL query, when the answer gives it */
+  readonly position: number | undefined;
+  /** The version that the query needs, when the sink is too old for it */
+  readonly tooOld: TooOld | undefined;
+}
 
-/**
+/** The state of one query: loading, its data, or its problem */
+export type Load<T> = { readonly state: "loading" } | { readonly state: "done"; readonly data: T } | FailedLoad;
+
 /**
  * The count of the loads that run. The page reads it to skip an auto refresh while a load runs: a query function has
  * no way to cancel a fetch, so a refresh that starts at each tick would pile up slow loads.
@@ -113,7 +119,7 @@ export const useLoad = <T>(run: () => Promise<T>, keys: readonly unknown[], pane
           return;
         }
         draw.fail(error);
-        settle({ state: "failed", problem: problemOf(error), position: positionOf(error) });
+        settle({ state: "failed", problem: problemOf(error), position: positionOf(error), tooOld: tooOldOf(error) });
       },
     );
     return () => {
@@ -134,9 +140,9 @@ export const useLoad = <T>(run: () => Promise<T>, keys: readonly unknown[], pane
 };
 
 /** The pages of a list: the load of the first page, the rows of the pages so far, and the load of the next page */
-export interface Pages<T> {
+export interface Pages<T, P extends Page<T> = Page<T>> {
   /** The load of the first page */
-  readonly load: Load<Page<T>>;
+  readonly load: Load<P>;
   /** The rows of the first page and of each older page, in their order */
   readonly rows: readonly T[];
   /** The count of all the matches, from the first page, or undefined when the answer has no count */
@@ -162,7 +168,8 @@ interface Older<T> {
  * `run` gives the page after a cursor, or the first page with no cursor. An answer for an old first page is dropped.
  * Each load is a span `draw <panel>`. The load of an older page has `otel_sink_ui.page` `older`.
  */
-export const usePages = <T>(run: (cursor: string | undefined) => Promise<Page<T>>, keys: readonly unknown[], panel: string): Pages<T> => {
+export const usePages = <P extends Page<unknown>>(run: (cursor: string | undefined) => Promise<P>, keys: readonly unknown[], panel: string): Pages<P["rows"][number], P> => {
+  type T = P["rows"][number];
   const load = useLoad(() => run(undefined), keys, panel);
   const [state, setState] = useState<Older<T> | undefined>(undefined);
   const first = load.state === "done" ? load.data : undefined;

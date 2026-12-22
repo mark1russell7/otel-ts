@@ -47,8 +47,8 @@ export interface SpanSpec {
   readonly values?: { readonly [key: string]: string | number | boolean };
   /** More attributes of the resource of the span, after `service.name` */
   readonly resource?: { readonly [key: string]: string };
-  /** The links of the span to other spans, by the numbers of their trace and span */
-  readonly links?: readonly { readonly trace: number; readonly span: number }[];
+  /** The links of the span to other spans, by the numbers of their trace and span, with their attributes */
+  readonly links?: readonly { readonly trace: number; readonly span: number; readonly attributes?: { readonly [key: string]: string } }[];
 }
 
 /** The OTLP value of a string, a number or a boolean. A whole number is an integer. */
@@ -90,7 +90,12 @@ export const traces = (spans: readonly SpanSpec[]): TracesExport => {
               ...Object.entries(span.values ?? {}).map(([key, value]) => ({ key, value: anyValueOf(value) })),
             ],
             status: { code: span.statusCode ?? (span.error === true ? 2 : 0), ...(span.statusMessage === undefined ? {} : { message: span.statusMessage }) },
-            ...(span.links === undefined ? {} : { links: span.links.map((link) => ({ traceId: traceId(link.trace), spanId: spanId(link.span) })) }),
+            ...(span.links === undefined ? {} : { links: span.links.map((link) => ({
+                    traceId: traceId(link.trace),
+                    spanId: spanId(link.span),
+                    ...(link.attributes === undefined ? {} : { attributes: Object.entries(link.attributes).map(([key, value]) => ({ key, value: { stringValue: value } })) }),
+                  })),
+                }),
           })),
         },
       ],
@@ -105,7 +110,9 @@ export interface LogSpec {
   readonly body: string;
   readonly trace?: number;
   readonly eventName?: string;
-  readonly attributes?: { readonly [key: string]: string };
+  readonly attributes?: { readonly [key: string]: string | number | boolean };
+  /** More attributes of the record with their types: an integer, a double or a boolean */
+  readonly values?: { readonly [key: string]: string | number | boolean };
 }
 
 /** This function gives an export of logs of one service. The default service is `api`. */
@@ -121,9 +128,9 @@ export const logs = (records: readonly LogSpec[], service = "api"): LogsExport =
             body: { stringValue: record.body },
             ...(record.trace === undefined ? {} : { traceId: traceId(record.trace), spanId: spanId(1) }),
             ...(record.eventName === undefined ? {} : { eventName: record.eventName }),
-            ...(record.attributes === undefined
+            ...(record.attributes === undefined && record.values === undefined
               ? {}
-              : { attributes: Object.entries(record.attributes).map(([key, value]) => ({ key, value: { stringValue: value } })) }),
+              : { attributes: Object.entries({ ...record.attributes, ...record.values }).map(([key, value]) => ({ key, value: anyValueOf(value) })) }),
           })),
         },
       ],

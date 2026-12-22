@@ -18,24 +18,13 @@
  */
 import {
   propagation,
-  type Baggage,
   type Context,
   type TextMapGetter,
   type TextMapPropagator,
   type TextMapSetter,
 } from "@opentelemetry/api";
 import { W3CBaggagePropagator, W3CTraceContextPropagator } from "@opentelemetry/core";
-import { contextKeyRule, contextOwner, isInternalCall, OTHER_SDK } from "./context-keys.js";
-
-/** The baggage with only the defined internal keys, each value in its maxLength; undefined when no entry stays */
-export function allowedBaggage(baggage: Baggage): Baggage | undefined {
-  let kept = baggage;
-  for (const [key, entry] of baggage.getAllEntries()) {
-    const rule = contextKeyRule(key);
-    if (rule?.propagate !== "internal" || entry.value.length > rule.maxLength) kept = kept.removeEntry(key);
-  }
-  return kept.getAllEntries().length > 0 ? kept : undefined;
-}
+import { allowedBaggage, contextOwner, isInternalCall, OTHER_SDK } from "./context-keys.js";
 
 /** The W3C trace context on each call, and the allowed baggage on internal calls only */
 export class ContextPropagator implements TextMapPropagator {

@@ -29,6 +29,7 @@ import {
   type TooltipOptions,
   type ValueMapping,
 } from "./field-options.ts";
+import type { DashboardSource } from "./list-panels.ts";
 import type { TimeRange } from "./model.ts";
 import { changeStep, editablePanel, formInputs, formText, formValue, moveItem, optionInputs, readOverridesJson, readPanelJson, setDefaults, setOption, setOverrides, setTransformations } from "./panel-edit.ts";
 import { checkQuery, LANG_TITLES, QUERY_SNIPPETS, type QueryLang } from "./panel-query.ts";
@@ -69,9 +70,11 @@ export interface PanelEditorProps {
   /** The ad hoc filters of the dashboard. The default is none. */
   readonly filters?: readonly AdhocFilter[] | undefined;
   readonly theme: GrafanaTheme2;
-  readonly traceparent: () => string;
+  readonly traceparent: (() => string) | undefined;
   readonly now: () => number;
   readonly onFailure?: ((failure: PanelFailure) => void) | undefined;
+  /** The dashboards of the page, for a dashboard list panel */
+  readonly dashboards?: DashboardSource | undefined;
   /** This function gets the draft when the person applies it. */
   readonly onApply: (panel: DashboardPanel) => void;
   /** This function closes the editor with no change. */
@@ -139,6 +142,7 @@ export const PanelEditor = (props: PanelEditorProps): ReactNode => {
             now={props.now}
             onLoading={ignore}
             onFailure={props.onFailure}
+            dashboards={props.dashboards}
             onType={ignore}
           />
         </div>

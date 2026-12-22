@@ -8,16 +8,19 @@
  */
 import { context, isSpanContextValid, metrics, SpanKind, SpanStatusCode, trace, TraceFlags, type Attributes, type Context, type Histogram, type Link, type MeterProvider, type Span } from "@opentelemetry/api";
 import { realClock, type Clock } from "@mark1russell7/algebra/clock";
+import { callTrace, type CallTrace } from "@mark1russell7/otel-ts/call-trace";
 import { redactText, reportError } from "@mark1russell7/otel-ts/error";
+import { errorType } from "@mark1russell7/otel-ts/error-kind";
 import {
   ATTR_DB_OPERATION_NAME,
   ATTR_DB_QUERY_SUMMARY,
   ATTR_DB_QUERY_TEXT,
   ATTR_DB_SYSTEM_NAME,
   ATTR_ERROR_TYPE,
-  ERROR_TYPE_VALUE_OTHER,
 } from "@mark1russell7/otel-ts/semconv";
+import { traceIdsOf } from "./dashboard.ts";
 import type { SinkQuery } from "./model.ts";
+import { SINK_TOO_OLD, tooOldOf } from "./too-old.ts";
 
 /** The name of the scope of the spans, the metric and the log records of the views */
 export const TELEMETRY_SCOPE = "@mark1russell7/otel-sink-ui";
@@ -25,11 +28,23 @@ export const TELEMETRY_SCOPE = "@mark1russell7/otel-sink-ui";
 /** The value of `db.system.name` for the queries of an otel-sink. The conventions do not define it, so it is the lower-case name of the system. */
 export const DB_SYSTEM_NAME_VALUE_OTEL_SINK = "otel-sink";
 
+/** The value of `db.system.name` for the calls of the store of the dashboards. The page gives the store, so the name tells its part and not its product. */
+export const DB_SYSTEM_NAME_VALUE_DASHBOARD_STORE = "dashboard-store";
+
 /** The histogram of the duration of each query, in seconds, from the database conventions */
 export const METRIC_DB_CLIENT_OPERATION_DURATION = "db.client.operation.duration";
 
 /** The name of a panel of the views, on the span of each draw */
 export const ATTR_PANEL = "otel_sink_ui.panel";
+
+/** The id of the panel of a dashboard, on the span of its draw */
+export const ATTR_DASHBOARD_PANEL = "otel_sink_ui.dashboard.panel";
+
+/** The type of the panel of a dashboard, for example `timeseries`, on the span of its draw */
+export const ATTR_DASHBOARD_PANEL_TYPE = "otel_sink_ui.dashboard.panel_type";
+
+/** The name of the variable of a dashboard whose options a query loads, or that a person picks */
+export const ATTR_DASHBOARD_VARIABLE = "otel_sink_ui.dashboard.variable";
 
 /** The value `older` tells that a draw loads an older page of a list. */
 export const ATTR_PAGE = "otel_sink_ui.page";
@@ -71,25 +86,28 @@ const durationHistogram = (): Histogram => {
   return histogram;
 };
 
-/** This function gives the `error.type` of a thrown value: the name of an error, else `_OTHER`. */
-export const errorTypeOf = (error: unknown): string => (error instanceof Error && error.name !== "" ? error.name : ERROR_TYPE_VALUE_OTHER);
+/** This function gives the `error.type` of a thrown value: `SINK_TOO_OLD` for a sink that is too old, else its kind, else the name of its class, else `_OTHER`. */
+export const errorTypeOf = (error: unknown): string => (tooOldOf(error) === undefined ? errorType(error) : SINK_TOO_OLD);
 
 /** The errors that have an error record. A failed query and the failed draw of its panel give one record, not two. */
 const reported = new WeakSet<object>();
 
 /**
  * This function marks `span` as failed with `error`. The first time for each error object, it also makes the error
- * record and emits its log record in the context of the span.
+ * record and emits its log record in the context of the span. The span, the log record and the metric have one `error.type`.
  */
 const fail = (span: Span, from: Context, error: unknown, attributes: Readonly<Record<string, string>>): void => {
-  span.setAttribute(ATTR_ERROR_TYPE, errorTypeOf(error));
+  const type = errorTypeOf(error);
+  span.setAttribute(ATTR_ERROR_TYPE, type);
   const object = typeof error === "object" && error !== null ? error : undefined;
   if (object !== undefined && reported.has(object)) {
     span.setStatus({ code: SpanStatusCode.ERROR, message: error instanceof Error ? redactText(error.message) : "" });
     return;
   }
   if (object !== undefined) reported.add(object);
-  reportError(error, { logger: TELEMETRY_SCOPE, from, attributes });
+  reportError(error, { logger: TELEMETRY_SCOPE, from, attributes: { ...attributes, [ATTR_ERROR_TYPE]: type } });
+  // `reportError` sets the type that it knows, and it does not know a sink that is too old.
+  span.setAttribute(ATTR_ERROR_TYPE, type);
 };
 
 /** The options of `tracedQuery` */
@@ -98,56 +116,87 @@ export interface QueryTelemetryOptions {
   readonly clock?: Clock | undefined;
 }
 
+/** One call of a function of the page: a query of the sink, or a call of the store of the dashboards */
+interface PageCall extends QueryTelemetryOptions {
+  /** The value of `db.system.name`. The default is `otel-sink`. */
+  readonly system?: string | undefined;
+  /** The value of `db.operation.name`: the route of a query, or the operation of the store */
+  readonly operation: string;
+  /** The text of the query */
+  readonly text?: unknown;
+  /** More attributes of the span */
+  readonly attributes?: Readonly<Record<string, string>> | undefined;
+  /** The parent of the call. The default is the active context. */
+  readonly from?: Context | undefined;
+}
+
 /**
- * This function wraps the query function of a page. Each query gets a CLIENT span with the names of the database
- * conventions, and a point of `db.client.operation.duration`. The page function runs with the span active, so the span
- * of its fetch is a child. A failed query gets `error.type`, an error record and its log record. The function gives the
- * answers and the errors of the page as they are.
+ * This function runs one call of a function of the page. The call gets a CLIENT span with the names of the database
+ * conventions, and a point of `db.client.operation.duration`. The page function runs with the span active, and it gets
+ * the trace of the call for its request. With no SDK, that trace is new or the trace of `from`. A failed call gets
+ * `error.type`, an error record and its log record. The function gives the answer and the error of the page as they are.
  */
-export const tracedQuery = (query: SinkQuery, options: QueryTelemetryOptions = {}): SinkQuery => {
-  const clock = options.clock ?? realClock;
-  return (route, params) => {
-    const parent = context.active();
-    const summary = `sink ${route}`;
-    const text = params["query"];
-    const span = tracer().startSpan(
-      summary,
-      {
-        kind: SpanKind.CLIENT,
-        attributes: {
-          [ATTR_DB_SYSTEM_NAME]: DB_SYSTEM_NAME_VALUE_OTEL_SINK,
-          [ATTR_DB_OPERATION_NAME]: route,
-          [ATTR_DB_QUERY_SUMMARY]: summary,
-          ...(typeof text === "string" && text !== "" ? { [ATTR_DB_QUERY_TEXT]: redactText(text) } : {}),
-        },
+export const tracedCall = <T>(call: PageCall, work: (trace: CallTrace) => Promise<T>): Promise<T> => {
+  const clock = call.clock ?? realClock;
+  const system = call.system ?? DB_SYSTEM_NAME_VALUE_OTEL_SINK;
+  const parent = call.from ?? context.active();
+  const summary = `${system === DB_SYSTEM_NAME_VALUE_OTEL_SINK ? "sink" : system} ${call.operation}`;
+  const span = tracer().startSpan(
+    summary,
+    {
+      kind: SpanKind.CLIENT,
+      attributes: {
+        [ATTR_DB_SYSTEM_NAME]: system,
+        [ATTR_DB_OPERATION_NAME]: call.operation,
+        [ATTR_DB_QUERY_SUMMARY]: summary,
+        ...(typeof call.text === "string" && call.text !== "" ? { [ATTR_DB_QUERY_TEXT]: redactText(call.text) } : {}),
+        ...call.attributes,
       },
-      parent,
-    );
-    const active = trace.setSpan(parent, span);
-    const start = clock.now();
-    const finish = (errorType: string | undefined): void => {
-      const attributes = { [ATTR_DB_SYSTEM_NAME]: DB_SYSTEM_NAME_VALUE_OTEL_SINK, [ATTR_DB_OPERATION_NAME]: route, ...(errorType === undefined ? {} : { [ATTR_ERROR_TYPE]: errorType }) };
-      durationHistogram().record(Math.max(0, clock.now() - start) / 1000, attributes, active);
-      span.end();
-    };
-    let answer: Promise<unknown>;
-    try {
-      answer = context.with(active, () => query(route, params));
-    } catch (error) {
-      answer = Promise.reject(error);
-    }
-    return answer.then(
-      (value) => {
-        finish(undefined);
-        return value;
-      },
-      (error: unknown) => {
-        fail(span, active, error, { [ATTR_DB_OPERATION_NAME]: route });
-        finish(errorTypeOf(error));
-        throw error;
-      },
-    );
+    },
+    parent,
+  );
+  const active = trace.setSpan(parent, span);
+  const start = clock.now();
+  const finish = (errorType: string | undefined): void => {
+    const attributes = { [ATTR_DB_SYSTEM_NAME]: system, [ATTR_DB_OPERATION_NAME]: call.operation, ...(errorType === undefined ? {} : { [ATTR_ERROR_TYPE]: errorType }) };
+    durationHistogram().record(Math.max(0, clock.now() - start) / 1000, attributes, active);
+    span.end();
   };
+  let answer: Promise<T>;
+  try {
+    answer = context.with(active, () => work(callTrace({ from: active })));
+  } catch (error) {
+    answer = Promise.reject(error);
+  }
+  return answer.then(
+    (value) => {
+      finish(undefined);
+      return value;
+    },
+    (error: unknown) => {
+      fail(span, active, error, { [ATTR_DB_OPERATION_NAME]: call.operation, ...call.attributes });
+      finish(errorTypeOf(error));
+      throw error;
+    },
+  );
+};
+
+/** This function wraps the query function of a page, so each query is a `tracedCall`. */
+export const tracedQuery =
+  (query: SinkQuery, options: QueryTelemetryOptions = {}): SinkQuery =>
+  (route, params) =>
+    tracedCall({ operation: route, text: params["query"], clock: options.clock }, () => query(route, params));
+
+/**
+ * This function gives the parent context of a call from the `traceparent` that the page gives. With none, or with a
+ * text of another form, the parent is the active context.
+ */
+export const pageContext = (traceparent: (() => string) | undefined): Context => {
+  const text = traceparent?.();
+  const ids = text === undefined ? undefined : traceIdsOf(text);
+  const active = context.active();
+  if (text === undefined || ids === undefined) return active;
+  return trace.setSpanContext(active, { ...ids, traceFlags: Number.parseInt(text.trim().slice(-2), 16), isRemote: true });
 };
 
 /** The draw of one panel: from the start of its load to the commit of its data or its problem */
@@ -156,7 +205,10 @@ export interface PanelDraw {
   readonly context: Context;
   /** This function runs `fn` in the context of the draw, so each query of `fn` is a child of the draw. */
   run<T>(fn: () => T): T;
-  /** This function marks the draw as failed, with an error record when the query did not give one. */
+  /**
+   * This function marks the draw as failed, with an error record when the query did not give one. After the end of the
+   * draw, the failure gets a span of its own under the draw. A dropped draw gives no record.
+   */
   fail(error: unknown): void;
   /** This function ends the span of the draw. A second end does nothing. */
   end(): void;
@@ -168,23 +220,34 @@ export interface PanelDraw {
 export interface DrawOptions {
   /** `older` for the load of an older page of a list */
   readonly page?: "older" | undefined;
+  /** More attributes of the span and of its error record */
+  readonly attributes?: Readonly<Record<string, string>> | undefined;
+  /** The parent of the draw. The default is the active context. */
+  readonly from?: Context | undefined;
 }
 
 /** This function starts the span `draw <panel>` of one draw of a panel, in the active context. */
 export const startDraw = (panel: string, options: DrawOptions = {}): PanelDraw => {
-  const parent = context.active();
-  const span = tracer().startSpan(
-    `draw ${panel}`,
-    { kind: SpanKind.INTERNAL, attributes: { [ATTR_PANEL]: panel, ...(options.page === undefined ? {} : { [ATTR_PAGE]: options.page }) } },
-    parent,
-  );
+  const parent = options.from ?? context.active();
+  const named = { [ATTR_PANEL]: panel, ...options.attributes };
+  const start = (from: Context): Span =>
+    tracer().startSpan(`draw ${panel}`, { kind: SpanKind.INTERNAL, attributes: { ...named, ...(options.page === undefined ? {} : { [ATTR_PAGE]: options.page }) } }, from);
+  const span = start(parent);
   const active = trace.setSpan(parent, span);
   let open = true;
+  let dropped = false;
   return {
     context: active,
     run: (fn) => context.with(active, fn),
     fail: (error) => {
-      if (open) fail(span, active, error, { [ATTR_PANEL]: panel });
+      if (dropped) return;
+      if (open) {
+        fail(span, active, error, named);
+        return;
+      }
+      const late = start(active);
+      fail(late, trace.setSpan(active, late), error, named);
+      late.end();
     },
     end: () => {
       if (!open) return;
@@ -194,6 +257,7 @@ export const startDraw = (panel: string, options: DrawOptions = {}): PanelDraw =
     drop: () => {
       if (!open) return;
       open = false;
+      dropped = true;
       span.setAttribute(ATTR_DROPPED, true);
       span.end();
     },

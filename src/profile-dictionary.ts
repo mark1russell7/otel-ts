@@ -26,10 +26,13 @@ export const ROOT_FRAME = "(root)";
 /** The name of a function with no name */
 const ANONYMOUS = "(anonymous)";
 
-/** 16 random bytes in base64: the default id of a profile */
+/**
+ * 16 random bytes in base64: the default id of a profile. The bytes come from `Math.random()`, as the ids of the
+ * OpenTelemetry SDK do: the id is not a secret. The first use of `globalThis.crypto` loads Web Crypto, which is more
+ * than 1 ms of CPU time in the first capture of a process.
+ */
 export function randomProfileId(): string {
-  const bytes = new Uint8Array(16);
-  globalThis.crypto.getRandomValues(bytes);
+  const bytes = Array.from({ length: 16 }, () => Math.floor(Math.random() * 256));
   return btoa(String.fromCharCode(...bytes));
 }
 

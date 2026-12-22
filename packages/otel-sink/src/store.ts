@@ -173,6 +173,14 @@ export const MIGRATIONS: readonly Migration[] = [
   // The retired services of the shape record: one row for each retire. The retention rules do not apply.
   `CREATE TABLE shape_retired (service TEXT NOT NULL, at_ms INTEGER NOT NULL, reason TEXT NOT NULL,
      PRIMARY KEY (service, at_ms)) WITHOUT ROWID;`,
+  // The time of the newest record of each service, of each signal. The table of the points has no index on the service,
+  // so a query cannot find this time in few steps. Each insert writes one row for each of its services. The step reads
+  // the spans and the logs through their indexes. The points of a service count from its next export.
+  `CREATE TABLE service_newest (service TEXT PRIMARY KEY, time_ns INTEGER NOT NULL) WITHOUT ROWID;
+   INSERT INTO service_newest (service, time_ns)
+     SELECT service, min(max(time_ns), unixepoch() * 1000000000) FROM (
+       SELECT service, max(start_ns) AS time_ns FROM spans GROUP BY service UNION ALL
+       SELECT service, max(time_ns) FROM logs GROUP BY service) GROUP BY service;`,
 ];
 
 /** The key of the size of the events of a rule in the table `sizes`: `event:` and the pattern of the rule */
@@ -566,6 +574,9 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
   const insertPoint = db.prepare(
     "INSERT INTO points (time_ns, service, metric, attributes, value, histogram, unit, exemplars, resource_id, scope_id, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   );
+  const setNewest = db.prepare(
+    "INSERT INTO service_newest (service, time_ns) VALUES (?, ?) ON CONFLICT (service) DO UPDATE SET time_ns = max(time_ns, excluded.time_ns)",
+  );
   const insertProfile = db.prepare(
     `INSERT INTO profiles (profile_id, service, time_ns, duration_ns, sample_type, sample_unit, period, resource_id, scope_id, bytes)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -932,8 +943,13 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         const touched = new Set<string>();
         transaction(db, () => {
           const ids = contextIds(new Map());
+          const newest = new Map<string, bigint>();
+          const sawRecord = (service: string, timeNs: bigint): void => {
+            if (timeNs > (newest.get(service) ?? -1n)) newest.set(service, timeNs);
+          };
           for (const r of rows.spans ?? []) {
             const [resourceId, scopeId] = ids(r);
+            sawRecord(r.service, r.endNs);
             insertSpan.run(
               r.traceId,
               r.spanId,
@@ -956,6 +972,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
           for (const r of rows.logs ?? []) {
             const rule = r.eventName === null ? undefined : eventRuleOf(rules.events ?? [], r.eventName);
             const [resourceId, scopeId] = ids(r);
+            sawRecord(r.service, r.timeNs);
             if (rule === undefined) insertLog.run(r.timeNs, r.service, r.severity, r.body, r.traceId, r.spanId, r.attributes, r.eventName, resourceId, scopeId, logBytes(r));
             else {
               insertEvent.run(r.timeNs, r.service, r.severity, r.body, r.traceId, r.spanId, r.attributes, r.eventName, resourceId, scopeId, rule.pattern, logBytes(r));
@@ -964,6 +981,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
           }
           for (const r of rows.points ?? []) {
             const [resourceId, scopeId] = ids(r);
+            sawRecord(r.service, r.timeNs);
             insertPoint.run(r.timeNs, r.service, r.metric, r.attributes, r.value, r.histogram, r.unit ?? null, r.exemplars ?? null, resourceId, scopeId, pointBytes(r));
           }
           // The ids of the stacks of one insert stay in `stackIds`, so each stack costs one lookup for each insert
@@ -978,9 +996,14 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
           };
           for (const r of rows.profiles ?? []) {
             const [resourceId, scopeId] = ids(r);
+            sawRecord(r.service, r.timeNs);
             const profile = insertProfile.run(r.profileId, r.service, r.timeNs, r.durationNs, r.sampleType, r.sampleUnit, r.period, resourceId, scopeId, profileBytes(r)).lastInsertRowid;
             for (const sample of r.samples) insertSample.run(profile, stackId(sample.stack), sample.count, sample.total, sample.offsetsUs);
           }
+          // A sender with a clock that is ahead gives a time in the future. The time of the insert is then the time of
+          // the record. Else a service that stopped looks alive until that time.
+          const arrivedNs = BigInt(Date.now()) * 1_000_000n;
+          for (const [service, timeNs] of newest) setNewest.run(service, timeNs < arrivedNs ? timeNs : arrivedNs);
         });
         for (const signal of SIGNALS) if ((rows[signal]?.length ?? 0) > 0) cap(signalParts[signal], unbounded());
         if ((rows.profiles?.length ?? 0) > 0) cap(profilePart, unbounded());

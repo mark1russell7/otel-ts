@@ -5,11 +5,12 @@
  * or only the edges with the most calls.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
-import { Alert, EmptyState } from "@grafana/ui";
+import { EmptyState } from "@grafana/ui";
 import type { CSSProperties, ReactNode } from "react";
 import type { SinkQuery, TimeRange } from "./model.ts";
 import { edgeMiddle, edgePath, errorShareText, GRAPH_BOX, graphLayout, graphRangeClipped, rateText, readServiceGraph, serviceGraphParams, type GraphEdge } from "./service-graph.ts";
 import { colorsOf, useLoad } from "./shared.ts";
+import { LoadProblem } from "./too-old-view.tsx";
 import { durationText } from "./traces.ts";
 
 interface ServiceGraphProps {
@@ -29,11 +30,7 @@ export const ServiceGraphPanel = ({ query, range, service, theme, reload, narrow
   const c = colorsOf(theme);
   if (load.state === "loading") return <p style={{ color: c.muted }}>Loading…</p>;
   if (load.state === "failed") {
-    return (
-      <Alert severity="error" title="The service graph failed">
-        {load.problem}. A sink before the route `service-graph` has no service graph.
-      </Alert>
-    );
+    return <LoadProblem tab="Service graph" title="The service graph failed" load={load} theme={theme} />;
   }
   const graph = load.data;
   if (graph.edges.length === 0) {
