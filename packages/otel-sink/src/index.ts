@@ -53,6 +53,7 @@ export * from "./promql.ts";
 export * from "./traceql.ts";
 export * from "./retention.ts";
 export * from "./slo.ts";
+export * from "./slo-crossing.ts";
 export * from "./shape.ts";
 export * from "./shape-ratchet.ts";
 export * from "./shape-check.ts";

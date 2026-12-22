@@ -120,6 +120,8 @@ A test helper of the rigor test helpers (the home of test helpers) holds the cla
 
 The flip test: a transport that drops the header turns the gate red, and a clean copy stays green in the same job. A transport that the gate cannot reach is a "no read" line on the pull request, not a pass.
 
+An event of a log is not a call: its consumer starts a new trace with a link (section 9), and the event carries no baggage. So the claims of the gate for a call (a parent, and the key in the baggage) do not hold for an event. The test `test/node/event-trace.test.ts` holds the claims of a link instead: the span of the consumer is in a new trace, its link names the span of the producer and the event, and a log record of the work is in the span of the consumer. A copy of the event that loses its trace fields fails the test.
+
 ### 7. Sampling
 
 - The root of a trace decides: the browser page, or the first service of a call with no `traceparent`. The default is all traces (ratio 1.0). `OTEL_TRACES_SAMPLER_ARG` sets a ratio.
@@ -156,9 +158,11 @@ The helpers of the entry `/spans`:
 
 - `captureLink()` gives the active span as a W3C `traceparent`. A queue stores it with each job. It holds random ids only.
 - `runInLinkedSpan(name, causes, fn, options)` runs the work in a new trace with a link to each cause. A cause can be a `traceparent`, a span context or a link. A cause that is not valid gives no link. With `root: false`, the span is a child of the active span, with the links. An example is the process span of a batch in the trace of its receive.
+- `eventTrace(from)` gives the `traceparent` and `tracestate` of the active span, for the fields of an event (the Distributed Tracing extension of CloudEvents). An event gets no baggage: a log keeps it for a long time, and each reader of the log can read it.
+- `runInEventSpan(event, fn, options)` runs the work of a consumer of an event in a CONSUMER span with a link to the span of the producer. The producer does not wait for the consumer, so the link is not a parent. The span has the attributes `cloudevents.event_id`, `cloudevents.event_source` and `cloudevents.event_type`. Thus the trace of the consumer names its event, and the trace of the producer shows the consumer in "Linked by". `eventLink(event)` gives the same link, with the event id, for one span that processes a batch of events.
 - `tracedFetch(input, init, options)` runs a fetch in a CLIENT span with the HTTP names of the conventions. It sends `traceparent` only to the hosts of `propagateTo` (default: the origin of the page and the loopback hosts). The value of `url.full` has no user name, no password and no secret query values.
 
-The entry `/semconv` has the names of the conventions for HTTP, RPC, databases and messaging, with the values of `@opentelemetry/semantic-conventions` 1.45. Each library takes the names from it, not from a local copy. A test compares each value with that package.
+The entry `/semconv` has the names of the conventions for HTTP, RPC, databases, messaging and CloudEvents, with the values of `@opentelemetry/semantic-conventions` 1.45. Each library takes the names from it, not from a local copy. A test compares each value with that package.
 
 ## The decisions to make
 

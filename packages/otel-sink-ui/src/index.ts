@@ -11,6 +11,7 @@ export * from "./traces.ts";
 export * from "./traceql.ts";
 export * from "./shape.ts";
 export * from "./link.ts";
+export * from "./event-links.ts";
 export * from "./tail.ts";
 export * from "./range.ts";
 export { sampleLogs, sampleQuery, sampleServices, sampleShapeRecord, sampleSpans, sampleTraces } from "./sample.ts";
