@@ -93,6 +93,9 @@ The views have the page frame, the logs view, the traces view, the metrics view 
 - the profiles view: the flame graph of the CPU profiles of the time range and the service, from the route `flame`. The
   root is at the top, and the width of each function is in proportion to its total. A click, Enter or Space on a
   function fills the width with it, and "Show all" goes back. The tooltip shows its file and its total and self values.
+  Below the graph, the view lists the spans that ran during the profiles of that function, from the route
+  `flame/spans`. The list shows its precision, for example a window of 10 s: a sample has no span id. A click on a span
+  opens its trace. A sink without the route gives a warning in place of the list.
 - the events of the charts (annotations): the log volume and each series chart show the events of their range from the
   route `chart-events` of the sink (otel-sink later than 0.4.20): deploys, restarts, CI runs, releases, alerts and the
   notes of persons. Each event is a mark at its time, or a region from its time to its end. A click on a mark opens its
@@ -128,8 +131,6 @@ The details show the full record of otel-sink 0.4.10 and later:
 A record from a sink before 0.4.10 has no resource, no scope, no events and no links. The views do not show these
 parts for such a record.
 
-The view of profiles (a flame graph) comes in a next version. Its tab says so.
-
 ## Links between the signals
 
 One click goes from a record of one signal to the records of another signal. The page then shows the tab, the
@@ -145,6 +146,7 @@ service and the absolute time range of the link.
 | a log record | metrics, profiles | "Metrics" and "Profiles" in the details of the record | service and time |
 | a series | traces, logs | "Traces" and "Logs" on the line of the series | service, near the largest value |
 | profiles | the other signals | the tabs | service and time range |
+| a function of a flame graph | traces | a span in the list below the graph | service and the time of the profiles |
 
 A link by time adds 60 s before and after the record (`CORRELATION_WINDOW_MS`). A series adds its step when the step
 is longer. The service of a series is its label `service`, `service_name`, `service.name` or `job`, else the service
@@ -154,7 +156,8 @@ otel-sink that reads the label `trace_id` as the trace id of a record.
 These links do not work yet:
 
 - a metric point to its exact trace (an exemplar): the PromQL answer of the sink has no exemplars.
-- a span to its exact profile samples, and back: the profiles in the sink have no span id on a sample.
+- a span to its exact profile samples, and back: the profiles in the sink have no span id on a sample. The list of the
+  spans of a function gives the spans by time only.
 
 The root entry has the map of the links (`CORRELATIONS`) and the functions that give each link as a `ViewLink`.
 

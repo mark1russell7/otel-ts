@@ -41,7 +41,7 @@ import { logql, LogqlError, logqlWindowProblems, type LogqlWindow } from "./logq
 import { promql, PromqlError, promqlExemplars, promqlWindowProblems, type PromqlWindow } from "./promql.ts";
 import { traceql, TraceqlError, traceqlWindowProblems, type TraceqlWindow } from "./traceql.ts";
 import { profileRows, type ProfilesExport } from "./profile-otlp.ts";
-import { flame, flameWindowProblems, profiles, type FlameWindow } from "./profiles.ts";
+import { flame, flameSpans, flameSpansWindowProblems, flameWindowProblems, profiles, type FlameSpansWindow, type FlameWindow } from "./profiles.ts";
 import { ANNOTATION_ROUTES, GRAFANA_ROUTES, QUERY_ROUTES, WRITE_ROUTES } from "./routes.ts";
 import {
   addNote,
@@ -425,6 +425,13 @@ export const flameWindowOf = (url: string | undefined, nowMs: number): FlameWind
   return { ...windowOf(url, nowMs), ...(type === null ? {} : { type }), ...(unit === null ? {} : { unit }) };
 };
 
+/** This function gives the window of the spans of a function: the window of a flame graph, `name` and `file` of the query string. */
+export const flameSpansWindowOf = (url: string | undefined, nowMs: number): FlameSpansWindow => {
+  const query = new URL(url ?? "/", "http://sink").searchParams;
+  const file = query.get("file");
+  return { ...flameWindowOf(url, nowMs), name: query.get("name") ?? "", ...(file === null ? {} : { file }) };
+};
+
 /** This function gives the window of a query of names: the window, `of` and `label` of the query string. */
 export const nameWindowOf = (url: string | undefined, nowMs: number): NameWindow => {
   const query = new URL(url ?? "/", "http://sink").searchParams;
@@ -457,6 +464,7 @@ const problemsOf = (route: (typeof QUERY_ROUTES)[number], url: string | undefine
   if (route === "GET /api/promql" || route === "GET /api/exemplars") return promqlWindowProblems(promqlWindowOf(url, nowMs), nowMs);
   if (route === "GET /api/traceql") return traceqlWindowProblems(traceqlWindowOf(url, nowMs));
   if (route === "GET /api/flame") return flameWindowProblems(flameWindowOf(url, nowMs));
+  if (route === "GET /api/flame/spans") return flameSpansWindowProblems(flameSpansWindowOf(url, nowMs));
   if (route === "GET /api/service-graph") return serviceGraphWindowProblems(window, nowMs);
   if (route === "GET /api/chart-events") return annotationWindowProblems(annotationWindowOf(url, nowMs));
   return windowProblems(window);
@@ -702,6 +710,8 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   // The profiles of a window, and the flame graph of their samples
   http.mount(query("GET /api/profiles", (window) => profiles(store().db, window), now));
   http.mount(query("GET /api/flame", (window, req) => flame(store().db, { ...flameWindowOf(req.url, 0), ...window }), now));
+  // The spans of a function of the flame graph, by time window: the samples have no span id
+  http.mount(query("GET /api/flame/spans", (window, req) => flameSpans(store().db, { ...flameSpansWindowOf(req.url, 0), ...window }), now));
   // The 12 links between the signals, with the state of each one
   http.mount(query("GET /api/links", () => LINKS, now));
   // The identity of the process: its version, its ID and its start time

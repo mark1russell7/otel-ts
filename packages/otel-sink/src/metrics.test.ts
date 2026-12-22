@@ -57,22 +57,22 @@ describe("the metrics of the sink", () => {
       });
       const first = await valuesOf(() => store);
       expect(first.errors).toBe(0);
-      expect(first.values.get(`${SINK_METRICS.rows}{signal="spans"}`)).toBe(1);
-      expect(first.values.get(`${SINK_METRICS.rows}{signal="logs"}`)).toBe(1);
-      expect(first.values.get(`${SINK_METRICS.rows}{signal="points"}`)).toBe(2);
-      expect(first.values.get(`${SINK_METRICS.rows}{rule="alerts.*",signal="events"}`)).toBe(1);
-      expect(first.values.get(`${SINK_METRICS.bytes}{signal="spans"}`)).toBe(store.sizes().spans.bytes);
+      expect(first.values.get(`${SINK_METRICS.rows}{otel_sink.signal="spans"}`)).toBe(1);
+      expect(first.values.get(`${SINK_METRICS.rows}{otel_sink.signal="logs"}`)).toBe(1);
+      expect(first.values.get(`${SINK_METRICS.rows}{otel_sink.signal="points"}`)).toBe(2);
+      expect(first.values.get(`${SINK_METRICS.rows}{otel_sink.retention.rule="alerts.*",otel_sink.signal="events"}`)).toBe(1);
+      expect(first.values.get(`${SINK_METRICS.bytes}{otel_sink.signal="spans"}`)).toBe(store.sizes().spans.bytes);
       expect(first.values.get(SINK_METRICS.fileSize)).toBe(store.fileBytes());
       expect(store.fileBytes()).toBeGreaterThan(0);
-      expect(first.values.get(`${SINK_METRICS.deleted}{reason="age",signal="logs"}`)).toBe(0);
-      expect(first.values.get(`${SINK_METRICS.deleted}{reason="size",rule="alerts.*",signal="events"}`)).toBe(0);
+      expect(first.values.get(`${SINK_METRICS.deleted}{otel_sink.prune.reason="age",otel_sink.signal="logs"}`)).toBe(0);
+      expect(first.values.get(`${SINK_METRICS.deleted}{otel_sink.prune.reason="size",otel_sink.retention.rule="alerts.*",otel_sink.signal="events"}`)).toBe(0);
 
       // the next collection reads the store again: one more span, and the old log deleted by its age
       store.insert({ spans: spanRows(traces([{ trace: 2, span: 2, startMs: T0, durationMs: 1 }])) });
       store.prune(T0 + DEFAULT_RETENTION.logs.maxAgeMs + DAY);
       const next = await valuesOf(() => store, T0 + 1);
-      expect(next.values.get(`${SINK_METRICS.rows}{signal="logs"}`)).toBe(0);
-      expect(next.values.get(`${SINK_METRICS.deleted}{reason="age",signal="logs"}`)).toBe(1);
+      expect(next.values.get(`${SINK_METRICS.rows}{otel_sink.signal="logs"}`)).toBe(0);
+      expect(next.values.get(`${SINK_METRICS.deleted}{otel_sink.prune.reason="age",otel_sink.signal="logs"}`)).toBe(1);
     } finally {
       store.close();
     }
@@ -107,8 +107,8 @@ describe("the metrics of the sink", () => {
       expect(after.values.get(SINK_METRICS.pruneTime)).toBeCloseTo(0.16, 9);
       expect(after.values.get(SINK_METRICS.pruneLongest)).toBeCloseTo(0.128, 9);
       expect(after.values.get(SINK_METRICS.pruneBehind)).toBe(1);
-      expect(after.values.get(`${SINK_METRICS.rowCost}{signal="spans"}`)).toBeCloseTo(0.002, 9);
-      expect(after.values.has(`${SINK_METRICS.rowCost}{signal="logs"}`)).toBe(false);
+      expect(after.values.get(`${SINK_METRICS.rowCost}{otel_sink.signal="spans"}`)).toBeCloseTo(0.002, 9);
+      expect(after.values.has(`${SINK_METRICS.rowCost}{otel_sink.signal="logs"}`)).toBe(false);
     } finally {
       store.close();
     }

@@ -626,6 +626,11 @@ const Pane = ({ pane, query, range, theme, reload, now, fixed, setPanes, links, 
     openTraceAction("exemplar", trace, span);
     showTrace(trace, span);
   };
+  // A span of a hot function opens its trace with the span.
+  const openProfileSpan = (trace: string, span?: string): void => {
+    openTraceAction("profile", trace, span);
+    showTrace(trace, span);
+  };
   // Each internal link increments it: the views of this pane start again with the queries of the link.
   const [jump, setJump] = useState(0);
   // The links of this pane: an internal link and a link between the signals open their view in this pane, and the other pane stays.
@@ -695,7 +700,7 @@ const Pane = ({ pane, query, range, theme, reload, now, fixed, setPanes, links, 
         />
       ) : null}
       {tab === "metrics" ? <MetricsView key={jump} query={query} range={range} service={service} theme={theme} reload={reload} first={pane.promql} onRun={onPromql} onOpen={paneLinks.open} onTrace={openExemplar} /> : null}
-      {tab === "profiles" ? <ProfilesView query={query} range={range} service={service} theme={theme} reload={reload} /> : null}
+      {tab === "profiles" ? <ProfilesView query={query} range={range} service={service} theme={theme} reload={reload} onTrace={openProfileSpan} /> : null}
       {tab === "alerts" ? <AlertsView query={query} range={range} theme={theme} reload={reload} now={now} /> : null}
     </ChartEventsContext.Provider>
     </LinksContext.Provider>

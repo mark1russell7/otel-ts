@@ -11,6 +11,8 @@
  *   growth against `GROWTH_MARGIN` decide the check.
  * - `node bench/queries.ts margin <folder>` prints the growth margin of many runs. Each folder in the folder has the
  *   records of one run: `gh run download <run> -D <folder>/<run>`. Do not include a run with slower statements.
+ * - `node bench/queries.ts week <folder> <rows>` tells if the logs of a sink need an index for the text search. The rows are
+ *   the log records of one week of the sink, from its `GET /api/stats`. Refer to `queries-text.ts`.
  */
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -37,8 +39,12 @@ import {
   type ChildRecord,
   type SkipRecord,
 } from "./queries-gate.ts";
+import { isTextRecord, TEXT_BUDGET_MS, TEXT_CASE_IDS, TEXT_RULES, TEXT_RUNG_IDS, textRead, textRows, weekRead, type TextRecord } from "./queries-text.ts";
 
 const CHILD = fileURLToPath(new URL("./queries-child.ts", import.meta.url));
+const TEXT_CHILD = fileURLToPath(new URL("./queries-text-child.ts", import.meta.url));
+/** The rounds of the rungs of the text search: each rung is 2 times at each place of the order */
+const TEXT_ROUNDS = balancedRounds(TEXT_RUNG_IDS.length);
 /** 24 rounds: each arm is 8 times at each place of the order, and the growth claim reaches its second look */
 const DEFAULT_ROUNDS = 4 * balancedRounds(3);
 /** The longest time of one child. A child over it skips its case, and the budget reads the skip as beyond. */
@@ -108,9 +114,51 @@ async function measure(job: string, rounds: number, scale: number): Promise<void
   }
 }
 
+/** This function measures the text search of logs at each rung in one job, and prints its records. */
+async function readTextRungs(job: string, scale: number): Promise<void> {
+  const folder = mkdtempSync(join(tmpdir(), "otel-sink-text-"));
+  try {
+    const arms = TEXT_RUNG_IDS.map((id) => {
+      const file = join(folder, `${id}.db`);
+      const store = openStore(file, { rules: TEXT_RULES });
+      for (const rows of textRows(id, scale)) store.insert(rows);
+      const { capped } = store.deleted().logs;
+      if (capped > 0) throw new RangeError(`The retention dropped ${capped} log records of the rung ${id}.`);
+      store.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+      out.line(JSON.stringify({ record: "store", arm: id, logs: store.sizes().logs.rows, bytes: statSync(file).size }));
+      store.close();
+      return { id, command: [process.execPath, TEXT_CHILD, "--db", file] };
+    });
+    const [base, ...candidates] = arms;
+    if (base === undefined) return;
+    const index = Number(job);
+    const run = await freshRun({
+      base,
+      candidates,
+      cases: TEXT_CASE_IDS,
+      rounds: TEXT_ROUNDS,
+      roundOffset: Number.isSafeInteger(index) && index > 0 ? (index - 1) * TEXT_ROUNDS : 0,
+      job,
+      aa: false,
+      order: "arms",
+      warmUp: 0,
+      timeoutMs: CHILD_TIMEOUT_MS,
+      overLimit: "skip",
+    });
+    for (const timed of run.children ?? []) {
+      const extra = timed.fields?.extra ?? {};
+      out.line(JSON.stringify({ record: "text", job, arm: timed.arm, case: timed.case, round: timed.round, rows: extra["rows"], samples: extra["samples"] }));
+    }
+    for (const skip of run.skipped) out.line(JSON.stringify({ record: "text skip", job, arm: skip.arm, case: skip.case, reason: skip.reason, kind: skip.kind }));
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
 /** This function gives the records of the children and the skips in the files `records.jsonl` of a folder and its folders. */
-function recordsIn(folder: string): { children: ChildRecord[]; skips: SkipRecord[]; scales: number[] } {
+function recordsIn(folder: string): { children: ChildRecord[]; skips: SkipRecord[]; scales: number[]; texts: TextRecord[] } {
   const children: ChildRecord[] = [];
+  const texts: TextRecord[] = [];
   const skips: SkipRecord[] = [];
   const scales: number[] = [];
   for (const entry of readdirSync(folder, { withFileTypes: true, recursive: true })) {
@@ -119,6 +167,7 @@ function recordsIn(folder: string): { children: ChildRecord[]; skips: SkipRecord
       if (!text.startsWith("{")) continue;
       const line: unknown = JSON.parse(text);
       if (isChildRecord(line)) children.push(line);
+      else if (isTextRecord(line)) texts.push(line);
       else if (typeof line === "object" && line !== null && (line as { record?: unknown }).record === "env") {
         const env = line as { skipped?: SkipRecord[]; scale?: number };
         skips.push(...(env.skipped ?? []));
@@ -126,7 +175,7 @@ function recordsIn(folder: string): { children: ChildRecord[]; skips: SkipRecord
       }
     }
   }
-  return { children, skips, scales };
+  return { children, skips, scales, texts };
 }
 
 /** This function prints the growth margin of the runs of a folder: one folder for each run. */
@@ -142,9 +191,30 @@ function margin(folder: string): void {
   out.line(`The ${limit.values.length} jobs of ${runs.length} runs give GROWTH_MARGIN = ${(Math.ceil(Math.exp(limit.limit) * 1e4) / 1e4).toFixed(4)}.`);
 }
 
+/** This function prints the p95 of the text search at each rung, and gives the read of the rungs. */
+function printText(texts: readonly TextRecord[]): ReturnType<typeof textRead> {
+  const rungs = textRead(texts);
+  for (const item of rungs) {
+    out.line(JSON.stringify({ record: "text rung", ...item }));
+    const time = item.p95Ms === undefined ? "no read" : `${item.p95Ms.toFixed(2)} ms at p95`;
+    out.line(`text search of ${item.rows} log records: ${time} over ${item.samples} searches. The trigger of an index is ${TEXT_BUDGET_MS} ms.`);
+  }
+  return rungs;
+}
+
+/** This function tells if the logs of a sink with `weekRows` log records in one week need an index for the text search. */
+function week(folder: string, weekRows: number): void {
+  const { texts, scales } = recordsIn(folder);
+  // A run at a smaller scale has fewer rows than the name of its rung, so its times are no read.
+  if (scales.some((scale) => scale !== 1)) throw new RangeError("The records come from a run at a smaller scale. Their times tell nothing.");
+  const read = weekRead(weekRows, printText(texts));
+  out.line(`${weekRows} log records in one week take the rung ${read.rung ?? "over the last one"}: ${read.outcome}.`);
+  if (read.outcome === "no read") process.exitCode = 1;
+}
+
 /** This function reads the records of a folder, prints the read and sets the gate. */
 function verdict(folder: string): void {
-  const { children, skips, scales } = recordsIn(folder);
+  const { children, skips, scales, texts } = recordsIn(folder);
   const read = queriesRead(children, skips);
   const jobs = new Set([...children.map((child) => child.job), ...skips.map((skip) => skip.job)]).size;
   for (const item of read.budgets) {
@@ -161,6 +231,8 @@ function verdict(folder: string): void {
   const cases: { case: string; outcome: string }[] = [
     { case: "budget", outcome: read.budget },
     { case: "same answer", outcome: read.answer },
+    // The rungs only report: a slow rung is the trigger of an index, not a fault of the pull request. A lost rung is no read.
+    { case: "text rungs", outcome: printText(texts).some((item) => item.outcome === "no read") ? "no read" : "within" },
   ];
   // A run at a smaller scale only checks the code: its times are no read.
   if (scales.some((scale) => scale !== 1)) cases.push({ case: "scale", outcome: "no read" });
@@ -181,7 +253,11 @@ function verdict(folder: string): void {
 }
 
 const [mode, first, second, third] = process.argv.slice(2);
-if (mode === "measure" && first !== undefined) await measure(first, second === undefined ? DEFAULT_ROUNDS : Number(second), third === undefined ? 1 : Number(third));
-else if (mode === "verdict" && first !== undefined) verdict(first);
+if (mode === "measure" && first !== undefined) {
+  const scale = third === undefined ? 1 : Number(third);
+  await measure(first, second === undefined ? DEFAULT_ROUNDS : Number(second), scale);
+  await readTextRungs(first, scale);
+} else if (mode === "verdict" && first !== undefined) verdict(first);
 else if (mode === "margin" && first !== undefined) margin(first);
-else throw new Error("Usage: node bench/queries.ts measure <job> [rounds] [scale] | verdict <folder> | margin <folder>");
+else if (mode === "week" && first !== undefined && second !== undefined) week(first, Number(second));
+else throw new Error("Usage: node bench/queries.ts measure <job> [rounds] [scale] | verdict <folder> | margin <folder> | week <folder> <rows>");

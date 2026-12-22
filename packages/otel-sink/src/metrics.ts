@@ -59,6 +59,11 @@ export const SINK_METRICS = {
   shapeRetired: "otel_sink.shape.retired",
 } as const;
 
+// The attributes of the metrics of the store
+const SIGNAL = "otel_sink.signal";
+const RETENTION_RULE = "otel_sink.retention.rule";
+const PRUNE_REASON = "otel_sink.prune.reason";
+
 /** The metrics of a sink, read on demand */
 export interface SinkMetrics {
   /** The reader. Each collection reads the store at that time. */
@@ -69,9 +74,9 @@ export interface SinkMetrics {
 
 /** The attributes of a part of the store: a signal, the profiles, or the events of one rule */
 const partsOf = <T>(all: { readonly [signal in Signal]: T } & { readonly profiles: T; readonly events: { readonly [pattern: string]: T } }): [Attributes, T][] => [
-  ...SIGNALS.map((signal): [Attributes, T] => [{ signal }, all[signal]]),
-  [{ signal: "profiles" }, all.profiles],
-  ...Object.entries(all.events).map(([rule, value]): [Attributes, T] => [{ signal: "events", rule }, value]),
+  ...SIGNALS.map((signal): [Attributes, T] => [{ [SIGNAL]: signal }, all[signal]]),
+  [{ [SIGNAL]: "profiles" }, all.profiles],
+  ...Object.entries(all.events).map(([rule, value]): [Attributes, T] => [{ [SIGNAL]: "events", [RETENTION_RULE]: rule }, value]),
 ];
 
 /**
@@ -123,8 +128,8 @@ export function sinkMetrics(store: () => Store, now: () => number = Date.now, al
       }
       result.observe(fileSize, opened.fileBytes());
       for (const [attributes, prune] of partsOf<SignalPrune>(opened.deleted())) {
-        result.observe(deleted, prune.aged, { ...attributes, reason: "age" });
-        result.observe(deleted, prune.capped, { ...attributes, reason: "size" });
+        result.observe(deleted, prune.aged, { ...attributes, [PRUNE_REASON]: "age" });
+        result.observe(deleted, prune.capped, { ...attributes, [PRUNE_REASON]: "size" });
       }
       const stats = opened.pruneStats();
       result.observe(prunes, stats.prunes);

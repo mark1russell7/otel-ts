@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { flameLayout, flameParams, flameValueText, frameHue, MAX_FLAME_DEPTH, readFlame, shareText, type FlameNode } from "./profiles.ts";
+import {
+  flameLayout,
+  flameParams,
+  flameSpansParams,
+  flameSpansText,
+  flameValueText,
+  frameHue,
+  functionAt,
+  MAX_FLAME_DEPTH,
+  readFlame,
+  readFlameSpans,
+  shareText,
+  type FlameNode,
+} from "./profiles.ts";
 import { sampleQuery } from "./sample.ts";
 
 const leaf = (name: string, total: number): FlameNode => ({ name, file: "", self: total, total, children: [] });
@@ -85,6 +98,36 @@ describe("the answer of the route flame", () => {
     expect(graph?.profiles).toBe(6);
     const check = (node: FlameNode): boolean => node.total === node.self + node.children.reduce((sum, child) => sum + child.total, 0) && node.children.every(check);
     expect(graph !== undefined && check(graph.root)).toBe(true);
+  });
+});
+
+describe("the spans of a function", () => {
+  it("ask for the function in focus with its file, and for no function at the root", () => {
+    const work = functionAt(ROOT, [0, 0]);
+    expect(work?.name).toBe("work");
+    expect([functionAt(ROOT, []), functionAt(ROOT, [7])]).toEqual([undefined, undefined]);
+    expect(functionAt(ROOT, [0, 9])?.name).toBe("main");
+    expect(flameSpansParams(work!, { fromMs: 1.5, toMs: 9.5 }, "api")).toEqual({ since: 1, until: 10, limit: 50, type: "cpu", unit: "nanoseconds", service: "api", name: "work", file: "src/work.ts" });
+  });
+
+  it("read each span with its overlap, and tell the precision as a window", () => {
+    const span = { traceId: "a".repeat(32), spanId: "b".repeat(16), service: "api", name: "GET /", startMs: 5, durationMs: 7, overlapMs: 3 };
+    const found = readFlameSpans({ profiles: 120, read: 100, windowMs: 10_000, spans: [span, { name: "no ids" }] });
+    expect(found?.spans).toHaveLength(1);
+    expect(found?.spans[0]).toMatchObject({ name: "GET /", overlapMs: 3 });
+    expect(flameSpansText(found!)).toBe("Precision: a window of 10 s, not the exact spans. A sample has no span id. Each span in the list ran during a profile with this function (the newest 100 of 120 profiles).");
+    expect(flameSpansText({ profiles: 1, read: 1, windowMs: 1500, spans: [] })).toContain("a window of 1.5 s, not the exact spans.");
+    expect(readFlameSpans({ problems: [] })).toBeUndefined();
+  });
+
+  it("the demo answers the spans of its profiles for a function of its graph only", async () => {
+    const now = Date.UTC(2026, 11, 7);
+    const range = { fromMs: now - 3_600_000, toMs: now };
+    const read = async (name: string) => readFlameSpans(await sampleQuery(now)("flame/spans", flameSpansParams({ name, file: "" }, range, "gateway")));
+    const found = await read("render");
+    expect([found?.profiles, found?.windowMs, found?.spans.every((span) => span.service === "gateway" && span.overlapMs > 0)]).toEqual([6, 10_000, true]);
+    expect(found?.spans.length).toBeGreaterThan(0);
+    expect(await read("no such function")).toMatchObject({ profiles: 0, spans: [] });
   });
 });
 

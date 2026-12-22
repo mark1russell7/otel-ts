@@ -21,42 +21,47 @@ groups:
     display_name: Page health attributes
     brief: The attributes of the records of page health (the entry /page-health of otel-ts).
     attributes:
-      - id: page.health.basis
+      - id: otel_ts.page.health.basis
         type: string
         stability: development
         brief: The observation that the record comes from.
         examples: ["unhandledrejection", "error", "same-tab", "other-tab", "wasDiscarded", "revived"]
-      - id: page.health.probe
+      - id: otel_ts.page.health.probe
         type: string
         stability: development
         brief: The probe that found a stale load.
         examples: ["lock", "ping"]
-      - id: page.health.age_ms
+      - id: otel_ts.page.health.age_ms
         type: int
         stability: development
         brief: The time from the last beat of the load to the report, in milliseconds.
         examples: [30000]
-      - id: page.load.id
+      - id: otel_ts.page.load.id
         type: string
         stability: development
         brief: The id of the page load.
         examples: ["load-1"]
-      - id: page.load.start_ms
+      - id: otel_ts.page.load.start_ms
         type: int
         stability: development
         brief: The start of the page load, in milliseconds from the epoch.
         examples: [1764666000000]
-      - id: page.state
+      - id: otel_ts.page.state
         type: string
         stability: development
         brief: The lifecycle state of the page at its last beat.
         examples: ["visible", "hidden"]
-      - id: page.actions
+      - id: otel_ts.page.actions
         type: string[]
         stability: development
         brief: The last actions of the user on the page.
         examples: [["zoom", "pan"]]
-      - id: page.sample
+      - id: otel_ts.page.notice.count
+        type: int
+        stability: development
+        brief: The count of the notices of one text in this load, at the time of the record.
+        examples: [1, 10]
+      - id: otel_ts.page.sample
         type: template[int]
         stability: development
         brief: A measure of the page at its last beat, for example the count of DOM nodes.
@@ -67,27 +72,27 @@ groups:
     display_name: Error record attributes
     brief: The attributes of the log record of an error record (the entry /error of otel-ts).
     attributes:
-      - id: error.record.id
+      - id: otel_ts.error.record.id
         type: string
         stability: development
         brief: The id of the error record. The error view shows it, and a person reports it.
         examples: ["rec-1"]
-      - id: error.code
+      - id: otel_ts.error.code
         type: string
         stability: development
         brief: The code of the error, when the error has one.
         examples: ["TILES_MISSING"]
-      - id: error.causes
+      - id: otel_ts.error.causes
         type: string[]
         stability: development
         brief: The chain of causes after the first error, each as its name and its message.
         examples: [["Error: the tile server answered 503"]]
-      - id: error.procedure
+      - id: otel_ts.error.procedure
         type: string
         stability: development
         brief: The name of the procedure that failed.
         examples: ["map.tiles"]
-      - id: error.input_digest
+      - id: otel_ts.error.input_digest
         type: string
         stability: development
         brief: The digest of the input of the procedure that failed.
@@ -98,17 +103,17 @@ groups:
     display_name: Sink store attributes
     brief: The attributes of the metrics of the store of otel-sink.
     attributes:
-      - id: signal
+      - id: otel_sink.signal
         type: string
         stability: development
         brief: The signal of the rows.
         examples: ["spans", "logs", "points", "events", "profiles"]
-      - id: rule
+      - id: otel_sink.retention.rule
         type: string
         stability: development
         brief: The pattern of the retention rule of the events.
         examples: ["alerts.*"]
-      - id: reason
+      - id: otel_sink.prune.reason
         type: string
         stability: development
         brief: Why the store deleted the rows, by their age or by the size limit.

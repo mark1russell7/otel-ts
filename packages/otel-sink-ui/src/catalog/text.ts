@@ -7,7 +7,7 @@ import { labelsText, readAlerts } from "../alerts.ts";
 import { answerRows, type QueryRecord } from "../inspector.ts";
 import { readPromql } from "../metrics.ts";
 import { readLogPage, readLogql, readLogs, seriesName, severityName, valueText, type LogRow, type SeriesRow, type SinkRoute, type TabId } from "../model.ts";
-import { flameValueText, readFlame, shareText, type FlameNode } from "../profiles.ts";
+import { flameValueText, readFlame, readFlameSpans, shareText, type FlameNode } from "../profiles.ts";
 import { readServiceGraph } from "../service-graph.ts";
 import { durationText, readTrace, readTracePage, readTraces, SPAN_STATUS } from "../traces.ts";
 
@@ -168,6 +168,8 @@ export const unreadableRows = (route: SinkRoute, answer: unknown): number => {
         return (arrayOf(answer, "edges", (edge) => edge)?.length ?? 1) - readServiceGraph(answer).edges.length;
       case "flame":
         return readFlame(answer) === undefined ? 1 : 0;
+      case "flame/spans":
+        return lost(readFlameSpans(answer)?.spans.length ?? 0);
       default:
         return 0;
     }

@@ -37,25 +37,25 @@
           "value": "x"
         },
         {
-          "name": "error.causes",
-          "value": [
-            "x"
-          ]
-        },
-        {
-          "name": "error.code",
-          "value": "x"
-        },
-        {
-          "name": "error.record.id",
-          "value": "x"
-        },
-        {
           "name": "exception.message",
           "value": "x"
         },
         {
           "name": "exception.type",
+          "value": "x"
+        },
+        {
+          "name": "otel_ts.error.causes",
+          "value": [
+            "x"
+          ]
+        },
+        {
+          "name": "otel_ts.error.code",
+          "value": "x"
+        },
+        {
+          "name": "otel_ts.error.record.id",
           "value": "x"
         },
         {

@@ -504,6 +504,7 @@ readServiceGraph: dist/service-graph.d.ts#readServiceGraph
 readServices: dist/model.d.ts#readServices
 readShapeRecord: dist/shape.d.ts#readShapeRecord
 readSnapshot: dist/dashboard-manage.d.ts#readSnapshot
+readSpan: dist/traces.d.ts#readSpan
 readThresholds: dist/field-options.d.ts#readThresholds
 readTrace: dist/traces.d.ts#readTrace
 readTracePage: dist/traces.d.ts#readTracePage
@@ -3233,7 +3234,7 @@ export type SinkParams = Readonly<Record<string, string | number>>;
 export type SinkQuery = (route: SinkRoute, params: SinkParams) => Promise<unknown>;
 
 ### dist/model.d.ts#SinkRoute
-export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "exemplars" | "traceql" | "flame" | "trace-shape/ratchet" | "service-graph" | "chart-events" | "alerts";
+export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "exemplars" | "traceql" | "flame" | "flame/spans" | "trace-shape/ratchet" | "service-graph" | "chart-events" | "alerts";
 
 ### dist/model.d.ts#TAB_IDS
 export declare const TAB_IDS: readonly ["logs", "traces", "metrics", "profiles", "alerts"];
@@ -4270,6 +4271,9 @@ export declare const personText: (endusers: readonly string[]) => string;
 
 ### dist/traces.d.ts#queryTracePage
 export declare const queryTracePage: (query: SinkQuery, filter: TraceFilter, cursor: string | undefined) => Promise<Page<TraceRow>>;
+
+### dist/traces.d.ts#readSpan
+export declare const readSpan: (value: unknown) => SpanRow | undefined;
 
 ### dist/traces.d.ts#readTrace
 export declare const readTrace: (answer: unknown) => TraceDetail;

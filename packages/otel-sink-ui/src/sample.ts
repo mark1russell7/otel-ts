@@ -9,7 +9,7 @@ import { NOTE_KIND } from "./chart-events.ts";
 import { attributeText, type LogRow, type Resource, type Scope, type SeriesRow, type ServiceRow, type SinkParams, type SinkQuery, type SinkRoute } from "./model.ts";
 import { sampleAlertEvents, sampleAlerts } from "./sample-alerts.ts";
 import { sampleExemplars, sampleMetricNames, samplePoints, samplePromql, sampleSeries } from "./sample-metrics.ts";
-import { sampleFlame } from "./sample-profiles.ts";
+import { sampleFlame, sampleFlameSpans } from "./sample-profiles.ts";
 import { nameMatches, numberParam, SAMPLE_SERVICES, sampleWindow, scannerOf, seriesAnswer, traceRowOf, type SampleProblem } from "./sample-parts.ts";
 import { sampleTraceql } from "./sample-traceql.ts";
 import { spanPerson, type LinkedBy, type SpanLink, type SpanRow, type TraceDetail, type TraceRow } from "./traces.ts";
@@ -321,6 +321,7 @@ export const sampleQuery = (nowMs: number): SinkQuery => {
     if (route === "logql") return sampleLogql(nowMs, logs, params);
     if (route === "traceql") return sampleTraceql(nowMs, traces.map((_, k) => sampleSpans(nowMs, k)), params);
     if (route === "flame") return sampleFlame(params);
+    if (route === "flame/spans") return sampleFlameSpans(params, traces.flatMap((_, k) => sampleSpans(nowMs, k)));
     if (route === "trace-shape/ratchet") return sampleShapeRecord(nowMs);
     if (route === "service-graph") return sampleServiceGraph(params);
     if (route === "chart-events") return sampleChartEvents(nowMs, params);

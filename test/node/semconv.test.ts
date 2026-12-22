@@ -5,7 +5,8 @@
  *
  * This file pins the samples of otel-ts to the code: it makes them from the real record builders and compares them
  * with the file. `UPDATE_SEMCONV_SAMPLES=1` writes the file. It also holds the gate of the exceptions. Each name
- * of the registry outside the namespaces `otel_ts.`, `otel_sink.` and `lag.` has an exception with a reason and an end.
+ * of the registry outside the namespaces `otel_ts.`, `otel_sink.` and `lag.` has an exception with a reason and an end,
+ * and no new name gets one: a name of our own takes our own namespace.
  * The samples of `init()` and of the Node entries have their own tests (`semconv-init.test.ts`,
  * `semconv-entries.test.ts`).
  */
@@ -59,7 +60,8 @@ const error: ErrorRecord = {
 
 /** One record of each event of page health */
 const records = (): PageHealthRecord[] => [
-  { event: "browser.page.error", timeMs: NOW - 4000, basis: "unhandledrejection", path: "/map", loadId: "load-2", traceId: TRACE, spanId: SPAN, error },
+  { event: "otel_ts.page.error", timeMs: NOW - 4000, basis: "unhandledrejection", path: "/map", loadId: "load-2", traceId: TRACE, spanId: SPAN, error },
+  { event: "otel_ts.page.notice", timeMs: NOW - 3500, basis: "error", path: "/map", loadId: "load-2", notice: "ResizeObserver loop completed with undelivered notifications.", count: 10 },
   staleMarkRecord({ verdict: "crash", basis: "same-tab", probe: "lock", mark: mark("load-1", "visible"), age: 30_000 }, NOW - 3000),
   staleMarkRecord({ verdict: "hang", basis: "other-tab", probe: "ping", mark: mark("load-0", "visible", NOW - 20_000), age: 18_000 }, NOW - 2000),
   staleMarkRecord({ verdict: "discard", basis: "wasDiscarded", probe: "lock", mark: mark("load-3", "hidden", NOW - 50_000), age: 48_500 }, NOW - 1500),
@@ -144,19 +146,32 @@ function definedNames(): string[] {
   return names;
 }
 
+/**
+ * The largest count of names of each exception, by the roadmap item that ends it. A rename lowers a count. No name joins:
+ * a new name of otel-ts or otel-sink goes into `otel_ts.` or `otel_sink.`. Only an update of lag or of an
+ * instrumentation can bring a new name that is not ours, and its PR raises the count here.
+ */
+const MOST_EXCEPTED_NAMES: Readonly<Record<string, number>> = { S4: 12, S5: 79, S6: 1, S7: 3, S8: 2 };
+
 describe("the exceptions of the registry", () => {
   const exceptions = JSON.parse(readFileSync(join(semconv, "exceptions.json"), "utf8")) as Exception[];
   const roadmap = readFileSync(join(root, "docs", "ROADMAP.md"), "utf8");
   const names = definedNames();
 
   it("the registry defines names", () => {
-    expect(names).toContain("browser.page.error");
+    expect(names).toContain("otel_ts.page.error");
     expect(names).toContain("otel_sink.store.rows");
   });
 
   it("cover each name outside the namespaces otel_ts., otel_sink. and lag.", () => {
     const excepted = new Set(exceptions.flatMap((exception) => exception.names));
     expect(names.filter((name) => !/^(otel_ts|otel_sink|lag)\./.test(name) && !excepted.has(name))).toEqual([]);
+  });
+
+  it("take no new name", () => {
+    const counts: Record<string, number> = {};
+    for (const { end, names: excepted } of exceptions) counts[end] = (counts[end] ?? 0) + excepted.length;
+    expect(Object.entries(counts).filter(([end, count]) => count > (MOST_EXCEPTED_NAMES[end] ?? 0))).toEqual([]);
   });
 
   it("name only names of the registry, so an exception ends with its name", () => {

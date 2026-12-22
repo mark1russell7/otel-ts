@@ -219,6 +219,11 @@ describe("the module graph of each entry", () => {
     expect(runtimePackages("src/log.ts")).toEqual(["@mark1russell7/text", "@mark1russell7/text/redact", "@opentelemetry/api"]);
   });
 
+  it("@mark1russell7/otel-ts/trace-words imports the API only, and /node/context does not load it", () => {
+    expect(runtimePackages("src/trace-words.ts")).toEqual(["@opentelemetry/api"]);
+    expect(runtimeFiles("src/node-context.ts")).not.toContain("trace-words.ts");
+  });
+
   it("@mark1russell7/otel-ts/call-trace imports the API only", () => {
     // A page with no SDK gives each call a trace context with it, so it must not bring an SDK
     expect(runtimePackages("src/call-trace.ts")).toEqual(["@opentelemetry/api"]);
@@ -281,6 +286,7 @@ describe("the module graph of each entry", () => {
       "./pull": { types: "./dist/pull.d.ts", import: "./dist/pull.js", default: "./dist/pull.js" },
       "./error": { types: "./dist/error-record.d.ts", import: "./dist/error-record.js", default: "./dist/error-record.js" },
       "./error-view": { types: "./dist/error-view.d.ts", import: "./dist/error-view.js", default: "./dist/error-view.js" },
+      "./trace-words": { types: "./dist/trace-words.d.ts", import: "./dist/trace-words.js", default: "./dist/trace-words.js" },
       "./call-trace": { types: "./dist/call-trace.d.ts", import: "./dist/call-trace.js", default: "./dist/call-trace.js" },
       "./otlp": { types: "./dist/otlp-json.d.ts", import: "./dist/otlp-json.js", default: "./dist/otlp-json.js" },
       "./page-health": { types: "./dist/page-health.d.ts", import: "./dist/page-health.js", default: "./dist/page-health.js" },

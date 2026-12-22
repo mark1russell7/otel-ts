@@ -201,18 +201,18 @@ export function errorRecord(error: unknown, options: ErrorRecordOptions = {}): E
 
 /**
  * The attributes of the log record of an error record, in the names of the semantic conventions
- * (`exception.type`, `exception.message`), with `error.record.id` and the procedure. The trace and span id come with
+ * (`exception.type`, `exception.message`), with `otel_ts.error.record.id` and the procedure. The trace and span id come with
  * the context of the log record, and the context processors of otel-ts add the context keys.
  */
 export function errorLogAttributes(record: ErrorRecord): Attributes {
   return {
     "exception.type": record.name,
     "exception.message": record.message,
-    "error.record.id": record.id,
-    ...(record.code === undefined ? {} : { "error.code": record.code }),
-    ...(record.causes.length > 1 ? { "error.causes": record.causes.slice(1).map((cause) => `${cause.name}: ${cause.message}`) } : {}),
-    ...(record.procedure ? { "error.procedure": record.procedure.name } : {}),
-    ...(record.procedure?.inputDigest === undefined ? {} : { "error.input_digest": record.procedure.inputDigest }),
+    "otel_ts.error.record.id": record.id,
+    ...(record.code === undefined ? {} : { "otel_ts.error.code": record.code }),
+    ...(record.causes.length > 1 ? { "otel_ts.error.causes": record.causes.slice(1).map((cause) => `${cause.name}: ${cause.message}`) } : {}),
+    ...(record.procedure ? { "otel_ts.error.procedure": record.procedure.name } : {}),
+    ...(record.procedure?.inputDigest === undefined ? {} : { "otel_ts.error.input_digest": record.procedure.inputDigest }),
     ...(record.attributes ?? {}),
   };
 }
