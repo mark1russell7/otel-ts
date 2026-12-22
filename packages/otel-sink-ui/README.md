@@ -266,6 +266,11 @@ The panel types have the ids of the panel types of Grafana:
 - `logs` shows the records of a LogQL log query, `traces` the traces of a search, and `flamegraph` the CPU profiles of
   the time range. `text` shows a small part of Markdown as text, never as HTML. A link goes only to an `http`, `https`,
   `/` or `#` address.
+- `alertlist` shows the alerts of the sink (the route `alerts`) with the word of each state. The option `show` keeps
+  the firing ones, the active ones (firing and pending) or all of them.
+- `dashlist` shows the dashboards of the page. A sink has no dashboards, so the page gives them in the option
+  `dashboards` of `mount`: `{ list(call), folders(call), open(uid) }`. The manager gives its store. With no list, the
+  panel tells that the page gives none.
 
 The root entry has the catalog of the panel types (`PANEL_TYPES`). Each record has a name, the data that it reads, the
 JSON Schema of its options and its default options. A color of a status level always shows with its word: OK, Warning

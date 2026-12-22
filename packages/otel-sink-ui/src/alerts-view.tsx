@@ -7,6 +7,7 @@ import type { GrafanaTheme2 } from "@grafana/data";
 import { Alert, Badge, type BadgeColor, EmptyState } from "@grafana/ui";
 import { formatOnScale, quantity } from "@mark1russell7/quantity";
 import { useContext, type CSSProperties, type ReactNode } from "react";
+import { BADGE, STATE_BADGE } from "./alert-state.ts";
 import { ALERT_TIME_SCALE, alertCounts, labelsText, readAlertChanges, readAlerts, type AlertChange, type AlertRuleRow, type AlertState } from "./alerts.ts";
 import type { SinkQuery, TimeRange } from "./model.ts";
 import { colorsOf, useLoad, useWidth, ZoneContext } from "./shared.ts";
@@ -14,18 +15,6 @@ import { zonedText } from "./time-zone.ts";
 
 /** This function gives the text of a time in milliseconds on the scale of the tab, for example `1 h 30 min` */
 const timeText = (ms: number): string => formatOnScale(quantity(ms, "ms"), ALERT_TIME_SCALE);
-
-/** The color and the text of each state */
-const STATE_BADGE: Readonly<Record<AlertState, { readonly color: BadgeColor; readonly text: string }>> = {
-  error: { color: "red" as BadgeColor, text: "error" },
-  alerting: { color: "red" as BadgeColor, text: "firing" },
-  recovering: { color: "orange" as BadgeColor, text: "recovering" },
-  pending: { color: "orange" as BadgeColor, text: "pending" },
-  nodata: { color: "purple" as BadgeColor, text: "no data" },
-  normal: { color: "green" as BadgeColor, text: "normal" },
-};
-
-const BADGE: CSSProperties = { lineHeight: "16px" };
 
 interface AlertsViewProps {
   readonly query: SinkQuery;

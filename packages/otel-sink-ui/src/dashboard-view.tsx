@@ -30,6 +30,7 @@ import {
   type QueryCall,
   type VariableFailure,
 } from "./dashboard.ts";
+import { readDashboards, type DashboardSource } from "./list-panels.ts";
 import type { TimeRange } from "./model.ts";
 import { PANEL_TYPES, panelType, type PanelTypeId } from "./panel-types.ts";
 import { PanelEditor } from "./panel-editor.tsx";
@@ -73,6 +74,8 @@ export interface DashboardViewProps {
   readonly editing?: boolean | undefined;
   /** True shows only the panels and the rows, with no title bar, for a screen on a wall */
   readonly kiosk?: boolean | undefined;
+  /** The dashboards of the page, for the dashboard list panels. With none, such a panel tells that the page has no list. */
+  readonly dashboards?: DashboardSource | undefined;
 }
 
 /** The state of the load of a panel */
@@ -170,6 +173,7 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
         traceparent={traceparent}
         now={now}
         onFailure={onFailure}
+        dashboards={props.dashboards}
         onApply={(panel) => {
           change(updatePanel(dashboard, edited.id, () => panel));
           setOpen(undefined);
@@ -234,6 +238,7 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
                         now={now}
                         onLoading={onLoading}
                         onFailure={onFailure}
+                        dashboards={props.dashboards}
                         onType={(type) => change(updatePanel(dashboard, panel.repeatOf ?? panel.id, (one) => changeType(one, type)))}
                         onEdit={() => setOpen(panel.repeatOf ?? panel.id)}
                       />
@@ -286,20 +291,30 @@ export interface PanelBoxProps {
   readonly now: () => number;
   readonly onLoading: (id: string, busy: boolean) => void;
   readonly onFailure: ((failure: PanelFailure) => void) | undefined;
+  /** The dashboards of the page, for a dashboard list panel */
+  readonly dashboards?: DashboardSource | undefined;
   readonly onType: (type: PanelTypeId) => void;
   /** This function opens the panel editor. With none, the edit mode has no button "Edit". */
   readonly onEdit?: (() => void) | undefined;
 }
 
 /** One panel: its chrome, its load and its draw. The panel editor draws its preview with it. */
-export const PanelBox = ({ panel, query, range, variables, filters, title, theme, width, height, reload, editing, traceparent, now, onLoading, onFailure, onType, onEdit }: PanelBoxProps): ReactNode => {
+export const PanelBox = ({ panel, query, range, variables, filters, title, theme, width, height, reload, editing, traceparent, now, onLoading, onFailure, dashboards, onType, onEdit }: PanelBoxProps): ReactNode => {
   const request = useMemo(() => panelRequest(panel, range, variables, filters), [panel, range, variables, filters]);
   const key = JSON.stringify(request ?? null);
   const [load, setLoad] = useState<PanelLoad>({ state: "loading" });
   // The call of the last read. A draw failure names its trace.
   const call = useRef<QueryCall | undefined>(undefined);
   useEffect(() => {
-    if (request === undefined) {
+    const source = panelType(panel.type).data === "dashboards" ? dashboards : undefined;
+    /** The read of the panel: the dashboards of the page, or the request to the sink */
+    const read =
+      source !== undefined
+        ? async (one: QueryCall): Promise<PanelAnswer> => ({ kind: "dashboards", dashboards: await readDashboards(source, one) })
+        : request === undefined
+          ? undefined
+          : async (one: QueryCall): Promise<PanelAnswer> => panelAnswer(panel.type, request, await query(request.route, request.params, one));
+    if (read === undefined) {
       call.current = undefined;
       setLoad({ state: "done", answer: { kind: "none" } });
       return undefined;
@@ -309,8 +324,7 @@ export const PanelBox = ({ panel, query, range, variables, filters, title, theme
     call.current = one;
     setLoad({ state: "loading" });
     onLoading(panel.id, true);
-    query(request.route, request.params, one)
-      .then((answer) => panelAnswer(panel.type, request, answer))
+    read(one)
       .then(
         (answer) => {
           if (live) setLoad({ state: "done", answer });
@@ -327,7 +341,7 @@ export const PanelBox = ({ panel, query, range, variables, filters, title, theme
       onLoading(panel.id, false);
     };
     // The key is the request. A new panel type needs a new decode of the answer.
-  }, [key, panel.type, reload, query]);
+  }, [key, panel.type, reload, query, dashboards]);
   const failureOf = useCallback((error: unknown): PanelFailure => panelFailure(panel, request, call.current, error, now(), "draw"), [panel, request, now]);
   const loadingState = load.state === "loading" ? LoadingState.Loading : load.state === "failed" ? LoadingState.Error : LoadingState.Done;
   return (
@@ -358,7 +372,7 @@ export const PanelBox = ({ panel, query, range, variables, filters, title, theme
               <FailureView failure={load.failure} theme={theme} />
             ) : load.state === "done" ? (
               <DrawBoundary panel={panel} answer={load.answer} failureOf={failureOf} onFailure={onFailure} theme={theme}>
-                <PanelDraw panel={panel} answer={load.answer} range={range} theme={theme} width={innerWidth} height={innerHeight} />
+                <PanelDraw panel={panel} answer={load.answer} range={range} theme={theme} width={innerWidth} height={innerHeight} onOpenDashboard={dashboards?.open} />
               </DrawBoundary>
             ) : null}
           </div>

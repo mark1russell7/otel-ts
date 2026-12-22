@@ -8,7 +8,7 @@ import type { GrafanaTheme2 } from "@grafana/data";
 import { Alert, Button, EmptyState, IconButton, Input, TextArea } from "@grafana/ui";
 import { realClock, type Clock } from "@mark1russell7/algebra/clock";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { newTraceparent, readDashboard, traceIdsOf, type Dashboard, type DashboardQuery, type PanelFailure, type VariableFailure } from "./dashboard.ts";
+import { newTraceparent, readDashboard, traceIdsOf, type Dashboard, type DashboardQuery, type PanelFailure, type QueryCall, type VariableFailure } from "./dashboard.ts";
 import { fromGrafana, toGrafana, type GrafanaImport } from "./dashboard-grafana.ts";
 import {
   folderPath,
@@ -34,6 +34,7 @@ import {
 import { diffWords, versionList, type DashboardVersion } from "./dashboard-versions.ts";
 import { DashboardView } from "./dashboard-view.tsx";
 import type { DashboardStore, StoreCall, StoredDashboard, StoreFailure, StoreOperation } from "./dashboard-store.ts";
+import type { DashboardSource } from "./list-panels.ts";
 import { problemOf, type TimeRange } from "./model.ts";
 import { colorsOf } from "./shared.ts";
 
@@ -125,6 +126,16 @@ export const DashboardManager = (props: DashboardManagerProps): ReactNode => {
       )}
     </div>
   );
+};
+
+/** This function gives the dashboards of the store to the dashboard list panels. A failed call shows in its panel. */
+const sourceOf = (store: DashboardStore, go: (screen: Screen) => void): DashboardSource => {
+  const { folders } = store;
+  return {
+    list: ({ traceparent }) => store.list({ traceparent, operation: "list" }),
+    ...(folders === undefined ? {} : { folders: ({ traceparent }: QueryCall) => folders({ traceparent, operation: "folders" }) }),
+    open: (uid) => go({ kind: "open", uid }),
+  };
 };
 
 interface ScreenProps extends DashboardManagerProps {
@@ -501,6 +512,7 @@ const OpenScreen = (props: ScreenProps & { readonly uid: string }): ReactNode =>
     };
   }, [store, run, uid, reload]);
   const recorder = useMemo(() => recordAnswers(props.query), [props.query]);
+  const dashboards = useMemo(() => sourceOf(store, go), [store, go]);
   useEffect(() => {
     if (!kiosk) return undefined;
     const onKey = (event: KeyboardEvent): void => {
@@ -537,6 +549,7 @@ const OpenScreen = (props: ScreenProps & { readonly uid: string }): ReactNode =>
       clock={props.clock}
       now={props.now}
       kiosk={kiosk}
+      dashboards={dashboards}
     />
   );
   if (kiosk)
@@ -742,6 +755,7 @@ const PlayScreen = (props: ScreenProps & { readonly playlist: Playlist }): React
   const [shown, setShown] = useState<Dashboard | undefined>(undefined);
   const [paused, setPaused] = useState(false);
   const clock = props.clock ?? realClock;
+  const dashboards = useMemo(() => sourceOf(store, go), [store, go]);
   useEffect(() => {
     void run("list", (call) => store.list(call)).then((list) => setOrder(playlistOrder(playlist, (list ?? []).flatMap((one) => readCard(one) ?? []))));
   }, [store, run, playlist]);
@@ -798,6 +812,7 @@ const PlayScreen = (props: ScreenProps & { readonly playlist: Playlist }): React
           clock={props.clock}
           now={props.now}
           kiosk
+          dashboards={dashboards}
         />
       )}
     </div>
