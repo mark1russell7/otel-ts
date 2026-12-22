@@ -9,7 +9,8 @@ import { Button, EmptyState, Input, TimeSeries } from "@grafana/ui";
 import { useCallback, useContext, useId, useMemo, type CSSProperties, type ReactNode } from "react";
 import { seriesStats, seriesTable, type QueryExample, type SeriesResult, type SeriesRow, type TimeRange } from "./model.ts";
 import { RecentQueries, type QueryBoxState } from "./query-box.tsx";
-import { colorsOf, ZoneContext } from "./shared.ts";
+import { colorsOf, ZoneContext, type FailedLoad } from "./shared.ts";
+import { TooOldState } from "./too-old-view.tsx";
 import { DownloadButtons } from "./download-buttons.tsx";
 import { seriesDownloadTable } from "./download.ts";
 import { durationText } from "./traces.ts";
@@ -105,7 +106,9 @@ interface QueryBoxProps {
   readonly placeholder: string;
   readonly examples: readonly QueryExample[];
   /** The problem of the query that ran, when the sink refused it */
-  readonly failed: { readonly problem: string; readonly position: number | undefined } | undefined;
+  readonly failed: FailedLoad | undefined;
+  /** The name of the tab, for the state of a sink that is too old */
+  readonly tab: string;
   /** The test id of the problem */
   readonly problemTestId: string;
   readonly theme: GrafanaTheme2;
@@ -115,7 +118,7 @@ interface QueryBoxProps {
  * The query box of a view: one input, a run button, the recent queries and the example queries. Under them, it shows
  * the problem of a refused query with a mark at its position.
  */
-export const QueryBox = ({ box, placeholder, examples, failed, problemTestId, theme }: QueryBoxProps): ReactNode => {
+export const QueryBox = ({ box, placeholder, examples, failed, tab, problemTestId, theme }: QueryBoxProps): ReactNode => {
   const problemId = useId();
   const { language } = box;
   const position = failed?.position;
@@ -135,7 +138,7 @@ export const QueryBox = ({ box, placeholder, examples, failed, problemTestId, th
             ref={box.input}
             aria-label={`${language} query`}
             aria-describedby={problemId}
-            invalid={failed !== undefined}
+            invalid={failed !== undefined && failed.tooOld === undefined}
             placeholder={placeholder}
             spellCheck={false}
             autoComplete="off"
@@ -151,7 +154,9 @@ export const QueryBox = ({ box, placeholder, examples, failed, problemTestId, th
       <QueryButtons label="Examples:" queries={examples} theme={theme} onPick={box.start} />
       {/* The live region stays in the page, so a screen reader reads each new problem. */}
       <div id={problemId} aria-live="polite" aria-atomic="true">
-        {failed === undefined ? null : (
+        {failed === undefined ? null : failed.tooOld !== undefined ? (
+          <TooOldState tab={tab} tooOld={failed.tooOld} theme={theme} />
+        ) : (
           <Problem
             title={`The ${language} query failed`}
             testId={problemTestId}

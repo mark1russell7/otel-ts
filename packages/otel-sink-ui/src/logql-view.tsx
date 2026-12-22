@@ -69,6 +69,7 @@ export const LogqlView = ({ query, range, service, theme, reload, width, narrow,
         placeholder='{service="api"} |= "error"'
         examples={LOGQL_EXAMPLES}
         failed={load.state === "failed" ? load : undefined}
+        tab="Logs"
         problemTestId="logql-problem"
         theme={theme}
       />

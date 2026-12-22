@@ -131,6 +131,11 @@ The details show the full record of otel-sink 0.4.10 and later:
 A record from a sink before 0.4.10 has no resource, no scope, no events and no links. The views do not show these
 parts for such a record.
 
+A sink can be older than a route. The query function then gives an error with the code `SINK_TOO_OLD`, as the
+procedures of the sink do. The tab shows a plain state in place of the problem: its name, the version of the sink
+that it needs, and the two commands of the upgrade. The version comes from the field `needs` of the error, from its
+attribute `sink.version.needed`, or from its message.
+
 ## Links between the signals
 
 One click goes from a record of one signal to the records of another signal. The page then shows the tab, the

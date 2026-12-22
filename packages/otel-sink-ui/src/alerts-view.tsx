@@ -4,7 +4,7 @@
  * time range.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
-import { Alert, Badge, type BadgeColor, EmptyState } from "@grafana/ui";
+import { Badge, type BadgeColor, EmptyState } from "@grafana/ui";
 import { formatOnScale, quantity } from "@mark1russell7/quantity";
 import { useContext, type CSSProperties, type ReactNode } from "react";
 import { BADGE, STATE_BADGE } from "./alert-state.ts";
@@ -12,6 +12,7 @@ import { ALERT_TIME_SCALE, alertCounts, labelsText, readAlertChanges, readAlerts
 import type { SinkQuery, TimeRange } from "./model.ts";
 import { colorsOf, useLoad, useWidth, ZoneContext } from "./shared.ts";
 import { zonedText } from "./time-zone.ts";
+import { LoadProblem } from "./too-old-view.tsx";
 
 /** This function gives the text of a time in milliseconds on the scale of the tab, for example `1 h 30 min` */
 const timeText = (ms: number): string => formatOnScale(quantity(ms, "ms"), ALERT_TIME_SCALE);
@@ -43,11 +44,7 @@ export const AlertsView = ({ query, range, theme, reload, now }: AlertsViewProps
   const c = colorsOf(theme);
   if (load.state === "loading") return <p style={{ color: c.muted }}>Loading…</p>;
   if (load.state === "failed") {
-    return (
-      <Alert severity="error" title="The alert rules failed to load">
-        {load.problem}. A sink before the alert rules has no route for them.
-      </Alert>
-    );
+    return <LoadProblem tab="Alerts" title="The alert rules failed to load" load={load} theme={theme} />;
   }
   // The width of the tab: below 640 px, the tables drop the column of the time in the state.
   const { record, changes } = load.data;

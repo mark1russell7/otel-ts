@@ -8,6 +8,7 @@ import { positionOf, problemOf, type Page } from "./model.ts";
 import { BROWSER_ZONE, zonedClock, type ZoneChoice } from "./time-zone.ts";
 import { startTail, type Tail, type TailOptions, type TailState } from "./tail.ts";
 import { startDraw, type PanelDraw } from "./telemetry.ts";
+import { tooOldOf, type TooOld } from "./too-old.ts";
 
 /**
  * The colors that the views read from a theme. The theme types of @grafana/data 13.4.0 come from its zod schemas.
@@ -47,14 +48,19 @@ export const useWidth = (): [RefObject<HTMLDivElement | null>, number] => {
   return [ref, width];
 };
 
-/** The state of one query: loading, its data, or its problem */
-export type Load<T> =
-  | { readonly state: "loading" }
-  | { readonly state: "done"; readonly data: T }
-  /** `position` is the position of the problem in a LogQL, PromQL or TraceQL query, when the answer gives it. */
-  | { readonly state: "failed"; readonly problem: string; readonly position: number | undefined };
+/** A load that failed, with its problem */
+export interface FailedLoad {
+  readonly state: "failed";
+  readonly problem: string;
+  /** The position of the problem in a LogQL, PromQL or TraceQL query, when the answer gives it */
+  readonly position: number | undefined;
+  /** The version that the query needs, when the sink is too old for it */
+  readonly tooOld: TooOld | undefined;
+}
 
-/**
+/** The state of one query: loading, its data, or its problem */
+export type Load<T> = { readonly state: "loading" } | { readonly state: "done"; readonly data: T } | FailedLoad;
+
 /**
  * The count of the loads that run. The page reads it to skip an auto refresh while a load runs: a query function has
  * no way to cancel a fetch, so a refresh that starts at each tick would pile up slow loads.
@@ -113,7 +119,7 @@ export const useLoad = <T>(run: () => Promise<T>, keys: readonly unknown[], pane
           return;
         }
         draw.fail(error);
-        settle({ state: "failed", problem: problemOf(error), position: positionOf(error) });
+        settle({ state: "failed", problem: problemOf(error), position: positionOf(error), tooOld: tooOldOf(error) });
       },
     );
     return () => {

@@ -4,12 +4,13 @@
  * the retired services with their reasons.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
-import { Alert, Badge, type BadgeColor, EmptyState } from "@grafana/ui";
+import { Badge, type BadgeColor, EmptyState } from "@grafana/ui";
 import type { CSSProperties, ReactNode } from "react";
 import { DownloadButtons } from "./download-buttons.tsx";
 import { shapeTable } from "./download.ts";
 import type { SinkQuery } from "./model.ts";
 import { colorsOf, useLoad } from "./shared.ts";
+import { LoadProblem } from "./too-old-view.tsx";
 import { readShapeRecord, shapeAge, shapeLosses, shapeServices, shapeValueText, type ShapeRetired, type ShapeState, type ShapeVerdict } from "./shape.ts";
 
 /** The color and the text of each state */
@@ -42,11 +43,7 @@ export const ShapeView = ({ query, theme, reload, now, narrow }: ShapeViewProps)
   const c = colorsOf(theme);
   if (load.state === "loading") return <p style={{ color: c.muted }}>Loading…</p>;
   if (load.state === "failed") {
-    return (
-      <Alert severity="error" title="The record of the shape checks failed">
-        {load.problem}. A sink before the daily check of the shape has no record.
-      </Alert>
-    );
+    return <LoadProblem tab="Trace shape" title="The record of the shape checks failed" load={load} theme={theme} />;
   }
   const record = load.data;
   const age = shapeAge(record, now());

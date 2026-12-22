@@ -57,6 +57,7 @@ export const TraceqlView = ({ query, range, service, theme, reload, narrow, firs
         placeholder="{ status = error }"
         examples={TRACEQL_EXAMPLES}
         failed={load.state === "failed" ? load : undefined}
+        tab="TraceQL"
         problemTestId="traceql-problem"
         theme={theme}
       />

@@ -5,7 +5,7 @@
  * profiles of the function, with the precision of that list. A click on a span opens its trace.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
-import { Alert, Button, EmptyState } from "@grafana/ui";
+import { Button, EmptyState } from "@grafana/ui";
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import { DownloadButtons } from "./download-buttons.tsx";
 import { flameTable } from "./download.ts";
@@ -27,6 +27,7 @@ import {
   type FlameSpans,
 } from "./profiles.ts";
 import { colorsOf, useLoad, useTimeText, useWidth } from "./shared.ts";
+import { LoadProblem } from "./too-old-view.tsx";
 import { durationText } from "./traces.ts";
 
 interface ProfilesProps {
@@ -53,7 +54,7 @@ const FunctionSpans = ({ node, query, range, service, theme, reload, onTrace }: 
     <section aria-label={`Spans of ${node.name}`} data-testid="function-spans" style={{ marginTop: 16, fontSize: 13 }}>
       <h3 style={{ margin: "0 0 4px", fontSize: 14, overflowWrap: "anywhere" }}>Spans at the time of {node.name}</h3>
       {load.state === "loading" ? <span aria-live="polite">Loading…</span> : null}
-      {load.state === "failed" ? <Alert severity="warning" title="The spans of the function are not available">{load.problem}</Alert> : null}
+      {load.state === "failed" ? <LoadProblem tab="The spans of a function" title="The spans of the function are not available" severity="warning" load={load} theme={theme} /> : null}
       {load.state === "done" ? (
         <p data-testid="function-spans-precision" style={{ margin: "0 0 8px", color: c.muted }}>
           {flameSpansText(load.data)}
@@ -151,7 +152,7 @@ export const ProfilesView = ({ query, range, service, theme, reload, onTrace }: 
           </Button>
         ) : null}
       </div>
-      {load.state === "failed" ? <Alert severity="error" title="The profiles query failed">{load.problem}</Alert> : null}
+      {load.state === "failed" ? <LoadProblem tab="Profiles" title="The profiles query failed" load={load} theme={theme} /> : null}
       {graph !== null && graph.root.total === 0 ? (
         <div style={{ marginTop: 24 }}>
           <EmptyState variant="not-found" message="No profiles in the time range">
