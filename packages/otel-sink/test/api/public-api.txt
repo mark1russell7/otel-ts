@@ -228,7 +228,6 @@ type RowContext: dist/otlp.d.ts#RowContext
 RowCosts: dist/store.d.ts#RowCosts
 Rows: dist/store.d.ts#Rows
 RuleView: dist/alerting.d.ts#RuleView
-SECRET_ANCHORS: dist/shape.d.ts#SECRET_ANCHORS
 SERVICE_GRAPH_SAMPLE: dist/service-graph.d.ts#SERVICE_GRAPH_SAMPLE
 SERVICE_LABEL: dist/query.d.ts#SERVICE_LABEL
 SHAPE_CHECK_ATTRIBUTES: dist/shape-check.d.ts#SHAPE_CHECK_ATTRIBUTES
@@ -2411,9 +2410,6 @@ export declare const shapeRetirements: (db: DatabaseSync) => ShapeRetirement[];
 
 ### dist/shape.d.ts#CONVENTION_NAMESPACES
 export declare const CONVENTION_NAMESPACES: readonly string[];
-
-### dist/shape.d.ts#SECRET_ANCHORS
-export declare const SECRET_ANCHORS: Readonly<Record<string, readonly string[]>>;
 
 ### dist/shape.d.ts#ShapeCount
 export interface ShapeCount {
