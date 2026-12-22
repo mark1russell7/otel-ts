@@ -59,6 +59,10 @@
           "value": "tiles is undefined"
         },
         {
+          "name": "error.type",
+          "value": "TypeError"
+        },
+        {
           "name": "error.record.id",
           "value": "rec-1"
         },

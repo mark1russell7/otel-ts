@@ -32,6 +32,8 @@ groups:
         requirement_level: required
       - ref: exception.message
         requirement_level: required
+      - ref: error.type
+        requirement_level: required
       - ref: error.record.id
         requirement_level: required
       - ref: error.code

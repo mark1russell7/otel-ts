@@ -35,6 +35,7 @@ The package depends only on `@opentelemetry/api` and `@mark1russell7/text`. Each
 | `./lag` | `@mark1russell7/lag`, `page-lifecycle-tracker` |
 | `./pull` | `@opentelemetry/sdk-metrics` |
 | `./error` | none |
+| `./error-kind` | none |
 | `./error-view` | none |
 | `./call-trace` | none |
 | `./otlp` | none |
@@ -361,6 +362,39 @@ try {
 - The record holds the trace and span id of the active span, the values of the context keys, the procedure, the cause chain and the time. It never holds the input: give the digest of the input, for example the SHA-256 of its canonical JSON.
 - Each text goes through the redaction of `@mark1russell7/text/redact`. A stack stays out, unless you give `stacks: true`.
 - Without an SDK, the record has no trace id, and the log record goes to the no-op logger of the API.
+
+### The kind of an error
+
+A caller must know what to do with an error, and a query must group the errors. A message can do neither: its text changes, and it can hold data. So each shared library follows one rule:
+
+1. Each error of the library has a **kind** and an **action**. Use a common kind when one fits. Else add a kind of the library, as a word with no data.
+2. The span and the log record of the error carry the kind as `error.type`.
+3. A caller decides with the action, and not with a match on the message.
+
+The entry `@mark1russell7/otel-ts/error-kind` holds the rule. It depends on `@opentelemetry/api` only.
+
+```ts
+import { errorKind, withErrorKind } from "@mark1russell7/otel-ts/error-kind";
+
+// In the library
+throw withErrorKind(new Error("The queue is full"), "busy");
+throw withErrorKind(new Error("The file is read-only"), { kind: "read-only", action: "report" });
+
+// In the caller
+if (errorKind(error)?.action === "retry") await again();
+```
+
+| Action | What it tells | The common kinds |
+| --- | --- | --- |
+| `retry` | The fault can go away alone. Do the same work again later. | `busy`, `timeout`, `unavailable` |
+| `stop` | The same call fails again. Change the call, or go on without the result. | `aborted`, `refused`, `invalid`, `not-found`, `conflict` |
+| `report` | A person must act: the program or its computer is at fault. | `exhausted`, `corrupt`, `bug` |
+
+- `errorKind(error)` reads the error first, and then its chain of causes. It also knows `AbortError`, `TimeoutError` and the common codes of Node.js, for example `ECONNREFUSED`. It gives undefined when no rule knows the error.
+- `errorType(error)` gives the value of `error.type`: the kind, else the name of the class of the error, else `_OTHER`.
+- `failSpan(span, error)` marks a span as failed with `error.type`. An `error.type` that the work set before stays.
+- `reportError()`, the `error()` of `diagnostics()`, `tracedFetch()` and each function of this package that runs work in a span set `error.type`. The error record has the kind and the action, and the error view shows them.
+- To find the failed spans that break the rule, ask the sink with TraceQL: `{ status = error && span.error.type = nil }`.
 
 ### The trace of a call with no SDK
 

@@ -51,6 +51,10 @@
           "value": "x"
         },
         {
+          "name": "error.type",
+          "value": "x"
+        },
+        {
           "name": "exception.message",
           "value": "x"
         },
