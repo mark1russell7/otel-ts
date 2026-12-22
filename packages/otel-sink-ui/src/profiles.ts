@@ -46,6 +46,23 @@ export interface FlameRect {
 /** The type and the unit of the values of a CPU profile, as the profile collector of otel-ts gives them */
 export const CPU_TYPE = { type: "cpu", unit: "nanoseconds" } as const;
 
+/** A kind of profile that the view offers: the type and the unit of its values, its label and what its values are */
+export interface ProfileKind {
+  readonly id: "cpu" | "alloc" | "inuse";
+  readonly label: string;
+  readonly type: string;
+  readonly unit: string;
+  /** The text of the tooltip of the choice */
+  readonly description: string;
+}
+
+/** The kinds of profiles that the profile collector of otel-ts sends, in the order of the choice of the view */
+export const PROFILE_KINDS: readonly [ProfileKind, ...ProfileKind[]] = [
+  { id: "cpu", label: "CPU", ...CPU_TYPE, description: "The time that each function used the processor" },
+  { id: "alloc", label: "Allocations", type: "alloc_space", unit: "bytes", description: "The bytes that each function allocated, also of the objects that are freed" },
+  { id: "inuse", label: "Heap in use", type: "inuse_space", unit: "bytes", description: "The bytes that each function allocated and that are alive at the end of the profile" },
+];
+
 /** The deepest stack that the decoder reads. A deeper node is not read, so a bad answer cannot exhaust the stack. */
 export const MAX_FLAME_DEPTH = 1024;
 

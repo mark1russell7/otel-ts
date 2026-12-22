@@ -84,7 +84,8 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   value, for example `1.50 MiB` for the unit `By`. The unit needs an otel-sink later than 0.4.17. The time range and the
   service of the frame apply to the query. The view shows the problem of a refused query, and marks its position in
   the query.
-- the profiles view: the flame graph of the CPU profiles of the time range and the service, from the route `flame`. The
+- the profiles view: the flame graph of the profiles of the time range and the service, from the route `flame`. A switch
+  selects the kind: CPU, Allocations (`alloc_space`) or Heap in use (`inuse_space`), with bytes as `1.50 MiB`. The
   root is at the top, and the width of each function is in proportion to its total. A click, Enter or Space on a
   function fills the width with it, and "Show all" goes back. The tooltip shows its file and its total and self values.
 - the events of the charts (annotations): the log volume and each series chart show the events of their range from the

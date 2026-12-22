@@ -1,6 +1,6 @@
 /**
- * The sample flame graph of the demo: the CPU time of a small Node.js service, in the shape of the answer of the route
- * `flame`. The demo has no sink, so it gives one fixed graph for each time range.
+ * The sample flame graphs of the demo: the CPU time and the allocations of a small Node.js service, in the shape of the
+ * answer of the route `flame`. The demo has no sink, so it gives fixed graphs for each time range.
  */
 import type { SinkParams } from "./model.ts";
 import type { FlameNode } from "./profiles.ts";
@@ -32,13 +32,17 @@ const ROOT = node("(all)", "", 0, [
   node("(idle)", "", 40),
 ]);
 
-/** This function gives the answer of the route `flame` in the demo: the sample graph for the CPU, else an empty graph. */
+/** The allocations of the sample service: the functions of the program, with no idle time and no garbage collector */
+const ALLOCATIONS = node("(all)", "", 0, ROOT.children.filter((child) => !child.name.startsWith("(")));
+
+/** This function gives the answer of the route `flame` in the demo: a sample graph for the CPU or the allocations, else an empty graph. */
 export const sampleFlame = (params: SinkParams): unknown => {
-  const cpu = (params["type"] ?? "cpu") === "cpu" && (params["unit"] ?? "nanoseconds") === "nanoseconds";
+  const kind = `${params["type"] ?? "cpu"} ${params["unit"] ?? "nanoseconds"}`;
+  const graph = kind === "cpu nanoseconds" ? ROOT : kind === "alloc_space bytes" ? ALLOCATIONS : undefined;
   return {
     sampleType: params["type"] ?? "cpu",
     sampleUnit: params["unit"] ?? "nanoseconds",
-    profiles: cpu ? 6 : 0,
-    root: cpu ? ROOT : node("(all)", "", 0),
+    profiles: graph === undefined ? 0 : 6,
+    root: graph ?? node("(all)", "", 0),
   };
 };

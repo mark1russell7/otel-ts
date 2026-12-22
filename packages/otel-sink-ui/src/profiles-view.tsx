@@ -1,16 +1,17 @@
 /**
- * The profiles view: the flame graph of the CPU profiles of the time range and the service. The root is at the top, and
+ * The profiles view: the flame graph of the CPU profiles or the heap profiles of the time range and the service. The root is at the top, and
  * each row below holds the functions that the row above starts. A click on a function fills the width with it. The
  * layout comes from `flameLayout` in `profiles.ts`.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
-import { Alert, Button, EmptyState } from "@grafana/ui";
+import { Alert, Button, EmptyState, RadioButtonGroup } from "@grafana/ui";
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import { DownloadButtons } from "./download-buttons.tsx";
 import { flameTable } from "./download.ts";
 import type { SinkQuery, TimeRange } from "./model.ts";
-import { flameLayout, flameParams, flameValueText, frameHue, readFlame, shareText, type FlameGraph, type FlameRect } from "./profiles.ts";
+import { flameLayout, flameParams, flameValueText, frameHue, readFlame, PROFILE_KINDS, shareText, type FlameGraph, type FlameRect, type ProfileKind } from "./profiles.ts";
 import { colorsOf, useLoad, useWidth } from "./shared.ts";
+import { unitValueText } from "./units.ts";
 
 interface ProfilesProps {
   readonly query: SinkQuery;
@@ -23,6 +24,12 @@ interface ProfilesProps {
 /** The height of one row of the flame graph, in pixels */
 const ROW = 22;
 
+/** The choices of the kind of profile, for the switch of the view */
+const KIND_OPTIONS = PROFILE_KINDS.map(({ id, label, description }) => ({ value: id, label, description }));
+
+/** This function gives the text of a value of a profile. A count of bytes gets the binary units, for example `1.50 MiB`. */
+const amountText = (value: number, unit: string): string => (unit === "bytes" ? unitValueText(value, "By") : flameValueText(value, unit));
+
 /** This function gives the text of the tooltip of a rectangle: the function, its file, and its self and total values. */
 const tipOf = (rect: FlameRect, graph: FlameGraph): string => {
   const { node } = rect;
@@ -30,8 +37,8 @@ const tipOf = (rect: FlameRect, graph: FlameGraph): string => {
   return [
     node.name,
     ...(node.file === "" ? [] : [node.file]),
-    `total: ${flameValueText(node.total, unit)} (${shareText(node.total, graph.root.total)})`,
-    `self: ${flameValueText(node.self, unit)} (${shareText(node.self, graph.root.total)})`,
+    `total: ${amountText(node.total, unit)} (${shareText(node.total, graph.root.total)})`,
+    `self: ${amountText(node.self, unit)} (${shareText(node.self, graph.root.total)})`,
   ].join("\n");
 };
 
@@ -39,13 +46,15 @@ const tipOf = (rect: FlameRect, graph: FlameGraph): string => {
 export const ProfilesView = ({ query, range, service, theme, reload }: ProfilesProps): ReactNode => {
   const [ref, width] = useWidth();
   const [focus, setFocus] = useState<readonly number[]>([]);
+  const [kindId, setKindId] = useState<ProfileKind["id"]>("cpu");
+  const kind = PROFILE_KINDS.find((one) => one.id === kindId) ?? PROFILE_KINDS[0];
   const load = useLoad(async (): Promise<FlameGraph> => {
-    const graph = readFlame(await query("flame", flameParams(range, service)));
+    const graph = readFlame(await query("flame", flameParams(range, service, kind)));
     if (graph === undefined) throw new Error("The answer of the sink is not a flame graph.");
     return graph;
-  }, [query, range.fromMs, range.toMs, service, reload], "flame graph");
+  }, [query, range.fromMs, range.toMs, service, reload, kind], "flame graph");
   // A new graph starts with no focus: a path into the old graph can name another function.
-  useEffect(() => setFocus([]), [range.fromMs, range.toMs, service, reload]);
+  useEffect(() => setFocus([]), [range.fromMs, range.toMs, service, reload, kind]);
   const c = colorsOf(theme);
   const graph = load.state === "done" ? load.data : null;
   // A rectangle narrower than one pixel is not drawn.
@@ -61,11 +70,12 @@ export const ProfilesView = ({ query, range, service, theme, reload }: ProfilesP
   return (
     <div ref={ref} style={{ marginTop: 12 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 32, color: c.muted, fontSize: 13 }}>
+        <RadioButtonGroup aria-label="Kind of profile" options={KIND_OPTIONS} value={kindId} onChange={setKindId} size="sm" />
         <span aria-live="polite">
           {load.state === "loading"
             ? "Loading…"
             : graph !== null
-              ? `${graph.profiles} ${graph.profiles === 1 ? "profile" : "profiles"} · ${flameValueText(graph.root.total, graph.sampleUnit)} of ${graph.sampleType || "values"}`
+              ? `${graph.profiles} ${graph.profiles === 1 ? "profile" : "profiles"} · ${amountText(graph.root.total, graph.sampleUnit)} of ${graph.sampleType || "values"}`
               : ""}
         </span>
         {focus.length > 0 ? (
@@ -78,7 +88,9 @@ export const ProfilesView = ({ query, range, service, theme, reload }: ProfilesP
       {graph !== null && graph.root.total === 0 ? (
         <div style={{ marginTop: 24 }}>
           <EmptyState variant="not-found" message="No profiles in the time range">
-            A Node.js service sends its CPU profiles with captureCpuProfile of @mark1russell7/otel-ts/node.
+            {kindId === "cpu"
+              ? "A Node.js service sends its CPU profiles with startNodeProfiles of @mark1russell7/otel-ts/node/profile."
+              : `A Node.js service sends these profiles with startNodeProfiles of @mark1russell7/otel-ts/node/profile and the option ${kindId === "alloc" ? "heap: true" : 'heap: { kind: "inuse" }'}.`}
           </EmptyState>
         </div>
       ) : null}
