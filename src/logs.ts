@@ -1,3 +1,4 @@
+import type { MeterProvider } from "@opentelemetry/api";
 import type { Resource } from "@opentelemetry/resources";
 import {
   LoggerProvider,
@@ -15,6 +16,8 @@ export function setupLogs(
   resource: Resource,
   config: ResolvedConfig,
   getSessionId: SessionIdReader,
+  /** The meter provider that counts the lost log records */
+  selfObsMeterProvider: MeterProvider,
 ): LoggerProvider {
   const exporter = new OTLPLogExporter({
     url: `${config.endpoint}/v1/logs`,
@@ -28,7 +31,7 @@ export function setupLogs(
       config.contextAttributes
         ? createSessionContextLogRecordProcessor(getSessionId)
         : createSessionLogRecordProcessor(getSessionId),
-      new BatchLogRecordProcessor({ exporter }),
+      new BatchLogRecordProcessor({ exporter, selfObsMeterProvider }),
     ],
   });
 }
