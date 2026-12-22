@@ -101,6 +101,11 @@
       "import": "./dist/call-trace.js",
       "default": "./dist/call-trace.js"
     },
+    "./trace-words": {
+      "types": "./dist/trace-words.d.ts",
+      "import": "./dist/trace-words.js",
+      "default": "./dist/trace-words.js"
+    },
     "./otlp": {
       "types": "./dist/otlp-json.d.ts",
       "import": "./dist/otlp-json.js",

@@ -217,6 +217,11 @@ CallTrace: dist/call-trace.d.ts#CallTrace
 CallTraceOptions: dist/call-trace.d.ts#CallTraceOptions
 callTrace: dist/call-trace.d.ts#callTrace
 
+## ./trace-words (dist/trace-words.d.ts): names
+
+traceWords: dist/trace-words.d.ts#traceWords
+withTraceWords: dist/trace-words.d.ts#withTraceWords
+
 ## ./otlp (dist/otlp-json.d.ts): names
 
 AnyValue: dist/otlp-json.d.ts#AnyValue
@@ -2098,6 +2103,12 @@ export declare function outgoingTraceparent(header: unknown): string | undefined
 
 ### dist/trace-echo.d.ts#runInRemoteTrace
 export declare function runInRemoteTrace<T>(traceparent: string | undefined, fn: () => T, options?: RemoteTraceOptions): T;
+
+### dist/trace-words.d.ts#traceWords
+export declare function traceWords(from?: Context): string;
+
+### dist/trace-words.d.ts#withTraceWords
+export declare function withTraceWords<Rest extends readonly unknown[]>(log: (line: string, ...rest: Rest) => void): (line: string, ...rest: Rest) => void;
 
 ### dist/types.d.ts#ContextManagerName
 export type ContextManagerName = "async" | "stack" | "zone";

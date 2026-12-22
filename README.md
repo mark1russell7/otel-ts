@@ -37,6 +37,7 @@ The package depends only on `@opentelemetry/api` and `@mark1russell7/text`. Each
 | `./error` | none |
 | `./error-view` | none |
 | `./call-trace` | none |
+| `./trace-words` | none |
 | `./otlp` | none |
 | `./page-health` | `page-lifecycle-tracker` |
 | `./log` | none |
@@ -339,6 +340,20 @@ try {
 - `error()` puts the error record of the cause in the attributes: `exception.type`, `exception.message` and `otel_ts.error.record.id`. It gives the record. It does not mark the active span as failed, because the caller decides that.
 - Each text goes through the redaction of the error record.
 - `enabled(level)` tells if the provider takes the records of a level. Use it before the attributes of a record cost much to make.
+
+## Trace ids in a text log
+
+A service that prints its log as text puts the trace id and the span id of the active span at the end of each line. The entry `@mark1russell7/otel-ts/trace-words` has the one form of these words. It depends on `@opentelemetry/api` only.
+
+```ts
+import { withTraceWords } from "@mark1russell7/otel-ts/trace-words";
+
+const log = withTraceWords((line) => process.stdout.write(`${line}\n`));
+log("the job starts"); // the job starts trace_id=0af7651916cd43dd8448eb211c80319c span_id=b7ad6b7169203331
+```
+
+- `traceWords()` gives only the words, with one space at the start. With no active span, it gives the empty text.
+- `withTraceWords(log)` passes the other arguments of the log through, for example a severity.
 
 ## Error records
 
