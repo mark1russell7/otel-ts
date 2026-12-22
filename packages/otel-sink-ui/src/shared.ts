@@ -10,7 +10,7 @@ import { startTail, type Tail, type TailOptions, type TailState } from "./tail.t
 import { startDraw, type PanelDraw } from "./telemetry.ts";
 
 /**
- * The colors that the views read from a theme. The theme types of @grafana/data 13.3.2 come from its zod schemas.
+ * The colors that the views read from a theme. The theme types of @grafana/data 13.4.0 come from its zod schemas.
  * With the zod of the workspace, each color type is optional, and each badge color type is `never`. The function
  * createTheme fills each color at run time. Remove this reader when the types of a next Grafana version resolve.
  */

@@ -72,7 +72,11 @@ describe("the labels of the sample", () => {
   it("gives the keys of the sample log records, the values of a key and the services, each with its count", async () => {
     const all = sampleLogs(NOW).filter((r) => r.timeMs >= range.fromMs && r.timeMs < range.toMs);
     const keys = readLabelRows(await query("names", labelParams(range)));
-    expect(keys.map((k) => [k.name, k.count])).toEqual([["code.function", all.length]]);
+    // Each key counts the records that have it. Some records also have the context keys.
+    const withKey = (name: string): number => all.filter((r) => Object.hasOwn(r.attributes, name)).length;
+    expect(keys.map((k) => [k.name, k.count])).toEqual(["client.address", "code.function", "enduser.id", "request.id", "session.id", "workspace"].map((name) => [name, withKey(name)]));
+    expect(withKey("code.function")).toBe(all.length);
+    expect(withKey("request.id")).toBeGreaterThan(0);
     const values = readLabelRows(await query("names", labelParams(range, "code.function")));
     expect(values.map((v) => v.name)).toEqual(["handler0", "handler1", "handler2", "handler3"]);
     expect(values.reduce((sum, v) => sum + v.count, 0)).toBe(all.length);

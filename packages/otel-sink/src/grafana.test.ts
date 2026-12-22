@@ -10,7 +10,8 @@ import { SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
 import { embeddedProcess, localDev } from "@mark1russell7/service";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { differences, fixture, freePort, logs, metrics, nanos, spanId, traceId, traces } from "./fixtures.test-util.ts";
-import { durationMs, grafanaAnswer, grafanaRouteOf, lokiTimeMs, promTimeMs, vectorSum, type GrafanaReply, type GrafanaRoute } from "./grafana.ts";
+import type { LogView } from "./query.ts";
+import { durationMs, grafanaAnswer, grafanaRouteOf, lokiStreams, lokiTimeMs, promTimeMs, streamLabels, vectorSum, type GrafanaReply, type GrafanaRoute } from "./grafana.ts";
 import { logRows, pointRows, spanRows } from "./otlp.ts";
 import { GRAFANA_ROUTES, QUERY_ROUTES } from "./routes.ts";
 import { declare } from "./index.ts";
@@ -96,11 +97,20 @@ describe("the Loki API", () => {
       data: { result: { stream: Record<string, string>; values: [string, string][] }[] };
     };
     expect(body.data.result).toEqual([
-      { stream: { http_route: "/pay", service: "api" }, values: [[nanos(NOW - 30_000), "GET /pay 500"]] },
+      // The record with a trace id has it as a label: a derived field of Grafana opens its trace.
+      { stream: { http_route: "/pay", trace_id: traceId(0xa), span_id: spanId(1), service: "api" }, values: [[nanos(NOW - 30_000), "GET /pay 500"]] },
       { stream: { http_route: "/", service: "api" }, values: [[nanos(NOW - 60_000), "GET / 200"]] },
     ]);
     const forward = JSON.parse(String(ask("GET /loki/api/v1/query_range", { ...range, query: '{service="api"}', direction: "forward" }).body)) as typeof body;
     expect(forward.data.result.map((s) => s.stream["http_route"])).toEqual(["/", "/pay"]);
+  });
+
+  it("gives the ids of the record and not its attributes of the same name, and no id label for a record with no id", () => {
+    const record: LogView = { timeMs: NOW, service: "api", severity: 9, body: "one", traceId: traceId(1), spanId: spanId(2), attributes: { trace_id: "old", user: "a" }, eventName: null, resource: null, scope: null };
+    expect(streamLabels(record)).toEqual({ trace_id: traceId(1), span_id: spanId(2), user: "a", service: "api" });
+    expect(streamLabels({ ...record, traceId: null, spanId: null })).toEqual({ trace_id: "old", user: "a", service: "api" });
+    // Two records of one trace and one span are one stream, and another span is another stream.
+    expect(lokiStreams([record, { ...record, body: "two" }, { ...record, spanId: spanId(3) }]).map((s) => s.values.length)).toEqual([2, 1]);
   });
 
   it("gives a metric query as a matrix on the step", () => {

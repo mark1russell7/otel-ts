@@ -150,7 +150,7 @@ describe("the lifecycle of the service", () => {
       expect(events["alerts.uptime.*"]?.rows).toBe(2);
       const read = (await (await fetch(url("/api/metrics"))).json()) as { readings: { series: string; value: number }[]; errors: number };
       const values = new Map(read.readings.map((reading) => [reading.series, reading.value]));
-      expect([read.errors, values.get('otel_sink.store.rows{signal="spans"}'), values.get('otel_sink.store.rows{rule="alerts.uptime.*",signal="events"}')]).toEqual([0, 2, 2]);
+      expect([read.errors, values.get('otel_sink.store.rows{otel_sink.signal="spans"}'), values.get('otel_sink.store.rows{otel_sink.retention.rule="alerts.uptime.*",otel_sink.signal="events"}')]).toEqual([0, 2, 2]);
       // One service, with the end of its newest span: the span GET /slow ends 750 ms before now.
       const rows = (await (await fetch(url("/api/services"))).json()) as { service: string; spans: number; lastMs: number }[];
       expect(rows.map((row) => [row.service, row.spans, row.lastMs])).toEqual([["api", 2, now - 750]]);

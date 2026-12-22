@@ -49,7 +49,7 @@ export interface Diagnostics {
   warn(message: string, attributes?: DiagnosticAttributes): void;
   /**
    * Emit a record of severity ERROR with the error record of `cause` in its attributes (`exception.type`,
-   * `exception.message`, `error.record.id`). With no cause, the record is of the message. This function does not mark
+   * `exception.message`, `otel_ts.error.record.id`). With no cause, the record is of the message. This function does not mark
    * the active span as failed: the caller of the library decides that. It gives the error record.
    */
   error(message: string, cause?: unknown, attributes?: DiagnosticAttributes): ErrorRecord;

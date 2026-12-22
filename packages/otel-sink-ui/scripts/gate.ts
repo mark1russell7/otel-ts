@@ -6,12 +6,12 @@ import { PANEL_TYPE_IDS } from "../src/panel-types.ts";
 
 /**
  * The views that the gate shows. They are the logs, the trace search and one trace with the details of one span. They
- * are also the series of a LogQL metric query and the problem of a refused LogQL query. The metrics view shows the
- * series of a PromQL query, and the problem of a refused PromQL query. The saved view "TraceQL" shows the traces of a
- * TraceQL query, and the problem of a refused TraceQL query. The view "link" opens a shareable link. The view "split"
- * opens the link of a split view: two panes on a wide screen, and one pane on a phone. The view "service-graph" shows the
- * service graph of the saved view "Service graph". The view "dashboard" opens the sample dashboard, with one panel of
- * each panel type.
+ * are also the series of a LogQL metric query, the problem of a refused LogQL query and the open list of the recent
+ * queries. The metrics view shows the series of a PromQL query, and the problem of a refused PromQL query. The saved
+ * view "TraceQL" shows the traces of a TraceQL query, and the problem of a refused TraceQL query. The view "link" opens
+ * a shareable link. The view "split" opens the link of a split view: two panes on a wide screen, and one pane on a
+ * phone. The view "service-graph" shows the service graph of the saved view "Service graph". The view "dashboard" opens
+ * the sample dashboard, with one panel of each panel type.
  */
 export type GateView =
   | "logs"
@@ -19,6 +19,7 @@ export type GateView =
   | "trace"
   | "logql"
   | "logql-problem"
+  | "recent"
   | "metrics"
   | "promql-problem"
   | "traceql"
@@ -56,6 +57,7 @@ interface GatePart {
  */
 const TRACE_PARTS: readonly GatePart[] = [
   { re: /data-event-mark=/g, missing: "the waterfall shows no event mark" },
+  { re: /data-testid="context"/g, missing: "the span details show no context keys" },
   { re: /data-testid="resource"/g, missing: "the span details show no resource" },
   { re: /data-testid="span-links"/g, missing: "the span details show no links" },
   { re: /data-testid="linked-by"/g, missing: "the trace shows no spans that link to it" },
@@ -84,6 +86,13 @@ const METRIC_SERIES_PARTS: readonly GatePart[] = [
   { re: /data-series-stats=/g, missing: "the legend shows no smallest, largest and last values" },
 ];
 
+/** The parts of the full record of a metric point: the open details of the newest point, and the resource in them */
+const POINT_PARTS: readonly GatePart[] = [
+  { re: /<li data-point=/g, missing: "the metrics view shows no metric point" },
+  { re: /data-testid="point-details"/g, missing: "the details of the newest point are not open" },
+  { re: /data-testid="resource"/g, missing: "the point details show no resource" },
+];
+
 /** The parts of each result of a TraceQL query: the first matched spans, and the fields of `select` */
 const TRACEQL_PARTS: readonly GatePart[] = [
   { re: /data-set-span=/g, missing: "the TraceQL results show no matched span" },
@@ -105,7 +114,8 @@ const COUNTS: Readonly<
   trace: { records: /role="treeitem"/g, charts: /data-testid="span-details"/g, noRecords: "the waterfall shows no span", noCharts: "the span details are not open", parts: TRACE_PARTS },
   logql: { records: /<li [^>]*data-series=/g, charts: /class="u-over"/g, noRecords: "the LogQL view shows no series", noCharts: "the LogQL series chart did not render" },
   "logql-problem": { records: /<mark[ >]/g, charts: /data-testid="logql-problem"/g, noRecords: "the LogQL problem has no mark at its position", noCharts: "the LogQL view shows no problem" },
-  metrics: { records: /<li [^>]*data-series=/g, charts: /class="u-over"/g, noRecords: "the metrics view shows no series", noCharts: "the metrics chart did not render", parts: METRIC_SERIES_PARTS },
+  metrics: { records: /<li [^>]*data-series=/g, charts: /class="u-over"/g, noRecords: "the metrics view shows no series", noCharts: "the metrics chart did not render", parts: [...METRIC_SERIES_PARTS, ...POINT_PARTS] },
+  recent: { records: /<li [^>]*data-recent-query=/g, charts: /class="u-over"/g, noRecords: "the query box shows no recent query", noCharts: "the LogQL series chart did not render" },
   "promql-problem": {
     records: /<mark[ >]/g,
     charts: /data-testid="promql-problem"/g,

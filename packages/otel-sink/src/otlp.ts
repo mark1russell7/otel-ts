@@ -133,13 +133,23 @@ export class OtlpShapeError extends Error {
   override readonly name = "OtlpShapeError";
 }
 
+/**
+ * This function gives a double of OTLP JSON as a number, or null for a number that is not finite. JSON has no such number:
+ * the JSON exporters of OpenTelemetry write null before 0.303, and the strings `NaN`, `Infinity` and `-Infinity` since.
+ */
+const doubleOf = (value: number | string | null | undefined): number | null => {
+  if (value === undefined || value === null) return null;
+  const double = Number(value);
+  return Number.isFinite(double) ? double : null;
+};
+
 /** This function gives the value of an attribute of OTLP JSON. */
 export const valueOf = (value: AnyValue | undefined): Value => {
   if (value === undefined || value === null) return null;
   if (value.stringValue !== undefined) return value.stringValue;
   if (value.boolValue !== undefined) return value.boolValue;
   if (value.intValue !== undefined) return Number(value.intValue);
-  if (value.doubleValue !== undefined) return value.doubleValue;
+  if (value.doubleValue !== undefined) return doubleOf(value.doubleValue);
   if (value.arrayValue !== undefined) return (value.arrayValue.values ?? []).map(valueOf);
   if (value.kvlistValue !== undefined) return attributesOf(value.kvlistValue.values);
   if (value.bytesValue !== undefined) return value.bytesValue;
@@ -288,8 +298,8 @@ export const logRows = (body: LogsExport): LogRow[] => {
 };
 
 /** The value of a number of OTLP JSON: a double or an integer, or null when it has none */
-const otlpNumber = (given: { readonly asDouble?: number; readonly asInt?: string | number }): number | null =>
-  given.asDouble ?? (given.asInt === undefined ? null : Number(given.asInt));
+const otlpNumber = (given: { readonly asDouble?: number | string; readonly asInt?: string | number }): number | null =>
+  doubleOf(given.asDouble) ?? (given.asInt === undefined ? null : Number(given.asInt));
 
 /**
  * The most exemplars of one metric point that the sink keeps. A histogram of the SDK has one exemplar for each bucket at
@@ -373,8 +383,8 @@ export const pointRows = (body: MetricsExport): PointRow[] => {
             service,
             metric: metric.name ?? "",
             attributes: JSON.stringify(attributesOf(point.attributes)),
-            value: point.sum ?? null,
-            histogram: JSON.stringify({ count: Number(point.count ?? 0), explicitBounds: point.explicitBounds ?? [], bucketCounts: (point.bucketCounts ?? []).map(Number) }),
+            value: doubleOf(point.sum),
+            histogram: JSON.stringify({ count: Number(point.count ?? 0), explicitBounds: (point.explicitBounds ?? []).map(doubleOf), bucketCounts: (point.bucketCounts ?? []).map(Number) }),
             ...unit,
             exemplars: exemplarsOf(point.exemplars),
             resource,

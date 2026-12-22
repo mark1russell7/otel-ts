@@ -8,8 +8,10 @@ datasources:
     url: http://127.0.0.1:4318
     jsonData:
       derivedFields:
+        # The label trace_id of a log record opens its trace.
         - name: trace
-          matcherRegex: "([0-9a-f]{32})"
+          matcherType: label
+          matcherRegex: trace_id
           datasourceUid: sink-tempo
           url: "$${__value.raw}"
   - name: Sink metrics

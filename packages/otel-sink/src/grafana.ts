@@ -138,12 +138,18 @@ const VECTOR_SUM = /^\s*vector\(\s*(\d+(?:\.\d+)?)\s*\)(?:\s*\+\s*vector\(\s*\d+
 export const vectorSum = (query: string): number | null =>
   VECTOR_SUM.test(query) ? [...query.matchAll(/vector\(\s*(\d+(?:\.\d+)?)\s*\)/g)].reduce((sum, match) => sum + Number(match[1]), 0) : null;
 
-/** The labels of the stream of a log record: the attributes as LogQL labels, and `service` */
+/**
+ * The labels of the stream of a log record: the attributes as LogQL labels, `service`, and `trace_id` and `span_id`
+ * when the record has them. Loki also puts these ids of an OTLP record into the labels of its answer. Thus a derived
+ * field of Grafana on the label `trace_id` opens the trace of a record. The ids of the record win over its attributes.
+ */
 export const streamLabels = (record: LogView): Record<string, string> => {
   const labels: Record<string, string> = {};
   for (const [key, value] of Object.entries(record.attributes)) {
     if (value !== null) labels[labelNameOf(key)] = typeof value === "string" ? value : JSON.stringify(value);
   }
+  if (record.traceId !== null) labels["trace_id"] = record.traceId;
+  if (record.spanId !== null) labels["span_id"] = record.spanId;
   labels["service"] = record.service;
   return labels;
 };

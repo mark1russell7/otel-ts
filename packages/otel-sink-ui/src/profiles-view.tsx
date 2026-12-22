@@ -1,7 +1,8 @@
 /**
  * The profiles view: the flame graph of the CPU profiles of the time range and the service. The root is at the top, and
  * each row below holds the functions that the row above starts. A click on a function fills the width with it. The
- * layout comes from `flameLayout` in `profiles.ts`.
+ * layout comes from `flameLayout` in `profiles.ts`. Below the graph, the view lists the spans that ran during the
+ * profiles of the function, with the precision of that list. A click on a span opens its trace.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
 import { Alert, Button, EmptyState } from "@grafana/ui";
@@ -9,8 +10,24 @@ import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import { DownloadButtons } from "./download-buttons.tsx";
 import { flameTable } from "./download.ts";
 import type { SinkQuery, TimeRange } from "./model.ts";
-import { flameLayout, flameParams, flameValueText, frameHue, readFlame, shareText, type FlameGraph, type FlameRect } from "./profiles.ts";
-import { colorsOf, useLoad, useWidth } from "./shared.ts";
+import {
+  flameLayout,
+  flameParams,
+  flameSpansParams,
+  flameSpansText,
+  flameValueText,
+  frameHue,
+  functionAt,
+  readFlame,
+  readFlameSpans,
+  shareText,
+  type FlameGraph,
+  type FlameNode,
+  type FlameRect,
+  type FlameSpans,
+} from "./profiles.ts";
+import { colorsOf, useLoad, useTimeText, useWidth } from "./shared.ts";
+import { durationText } from "./traces.ts";
 
 interface ProfilesProps {
   readonly query: SinkQuery;
@@ -18,7 +35,66 @@ interface ProfilesProps {
   readonly service: string;
   readonly theme: GrafanaTheme2;
   readonly reload: number;
+  /** This function opens a trace with one of its spans. */
+  readonly onTrace: (trace: string, span?: string) => void;
 }
+
+/** The spans that ran during the profiles of one function: the precision of the list, and one row for each span */
+const FunctionSpans = ({ node, query, range, service, theme, reload, onTrace }: ProfilesProps & { readonly node: FlameNode }): ReactNode => {
+  const load = useLoad(async (): Promise<FlameSpans> => {
+    const found = readFlameSpans(await query("flame/spans", flameSpansParams(node, range, service)));
+    if (found === undefined) throw new Error("The answer of the sink is not a list of spans.");
+    return found;
+  }, [query, node.name, node.file, range.fromMs, range.toMs, service, reload], "spans of a function");
+  const timeText = useTimeText();
+  const c = colorsOf(theme);
+  const cell = { padding: "2px 12px 2px 0", borderTop: `1px solid ${c.border}`, whiteSpace: "nowrap" } as const;
+  return (
+    <section aria-label={`Spans of ${node.name}`} data-testid="function-spans" style={{ marginTop: 16, fontSize: 13 }}>
+      <h3 style={{ margin: "0 0 4px", fontSize: 14, overflowWrap: "anywhere" }}>Spans at the time of {node.name}</h3>
+      {load.state === "loading" ? <span aria-live="polite">Loading…</span> : null}
+      {load.state === "failed" ? <Alert severity="warning" title="The spans of the function are not available">{load.problem}</Alert> : null}
+      {load.state === "done" ? (
+        <p data-testid="function-spans-precision" style={{ margin: "0 0 8px", color: c.muted }}>
+          {flameSpansText(load.data)}
+        </p>
+      ) : null}
+      {load.state === "done" && load.data.spans.length === 0 ? <p style={{ margin: 0 }}>No span of the service ran during these profiles.</p> : null}
+      {load.state === "done" && load.data.spans.length > 0 ? (
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ borderCollapse: "collapse", fontVariantNumeric: "tabular-nums" }}>
+            <thead>
+              <tr style={{ textAlign: "left", color: c.muted }}>
+                <th style={cell}>Span</th>
+                <th style={cell}>Service</th>
+                <th style={cell}>Start</th>
+                <th style={cell}>Duration</th>
+                <th style={cell} title="The time that the span shares with the profiles of the function">
+                  Overlap
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {load.data.spans.map((span) => (
+                <tr key={`${span.traceId}/${span.spanId}`}>
+                  <td style={cell}>
+                    <Button size="sm" fill="text" onClick={() => onTrace(span.traceId, span.spanId)} title="Open the trace of this span">
+                      {span.name}
+                    </Button>
+                  </td>
+                  <td style={cell}>{span.service}</td>
+                  <td style={cell}>{timeText(span.startMs)}</td>
+                  <td style={cell}>{durationText(span.durationMs)}</td>
+                  <td style={cell}>{durationText(span.overlapMs)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </section>
+  );
+};
 
 /** The height of one row of the flame graph, in pixels */
 const ROW = 22;
@@ -35,8 +111,8 @@ const tipOf = (rect: FlameRect, graph: FlameGraph): string => {
   ].join("\n");
 };
 
-/** The profiles view: the count of the profiles, the total, and the flame graph */
-export const ProfilesView = ({ query, range, service, theme, reload }: ProfilesProps): ReactNode => {
+/** The profiles view: the count of the profiles, the total, the flame graph, and the spans of the function in focus */
+export const ProfilesView = ({ query, range, service, theme, reload, onTrace }: ProfilesProps): ReactNode => {
   const [ref, width] = useWidth();
   const [focus, setFocus] = useState<readonly number[]>([]);
   const load = useLoad(async (): Promise<FlameGraph> => {
@@ -51,6 +127,7 @@ export const ProfilesView = ({ query, range, service, theme, reload }: ProfilesP
   // A rectangle narrower than one pixel is not drawn.
   const rects = graph === null ? [] : flameLayout(graph.root, focus, width > 0 ? 1 / width : undefined);
   const rows = rects.reduce((most, rect) => Math.max(most, rect.depth + 1), 0);
+  const hot = graph === null ? undefined : functionAt(graph.root, focus);
   const open = (rect: FlameRect): void => setFocus(rect.path);
   const key = (event: KeyboardEvent, rect: FlameRect): void => {
     if (event.key === "Enter" || event.key === " ") {
@@ -119,6 +196,7 @@ export const ProfilesView = ({ query, range, service, theme, reload }: ProfilesP
           ))}
         </div>
       ) : null}
+      {hot === undefined ? null : <FunctionSpans node={hot} query={query} range={range} service={service} theme={theme} reload={reload} onTrace={onTrace} />}
     </div>
   );
 };

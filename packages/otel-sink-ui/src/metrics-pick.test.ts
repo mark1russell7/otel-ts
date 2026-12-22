@@ -87,7 +87,11 @@ describe("the metrics view in a page", () => {
 
     expect(picker.value).toBe("v8js.memory.heap.used");
     expect(host.querySelector<HTMLInputElement>('input[aria-label="PromQL query"]')?.value).toBe("max by (service) (v8js_memory_heap_used)");
-    expect(calls.at(-1)).toMatchObject({ route: "promql", params: { query: "max by (service) (v8js_memory_heap_used)" } });
+    // The query of the metric runs, and then the list of its newest points reads the route `points`.
+    expect(calls.slice(-2)).toMatchObject([
+      { route: "promql", params: { query: "max by (service) (v8js_memory_heap_used)" } },
+      { route: "points", params: { name: "v8js.memory.heap.used" } },
+    ]);
     expect(host.querySelector('[data-testid="series-unit"]')?.textContent).toBe("Unit: By");
     const legend = [...host.querySelectorAll<HTMLElement>("[data-series]")].map((row) => [row.dataset["series"], row.querySelector("[data-series-stats]")?.textContent]);
     expect(legend).toEqual([

@@ -1,5 +1,5 @@
 // The gates of the router stub (scripts/shims/router-compat), and the stub itself. The stub keeps react-router 6
-// (GHSA-x8j4-g9rr-8j87) out of the install and the bundle, because @grafana/ui 13.3.2 takes only `Link` from
+// (GHSA-x8j4-g9rr-8j87) out of the install and the bundle, because @grafana/ui 13.4.0 takes only `Link` from
 // react-router-dom-v5-compat. Each gate reads its input as a stream.
 import { spawnSync } from "node:child_process";
 import { createReadStream, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
