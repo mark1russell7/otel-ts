@@ -16,19 +16,21 @@
  * reads these events, or gets each notice from the option `onNotification`. The sink sends nothing on the network.
  *
  * Silences, contact points and the tree of notification policies are data too. A silence stops the notices of the
- * instances that its matchers select, for its time. It does not stop the state history.
+ * instances that its matchers select, for its time. It does not stop the state history. The config gives silences, and
+ * a person adds silences at run time (`./silences.ts`).
  * Each time is in milliseconds since the epoch, and each duration is in milliseconds.
  */
 import type { DatabaseSync } from "node:sqlite";
 import { isRecord } from "@mark1russell7/optional/read";
 import { canonicalJson, sha256Hex } from "@mark1russell7/rigor-generators";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
-import type { RE2JS } from "re2js";
-import { logql, MAX_PATTERN, MAX_POINTS, MAX_PROGRAM, type SeriesView } from "./logql.ts";
+import { logql, MAX_POINTS, type SeriesView } from "./logql.ts";
+import { matcherProblems, matchesAll, type LabelMatcher } from "./matchers.ts";
 import { promql } from "./promql.ts";
 import { budget, type BudgetView, type Slo } from "./slo.ts";
 import { BURN_RULES, type BurnAlert } from "./slo-crossing.ts";
-import { ALL_LOGS, jsonPathOf, nanosOf, pointCount, re2Of } from "./tables.ts";
+import { silencesOf, storedSilences, type Silence, type StoredSilence } from "./silences.ts";
+import { ALL_LOGS, jsonPathOf, nanosOf, pointCount } from "./tables.ts";
 import type { LogRow } from "./otlp.ts";
 
 /** The event name of each change of the state of an alert instance */
@@ -129,24 +131,6 @@ export interface AlertRule {
   readonly severity?: AlertSeverity | undefined;
 }
 
-/** A label matcher of a silence or of a notification policy. A missing label has the value "". */
-export interface LabelMatcher {
-  readonly label: string;
-  /** `=` and `!=` compare the text. `=~` and `!~` match the whole value with an RE2 regular expression. */
-  readonly op: "=" | "!=" | "=~" | "!~";
-  readonly value: string;
-}
-
-/** A silence: no notice for the instances that all its matchers select, from `startsMs` to `endsMs` */
-export interface Silence {
-  readonly id: string;
-  readonly matchers: readonly LabelMatcher[];
-  readonly startsMs: number;
-  readonly endsMs: number;
-  /** Why the silence is there, for the rules page */
-  readonly comment?: string | undefined;
-}
-
 /**
  * A contact point: a named target of notices. The kind names the delivery service, for example `ntfy` or `pushover`. The
  * settings are not secret, for example a topic. A secret is a name of a secret of the delivery service, never its value.
@@ -194,6 +178,9 @@ export const MAX_ALERT_RANGE_MS: number = 12 * 60 * 60 * 1000;
 export const DEFAULT_RULE_TIMEOUT_MS = 10_000;
 /** The time limit of the evaluations of one tick when the options give none: 30 seconds */
 export const DEFAULT_TICK_BUDGET_MS = 30_000;
+/** The time that the view shows a silence of the store after its end: 7 days */
+const ENDED_SILENCE_VIEW_MS = 7 * 24 * 60 * 60 * 1000;
+
 /** The time limit of one delivery of a notice when the options give none: 10 seconds */
 export const DEFAULT_DELIVERY_TIMEOUT_MS = 10_000;
 /** The most state events of one read of the restore. The restore reads page after page, so it reads each instance. */
@@ -203,14 +190,6 @@ const ID = /^[A-Za-z0-9._-]{1,128}$/;
 
 const durationProblem = (name: string, value: number | undefined, positive = false): string[] =>
   value === undefined || (Number.isFinite(value) && (positive ? value > 0 : value >= 0)) ? [] : [`${name} must be a finite number ${positive ? "above" : "of at least"} 0`];
-
-const matcherProblems = (where: string, matchers: readonly LabelMatcher[] | undefined): string[] =>
-  (matchers ?? []).flatMap((m) => {
-    if (m.label === "") return [`${where}: a matcher has no label`];
-    if (m.op !== "=~" && m.op !== "!~") return [];
-    const re = re2Of(m.value, MAX_PATTERN, MAX_PROGRAM);
-    return typeof re === "string" ? [`${where}: ${re}`] : [];
-  });
 
 const policyProblems = (policy: NotificationPolicy, names: ReadonlySet<string>, path: string): string[] => [
   ...matcherProblems(path, policy.matchers),
@@ -313,34 +292,6 @@ export const breaches = (value: number, condition: AlertRule["condition"]): bool
       return value !== t;
   }
 };
-
-/**
- * The compiled regular expression of each matcher object. The engine matches the same matchers at each tick, for each
- * instance. Thus each matcher compiles once, also when the config has more patterns than the shared cache of `re2Of`.
- */
-const matcherRe = new WeakMap<LabelMatcher, RE2JS | string>();
-
-/** This function tells if one matcher selects a set of labels. A bad regular expression selects nothing. */
-const matchOne = (labels: { readonly [name: string]: string }, m: LabelMatcher): boolean => {
-  const value = labels[m.label] ?? "";
-  if (m.op === "=") return value === m.value;
-  if (m.op === "!=") return value !== m.value;
-  let re = matcherRe.get(m);
-  if (re === undefined) {
-    re = re2Of(m.value, MAX_PATTERN, MAX_PROGRAM);
-    matcherRe.set(m, re);
-  }
-  if (typeof re === "string") return false;
-  return m.op === "=~" ? re.matches(value) : !re.matches(value);
-};
-
-/** This function tells if all the matchers select a set of labels. No matcher selects each set. */
-export const matchesAll = (labels: { readonly [name: string]: string }, matchers: readonly LabelMatcher[] | undefined): boolean =>
-  (matchers ?? []).every((m) => matchOne(labels, m));
-
-/** This function gives the ids of the silences that stop the notices of a set of labels at a time. */
-export const silencesOf = (labels: { readonly [name: string]: string }, silences: readonly Silence[] | undefined, nowMs: number): string[] =>
-  (silences ?? []).filter((s) => s.startsMs <= nowMs && nowMs < s.endsMs && matchesAll(labels, s.matchers)).map((s) => s.id);
 
 /** One target of the notices of an instance: a contact point and its repeat interval */
 export interface RouteTarget {
@@ -484,10 +435,20 @@ export interface RuleView {
   readonly instances: readonly InstanceView[];
 }
 
+/** One silence, for the rules page */
+export interface SilenceView extends Silence {
+  /** True between the start and the end of the silence */
+  readonly active: boolean;
+  /** The id of the principal that added the silence at run time. A silence of the config has none, and no write can end it. */
+  readonly createdBy?: string | undefined;
+  readonly createdMs?: number | undefined;
+}
+
 /** The answer of `GET /api/alerts`: the rules with their instances, the silences, the contact points and the policy */
 export interface AlertsView {
   readonly rules: readonly RuleView[];
-  readonly silences: readonly (Silence & { readonly active: boolean })[];
+  /** The silences of the config, then the silences of the store: each one that did not end, or that ended in the last 7 days */
+  readonly silences: readonly SilenceView[];
   readonly contactPoints: readonly ContactPoint[];
   readonly policy: NotificationPolicy | null;
 }
@@ -518,13 +479,16 @@ export interface TickResult {
 export interface DeliveryContext {
   /** This signal aborts when the delivery passes its time limit. The engine then counts the delivery as failed. */
   readonly signal: AbortSignal;
+  /** The contact point of the notice, with its kind and its settings: what a delivery service needs to send the notice */
+  readonly contactPoint: ContactPoint;
 }
 
 /** The options of the alert engine */
 export interface AlertEngineOptions {
   /**
    * This function gets each notice. A throw counts as a failed delivery: the engine goes on, and the event records it.
-   * The notices of one contact point go one after another, and the contact points go in parallel.
+   * The notices of one contact point go one after another, and the contact points go in parallel. With no function, the
+   * event of the notice has the delivery `none`.
    */
   readonly onNotification?: ((notice: AlertNotification, context: DeliveryContext) => void | Promise<void>) | undefined;
   /** The window of the read of the newest states at the first tick, after a restart. The default is 7 days. */
@@ -681,6 +645,18 @@ export const alertEngine = (config: AlertingConfig, store: () => AlertStore, opt
   const notices = { alert: 0, update: 0, cancel: 0, silenced: 0, failed: 0 };
   let restored = false;
 
+  const contactPoints = new Map<string, ContactPoint>((config.contactPoints ?? []).map((point) => [point.name, point]));
+  let known = new Map<string, StoredSilence["matchers"]>();
+  /**
+   * The silences of the config, then the silences of the store that did not end before `fromMs`. The matchers of a
+   * silence do not change. Thus each read uses the matchers of the read before it, and each pattern compiles one time.
+   */
+  const silencesFrom = (db: DatabaseSync, fromMs: number): readonly (Silence | StoredSilence)[] => {
+    const stored = storedSilences(db, fromMs).map((one) => ({ ...one, matchers: known.get(one.id) ?? one.matchers }));
+    known = new Map(stored.map((one) => [one.id, one.matchers]));
+    return [...(config.silences ?? []), ...stored];
+  };
+
   const elapsed = options.elapsed ?? (() => performance.now());
   const ruleTimeoutMs = options.ruleTimeoutMs ?? DEFAULT_RULE_TIMEOUT_MS;
   const tickBudgetMs = options.tickBudgetMs ?? DEFAULT_TICK_BUDGET_MS;
@@ -770,7 +746,7 @@ export const alertEngine = (config: AlertingConfig, store: () => AlertStore, opt
     }),
   });
 
-  const noticeRow = (notice: AlertNotification, delivery: "sent" | "failed", error?: string): LogRow => ({
+  const noticeRow = (notice: AlertNotification, delivery: "sent" | "failed" | "none", error?: string): LogRow => ({
     timeNs: BigInt(Math.floor(notice.atMs)) * 1_000_000n,
     service: ALERT_SERVICE,
     severity: notice.cap.msgType === "cancel" ? 9 : 13,
@@ -848,14 +824,16 @@ export const alertEngine = (config: AlertingConfig, store: () => AlertStore, opt
   /** This function delivers one notice with the time limit. It gives the error, or undefined for a delivery that worked. */
   const deliver = async (notice: AlertNotification): Promise<{ error?: string; late?: boolean }> => {
     const send = options.onNotification;
-    if (send === undefined) return {};
+    const contactPoint = contactPoints.get(notice.contactPoint);
+    // The check of the config refuses a policy with an unknown contact point.
+    if (send === undefined || contactPoint === undefined) return {};
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<"late">((resolve) => {
       timer = setTimeout(() => resolve("late"), deliveryTimeoutMs);
     });
     try {
-      const done = Promise.resolve().then(() => send(notice, { signal: controller.signal }));
+      const done = Promise.resolve().then(() => send(notice, { signal: controller.signal, contactPoint }));
       if ((await Promise.race([done, late])) === "late") {
         controller.abort(new AlertTimeoutError(`the delivery took more than ${deliveryTimeoutMs} ms`));
         return { error: `the delivery took more than ${deliveryTimeoutMs} ms`, late: true };
@@ -901,6 +879,8 @@ export const alertEngine = (config: AlertingConfig, store: () => AlertStore, opt
         restore(opened.db, nowMs);
         restored = true;
       }
+      // One read for each tick: each rule of the tick sees the same silences.
+      const silences = silencesFrom(opened.db, nowMs);
       const rows: LogRow[] = [];
       const sent: AlertNotification[] = [];
       const skipped: string[] = [];
@@ -932,7 +912,7 @@ export const alertEngine = (config: AlertingConfig, store: () => AlertStore, opt
           const instance: Instance = known ?? { labels: observed!.labels, state: { state: "normal", sinceMs: nowMs, activeMs: null, value: null }, sent: new Map() };
           const previous = known?.state.state ?? "normal";
           instance.state = nextState(rule, known?.state, observed?.observation ?? { kind: "absent" }, nowMs);
-          const silenced = silencesOf(instance.labels, config.silences, nowMs);
+          const silenced = silencesOf(instance.labels, silences, nowMs);
           if (instance.state.state !== previous) {
             rows.push(stateRow(rule, id, instance, previous, silenced, nowMs));
             changes++;
@@ -950,12 +930,13 @@ export const alertEngine = (config: AlertingConfig, store: () => AlertStore, opt
         const error = errors[index];
         if (error === undefined) notices[notice.cap.msgType]++;
         else notices.failed++;
-        rows.push(noticeRow(notice, error === undefined ? "sent" : "failed", error));
+        rows.push(noticeRow(notice, error !== undefined ? "failed" : options.onNotification === undefined ? "none" : "sent", error));
       });
       if (rows.length > 0) opened.insert({ logs: rows });
       return { changes, notifications: sent, skipped };
     },
     view(nowMs) {
+      const silences = silencesFrom(store().db, nowMs - ENDED_SILENCE_VIEW_MS);
       return {
         rules: config.rules.map((rule) => {
           const run = runs.get(rule.id)!;
@@ -967,12 +948,12 @@ export const alertEngine = (config: AlertingConfig, store: () => AlertStore, opt
               ...one.state,
               instance,
               labels: one.labels,
-              silencedBy: silencesOf(one.labels, config.silences, nowMs),
+              silencedBy: silencesOf(one.labels, silences, nowMs),
               contactPoints: routesOf(one.labels, config.policy).map((target) => target.contactPoint),
             })),
           };
         }),
-        silences: (config.silences ?? []).map((s) => ({ ...s, active: s.startsMs <= nowMs && nowMs < s.endsMs })),
+        silences: silences.map((s) => ({ ...s, active: s.startsMs <= nowMs && nowMs < s.endsMs })),
         contactPoints: config.contactPoints ?? [],
         policy: config.policy ?? null,
       };

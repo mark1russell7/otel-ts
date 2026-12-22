@@ -185,6 +185,11 @@ export const MIGRATIONS: readonly Migration[] = [
   // The span of the samples of a stack, for an export whose samples have links to spans. A row from before the step has none.
   `ALTER TABLE samples ADD COLUMN trace_id TEXT;
    ALTER TABLE samples ADD COLUMN span_id TEXT;`,
+  // The silences that persons add at run time (`./silences.ts`). The retention rules do not apply: an add removes the
+  // silences of an old end.
+  `CREATE TABLE silences (id TEXT PRIMARY KEY, matchers TEXT NOT NULL, starts_ms INTEGER NOT NULL, ends_ms INTEGER NOT NULL,
+     comment TEXT, created_by TEXT NOT NULL, created_ms INTEGER NOT NULL) WITHOUT ROWID;
+   CREATE INDEX silences_end ON silences (ends_ms);`,
 ];
 
 /** The key of the size of the events of a rule in the table `sizes`: `event:` and the pattern of the rule */

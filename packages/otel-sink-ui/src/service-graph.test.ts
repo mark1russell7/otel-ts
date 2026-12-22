@@ -1,6 +1,8 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { sampleServiceGraph } from "./sample.ts";
-import { edgePath, errorShareText, GRAPH_BOX, GRAPH_EDGE_LIMIT, GRAPH_MAX_RANGE_MS, graphLayout, graphRangeClipped, rateText, readServiceGraph, serviceGraphParams } from "./service-graph.ts";
+import { edgePath, GRAPH_BOX, graphLayout } from "./service-graph-layout.ts";
+import { errorShareText, GRAPH_EDGE_LIMIT, GRAPH_MAX_RANGE_MS, graphRangeClipped, rateText, readServiceGraph, serviceGraphParams } from "./service-graph.ts";
 
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
 const HOUR = 60 * 60 * 1000;
@@ -45,13 +47,12 @@ describe("the model of the service graph", () => {
     expect(readServiceGraph("not a graph")).toEqual({ nodes: [], edges: [], truncated: false });
   });
 
-  it("puts each service in the column of its least count of calls from a first caller", () => {
-    const graph = readServiceGraph({
-      nodes: ["web", "api", "db", "cache", "alone"].map((service) => ({ service, spans: 1, errors: 0 })),
-      edges: [edge("web", "api"), edge("api", "db"), edge("web", "cache"), edge("cache", "db"), edge("db", "api")],
-    });
-    const layout = graphLayout(graph);
-    expect(layout.nodes.map((node) => [node.service, node.column])).toEqual([
+  it("puts each service in a column after the columns of its callers, and only the call that closes a loop goes back", () => {
+    const nodes = ["web", "api", "db", "cache", "alone"].map((service) => ({ service, spans: 1, errors: 0 }));
+    const edges = [edge("web", "api"), edge("api", "db"), edge("web", "cache"), edge("cache", "db"), edge("db", "api"), edge("web", "web")];
+    const drawing = graphLayout(readServiceGraph({ nodes, edges }));
+    const at = new Map(drawing.nodes.map((node) => [node.service, node]));
+    expect([...at.values()].map((node) => [node.service, node.column])).toEqual([
       ["alone", 0],
       ["web", 0],
       ["api", 1],
@@ -59,22 +60,49 @@ describe("the model of the service graph", () => {
       ["db", 2],
     ]);
     const step = GRAPH_BOX.width + GRAPH_BOX.columnGap;
-    expect(layout.nodes.find((node) => node.service === "db")).toMatchObject({ x: GRAPH_BOX.margin + 2 * step, y: GRAPH_BOX.margin });
-    expect(layout.width).toBe(2 * GRAPH_BOX.margin + 3 * GRAPH_BOX.width + 2 * GRAPH_BOX.columnGap);
-    expect(layout.height).toBe(2 * GRAPH_BOX.margin + 2 * (GRAPH_BOX.height + GRAPH_BOX.rowGap));
+    for (const node of drawing.nodes) expect(node.x, node.service).toBe(GRAPH_BOX.margin + node.column * step);
+    expect(drawing.width).toBe(2 * GRAPH_BOX.margin + 3 * GRAPH_BOX.width + 2 * GRAPH_BOX.columnGap);
+    expect(drawing.height).toBe(2 * GRAPH_BOX.margin + 2 * (GRAPH_BOX.height + GRAPH_BOX.rowGap));
+    // The order of the services and of the edges in the answer has no effect.
+    const other = graphLayout(readServiceGraph({ nodes: nodes.toReversed(), edges: edges.toReversed() }));
+    expect(other.nodes).toEqual(drawing.nodes);
   });
 
   it("puts a loop of services with no first caller in columns from its first name", () => {
-    const layout = graphLayout(readServiceGraph({ nodes: [], edges: [edge("b", "a"), edge("a", "b")] }));
-    expect(layout.nodes.map((node) => [node.service, node.column])).toEqual([
+    const drawing = graphLayout(readServiceGraph({ nodes: [], edges: [edge("b", "a"), edge("a", "b")] }));
+    expect(drawing.nodes.map((node) => [node.service, node.column])).toEqual([
       ["a", 0],
       ["b", 1],
     ]);
-    const [a, b] = layout.nodes;
+    const [a, b] = drawing.nodes;
     // The edge from b back to a curves below the boxes.
     expect(edgePath(b!, a!)).toMatch(/^M \d+ \d+ C /);
     expect(edgePath(a!, b!).startsWith(`M ${a!.x + GRAPH_BOX.width} `)).toBe(true);
     expect(graphLayout({ nodes: [], edges: [], truncated: false })).toEqual({ nodes: [], edges: [], width: 0, height: 0 });
+  });
+
+  it("crosses no two calls when an order of the services has no crossing", () => {
+    // The order of the names crosses the two calls. The layout turns the second column.
+    const drawing = graphLayout(readServiceGraph({ nodes: [], edges: [edge("a", "z"), edge("b", "y")] }));
+    const y = (service: string): number => drawing.nodes.find((node) => node.service === service)?.y ?? Number.NaN;
+    expect(Math.sign(y("a") - y("b"))).toBe(Math.sign(y("z") - y("y")));
+  });
+
+  it("gives each service its own box inside the drawing, for any graph and any names", () => {
+    const name = fc.oneof(fc.constantFrom("0", "1", "services", "api", "__proto__"), fc.string({ minLength: 1, maxLength: 6 }));
+    fc.assert(
+      fc.property(fc.array(fc.tuple(name, name), { maxLength: 40 }), (pairs) => {
+        const graph = readServiceGraph({ nodes: [], edges: pairs.map(([client, server]) => edge(client, server)) });
+        const { nodes, width, height } = graphLayout(graph);
+        expect(nodes.map((node) => node.service).toSorted()).toEqual(graph.nodes.map((node) => node.service).toSorted());
+        for (const node of nodes) {
+          expect(node.x >= 0 && node.y >= 0 && node.x + GRAPH_BOX.width <= width && node.y + GRAPH_BOX.height <= height).toBe(true);
+          const over = nodes.filter((other) => other !== node && Math.abs(other.x - node.x) < GRAPH_BOX.width && Math.abs(other.y - node.y) < GRAPH_BOX.height);
+          expect(over).toEqual([]);
+        }
+      }),
+      { seed: 1222, numRuns: 100 },
+    );
   });
 
   it("gives the text of a rate and of an error share", () => {

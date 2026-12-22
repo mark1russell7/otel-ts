@@ -75,6 +75,7 @@ export const AlertsView = ({ query, range, theme, reload, now }: AlertsViewProps
               <code>{s.matchers}</code>
               <span style={{ color: c.muted }}>
                 until {zonedText(s.endsMs, zone).slice(0, 16)}
+                {s.createdBy === undefined ? "" : ` by ${s.createdBy}`}
                 {s.comment === "" ? "" : `: ${s.comment}`}
               </span>
             </p>

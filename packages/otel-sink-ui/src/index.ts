@@ -18,6 +18,7 @@ export * from "./stitch.ts";
 export * from "./traceql.ts";
 export * from "./shape.ts";
 export * from "./service-graph.ts";
+export * from "./service-graph-layout.ts";
 export * from "./link.ts";
 export * from "./data-links.ts";
 export * from "./correlations.ts";

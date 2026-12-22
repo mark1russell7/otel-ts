@@ -12,15 +12,15 @@ export type TabId = (typeof TAB_IDS)[number];
 
 /**
  * The saved views of the traces tab: the search of the traces, the traces of a TraceQL query, the record of the daily
- * checks of their shape, and the service graph
+ * checks of their shape, the check of the coverage of the context, and the service graph
  */
-export type SavedView = "search" | "traceql" | "shape" | "service-graph";
+export type SavedView = "search" | "traceql" | "shape" | "coverage" | "service-graph";
 
 /** The light or dark theme of Grafana */
 export type ThemeMode = "light" | "dark";
 
 /** The query routes of an otel-sink that the views read */
-export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "trace/stitched" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "exemplars" | "traceql" | "flame" | "flame/spans" | "trace-shape/ratchet" | "service-graph" | "chart-events" | "alerts";
+export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "trace/stitched" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "exemplars" | "traceql" | "flame" | "flame/spans" | "trace-shape/ratchet" | "coverage/floors" | "service-graph" | "chart-events" | "alerts";
 
 /** The parameters of one query: the query string of the route */
 export type SinkParams = Readonly<Record<string, string | number>>;

@@ -15,10 +15,9 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { readTransaction } from "@mark1russell7/sqlite";
-import { SpanKind, SpanStatusCode, trace, type Span } from "@opentelemetry/api";
-import { ATTR_DB_COLLECTION_NAME, ATTR_DB_OPERATION_NAME, ATTR_DB_QUERY_SUMMARY, ATTR_DB_SYSTEM_NAME, ATTR_ERROR_TYPE, DB_SYSTEM_NAME_VALUE_SQLITE } from "@mark1russell7/otel-ts/semconv";
 import type { Value } from "./otlp.ts";
 import { MAX_LIMIT, windowProblems, type Window } from "./query.ts";
+import { inSpan } from "./table-span.ts";
 import { ALL_LOGS, globOf, patternProblems, serviceParam, sinceNs } from "./tables.ts";
 
 /** The kind of a note of a person. The kind of an event record is its event name. */
@@ -120,38 +119,6 @@ export const annotationWindowProblems = (window: AnnotationWindow): string[] => 
 ];
 
 type Row = Record<string, unknown>;
-
-const tracer = () => trace.getTracer("@mark1russell7/otel-sink");
-
-/**
- * This function runs `work` in a span of a database operation, with the names of the semantic conventions of
- * databases. An error gets its type and its status on the span.
- */
-const inSpan = <T>(operation: string, collection: string, work: (span: Span) => T): T =>
-  tracer().startActiveSpan(
-    `${operation} ${collection}`,
-    {
-      kind: SpanKind.CLIENT,
-      attributes: {
-        [ATTR_DB_SYSTEM_NAME]: DB_SYSTEM_NAME_VALUE_SQLITE,
-        [ATTR_DB_OPERATION_NAME]: operation,
-        [ATTR_DB_COLLECTION_NAME]: collection,
-        [ATTR_DB_QUERY_SUMMARY]: `${operation} ${collection}`,
-      },
-    },
-    (span) => {
-      try {
-        return work(span);
-      } catch (error) {
-        span.setAttribute(ATTR_ERROR_TYPE, error instanceof Error ? error.name : "Error");
-        span.recordException(error instanceof Error ? error : String(error));
-        span.setStatus({ code: SpanStatusCode.ERROR, message: error instanceof Error ? error.message : String(error) });
-        throw error;
-      } finally {
-        span.end();
-      }
-    },
-  );
 
 /** This function gives a time in milliseconds from a number or a text of a number, or null. */
 const msOf = (value: unknown): number | null => {

@@ -11,6 +11,7 @@ import type { SinkParams, SinkQuery, SinkRoute } from "./model.ts";
 import { alertEngine, type AlertEngine } from "../../otel-sink/src/alerting.ts";
 import { eventWindowOf } from "../../otel-sink/src/api.ts";
 import { events } from "../../otel-sink/src/query.ts";
+import { addSilence } from "../../otel-sink/src/silences.ts";
 import { openStore, type Store } from "../../otel-sink/src/store.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -56,6 +57,7 @@ const engineOf = async (): Promise<{ store: Store; engine: AlertEngine }> => {
     },
     () => store,
   );
+  addSilence(store.db, { matchers: [{ label: "service", op: "=", value: "search" }], startsMs: NOW, endsMs: NOW + 20 * MIN }, "ana", NOW);
   await engine.tick(NOW - 2 * MIN);
   await engine.tick(NOW - MIN / 2);
   return { store, engine };
@@ -101,6 +103,8 @@ describe("the alerts tab", () => {
     expect(rule.textContent).toContain("When last > 10 for 1 min");
     expect(text("alerts-silences")).toContain('service="api"');
     expect(text("alerts-silences")).toContain("the deploy of api");
+    // A silence of the store shows the person who added it.
+    expect(text("alerts-silences")).toContain("until 2026-12-21 17:50 by ana");
     expect(text("alerts-silences")).toContain("until 2026-12-21 17:40");
     expect(text("alerts-contact-points")).toBe("Contact points: phone (ntfy)");
     const history = [...document.querySelectorAll<HTMLElement>('[data-testid="alerts-history"] [data-change]')].map((row) => row.dataset["change"]);

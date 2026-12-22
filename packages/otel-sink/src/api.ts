@@ -47,7 +47,7 @@ import { promql, PromqlError, promqlExemplars, promqlWindowProblems, type Promql
 import { traceql, TraceqlError, traceqlWindowProblems, type TraceqlWindow } from "./traceql.ts";
 import { profileRows, type ProfilesExport } from "./profile-otlp.ts";
 import { flame, flameSpans, flameSpansWindowProblems, flameWindowProblems, profiles, type FlameSpansWindow, type FlameWindow } from "./profiles.ts";
-import { ANNOTATION_ROUTES, GRAFANA_ROUTES, QUERY_ROUTES, WRITE_ROUTES } from "./routes.ts";
+import { ANNOTATION_ROUTES, GRAFANA_ROUTES, QUERY_ROUTES, SILENCE_ROUTES, WRITE_ROUTES } from "./routes.ts";
 import {
   addNote,
   annotations,
@@ -62,6 +62,7 @@ import {
   type NoteInput,
 } from "./annotations.ts";
 import { grafanaAnswer, grafanaRouteOf, type GrafanaReply } from "./grafana.ts";
+import { addSilence, endSilence, readSilence, SilencesFullError } from "./silences.ts";
 import { serviceGraph, serviceGraphWindowProblems } from "./service-graph.ts";
 import { stitchedTrace, stitchWindowProblems, type StitchWindow } from "./junctions.ts";
 import { traceShape } from "./shape.ts";
@@ -90,6 +91,8 @@ export interface ApiOptions {
   readonly identity?: SinkIdentity | undefined;
   /** This hook gives the principal of a write of a note. With no hook, the sink refuses each write of a note with 403. */
   readonly noteWriter?: NoteWriter | undefined;
+  /** This hook gives the principal of a write of a silence. With no hook, the sink refuses each write of a silence with 403. */
+  readonly silenceWriter?: SilenceWriter | undefined;
   /** This function tells if the baggage of a request is trusted. The default trusts no request. */
   readonly trustBaggage?: TrustBaggage | undefined;
 }
@@ -103,6 +106,15 @@ export type NoteAction = "add" | "change" | "delete";
  * principal, not a field of the body. The sink gives the hook no body, so the hook reads only the headers.
  */
 export type NoteWriter = (req: IncomingMessage, action: NoteAction) => Principal | null | Promise<Principal | null>;
+
+/** The change of a silence that a write request asks for */
+export type SilenceAction = "add" | "end";
+
+/**
+ * The request hook of the writes of silences. It works as `NoteWriter` does: it reads only the headers, and it gives the
+ * principal, or null to refuse the write with 403. The author of a silence is the id of the principal.
+ */
+export type SilenceWriter = (req: IncomingMessage, action: SilenceAction) => Principal | null | Promise<Principal | null>;
 
 /**
  * The identity of the process of the sink: the answer of `GET /api/health`. The command `otel-sink service restart`
@@ -140,7 +152,7 @@ export const DEFAULT_WINDOW_MS: number = 60 * 60 * 1000;
 /** The most rows of a query without `limit` */
 export const DEFAULT_LIMIT = 50;
 
-export { ANNOTATION_ROUTES, GRAFANA_ROUTES, QUERY_ROUTES, WRITE_ROUTES };
+export { ANNOTATION_ROUTES, GRAFANA_ROUTES, QUERY_ROUTES, SILENCE_ROUTES, WRITE_ROUTES };
 
 const s = (value: number) => ({ value, unit: "s" });
 
@@ -186,20 +198,20 @@ const discard = (req: IncomingMessage, already = 0): Promise<void> =>
     req.once("error", () => resolve());
   });
 
-/** This function reads a body up to `MAX_BODY_BYTES`. Past that size, it drops the rest and rejects with a `TooLargeError`. */
-const readBody = (req: IncomingMessage): Promise<Buffer> =>
+/** This function reads a body up to `limit` bytes. Past that size, it drops the rest and rejects with a `TooLargeError`. */
+const readBody = (req: IncomingMessage, limit = MAX_BODY_BYTES): Promise<Buffer> =>
   new Promise((resolve, reject) => {
     const declared = Number(req.headers["content-length"] ?? 0);
     if (declared > MAX_DISCARD_BYTES) {
       req.destroy();
       return reject(new TooLargeError());
     }
-    if (declared > MAX_BODY_BYTES) return void discard(req).then(() => reject(new TooLargeError()));
+    if (declared > limit) return void discard(req).then(() => reject(new TooLargeError()));
     const parts: Buffer[] = [];
     let size = 0;
     const onData = (part: Buffer): void => {
       size += part.length;
-      if (size <= MAX_BODY_BYTES) return void parts.push(part);
+      if (size <= limit) return void parts.push(part);
       req.off("end", onEnd);
       void discard(req, size).then(() => reject(new TooLargeError()));
     };
@@ -614,8 +626,8 @@ export const grafana = (store: () => Store, now: () => number, trust?: TrustBagg
   });
 };
 
-/** The most bytes of the JSON body of a note: 64 KiB */
-const MAX_NOTE_BODY_BYTES = 64 * 1024;
+/** The most bytes of the JSON body of a note or of a silence: 64 KiB */
+const MAX_WRITE_BODY_BYTES = 64 * 1024;
 
 /** The route of the annotations API of a method and a path, and the id of its path, or null for a request of another handler */
 export const annotationRouteOf = (method: string, path: string): { readonly route: (typeof ANNOTATION_ROUTES)[number]; readonly id: string } | null => {
@@ -627,28 +639,19 @@ export const annotationRouteOf = (method: string, path: string): { readonly rout
 };
 
 /**
- * This function reads the JSON body of a write of a note, up to `MAX_NOTE_BODY_BYTES`. A body of another type gets 415.
- * Thus a page of another origin cannot write a note without the preflight of CORS, and the sink answers no preflight.
+ * This function reads the JSON body of a write of a person, up to `MAX_WRITE_BODY_BYTES`. A body of another type gets 415.
+ * Thus a page of another origin cannot write a record without the preflight of CORS, and the sink answers no preflight.
  */
-const noteBodyOf = async (req: IncomingMessage): Promise<{ readonly json: unknown } | JsonReply> => {
+const writeBodyOf = async (req: IncomingMessage, record: string): Promise<{ readonly json: unknown } | JsonReply> => {
   const type = String(req.headers["content-type"] ?? "").split(";")[0]?.trim().toLowerCase();
   if (type !== "application/json") {
     await discard(req);
-    return refusal(415, "a note must be a JSON body with the type application/json");
-  }
-  const parts: Buffer[] = [];
-  let size = 0;
-  for await (const part of req as AsyncIterable<Buffer>) {
-    size += part.length;
-    if (size > MAX_NOTE_BODY_BYTES) {
-      await discard(req, size);
-      return refusal(413, `the body is larger than ${MAX_NOTE_BODY_BYTES} bytes`);
-    }
-    parts.push(part);
+    return refusal(415, `${record} must be a JSON body with the type application/json`);
   }
   try {
-    return { json: JSON.parse(Buffer.concat(parts).toString("utf8")) as unknown };
+    return { json: JSON.parse((await readBody(req, MAX_WRITE_BODY_BYTES)).toString("utf8")) as unknown };
   } catch (error) {
+    if (error instanceof TooLargeError) return refusal(413, `the body is larger than ${MAX_WRITE_BODY_BYTES} bytes`);
     return refusal(400, error instanceof Error ? error.message : String(error));
   }
 };
@@ -686,7 +689,7 @@ const annotate = async (req: IncomingMessage, store: () => Store, nowMs: number,
     return { status: 403, body: { message: writer === undefined ? "This sink takes no write of a note: it has no request hook for notes. The command otel-sink reads its writers from the file of SINK_NOTES" : "The request has no right to this change of a note" } };
   }
   if (match.route === "DELETE /api/annotations/{id}") return deleteNote(db, id) ? { status: 200, body: { message: "Annotation deleted" } } : { status: 404, body: { message: "Annotation not found" } };
-  const read = await noteBodyOf(req);
+  const read = await writeBodyOf(req, "a note");
   if (!("json" in read)) return read;
   const note = readNote(read.json, match.route === "PATCH /api/annotations/{id}");
   if ("problems" in note) return { status: 400, body: { message: note.problems.join("; ") } };
@@ -711,6 +714,53 @@ const annotate = async (req: IncomingMessage, store: () => Store, nowMs: number,
 export const annotationApi = (store: () => Store, now: () => number, writer?: NoteWriter, trust?: TrustBaggage): RequestHandler => {
   const routeOf = (req: IncomingMessage): string | null => annotationRouteOf(req.method ?? "GET", pathOf(req.url))?.route ?? null;
   return handle<JsonReply>("annotations", routeOf, (req) => served(routeOf(req) ?? "annotations", req, () => annotate(req, store, now(), writer), trust), asJson);
+};
+
+/** The route of a write of a silence for a method and a path, and the id of its path, or null for a request of another handler */
+export const silenceRouteOf = (method: string, path: string): { readonly route: (typeof SILENCE_ROUTES)[number]; readonly id: string } | null => {
+  if (path === "/api/alerts/silences") return method === "POST" ? { route: "POST /api/alerts/silences", id: "" } : null;
+  const id = /^\/api\/alerts\/silences\/([^/]+)$/.exec(path)?.[1];
+  return id === undefined || method !== "DELETE" ? null : { route: "DELETE /api/alerts/silences/{id}", id };
+};
+
+/** This function answers one write of a silence. */
+const silence = async (req: IncomingMessage, store: () => Store, now: () => number, alerts: AlertEngine | undefined, writer: SilenceWriter | undefined): Promise<JsonReply> => {
+  const match = silenceRouteOf(req.method ?? "GET", pathOf(req.url));
+  if (match === null) throw new Error(`no route of a silence for ${req.method ?? "GET"} ${pathOf(req.url)}`);
+  // The hook decides before the sink reads the body.
+  const action: SilenceAction = match.route === "POST /api/alerts/silences" ? "add" : "end";
+  const principal = writer === undefined ? null : await writer(req, action);
+  tracing.getActiveSpan()?.setAttributes({ "otel_sink.silence.action": action, ...(principal === null ? {} : { "enduser.id": principal.id }) });
+  if (principal === null) {
+    await discard(req);
+    return refusal(403, writer === undefined ? "this sink takes no write of a silence: it has no request hook for silences. The command otel-sink reads its writers from the file of SINK_SILENCES" : "the request has no right to this change of a silence");
+  }
+  if (action === "end")
+    return endSilence(store().db, match.id, now()) ? { status: 200, body: { id: match.id } } : refusal(404, "the store has no silence with this id. A silence of the config ends by a change of the config");
+  if (alerts === undefined) {
+    await discard(req);
+    return refusal(409, "this sink has no alert rule, so a silence has no effect");
+  }
+  const read = await writeBodyOf(req, "a silence");
+  if (!("json" in read)) return read;
+  const nowMs = now();
+  const input = readSilence(read.json, nowMs);
+  if ("problems" in input) return { status: 400, body: { problems: input.problems } };
+  try {
+    return { status: 200, body: addSilence(store().db, input.silence, principal.id, nowMs) };
+  } catch (error) {
+    if (error instanceof SilencesFullError) return refusal(409, error.message);
+    throw error;
+  }
+};
+
+/**
+ * This function gives the handler of the writes of the silences: the add and the end. Each request goes through the
+ * service. Each write goes through `writer` first. With no `writer`, the handler refuses each write with 403.
+ */
+export const silenceApi = (store: () => Store, now: () => number, alerts?: AlertEngine, writer?: SilenceWriter, trust?: TrustBaggage): RequestHandler => {
+  const routeOf = (req: IncomingMessage): string | null => silenceRouteOf(req.method ?? "GET", pathOf(req.url))?.route ?? null;
+  return handle<JsonReply>("silences", routeOf, (req) => served(routeOf(req) ?? "silences", req, () => silence(req, store, now, alerts, writer), trust), asJson);
 };
 
 /**
@@ -760,6 +810,8 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   // The alert rules with the state of each instance, the silences, the contact points and the policy tree
   const alerts = options.alerts;
   http.mount(query("GET /api/alerts", (_window, _req, nowMs) => alerts?.view(nowMs) ?? { rules: [], silences: [], contactPoints: [], policy: null }, now, trust));
+  // The add and the end of a silence at run time
+  http.mount(silenceApi(store, now, alerts, options.silenceWriter, trust));
   http.mount(query("GET /api/logs", (window, req) => logs(store().db, { ...logWindowOf(req.url, 0), ...window }), now, trust));
   // The search of traces by their spans, and the names of each signal for the pickers of a page
   http.mount(query("GET /api/traces", (window, req) => traceSearch(store().db, { ...traceWindowOf(req.url, 0), ...window }), now, trust));
@@ -814,6 +866,9 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   // A new note is not idempotent: a retry adds a second note.
   const annotationApis = svc.controller("annotations").requires("store");
   for (const route of ANNOTATION_ROUTES) annotationApis.route(route, { idempotent: !route.startsWith("POST ") });
+  // A second end changes nothing. A retry of an add adds a second silence.
+  const silenceApis = svc.controller("silences").requires("store");
+  for (const route of SILENCE_ROUTES) silenceApis.route(route, { idempotent: !route.startsWith("POST ") });
   for (const route of WRITE_ROUTES) api.route(route, { idempotent: false });
   return svc.server("http", http.knobs, http);
 };

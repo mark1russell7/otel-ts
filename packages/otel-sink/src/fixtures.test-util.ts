@@ -1,4 +1,5 @@
 /** The bodies of OTLP JSON for the tests, and a free port */
+import { spawn, type ChildProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
@@ -197,4 +198,32 @@ export const differences = (answer: unknown, example: unknown, strict: boolean, 
     .map((key) => `${path}.${key}: missing`);
   const extra = strict ? Object.keys(a).filter((key) => !(key in e)).map((key) => `${path}.${key}: not in the documented shape`) : [];
   return [...missing, ...extra, ...Object.keys(e).filter((key) => key in a).flatMap((key) => differences(a[key], e[key], strict, `${path}.${key}`))];
+};
+
+/** This function starts the command `otel-sink` with its files in `folder`, and waits until its API answers. */
+export const startCommand = async (folder: string, port: number, env: Readonly<Record<string, string>>): Promise<ChildProcess> => {
+  const child = spawn(process.execPath, [fileURLToPath(new URL("./main.ts", import.meta.url))], {
+    env: { PATH: process.env["PATH"] ?? "", HOME: folder, USERPROFILE: folder, XDG_STATE_HOME: folder, SINK_DB: join(folder, "sink.db"), PORT: String(port), PROBE_PORT: String(await freePort()), ...env },
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  let text = "";
+  child.stderr?.setEncoding("utf8").on("data", (part: string) => (text += part));
+  for (let i = 0; i < 200 && child.exitCode === null; i++) {
+    const up = await fetch(`http://127.0.0.1:${String(port)}/api/health`).then(
+      (answer) => answer.ok,
+      () => false,
+    );
+    if (up) return child;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  child.kill("SIGKILL");
+  throw new Error(`the sink did not start: ${text}`);
+};
+
+/** This function stops a command of `startCommand`, and waits for its exit. */
+export const stopCommand = async (child: ChildProcess): Promise<void> => {
+  if (child.exitCode !== null) return;
+  const ended = new Promise((resolve) => child.once("exit", resolve));
+  child.kill("SIGTERM");
+  await ended;
 };

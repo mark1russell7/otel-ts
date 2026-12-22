@@ -38,6 +38,7 @@ import { colorsOf, useTimeText, useLoad, usePages, useWidth, type Load } from ".
 import { callerOf, callSpans, isExpanded, junctionText, readStitched, spanKey, stitchedWaterfall, toggled, type Expanded, type Junction, type Stitched, type StitchedRow } from "./stitch.ts";
 import { openTraceAction } from "./telemetry.ts";
 import { OlderButton } from "./older-button.tsx";
+import { CoverageView } from "./coverage-view.tsx";
 import { DownloadButtons } from "./download-buttons.tsx";
 import { spanTable, traceTable } from "./download.ts";
 import { ServiceGraphPanel } from "./service-graph-view.tsx";
@@ -91,6 +92,7 @@ const SAVED_VIEWS: { readonly label: string; readonly value: SavedView }[] = [
   { label: "Search", value: "search" },
   { label: "TraceQL", value: "traceql" },
   { label: "Shape", value: "shape" },
+  { label: "Coverage", value: "coverage" },
   { label: "Service graph", value: "service-graph" },
 ];
 
@@ -117,6 +119,8 @@ const TraceSearch = (props: TracesProps): ReactNode => {
         <ServiceGraphPanel query={props.query} range={props.range} service={props.service} theme={theme} reload={props.reload} narrow={narrow} />
       ) : saved === "shape" ? (
         <ShapeView query={props.query} theme={theme} reload={props.reload} now={props.now ?? Date.now} narrow={narrow} />
+      ) : saved === "coverage" ? (
+        <CoverageView query={props.query} theme={theme} reload={props.reload} now={props.now ?? Date.now} narrow={narrow} />
       ) : saved === "traceql" ? (
         <TraceqlView
           query={props.query}

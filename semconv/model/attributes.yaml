@@ -249,8 +249,8 @@ groups:
       - id: otel_sink.alert.delivery
         type: string
         stability: development
-        brief: The result of the delivery of a notice.
-        examples: ["sent", "failed"]
+        brief: The result of the delivery of a notice. The value none is for a sink with no delivery function, where another service reads the event.
+        examples: ["sent", "failed", "none"]
       - id: otel_sink.alert.outcome
         type: string
         stability: development

@@ -84,5 +84,11 @@ export const ANNOTATION_ROUTES = [
   "PATCH /api/annotations/{id}",
   "DELETE /api/annotations/{id}",
 ] as const;
+
+/**
+ * The routes that add and end a silence of the alert engine at run time (`./silences.ts`). A `{id}` part of a path is
+ * the id of a silence. The answer of `GET /api/alerts` has the silences.
+ */
+export const SILENCE_ROUTES = ["POST /api/alerts/silences", "DELETE /api/alerts/silences/{id}"] as const;
 /** The routes that write a decision of a person. No one is idempotent: each call has its own time. */
 export const WRITE_ROUTES = ["POST /api/trace-shape/retired"] as const;
