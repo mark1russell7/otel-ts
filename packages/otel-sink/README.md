@@ -476,7 +476,7 @@ The restore after a restart reads all the instances, page after page. A failure 
 The sink itself sends nothing on the network. A function of the host sends each notice:
 
 - **A program** gives the function in the option `onNotification`. It gets the notice and a context: `contactPoint` (the name, the kind and the settings) and `signal`, which aborts at the time limit.
-- **The command** reads the function from the module of `SINK_ALERT_DELIVERY`: the absolute path of a file, or the name of a package next to the sink. The function is the default export of the module. The sink does not start when the module has no such function.
+- **The command** reads the function from the module of `SINK_ALERT_DELIVERY`: the absolute path of a file, or the name of a package next to the sink. The function is the default export of the module. The sink does not start when the module has no such function. The entry `@procedures/notify/alert-delivery` is such a module: it sends a notice through ntfy, Pushover or email.
 - **Another service** reads the events of the name `otel_sink.alert.notification` with `GET /api/events`.
 
 The event of a notice has its result in `otel_sink.alert.delivery`: `sent`, `failed` with the cause in `otel_sink.alert.error`, or `none` when the sink has no function.
