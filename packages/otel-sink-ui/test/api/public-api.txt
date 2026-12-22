@@ -75,6 +75,7 @@ Exemplar: dist/exemplars.d.ts#Exemplar
 ExemplarMark: dist/exemplars.d.ts#ExemplarMark
 ExemplarResult: dist/exemplars.d.ts#ExemplarResult
 ExemplarSeriesRow: dist/exemplars.d.ts#ExemplarSeriesRow
+Expanded: dist/stitch.d.ts#Expanded
 ExploreTemplate: dist/data-links.d.ts#ExploreTemplate
 FIELD_CALCS: dist/transformations.d.ts#FIELD_CALCS
 FIELD_KEYS: dist/panel-edit.d.ts#FIELD_KEYS
@@ -113,7 +114,13 @@ GraphLayout: dist/service-graph.d.ts#GraphLayout
 GraphNode: dist/service-graph.d.ts#GraphNode
 GridPos: dist/dashboard.d.ts#GridPos
 Inline: dist/panel-data.d.ts#Inline
+JUNCTION_LINK: dist/stitch.d.ts#JUNCTION_LINK
+JUNCTION_ROLE: dist/stitch.d.ts#JUNCTION_ROLE
+JUNCTION_STATES: dist/stitch.d.ts#JUNCTION_STATES
 JsonSchema: dist/panel-types.d.ts#JsonSchema
+Junction: dist/stitch.d.ts#Junction
+JunctionEnd: dist/stitch.d.ts#JunctionEnd
+JunctionState: dist/stitch.d.ts#JunctionState
 KindCount: dist/chart-events.d.ts#KindCount
 LABEL_LIMIT: dist/labels.d.ts#LABEL_LIMIT
 LABEL_NAME: dist/variables.d.ts#LABEL_NAME
@@ -263,6 +270,10 @@ SpanPlace: dist/correlations.d.ts#SpanPlace
 SpanRow: dist/traces.d.ts#SpanRow
 SpecialMatch: dist/field-options.d.ts#SpecialMatch
 StateRun: dist/panel-data.d.ts#StateRun
+Stitched: dist/stitch.d.ts#Stitched
+StitchedRow: dist/stitch.d.ts#StitchedRow
+StitchedTrace: dist/stitch.d.ts#StitchedTrace
+StitchedWaterfall: dist/stitch.d.ts#StitchedWaterfall
 TAB_IDS: dist/model.d.ts#TAB_IDS
 TAGS_MAX: dist/dashboard-manage.d.ts#TAGS_MAX
 TAG_RULE: dist/dashboard-manage.d.ts#TAG_RULE
@@ -347,6 +358,8 @@ builtinValues: dist/variables.d.ts#builtinValues
 calcValues: dist/transformations.d.ts#calcValues
 calendarRange: dist/range.d.ts#calendarRange
 callGraphOf: dist/panel-data.d.ts#callGraphOf
+callSpans: dist/stitch.d.ts#callSpans
+callerOf: dist/stitch.d.ts#callerOf
 cellsOf: dist/panel-data.d.ts#cellsOf
 changeStep: dist/panel-edit.d.ts#changeStep
 changeText: dist/dashboard-versions.d.ts#changeText
@@ -416,10 +429,12 @@ instantText: dist/range.d.ts#instantText
 intervalMs: dist/variables.d.ts#intervalMs
 intervalText: dist/dashboard-manage.d.ts#intervalText
 isDashboardChange: dist/dashboard-versions.d.ts#isDashboardChange
+isExpanded: dist/stitch.d.ts#isExpanded
 isFilter: dist/variables.d.ts#isFilter
 isPanelType: dist/panel-types.d.ts#isPanelType
 isRow: dist/dashboard.d.ts#isRow
 isZoneChoice: dist/time-zone.d.ts#isZoneChoice
+junctionText: dist/stitch.d.ts#junctionText
 kindColor: dist/chart-events.d.ts#kindColor
 labelNameOf: dist/labels.d.ts#labelNameOf
 labelParams: dist/labels.d.ts#labelParams
@@ -525,6 +540,7 @@ readServices: dist/model.d.ts#readServices
 readShapeRecord: dist/shape.d.ts#readShapeRecord
 readSnapshot: dist/dashboard-manage.d.ts#readSnapshot
 readSpan: dist/traces.d.ts#readSpan
+readStitched: dist/stitch.d.ts#readStitched
 readThresholds: dist/field-options.d.ts#readThresholds
 readTrace: dist/traces.d.ts#readTrace
 readTracePage: dist/traces.d.ts#readTracePage
@@ -593,6 +609,7 @@ slicesOf: dist/panel-data.d.ts#slicesOf
 snapshotExpired: dist/dashboard-manage.d.ts#snapshotExpired
 snapshotQuery: dist/dashboard-manage.d.ts#snapshotQuery
 spanFields: dist/data-links.d.ts#spanFields
+spanKey: dist/stitch.d.ts#spanKey
 spanLogsLink: dist/correlations.d.ts#spanLogsLink
 spanPerson: dist/traces.d.ts#spanPerson
 spanSetText: dist/traceql.d.ts#spanSetText
@@ -603,6 +620,7 @@ startTail: dist/tail.d.ts#startTail
 stateOf: dist/panel-data.d.ts#stateOf
 staticOptions: dist/variables.d.ts#staticOptions
 stepOf: dist/panel-data.d.ts#stepOf
+stitchedWaterfall: dist/stitch.d.ts#stitchedWaterfall
 tagCounts: dist/dashboard-manage.d.ts#tagCounts
 tailKey: dist/tail.d.ts#tailKey
 tailParams: dist/tail.d.ts#tailParams
@@ -614,6 +632,7 @@ timeAt: dist/chart-events.d.ts#timeAt
 toGrafana: dist/dashboard-grafana.d.ts#toGrafana
 toLibraryPanel: dist/dashboard-manage.d.ts#toLibraryPanel
 toggleRow: dist/dashboard.d.ts#toggleRow
+toggled: dist/stitch.d.ts#toggled
 tooltipOf: dist/field-options.d.ts#tooltipOf
 tooltipOrder: dist/field-options.d.ts#tooltipOrder
 traceIdsOf: dist/dashboard.d.ts#traceIdsOf
@@ -3347,7 +3366,7 @@ export type SinkParams = Readonly<Record<string, string | number>>;
 export type SinkQuery = (route: SinkRoute, params: SinkParams) => Promise<unknown>;
 
 ### dist/model.d.ts#SinkRoute
-export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "exemplars" | "traceql" | "flame" | "flame/spans" | "trace-shape/ratchet" | "service-graph" | "chart-events" | "alerts";
+export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "trace/stitched" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "exemplars" | "traceql" | "flame" | "flame/spans" | "trace-shape/ratchet" | "service-graph" | "chart-events" | "alerts";
 
 ### dist/model.d.ts#TAB_IDS
 export declare const TAB_IDS: readonly ["logs", "traces", "metrics", "profiles", "alerts"];
@@ -4095,6 +4114,86 @@ export declare const shapeServices: (verdicts: readonly ShapeVerdict[]) => Shape
 
 ### dist/shape.d.ts#shapeValueText
 export declare const shapeValueText: (value: number | null, unit: string) => string;
+
+### dist/stitch.d.ts#Expanded
+export type Expanded = "all" | ReadonlySet<string>;
+
+### dist/stitch.d.ts#JUNCTION_LINK
+export declare const JUNCTION_LINK = "junction.link";
+
+### dist/stitch.d.ts#JUNCTION_ROLE
+export declare const JUNCTION_ROLE = "junction.role";
+
+### dist/stitch.d.ts#JUNCTION_STATES
+export declare const JUNCTION_STATES: readonly ["open", "repeat", "closed", "missing", "cut"];
+
+### dist/stitch.d.ts#Junction
+export interface Junction {
+    readonly from: JunctionEnd;
+    readonly to: JunctionEnd;
+    readonly state: JunctionState;
+}
+
+### dist/stitch.d.ts#JunctionEnd
+export interface JunctionEnd {
+    readonly traceId: string;
+    readonly spanId: string;
+}
+
+### dist/stitch.d.ts#JunctionState
+export type JunctionState = (typeof JUNCTION_STATES)[number];
+
+### dist/stitch.d.ts#Stitched
+export interface Stitched {
+    readonly traces: readonly StitchedTrace[];
+    readonly junctions: readonly Junction[];
+    readonly truncated: boolean;
+}
+
+### dist/stitch.d.ts#StitchedRow
+export interface StitchedRow extends WaterfallRow {
+    readonly junctions: readonly Junction[];
+}
+
+### dist/stitch.d.ts#StitchedTrace
+export interface StitchedTrace {
+    readonly traceId: string;
+    readonly depth: number;
+    readonly spans: readonly SpanRow[];
+    readonly logs: readonly LogRow[];
+}
+
+### dist/stitch.d.ts#StitchedWaterfall
+export interface StitchedWaterfall {
+    readonly rows: readonly StitchedRow[];
+    readonly startMs: number;
+    readonly durationMs: number;
+    readonly traces: number;
+}
+
+### dist/stitch.d.ts#callSpans
+export declare const callSpans: (detail: Pick<TraceDetail, "spans" | "linkedBy">, traceId: string) => ReadonlySet<string>;
+
+### dist/stitch.d.ts#callerOf
+export declare const callerOf: (spans: readonly SpanRow[]) => JunctionEnd | undefined;
+
+### dist/stitch.d.ts#isExpanded
+export declare const isExpanded: (expanded: Expanded, key: string) => boolean;
+
+### dist/stitch.d.ts#junctionText
+export declare const junctionText: (state: JunctionState) => string | undefined;
+
+### dist/stitch.d.ts#readStitched
+export declare const readStitched: (answer: unknown) => Stitched;
+
+### dist/stitch.d.ts#spanKey
+export declare const spanKey: (span: JunctionEnd) => string;
+
+### dist/stitch.d.ts#stitchedWaterfall
+export declare const stitchedWaterfall: (stitched: Stitched, expanded: Expanded) => StitchedWaterfall;
+
+### dist/stitch.d.ts#toggled
+export declare const toggled: (expanded: Expanded, key: string, calls: Iterable<string>) => Expanded;
 
 ### dist/tail.d.ts#TAIL_CAP
 export declare const TAIL_CAP = 1000;

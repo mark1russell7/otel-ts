@@ -103,7 +103,8 @@ describe("the route traceql of the sample", () => {
     const seen = await ask("{ }", { spans: 100 }, guest);
     expect(seen.traces.length).toBeGreaterThan(0);
     expect(JSON.stringify(seen)).not.toContain(hidden);
-    expect(seen.traces.map((t) => [t.spans, t.matched]).find(([spans, matched]) => spans !== 4 || matched !== 4)).toBeUndefined();
+    // A request that starts a receipt job has one more span.
+    expect(seen.traces.map((t) => [t.spans, t.matched]).find(([spans, matched]) => spans !== matched || (spans !== 4 && spans !== 5))).toBeUndefined();
     expect((await ask('{ name = "stock.read" }', {}, guest)).traces).toEqual([]);
   });
 });
