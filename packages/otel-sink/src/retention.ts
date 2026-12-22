@@ -35,7 +35,7 @@ export type RetentionRules = { readonly [signal in Signal]: SignalRule } & {
   /** The event rules. Default: none, and each log record has the rule of the logs. */
   readonly events?: readonly EventRule[] | undefined;
   /**
-   * The rule of the profiles: each profile with its samples. Default: `profileRuleOf` gives 7 days and 64 MiB, or
+   * The rule of the profiles: each profile with its samples. Default: `profileRuleOf` gives 7 days and 192 MiB, or
    * less when the other rules leave less space under `HARD_LIMIT_BYTES`.
    */
   readonly profiles?: SignalRule | undefined;
@@ -69,8 +69,11 @@ export const DEFAULT_RETENTION: RetentionRules = {
   points: { maxAgeMs: 7 * DAY_MS, maxBytes: 128 * MiB },
 };
 
-/** The rule of the profiles when the rules give none: 7 days and 64 MiB */
-export const DEFAULT_PROFILE_RULE: SignalRule = { maxAgeMs: 7 * DAY_MS, maxBytes: 64 * MiB };
+/**
+ * The rule of the profiles when the rules give none: 7 days and 192 MiB. One busy service with a profile each minute
+ * writes 23 to 30 MB a day (the workflow `Measure profiles`). Thus the size holds approximately 7 days of one service.
+ */
+export const DEFAULT_PROFILE_RULE: SignalRule = { maxAgeMs: 7 * DAY_MS, maxBytes: 192 * MiB };
 
 /** The sum of the sizes of the three signals and of the event rules, with no rule of the profiles */
 const sizeOfOthers = (rules: RetentionRules): number =>
