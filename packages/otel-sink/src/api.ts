@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage } from "node:http";
 import { gunzip } from "node:zlib";
 import { promisify } from "node:util";
+import { trace as tracing } from "@opentelemetry/api";
 import type { Principal, ServiceBuilder } from "@mark1russell7/service";
 import { handle, httpTransport, pathOf, type RequestHandler } from "@mark1russell7/service/http";
 import { logRows, OtlpShapeError, pointRows, spanRows, type LogsExport, type MetricsExport, type TracesExport } from "./otlp.ts";
@@ -624,10 +625,12 @@ const annotate = async (req: IncomingMessage, store: () => Store, nowMs: number,
     return { status: 404, body: { message: "Annotation not found: only a note has an id" } };
   }
   // The hook decides before the sink reads the body. The login of a note is the id of its principal.
-  const principal = writer === undefined ? null : await writer(req, NOTE_ACTIONS[match.route]);
+  const action = NOTE_ACTIONS[match.route];
+  const principal = writer === undefined ? null : await writer(req, action);
+  tracing.getActiveSpan()?.setAttributes({ "otel_sink.annotation.action": action, ...(principal === null ? {} : { "enduser.id": principal.id }) });
   if (principal === null) {
     await discard(req);
-    return { status: 403, body: { message: writer === undefined ? "This sink takes no write of a note: it has no request hook for notes" : "The request has no right to this change of a note" } };
+    return { status: 403, body: { message: writer === undefined ? "This sink takes no write of a note: it has no request hook for notes. The command otel-sink reads its writers from the file of SINK_NOTES" : "The request has no right to this change of a note" } };
   }
   if (match.route === "DELETE /api/annotations/{id}") return deleteNote(db, id) ? { status: 200, body: { message: "Annotation deleted" } } : { status: 404, body: { message: "Annotation not found" } };
   const read = await noteBodyOf(req);

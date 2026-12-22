@@ -167,6 +167,8 @@ Measure: dist/slo.d.ts#Measure
 type MetricsExport: @mark1russell7/otel-ts/otlp#MetricsExport (external)
 NAME_SIGNALS: dist/query.d.ts#NAME_SIGNALS
 NOTE_KIND: dist/annotations.d.ts#NOTE_KIND
+NOTE_REFUSAL_ATTRIBUTE: dist/note-writers.d.ts#NOTE_REFUSAL_ATTRIBUTE
+NOTE_WRITE_ACTIONS: dist/note-writers.d.ts#NOTE_WRITE_ACTIONS
 NameSignal: dist/query.d.ts#NameSignal
 NameView: dist/query.d.ts#NameView
 NameWindow: dist/query.d.ts#NameWindow
@@ -175,6 +177,8 @@ type NoteAction: dist/api.d.ts#NoteAction
 NoteInput: dist/annotations.d.ts#NoteInput
 NotePatch: dist/annotations.d.ts#NotePatch
 type NoteWriter: dist/api.d.ts#NoteWriter
+NoteWriterEntry: dist/note-writers.d.ts#NoteWriterEntry
+NoteWritersConfig: dist/note-writers.d.ts#NoteWritersConfig
 NotesFullError: dist/annotations.d.ts#NotesFullError
 NotificationPolicy: dist/alerting.d.ts#NotificationPolicy
 Observation: dist/alerting.d.ts#Observation
@@ -413,6 +417,8 @@ names: dist/query.d.ts#names
 namesQuery: dist/query.d.ts#namesQuery
 newestTraceIds: dist/query.d.ts#newestTraceIds
 nextState: dist/alerting.d.ts#nextState
+noteWritersOf: dist/note-writers.d.ts#noteWritersOf
+noteWritersProblems: dist/note-writers.d.ts#noteWritersProblems
 openStore: dist/store.d.ts#openStore
 pointRows: dist/otlp.d.ts#pointRows
 pointWindowOf: dist/api.d.ts#pointWindowOf
@@ -455,6 +461,7 @@ sloOf: dist/slo.d.ts#sloOf
 sloProblems: dist/slo.d.ts#sloProblems
 slowest: dist/query.d.ts#slowest
 spanRows: dist/otlp.d.ts#spanRows
+tokenNoteWriter: dist/note-writers.d.ts#tokenNoteWriter
 trace: dist/query.d.ts#trace
 traceFilter: dist/query.d.ts#traceFilter
 tracePage: dist/pages.d.ts#tracePage
@@ -1508,6 +1515,33 @@ export interface SinkMetrics {
 
 ### dist/metrics.d.ts#sinkMetrics
 export declare function sinkMetrics(store: () => Store, now?: () => number, alerts?: () => AlertCounts, coverage?: () => CoverageCheck | null, lags?: () => readonly ExportLagReading[]): SinkMetrics;
+
+### dist/note-writers.d.ts#NOTE_REFUSAL_ATTRIBUTE
+export declare const NOTE_REFUSAL_ATTRIBUTE = "otel_sink.annotation.refusal";
+
+### dist/note-writers.d.ts#NOTE_WRITE_ACTIONS
+export declare const NOTE_WRITE_ACTIONS: readonly NoteAction[];
+
+### dist/note-writers.d.ts#NoteWriterEntry
+export interface NoteWriterEntry {
+    readonly id: string;
+    readonly tokenSha256: string;
+    readonly actions?: readonly NoteAction[] | undefined;
+}
+
+### dist/note-writers.d.ts#NoteWritersConfig
+export interface NoteWritersConfig {
+    readonly writers: readonly NoteWriterEntry[];
+}
+
+### dist/note-writers.d.ts#noteWritersOf
+export declare const noteWritersOf: (json: string) => NoteWritersConfig;
+
+### dist/note-writers.d.ts#noteWritersProblems
+export declare const noteWritersProblems: (config: unknown) => string[];
+
+### dist/note-writers.d.ts#tokenNoteWriter
+export declare const tokenNoteWriter: (config: NoteWritersConfig) => NoteWriter;
 
 ### dist/otlp.d.ts#LogRow
 export interface LogRow extends RowContext {

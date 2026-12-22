@@ -20,6 +20,7 @@ The environment gives these values. The value in parentheses is the value withou
 - `SINK_RETENTION` (the default rules): the path of a JSON file with the retention rules. Refer to [Retention](#retention).
 - `SINK_SLO` (no SLO): the path of a JSON file with a list of SLOs. Refer to [SLOs and error budgets](#slos-and-error-budgets).
 - `SINK_COVERAGE` (no floor): the path of a JSON file with the floors of the coverage of the context keys and the budgets of the series of the metrics. Refer to [The floors of the coverage](#the-floors-of-the-coverage).
+- `SINK_NOTES` (no writer): the path of a JSON file with the writers of the notes. Refer to [The writers of the notes](#the-writers-of-the-notes).
 - `OTEL_EXPORTER_OTLP_ENDPOINT`: the endpoint of the telemetry of the sink itself. The sink refuses to start when it is its own receiver, because each export then makes a new export.
 
 Point a sender at the sink:
@@ -217,7 +218,34 @@ The sink also gives the events in the shape of the [annotations API of Grafana](
 - A write takes only a JSON body with the type `application/json`. Thus a page of another origin cannot write a note without the preflight of CORS, and the sink answers no preflight.
 - Only a note takes a change. A change of the id 0 gets 404.
 - The retention rules do not apply to the notes. The sink keeps at most 100000 notes.
-- Each read and each write is a span with the names of the semantic conventions of databases: `SELECT annotations`, `INSERT notes`, `UPDATE notes` or `DELETE notes`.
+- Each read and each write is a span with the names of the semantic conventions of databases: `SELECT annotations`, `INSERT notes`, `UPDATE notes` or `DELETE notes`. The span of the request has the action in `otel_sink.annotation.action` and the id of the principal in `enduser.id`.
+
+### The writers of the notes
+
+The command `otel-sink` reads its writers from the file of `SINK_NOTES` (`NoteWritersConfig`). Without the file, the sink refuses each write of a note.
+
+```json
+{
+  "writers": [
+    { "id": "ana", "tokenSha256": "<64 hexadecimal digits>" },
+    { "id": "deploy-bot", "tokenSha256": "<64 hexadecimal digits>", "actions": ["add"] }
+  ]
+}
+```
+
+- `id` is the id of the principal, and the login of each note that it adds. Two entries can have one id, so you can change a token with no gap.
+- `tokenSha256` is the SHA-256 of the token. The file never has the token. The sink refuses to start with a file that has a `token`.
+- `actions` is a list of `add`, `change` and `delete`. The default is each action.
+
+This command makes a random token and its hash:
+
+```sh
+node -e 'const c = require("node:crypto"); const t = c.randomBytes(32).toString("base64url"); console.log(t, c.createHash("sha256").update(t).digest("hex"))'
+```
+
+A request gives the token in the header `authorization: Bearer <token>`. Another request gets 403. The span of a refused request has the cause in `otel_sink.annotation.refusal`: `no_token`, `unknown_token` or `action`. The reply does not have the cause.
+
+A program that uses the package gets the same hook from `tokenNoteWriter(config)` for the option `noteWriter`.
 
 ## LogQL
 
