@@ -276,7 +276,7 @@
     "@mark1russell7/conventions": "^0.70.1",
     "@mark1russell7/grafana-infra": "github:mark1russell7/grafana-infra#618d1ab7042455f81a81e219af6d33022551305e",
     "@mark1russell7/lag": "^0.5.0",
-    "@mark1russell7/rigor-bench": "^0.3.2",
+    "@mark1russell7/rigor-bench": "^0.3.34",
     "@mark1russell7/rigor-generators": "^0.2.10",
     "@mark1russell7/rigor-testkit": "^0.2.0",
     "@opentelemetry/api-logs": "^0.223.0",
@@ -321,7 +321,7 @@
         "ignore": [
           "packages/otel-sink-ui/src/panel-editor.test.ts"
         ],
-        "reason": "The DOM test helper pick sets the value of a native select and sends a change event. It has the shape of setField of @mark1russell7/site-pages/demo, but otel-sink-ui does not depend on site-pages, and a test helper is no reason to add that dependency."
+        "reason": "The DOM test helper pick sets the value of a native select and sends a change event. It has the shape of setField of @mark1russell7/site-pages/demo, but setField sends an input event, and React reads a select from its change event."
       }
     }
   }

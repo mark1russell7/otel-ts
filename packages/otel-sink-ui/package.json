@@ -99,6 +99,7 @@
     "@mark1russell7/cue": "^2.0.0",
     "@mark1russell7/rigor-generators": "^0.2.10",
     "@mark1russell7/rigor-testkit": "^0.2.7",
+    "@mark1russell7/site-pages": "^0.9.8",
     "@mark1russell7/splay": "^0.2.10",
     "@opentelemetry/context-async-hooks": "^3.1.1",
     "@opentelemetry/sdk-trace": "^3.1.1",
