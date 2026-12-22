@@ -1,11 +1,29 @@
 import { embeddedProcess, localDev } from "@mark1russell7/service";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { freePort, logs, metrics, traceId, traces } from "./fixtures.test-util.ts";
+import { freePort, logs, metrics, nanos, traceId, traces } from "./fixtures.test-util.ts";
 import { declare } from "./index.ts";
 import { LINK_WINDOW_MS, LINKS, LINK_SIGNALS, linkTarget, type Link, type RecordOf, type LinkSignal } from "./links.ts";
+import type { ProfilesExport } from "./profile-otlp.ts";
+import type { ProfileView } from "./profiles.ts";
 import type { LogView, PointView, SpanView } from "./query.ts";
 
 const NOW = Date.UTC(2026, 11, 2, 18);
+
+/** One CPU profile of the service api: one stack of one function, in a capture of 10 s */
+const cpuProfile = (timeMs: number): ProfilesExport => ({
+  dictionary: {
+    stringTable: ["", "cpu", "nanoseconds", "work"],
+    functionTable: [{}, { nameStrindex: 3 }],
+    locationTable: [{}, { lines: [{ functionIndex: 1, line: 1 }] }],
+    stackTable: [{}, { locationIndices: [1] }],
+  },
+  resourceProfiles: [
+    {
+      resource: { attributes: [{ key: "service.name", value: { stringValue: "api" } }] },
+      scopeProfiles: [{ profiles: [{ sampleType: { typeStrindex: 1, unitStrindex: 2 }, timeUnixNano: nanos(timeMs), durationNano: nanos(10_000), samples: [{ stackIndex: 1, values: [1_000_000] }] }] }],
+    },
+  ],
+});
 
 describe("the matrix of the links", () => {
   it("has one link for each ordered pair of two signals", () => {
@@ -19,9 +37,9 @@ describe("the matrix of the links", () => {
     for (const link of LINKS) expect([link.state, link.reason === null]).toEqual([link.state, link.state === "live"]);
   });
 
-  it("holds the count of the live links: 6 of 12, and only the profiles are missing", () => {
-    expect(LINKS.filter((link) => link.state === "live")).toHaveLength(6);
-    expect(LINKS.filter((link) => link.state === "missing").every((link) => link.from === "profiles" || link.to === "profiles")).toBe(true);
+  it("holds the live links: all 12, and only traces and profiles wait on an exact key", () => {
+    expect(LINKS.filter((link) => link.state === "live")).toHaveLength(12);
+    expect(LINKS.filter((link) => link.exact !== undefined).map((link) => `${link.from}>${link.to}:${link.exact?.key ?? ""}`)).toEqual(["traces>profiles:span id on sample", "profiles>traces:span id on sample"]);
   });
 });
 
@@ -50,6 +68,7 @@ describe("the gate of the live links", () => {
     ]));
     await post("/v1/logs", logs([{ timeMs: NOW - 9_900, severity: 13, body: "the order is slow", trace: 1 }]));
     await post("/v1/metrics", metrics(NOW - 5_000));
+    expect((await post("/v1development/profiles", cpuProfile(NOW - 12_000))).status).toBe(200);
   });
 
   afterAll(async () => {
@@ -59,6 +78,7 @@ describe("the gate of the live links", () => {
   /** The record of each signal that each link starts from */
   const source = async (signal: LinkSignal): Promise<RecordOf[LinkSignal]> => {
     if (signal === "traces") return (await get<SpanView[]>("/api/slowest?service=api&since=0"))[0] as SpanView;
+    if (signal === "profiles") return (await get<ProfileView[]>("/api/profiles?since=0"))[0] as ProfileView;
     if (signal === "logs") return (await get<LogView[]>("/api/logs?since=0"))[0] as LogView;
     return (await get<PointView[]>("/api/points?name=*&since=0"))[0] as PointView;
   };
@@ -73,6 +93,7 @@ describe("the gate of the live links", () => {
       const records = Array.isArray(answer) ? (answer as LogView[]) : (answer as { logs: LogView[] }).logs;
       return records.some((record) => record.body === "the order is slow");
     }
+    if (to === "profiles") return (answer as ProfileView[]).some((profile) => profile.service === "api");
     return (answer as PointView[]).some((point) => point.metric === "requests");
   };
 
@@ -91,8 +112,8 @@ describe("the gate of the live links", () => {
   });
 
   it("gives no target for a missing link, or for a log with no trace id", () => {
-    const missing = LINKS.find((each) => each.state === "missing") as Link & { from: LinkSignal };
-    expect(linkTarget(missing, {} as never)).toBeNull();
+    const missing: Link & { from: "logs" } = { from: "logs", to: "traces", key: "trace id", precision: "exact", state: "missing", reason: "a test" };
+    expect(linkTarget(missing, { traceId: traceId(1) } as LogView)).toBeNull();
     const toTraces = LINKS.find((each) => each.from === "logs" && each.to === "traces") as Link & { from: "logs" };
     expect(linkTarget(toTraces, { traceId: null } as LogView)).toBeNull();
   });
@@ -103,6 +124,12 @@ describe("the gate of the live links", () => {
     const toLogs = LINKS.find((each) => each.from === "metrics" && each.to === "logs") as Link & { from: "metrics" };
     const point = { timeMs: NOW, service: "api" } as PointView;
     expect(linkTarget(toLogs, point)).toBe(`/api/logs?service=api&since=${String(NOW - LINK_WINDOW_MS)}&until=${String(NOW + LINK_WINDOW_MS)}&limit=1000`);
+  });
+
+  it("starts the window of a profile before its capture and ends it after the capture", () => {
+    const link = LINKS.find((each) => each.from === "profiles" && each.to === "logs") as Link & { from: "profiles" };
+    const profile = { timeMs: NOW, durationMs: 10_000, service: "api" } as ProfileView;
+    expect(linkTarget(link, profile)).toBe(`/api/logs?service=api&since=${String(NOW - LINK_WINDOW_MS)}&until=${String(NOW + 10_000 + LINK_WINDOW_MS)}&limit=1000`);
   });
 
   it("serves the matrix at GET /api/links", async () => {

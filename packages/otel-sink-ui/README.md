@@ -119,8 +119,6 @@ The details show the full record of otel-sink 0.4.10 and later:
 A record from a sink before 0.4.10 has no resource, no scope, no events and no links. The views do not show these
 parts for such a record.
 
-The view of profiles (a flame graph) comes in a next version. Its tab says so.
-
 ## Links between the signals
 
 One click goes from a record of one signal to the records of another signal. The page then shows the tab, the
@@ -134,6 +132,7 @@ service and the absolute time range of the link.
 | a span | its logs | "Logs" in the details of the span | trace id, service and time |
 | a span | metrics, profiles | "Metrics" and "Profiles" in the details of the span | service and time |
 | a log record | metrics, profiles | "Metrics" and "Profiles" in the details of the record | service and time |
+| a metric point | its trace | a mark on the chart | the exemplar: its trace id and span id |
 | a series | traces, logs | "Traces" and "Logs" on the line of the series | service, near the largest value |
 | profiles | the other signals | the tabs | service and time range |
 
@@ -142,10 +141,8 @@ is longer. The service of a series is its label `service`, `service_name`, `serv
 of the page. The logs of a span use the LogQL query `{service="<service>"} | trace_id="<trace id>"`. This query needs an
 otel-sink that reads the label `trace_id` as the trace id of a record.
 
-These links do not work yet:
-
-- a metric point to its exact trace (an exemplar): the PromQL answer of the sink has no exemplars.
-- a span to its exact profile samples, and back: the profiles in the sink have no span id on a sample.
+The marks need the route `/api/exemplars` of the sink and a sender that records exemplars. One link does not work yet: a
+span to its exact profile samples, and back. The profiles in the sink have no span id on a sample.
 
 The root entry has the map of the links (`CORRELATIONS`) and the functions that give each link as a `ViewLink`.
 

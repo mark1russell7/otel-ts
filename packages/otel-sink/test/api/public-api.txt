@@ -1240,6 +1240,10 @@ export interface Link {
     readonly state: "live" | "missing";
     readonly reason: string | null;
     readonly fallback?: "resource and time";
+    readonly exact?: {
+        readonly key: LinkKey;
+        readonly reason: string;
+    };
 }
 
 ### dist/links.d.ts#LinkKey
@@ -1253,7 +1257,7 @@ export interface RecordOf {
     readonly logs: LogView;
     readonly metrics: PointView;
     readonly traces: SpanView;
-    readonly profiles: never;
+    readonly profiles: ProfileView;
 }
 
 ### dist/links.d.ts#linkTarget
