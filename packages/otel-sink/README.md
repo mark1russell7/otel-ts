@@ -53,6 +53,14 @@ otel-sink service uninstall
 - An install starts the service at once. After an update of the package, do `restart` with the env file. It stops the process tree, starts the service, and reads `GET /api/health` each second for 90 s at most.
 - `restart` ends when a sink with a new process ID and the installed version answers. Its last line gives the old process ID, the new process ID and the version. Else it gives the exit code 1.
 
+### Measure its start
+
+The file `capacity-app.json` at the root of the repository is the start contract of the sink, in the format `capacity-app/1` of `@mark1russell7/capacity`. A lab reads it to install the sink, to seed a store and to start the sink on that store.
+
+- **The seed.** `node bench/seed-store.ts <folder> <bytes>` writes `sink.db` with seeded spans and metric points until the file has the bytes. The range is 2 MB to 400 MB. The rows are less than 12 hours old, thus the retention drops none of them.
+- **The ready signal.** The sink is ready when `GET /api/health` gives 200.
+- **The load.** The classes are the exports of `/v1/traces`, `/v1/logs` and `/v1/metrics`, with the bytes of the body as the load variable.
+
 ## The receiver
 
 - `POST /v1/traces`, `POST /v1/logs` and `POST /v1/metrics` take a body of OTLP JSON or OTLP protobuf, with gzip or without it.
