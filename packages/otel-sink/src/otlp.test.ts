@@ -8,6 +8,9 @@ const NOT_FINITE = ["NaN", "Infinity", "-Infinity", null] as const;
 const rowsOf = (metric: object): ReturnType<typeof pointRows> =>
   pointRows(JSON.parse(JSON.stringify({ resourceMetrics: [{ scopeMetrics: [{ metrics: [{ name: "m", ...metric }] }] }] })) as Parameters<typeof pointRows>[0]);
 
+/** This function gives the value of an attribute whose double has the given form in JSON. */
+const attributeOf = (doubleValue: number | string | null): unknown => valueOf(JSON.parse(JSON.stringify({ doubleValue })) as Parameters<typeof valueOf>[0]);
+
 describe("a number that is not finite in OTLP JSON", () => {
   it.each(NOT_FINITE)("is null in a gauge, for %s", (asDouble) => {
     expect(rowsOf({ gauge: { dataPoints: [{ timeUnixNano: "1000000", asDouble }] } }).map((row) => row.value)).toEqual([null]);
@@ -19,10 +22,10 @@ describe("a number that is not finite in OTLP JSON", () => {
   });
 
   it.each(NOT_FINITE)("is null in an attribute, for %s", (doubleValue) => {
-    expect(valueOf({ doubleValue } as Parameters<typeof valueOf>[0])).toBeNull();
+    expect(attributeOf(doubleValue)).toBeNull();
   });
 
   it("does not change a finite number, also in its string form", () => {
-    expect([valueOf({ doubleValue: 1.5 }), valueOf({ doubleValue: "-2.5" } as unknown as Parameters<typeof valueOf>[0]), valueOf({ doubleValue: 0 })]).toEqual([1.5, -2.5, 0]);
+    expect([1.5, "-2.5", 0].map(attributeOf)).toEqual([1.5, -2.5, 0]);
   });
 });
