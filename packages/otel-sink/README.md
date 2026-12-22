@@ -45,6 +45,8 @@ otel-sink service uninstall
 - The task has no environment of its own. Thus the settings go in an env file, one `NAME=value` on each line, for example `PORT=4318`. Node reads the file before the sink starts.
 - Give the full path of the env file. The command refuses a file that does not exist.
 - The task file and the unit go in the folder `.otel-sink` of the home folder.
+- The service starts the launcher `otel-sink.launch.mjs` in the same folder, not the entry of the package. An entry can be in the folder of one Node version, and that folder can go. The launcher starts the installed entry. When it is gone, the launcher starts the entry of the global folder of the Node program of the service.
+- `status` shows the entry. When the Node program or each entry is missing, it names the missing files and gives the exit code 1. Then do `install` again. A service of an older version has no launcher until the next `install`.
 - The service runs `otel-sink supervise`, and the supervisor starts the sink as its child, with an IPC channel. The supervisor starts the sink again after an exit, with a delay of 1 s that doubles to 1 minute.
 - The supervisor stops when its parent process stops. On Windows, the end of a task stops only the console host of the task, and the Node process stays alive. Thus a sink with no supervisor kept its port after a stop.
 - The sink stops when its IPC channel closes or gives the message `shutdown`. Thus a stop of the supervisor also stops the sink.
