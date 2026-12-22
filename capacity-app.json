@@ -1,0 +1,61 @@
+{
+  "format": "capacity-app/1",
+  "id": "otel-sink",
+  "title": "The OTLP sink: a store of seeded spans and metric points, and the exports of its senders",
+  "repository": "https://github.com/mark1russell7/otel-ts.git",
+  "variables": [
+    {
+      "id": "store",
+      "title": "The bytes of the SQLite file at the start",
+      "kind": "store",
+      "unit": "B",
+      "min": 2000000,
+      "max": 400000000,
+      "scale": "log"
+    },
+    {
+      "id": "body",
+      "title": "The bytes of the OTLP body of one export",
+      "kind": "request",
+      "unit": "B",
+      "min": 200,
+      "max": 8388608,
+      "scale": "log"
+    }
+  ],
+  "classes": [
+    {
+      "id": "traces",
+      "title": "An export of spans",
+      "rate": { "unit": "{request}/s", "min": 0, "max": 1000, "scale": "linear" },
+      "request": ["body"],
+      "entry": { "kind": "http", "method": "POST", "path": "/v1/traces", "body": "body" }
+    },
+    {
+      "id": "logs",
+      "title": "An export of log records",
+      "rate": { "unit": "{request}/s", "min": 0, "max": 1000, "scale": "linear" },
+      "request": ["body"],
+      "entry": { "kind": "http", "method": "POST", "path": "/v1/logs", "body": "body" }
+    },
+    {
+      "id": "metrics",
+      "title": "An export of metric points",
+      "rate": { "unit": "{request}/s", "min": 0, "max": 1000, "scale": "linear" },
+      "request": ["body"],
+      "entry": { "kind": "http", "method": "POST", "path": "/v1/metrics", "body": "body" }
+    }
+  ],
+  "start": {
+    "install": { "argv": ["pnpm", "run", "install:start"], "cwd": "packages/otel-sink", "env": {} },
+    "seed": { "argv": ["node", "bench/seed-store.ts", "{store}", "{variable.store}"], "cwd": "packages/otel-sink", "env": {} },
+    "run": {
+      "argv": ["node", "src/main.ts"],
+      "cwd": "packages/otel-sink",
+      "env": { "PORT": "{port}", "PROBE_PORT": "0", "SINK_DB": "{store}/sink.db" },
+      "ready": { "kind": "http", "path": "/api/health" }
+    }
+  },
+  "services": [],
+  "metrics": []
+}
