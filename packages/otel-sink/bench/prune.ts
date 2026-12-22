@@ -23,6 +23,7 @@ import { createPrinter } from "@mark1russell7/text/print";
 import { openStore } from "../src/store.ts";
 import {
   BASE_ARM,
+  blobIds,
   deletePlans,
   fixtureOf,
   fixtureSpans,
@@ -63,10 +64,16 @@ function buildFixtures(folder: string): Map<string, string> {
     if (files.has(name)) continue;
     const arm: PruneArm = PRUNE_ARMS[id];
     const file = join(folder, `${name}.db`);
-    copyFileSync(base, file);
+    if (arm.ids === "blob") {
+      const blobs = openStore(file);
+      for (const spans of fixtureSpans()) blobs.insert({ spans: spans.map(blobIds) });
+      blobs.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+      blobs.close();
+    } else copyFileSync(base, file);
     const db = openDatabase(file, { synchronous: "NORMAL" });
     for (const trigger of arm.triggers) db.exec(`DROP TRIGGER ${trigger}`);
     for (const index of arm.indexes) db.exec(`DROP INDEX ${index}`);
+    for (const statement of arm.statements ?? []) db.exec(statement);
     // The pages of a dropped index go to the free list. The free here keeps them out of the time of the prune.
     db.exec("PRAGMA incremental_vacuum");
     db.exec("PRAGMA wal_checkpoint(TRUNCATE)");

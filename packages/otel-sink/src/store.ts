@@ -7,7 +7,8 @@
  *
  * The tables `resources` and `scopes` keep each resource and each scope once, and each row has their ids. Triggers
  * count the rows of each one, and the prune deletes a resource or a scope with no rows. The links of a span are in the
- * table `span_links`, and a trigger deletes them with the last row of their span.
+ * table `span_links`, and the column `linked` of the spans is 1 for a row that came with links. A trigger runs only for
+ * these rows, and it deletes the links with the last of them.
  *
  * A profile is a row of the table `profiles`, with a row in `samples` for each of its stacks. The table `stacks` keeps
  * each stack once. The profiles have a rule of their own (`profileRuleOf`). The size of the profiles counts each stack
@@ -173,6 +174,16 @@ export const MIGRATIONS: readonly Migration[] = [
   // The retired services of the shape record: one row for each retire. The retention rules do not apply.
   `CREATE TABLE shape_retired (service TEXT NOT NULL, at_ms INTEGER NOT NULL, reason TEXT NOT NULL,
      PRIMARY KEY (service, at_ms)) WITHOUT ROWID;`,
+  // The flag of the links. Before this step, the trigger of the links looked for links at the delete of each span. Most
+  // spans have none. The flag is in the row, so the trigger now runs only for the rows that came with links. The links
+  // go with the last flagged copy of their span: a copy with no links does not keep them, and it cannot delete them.
+  `ALTER TABLE spans ADD COLUMN linked INTEGER NOT NULL DEFAULT 0;
+   UPDATE spans SET linked = 1 WHERE rowid IN
+     (SELECT s.rowid FROM span_links l CROSS JOIN spans s ON s.trace_id = l.trace_id AND s.span_id = l.span_id);
+   DROP TRIGGER spans_links;
+   CREATE TRIGGER spans_links AFTER DELETE ON spans WHEN OLD.linked BEGIN
+     DELETE FROM span_links WHERE trace_id = OLD.trace_id AND span_id = OLD.span_id
+       AND NOT EXISTS (SELECT 1 FROM spans WHERE trace_id = OLD.trace_id AND span_id = OLD.span_id AND linked); END;`,
 ];
 
 /** The key of the size of the events of a rule in the table `sizes`: `event:` and the pattern of the rule */
@@ -557,8 +568,8 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
   }
 
   const insertSpan = db.prepare(
-    `INSERT INTO spans (trace_id, span_id, parent_id, service, name, kind, start_ns, end_ns, status, attributes, resource_id, scope_id, status_message, events, bytes)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO spans (trace_id, span_id, parent_id, service, name, kind, start_ns, end_ns, status, attributes, resource_id, scope_id, status_message, events, linked, bytes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   const insertLink = db.prepare("INSERT OR IGNORE INTO span_links (trace_id, span_id, linked_trace_id, linked_span_id, attributes) VALUES (?, ?, ?, ?, ?)");
   const insertLog = db.prepare(`INSERT INTO logs (${LOG_FIELDS}, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
@@ -949,6 +960,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
               scopeId,
               r.statusMessage ?? null,
               r.events ?? null,
+              (r.links?.length ?? 0) > 0 ? 1 : 0,
               spanBytes(r),
             );
             for (const link of r.links ?? []) insertLink.run(r.traceId, r.spanId, link.traceId, link.spanId, link.attributes);
