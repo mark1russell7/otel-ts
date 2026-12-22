@@ -15,9 +15,9 @@
  * ```
  *
  * The OpenTelemetry profiles signal is in development. A later version of the format can change, so the converter
- * of each kind of profile is one module (`cpu-profile.ts`, `heap-profile.ts`). The collector links no sample to a
- * span: a reader links the samples to the spans of the service by the time of each CPU sample, and by the window of
- * a heap profile.
+ * of each kind of profile is one module (`cpu-profile.ts`, `heap-profile.ts`). With the option `spans`, each CPU
+ * sample has the id of the span that it ran in. Without it, a reader links the samples to the spans of the service by
+ * the time of each sample. A heap profile has no times, so a reader links it by its window.
  *
  * The entry loads `@opentelemetry/api` and the modules of Node only.
  *
@@ -25,12 +25,13 @@
  */
 import { Session } from "node:inspector/promises";
 import { diag } from "@opentelemetry/api";
-import { cpuProfileToOtlp, type CpuProfile } from "./cpu-profile.js";
+import { cpuProfileToOtlp, type CpuProfile, type SpanTimeline } from "./cpu-profile.js";
 import { heapProfileToOtlp, type HeapProfile, type HeapProfileKind } from "./heap-profile.js";
 import type { KeyValue, ProfilesExport } from "./otlp-json.js";
+import { recordActiveSpans, type SpanRecord } from "./profile-spans.js";
 
 export { cpuProfileToOtlp } from "./cpu-profile.js";
-export type { CpuProfile, CpuProfileCallFrame, CpuProfileNode, CpuProfileOptions } from "./cpu-profile.js";
+export type { CpuProfile, CpuProfileCallFrame, CpuProfileNode, CpuProfileOptions, ProfileSpanLink, SpanTimeline } from "./cpu-profile.js";
 export { HEAP_SAMPLE_TYPES, HEAP_SAMPLE_UNIT, heapProfileToOtlp } from "./heap-profile.js";
 export type { HeapProfile, HeapProfileKind, HeapProfileNode, HeapProfileOptions, HeapProfileSample, V8CallFrame } from "./heap-profile.js";
 
@@ -62,6 +63,11 @@ export interface CpuCaptureOptions {
    * alive. The loop of `startNodeProfiles()` sets it.
    */
   unref?: boolean;
+  /**
+   * Record the active span during the capture, so `cpuProfileToOtlp()` can give each sample the id of its span. The
+   * record costs time for each callback and each continuation of a promise during the capture. Default: false.
+   */
+  spans?: boolean;
 }
 
 /** A CPU profile of V8 and the facts that the converter needs */
@@ -71,6 +77,8 @@ export interface CpuCapture {
   readonly startTimeMs: number;
   /** The sampling interval of the capture, in microseconds */
   readonly intervalUs: number;
+  /** The active span over the time of the capture, with the option `spans` */
+  readonly spans?: SpanTimeline;
 }
 
 /** A wait of `ms` milliseconds that ends early at an abort of `signal` */
@@ -99,15 +107,21 @@ export async function captureCpuProfile(options: CpuCaptureOptions): Promise<Cpu
   const intervalUs = options.intervalUs ?? DEFAULT_PROFILE_INTERVAL_US;
   const session = new Session();
   session.connect();
+  let record: SpanRecord | undefined;
   try {
     await session.post("Profiler.enable");
     await session.post("Profiler.setSamplingInterval", { interval: intervalUs });
     const startTimeMs = performance.timeOrigin + performance.now();
+    record = options.spans === true ? recordActiveSpans() : undefined;
     await session.post("Profiler.start");
     await wait(options.durationMs, options.signal, options.unref ?? false);
     const { profile } = await session.post("Profiler.stop");
-    return { profile: profile as CpuProfile, startTimeMs, intervalUs };
+    const spans = record?.stop(profile.startTime);
+    record = undefined;
+    return { profile: profile as CpuProfile, startTimeMs, intervalUs, ...(spans === undefined ? {} : { spans }) };
   } finally {
+    // After an error, the hook of the record stops too.
+    record?.stop(0);
     session.disconnect();
   }
 }
@@ -225,6 +239,11 @@ export interface NodeProfilesOptions {
   /** Capture CPU profiles. Default: true. */
   cpu?: boolean;
   /**
+   * Give each CPU sample the id of the span that it ran in. The record of the active span costs time for each callback
+   * and each continuation of a promise, only during a capture. Default: false.
+   */
+  spans?: boolean;
+  /**
    * Capture heap profiles in the same windows as the CPU profiles: `true`, or the sampling interval in bytes and the
    * kind of the bytes. Default: false.
    */
@@ -288,8 +307,9 @@ export function startNodeProfiles(options: NodeProfilesOptions = {}): NodeProfil
   const cycle = async (): Promise<void> => {
     const started = Date.now();
     const cpuCycle = async (): Promise<void> => {
-      const capture = await captureCpuProfile({ durationMs: windowMs, intervalUs, signal: stopping.signal, unref: true });
-      await send(cpuProfileToOtlp(capture.profile, { startTimeMs: capture.startTimeMs, intervalUs: capture.intervalUs, resource, scope }));
+      const capture = await captureCpuProfile({ durationMs: windowMs, intervalUs, signal: stopping.signal, unref: true, spans: options.spans ?? false });
+      const { profile, ...facts } = capture;
+      await send(cpuProfileToOtlp(profile, { ...facts, resource, scope }));
     };
     const heapCycle = async (): Promise<void> => {
       const capture = await captureHeapProfile({ durationMs: windowMs, ...heap, signal: stopping.signal, unref: true });
