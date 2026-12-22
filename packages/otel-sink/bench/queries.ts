@@ -115,7 +115,7 @@ async function measure(job: string, rounds: number, scale: number): Promise<void
 }
 
 /** This function measures the text search of logs at each rung in one job, and prints its records. */
-async function measureText(job: string, scale: number): Promise<void> {
+async function readTextRungs(job: string, scale: number): Promise<void> {
   const folder = mkdtempSync(join(tmpdir(), "otel-sink-text-"));
   try {
     const arms = TEXT_RUNG_IDS.map((id) => {
@@ -256,7 +256,7 @@ const [mode, first, second, third] = process.argv.slice(2);
 if (mode === "measure" && first !== undefined) {
   const scale = third === undefined ? 1 : Number(third);
   await measure(first, second === undefined ? DEFAULT_ROUNDS : Number(second), scale);
-  await measureText(first, scale);
+  await readTextRungs(first, scale);
 } else if (mode === "verdict" && first !== undefined) verdict(first);
 else if (mode === "margin" && first !== undefined) margin(first);
 else if (mode === "week" && first !== undefined && second !== undefined) week(first, Number(second));
