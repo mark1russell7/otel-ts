@@ -1,5 +1,10 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { engineStamp, jobRounds, memoryRead, nodeVersions, nodeVersionsText, stampChanges } from "../../bench/memory-gate.ts";
+import { engineStamp, jobRounds, limitRuns, marginWarnings, memoryRead, nodeVersions, nodeVersionsText, runName, stampChanges, type LimitMargin } from "../../bench/memory-gate.ts";
 
 const MIB = 1024 * 1024;
 
@@ -42,12 +47,79 @@ describe("the memory gate of /node/context", () => {
     expect(() => jobRounds([...some, some[0]!])).toThrow(/comes twice in round 0/);
   });
 
-  it("only reports without limits, and gives the limits of 5 jobs: the worst high end plus the spread", () => {
-    const read = memoryRead(jobs(5), undefined);
+  it("only reports without limits, and gives the limits of 5 runs: the worst high end plus the spread", () => {
+    const read = memoryRead(jobs(5).map((job) => ({ ...job, run: `${job.job}.1` })), undefined);
     expect(read.gate).toBeUndefined();
+    expect(read.margins).toEqual([]);
     const highs = read.reads.map((r) => r.cases.find((c) => c.case === "context rss")!.high);
     expect(read.derived.rss?.limit.limit).toBe(Math.max(...highs) + (Math.max(...highs) - Math.min(...highs)));
-    expect(memoryRead(jobs(4), undefined).derived.rss).toBeUndefined();
+  });
+
+  it("gives no limit from one run, or from 4 runs, however many jobs they have", () => {
+    const of = (runs: number) => memoryRead(jobs(20).map((job, i) => ({ ...job, run: `${i % runs}.1` })), undefined);
+    expect(of(1).derived).toEqual({ rss: undefined, heap: undefined });
+    expect(of(4).derived).toEqual({ rss: undefined, heap: undefined });
+    expect(of(5).derived.heap).toBeDefined();
+    // Records with no run name tell nothing about their runs
+    expect(memoryRead(jobs(5), undefined).derived).toEqual({ rss: undefined, heap: undefined });
+    expect(() => limitRuns("")).toThrow(/has 0 of 5 runs/);
+    expect(() => limitRuns("1 2 3 4 4")).toThrow(/has 4 of 5 runs/);
+    expect(limitRuns(" 1 2\n3 4 5 ")).toEqual(["1", "2", "3", "4", "5"]);
+    expect(runName({ GITHUB_RUN_ID: "77", GITHUB_RUN_ATTEMPT: "2" })).toBe("77.2");
+    expect(runName({})).toBeUndefined();
+  });
+
+  it("warns when the margin of a limit over the worst job is less than one heap mode", () => {
+    const read = memoryRead(jobs(5), LIMITS);
+    const worst = (name: string) => read.margins.find((margin) => margin.name === name)!.worst;
+    const highs = read.reads.map((r) => r.cases.find((c) => c.case === "context heap")!.high);
+    expect(worst("MEMORY_HEAP_LIMIT")).toBe(Math.max(...highs));
+    expect(read.margins.map((margin) => margin.name)).toEqual(["MEMORY_RSS_LIMIT", "MEMORY_RSS_AA", "MEMORY_HEAP_LIMIT", "MEMORY_HEAP_AA"]);
+    expect(marginWarnings(read.margins)).toEqual([]);
+    const at = (margin: number): LimitMargin[] => [{ name: "MEMORY_HEAP_LIMIT", limit: 1877992, worst: 1877992 - margin, margin }];
+    expect(marginWarnings(at(72))).toEqual([]);
+    // The limit of the incident: 48 bytes above the highs that the jobs read after a lock file update
+    expect(marginWarnings(at(48))).toEqual([expect.stringMatching(/MEMORY_HEAP_LIMIT is 48 bytes, less than one heap mode \(72 bytes\): the limit is 1877992, and the worst job read 1877944/)]);
+    expect(marginWarnings(at(-24))).toHaveLength(1);
+  });
+
+  it("prints the warning of a thin margin in the verdict of a run, and the gate still passes", () => {
+    const folder = mkdtempSync(join(tmpdir(), "memory-margin-"));
+    try {
+      const records = jobs(5).flatMap(({ job, children }) => children.map((child) => JSON.stringify({ record: "child", run: "9.1", job, ...child })));
+      writeFileSync(join(folder, "records.jsonl"), records.join("\n"));
+      const worst = memoryRead(jobs(5), LIMITS).margins.find((margin) => margin.name === "MEMORY_HEAP_LIMIT")!.worst;
+      const verdict = (heapLimit: number, limitRunNames: string | null = "1 2 3 4 5") =>
+        spawnSync(process.execPath, [fileURLToPath(new URL("../../bench/memory.ts", import.meta.url)), "verdict", folder], {
+          encoding: "utf8",
+          // No variable of GitHub Actions: else the made-up verdict goes to the summary of the run of the tests
+          env: {
+            PATH: process.env["PATH"],
+            MEMORY_RSS_LIMIT: String(LIMITS.rss.limit),
+            MEMORY_RSS_AA: String(LIMITS.rss.maxDifference),
+            MEMORY_HEAP_LIMIT: String(heapLimit),
+            MEMORY_HEAP_AA: String(LIMITS.heap.maxDifference),
+            MEMORY_ENGINES: "made-up@1",
+            ...(limitRunNames === null ? {} : { MEMORY_LIMIT_RUNS: limitRunNames }),
+          },
+        });
+      const thin = verdict(worst + 71);
+      expect(thin.stderr).toBe("");
+      expect(thin.status).toBe(0);
+      expect(thin.stdout).toContain("::warning title=Memory gate%3A thin margin::The margin of MEMORY_HEAP_LIMIT is 71 bytes");
+      expect(verdict(worst + 72).stdout).not.toContain("thin margin");
+      // Limits with the runs of fewer than 5 have no read.
+      const few = verdict(worst + 72, "1 2 3 4");
+      expect(few.status).not.toBe(0);
+      expect(few.stderr).toContain("MEMORY_LIMIT_RUNS has 4 of 5 runs or more");
+      // A workflow that does not name the runs gets a warning, and the limits still hold.
+      const none = verdict(worst + 72, null);
+      expect(none.status).toBe(0);
+      expect(none.stdout).toContain("::warning title=Memory gate%3A no runs of the limits::");
+      expect(verdict(worst - 2000, null).status).toBe(1);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 
   it("passes when the light entry is within the limits and the full entry is beyond them", () => {
