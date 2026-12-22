@@ -293,6 +293,9 @@ describe("the profiles of the store", () => {
 describe("the rule of the profiles", () => {
   it("is the given rule, else the default rule in the space that the other rules leave", () => {
     expect(profileRuleOf(DEFAULT_RETENTION)).toEqual(DEFAULT_PROFILE_RULE);
+    // The workflow Measure profiles gave 20,899 bytes for each profile, and the collector sends one each minute.
+    expect(DEFAULT_PROFILE_RULE.maxBytes / (20_899 * 24 * 60)).toBeGreaterThan(6.5);
+    expect(retentionProblems({ ...DEFAULT_RETENTION, profiles: DEFAULT_PROFILE_RULE })).toEqual([]);
     const given = { maxAgeMs: HOUR, maxBytes: MiB };
     expect(profileRuleOf({ ...DEFAULT_RETENTION, profiles: given })).toEqual(given);
     // 1000 MiB of other rules leave 24 MiB, and 1024 MiB leave none

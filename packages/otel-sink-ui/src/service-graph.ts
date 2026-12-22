@@ -3,6 +3,7 @@
  * calls between them. The model decodes the answer and gives the place of each service and each edge in a drawing.
  */
 import { arrayOf, booleanOf, numberOf, textOf } from "@mark1russell7/optional/read";
+import { format, quantity } from "@mark1russell7/quantity";
 import type { SinkParams, TimeRange } from "./model.ts";
 
 /** One service of the graph */
@@ -186,7 +187,7 @@ export const rateText = (ratePerS: number): string => {
 };
 
 /** This function gives the text of an error share as a percent, for example `33.3%`. */
-export const errorShareText = (share: number): string => (share <= 0 ? "0%" : `${Number((share * 100).toFixed(1))}%`);
+export const errorShareText = (share: number): string => format(quantity(Math.max(0, share) * 100, "%"), { digits: 1 });
 
 /**
  * This function gives the SVG path of an edge from the right side of the client box to the left side of the server

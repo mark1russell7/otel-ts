@@ -136,7 +136,7 @@ export interface StitchedWaterfall {
 /**
  * This function gives the waterfall of the open trace with each expanded trace under its stub. The first trace of
  * `stitched` is the open trace. The rows of an expanded trace come directly after its stub, one level deeper. The time
- * axis goes from the first start to the last end of the rows, so a trace that ends after its caller makes it longer.
+ * axis goes from the first start to the last end of the rows. Thus a trace that ends after its caller makes it longer.
  * Each trace is in the rows at most one time. A junction with no stub in the answer shows at the first row of its trace.
  */
 export const stitchedWaterfall = (stitched: Stitched, expanded: Expanded): StitchedWaterfall => {

@@ -180,7 +180,7 @@
   },
   "peerDependencies": {
     "@grafana/faro-web-sdk": "^2.13.0",
-    "@mark1russell7/lag": ">=0.4.2 <0.6.0",
+    "@mark1russell7/lag": ">=0.4.2 <0.7.0",
     "@opentelemetry/auto-instrumentations-web": "^0.70.1",
     "@opentelemetry/context-async-hooks": "^3.1.1",
     "@opentelemetry/context-zone": "^3.1.1",
