@@ -7,15 +7,16 @@
  * - `node bench/cpu.ts verdict <folder>` reads each `records.jsonl` in the folder. The margin comes from the variable
  *   `CPU_MARGIN`, a ratio above 1, for example `1.05`. Without it, the read only reports, and it prints the margin of 5 jobs or more.
  *   `CPU_ENGINES_STAMP` is the stamp of the engines that the margin came from. A run on other engines names each change.
+ *   `GATE_RECORD_DIR` is the folder of the gate record. Without it, the read writes no record.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { gateLine, writeGateLine, writeGateVerdict, type JobRecords, type PairedTime } from "@mark1russell7/rigor-bench";
+import { gateLine, gateRecord, gateRunPlace, writeGateLine, writeGateRecord, writeGateVerdict, type JobRecords, type PairedTime } from "@mark1russell7/rigor-bench";
 import { lockClosure } from "@mark1russell7/rigor-bench/code-stamp";
 import { freshRun } from "@mark1russell7/rigor-bench/fresh";
 import { createPrinter } from "@mark1russell7/text/print";
-import { CPU_CASES, CPU_ENGINES, cpuRead } from "./cpu-gate.ts";
+import { CPU_CASES, CPU_ENGINES, cpuRead, cpuRecordCases } from "./cpu-gate.ts";
 import { engineStamp, stampChanges } from "./memory-gate.ts";
 
 const CHILD = fileURLToPath(new URL("./cpu-child.ts", import.meta.url));
@@ -111,6 +112,7 @@ function verdict(folder: string): void {
   const outcome = read.gate.outcome === "pass" ? "within" : read.gate.outcome === "block" ? "beyond" : "cannot decide";
   writeGateLine(gateLine([{ case: "profile cpu", outcome }], { title: "node/profile CPU", enforced: true, reason: `a capture adds at most ${((Math.exp(margin) - 1) * 100).toFixed(1)} % of CPU time to a fixed work, over ${jobs.length} jobs` }));
   writeGateVerdict(read.gate.outcome);
+  writeGateRecord(gateRecord({ gate: "node-profile-cpu", title: "node/profile CPU", enforced: true, at: new Date(), ...gateRunPlace(process.env), cases: cpuRecordCases(read, margin) }));
   out.line(`gate: ${read.gate.outcome}. ${read.gate.reason}`);
   const changes = stampChanges(recorded, stamp);
   if (changes.length > 0) {

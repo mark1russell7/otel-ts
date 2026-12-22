@@ -1,7 +1,7 @@
-import { armOrder } from "@mark1russell7/rigor-bench";
+import { armOrder, gateRecord, gateRecordMargin } from "@mark1russell7/rigor-bench";
 import { describe, expect, it } from "vitest";
 import { openStore } from "../src/store.ts";
-import { AA_ARM, AGED_SPANS, blobIds, deletePlans, fixtureOf, fixtureSpans, KEPT_SPANS, PRUNE_ARMS, PRUNE_NOW_MS, pruneRead, STOP_LIMIT_MS, WAL_LIMIT_BYTES, type ChildRecord, type PruneArmId } from "./prune-gate.ts";
+import { AA_ARM, AGED_SPANS, blobIds, deletePlans, fixtureOf, fixtureSpans, KEPT_SPANS, PRUNE_ARMS, PRUNE_NOW_MS, pruneCases, pruneRead, STOP_LIMIT_MS, WAL_LIMIT_BYTES, type ChildRecord, type PruneArmId } from "./prune-gate.ts";
 
 const ROWS = AGED_SPANS;
 /** The made-up cost of each part of the delete of a row, in microseconds */
@@ -119,6 +119,25 @@ describe("pruneRead", () => {
     const four = pruneRead(children(4, 4, 60));
     expect(four.derived.store).toBeUndefined();
     expect(four.derived.budget).toBeUndefined();
+  });
+
+  it("gives the stop, the log and each time claim with a margin as the cases of a gate record", () => {
+    const record = (list: readonly ChildRecord[], margins = {}) => gateRecord({ gate: "prune", at: "2026-12-22T00:00:00Z", cases: pruneCases(pruneRead(list, margins), margins) });
+    const pass = record(children(5, 12, 60), { budget: Math.log(1.5) });
+    expect(pass.outcome).toBe("pass");
+    // The claim `store` has no margin, so it only reports and has no case.
+    expect(pass.cases).toMatchObject([
+      { case: "longest stop", outcome: "within", value: 60, limit: STOP_LIMIT_MS, unit: "ms" },
+      { case: "log size", outcome: "within", value: 12 * 2 ** 20, limit: WAL_LIMIT_BYTES, unit: "bytes" },
+      { case: "budget time", outcome: "within", value: expect.closeTo(1.1, 1), limit: expect.closeTo(1.5, 10), unit: "ratio" },
+    ]);
+    const block = record(children(1, 2, STOP_LIMIT_MS + 10));
+    expect(block.outcome).toBe("block");
+    expect(gateRecordMargin(block)).toBeCloseTo(-0.1, 10);
+    // A read with no child of the arm `budget` has no value.
+    const none = record(children(1, 2, 60).filter((child) => child.arm !== "budget"));
+    expect(none.outcome).toBe("no read");
+    expect(none.cases.map((item) => item.value)).toEqual([undefined, undefined]);
   });
 
   it("refuses two children of one arm in one round", () => {

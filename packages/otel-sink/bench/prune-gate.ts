@@ -19,7 +19,7 @@
  *   `measure-prune.yml` sets the two margins.
  */
 import type { DatabaseSync } from "node:sqlite";
-import { caseRatios, notSlowerVerdict, runLimit, type JobRecords, type NotSlowerVerdict, type PairedTime, type RunLimit } from "@mark1russell7/rigor-bench";
+import { caseRatios, notSlowerVerdict, runLimit, type GateRecordCase, type JobRecords, type NotSlowerVerdict, type PairedTime, type RunLimit } from "@mark1russell7/rigor-bench";
 import { median } from "@mark1russell7/rigor-statistics";
 import type { SpanRow } from "../src/otlp.ts";
 import type { PruneSteps } from "../src/store.ts";
@@ -292,6 +292,28 @@ export interface PruneRead {
 export interface PruneMargins {
   readonly store?: number | undefined;
   readonly budget?: number | undefined;
+}
+
+/**
+ * This function gives the cases of the gate, for the check line and for the gate record. The stop and the log have the
+ * worst child of the arm `budget`. A time claim has the ratio of its worst job. A claim with no margin has no case.
+ */
+export function pruneCases(read: PruneRead, margins: PruneMargins = {}): GateRecordCase[] {
+  const gated = read.stops.filter((stop) => stop.arm === "budget");
+  const stops = gated.map((stop) => Math.max(stop.longestMs, stop.loopMaxMs));
+  const wal = largest(gated.map((stop) => stop.walBytes));
+  const cases: GateRecordCase[] = [
+    { case: "longest stop", outcome: read.stop, ...(stops.length === 0 ? {} : { value: Math.max(...stops) }), limit: STOP_LIMIT_MS, unit: "ms" },
+    { case: "log size", outcome: read.wal, ...(wal === undefined || gated.length === 0 ? {} : { value: wal }), limit: WAL_LIMIT_BYTES, unit: "bytes" },
+  ];
+  for (const claim of ["store", "budget"] as const) {
+    const gate = read.gates[claim];
+    const margin = margins[claim];
+    if (gate === undefined || margin === undefined) continue;
+    const ratios = read.ratios.filter((item) => item.claim === claim).map((item) => item.ratio);
+    cases.push({ case: `${claim} time`, outcome: gate.outcome === "pass" ? "within" : gate.outcome === "block" ? "beyond" : "cannot decide", value: Math.max(...ratios), limit: Math.exp(margin), unit: "ratio" });
+  }
+  return cases;
 }
 
 /** The children of one job, by case, round and arm */
