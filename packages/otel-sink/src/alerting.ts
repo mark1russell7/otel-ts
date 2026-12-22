@@ -1,6 +1,6 @@
 /**
- * The alert rules of the sink, as data, and the engine that evaluates them. A rule is a saved query of the sink (PromQL or
- * LogQL) with a reducer, a threshold and a pending time. Each series of the answer is one instance of the rule, with its
+ * The alert rules of the sink, as data, and the engine that evaluates them. A rule is a saved query of the sink (PromQL,
+ * LogQL or a measure of the SLOs) with a reducer, a threshold and a pending time. Each series of the answer is one instance of the rule, with its
  * own state:
  *
  * - `normal`: the value does not pass the threshold.
@@ -26,6 +26,8 @@ import { SpanStatusCode, trace } from "@opentelemetry/api";
 import type { RE2JS } from "re2js";
 import { logql, MAX_PATTERN, MAX_POINTS, MAX_PROGRAM, type SeriesView } from "./logql.ts";
 import { promql } from "./promql.ts";
+import { budget, type BudgetView, type Slo } from "./slo.ts";
+import { BURN_RULES, type BurnAlert } from "./slo-crossing.ts";
 import { ALL_LOGS, jsonPathOf, nanosOf, pointCount, re2Of } from "./tables.ts";
 import type { LogRow } from "./otlp.ts";
 
@@ -53,11 +55,25 @@ export const ALERT_ATTRIBUTES = {
   delivery: "otel_sink.alert.delivery",
 } as const;
 
+/**
+ * The measures of a rule with the language `slo`. Each SLO with a value is one series, with the labels `slo` and `service`:
+ *
+ * - `burn.fast` and `burn.slow`: the smaller burn rate of the two windows of the burn alert (`BURN_RULES`).
+ * - `spent`: the share of the error budget that the window of the SLO spent.
+ * - `difference`: the absolute difference of the good share of the sink and the good share that the service reports.
+ */
+export const SLO_MEASURES = ["burn.fast", "burn.slow", "spent", "difference"] as const;
+/** A measure of a rule with the language `slo` */
+export type SloMeasure = (typeof SLO_MEASURES)[number];
+
 /** The query of a rule: a saved query of the sink */
 export interface AlertQuery {
-  /** The language of the query */
-  readonly language: "promql" | "logql";
-  /** The text of the query. A LogQL query must be a metric query, for example `sum(count_over_time({service="a"} |= "error" [5m]))`. */
+  /** The language of the query. `slo` reads the error budgets of the SLOs of the sink, not a window of points. */
+  readonly language: "promql" | "logql" | "slo";
+  /**
+   * The text of the query. A LogQL query must be a metric query, for example
+   * `sum(count_over_time({service="a"} |= "error" [5m]))`. The text of the language `slo` is one of `SLO_MEASURES`.
+   */
   readonly text: string;
   /** The window of each evaluation, in milliseconds, up to the time of the evaluation. The default is 5 minutes, the maximum `MAX_ALERT_RANGE_MS`. */
   readonly rangeMs?: number | undefined;
@@ -203,8 +219,20 @@ const policyProblems = (policy: NotificationPolicy, names: ReadonlySet<string>, 
   ...(policy.routes ?? []).flatMap((child, index) => policyProblems(child, names, `${path}.routes[${index}]`)),
 ];
 
-/** This function gives the problems of an alerting config. An empty list means that the engine can run it. */
-export const alertingProblems = (config: AlertingConfig): string[] => {
+const isMeasure = (text: string): text is SloMeasure => (SLO_MEASURES as readonly string[]).includes(text);
+
+/** This function gives the problems of the query of a rule with the language `slo`. A rule that no SLO can answer is a problem. */
+const sloQueryProblems = (where: string, text: string, slos: readonly Slo[]): string[] => {
+  if (!isMeasure(text)) return [`${where}: the text of an slo query must be one of ${SLO_MEASURES.join(", ")}`];
+  if (slos.length === 0) return [`${where}: the sink has no SLOs`];
+  return text === "difference" && slos.every((slo) => slo.reported === undefined) ? [`${where}: no SLO has a reported share`] : [];
+};
+
+/**
+ * This function gives the problems of an alerting config. An empty list means that the engine can run it. `slos` is the
+ * list of the SLOs of the sink, for the rules with the language `slo`.
+ */
+export const alertingProblems = (config: AlertingConfig, slos: readonly Slo[] = []): string[] => {
   const problems: string[] = [];
   const ids = new Set<string>();
   for (const rule of config.rules) {
@@ -213,8 +241,9 @@ export const alertingProblems = (config: AlertingConfig): string[] => {
     if (ids.has(rule.id)) problems.push(`${where}: the id is not unique`);
     ids.add(rule.id);
     if (rule.title.trim() === "") problems.push(`${where}: the title is empty`);
-    if (rule.query.language !== "promql" && rule.query.language !== "logql") problems.push(`${where}: the language must be promql or logql`);
-    if (rule.query.text.trim() === "") problems.push(`${where}: the query is empty`);
+    if (rule.query.language === "slo") problems.push(...sloQueryProblems(where, rule.query.text, slos));
+    else if (rule.query.language !== "promql" && rule.query.language !== "logql") problems.push(`${where}: the language must be promql, logql or slo`);
+    else if (rule.query.text.trim() === "") problems.push(`${where}: the query is empty`);
     problems.push(...durationProblem(`${where}: rangeMs`, rule.query.rangeMs, true), ...durationProblem(`${where}: stepMs`, rule.query.stepMs, true));
     const rangeMs = rule.query.rangeMs ?? DEFAULT_RANGE_MS;
     if (rangeMs > MAX_ALERT_RANGE_MS) problems.push(`${where}: rangeMs must be at most ${MAX_ALERT_RANGE_MS} (12 hours)`);
@@ -520,6 +549,8 @@ export interface AlertEngineOptions {
   readonly deliveryTimeoutMs?: number | undefined;
   /** The monotonic clock of the time limits, in milliseconds. The default is `performance.now`. A test gives a fake clock. */
   readonly elapsed?: (() => number) | undefined;
+  /** The SLOs of the sink, for the rules with the language `slo` */
+  readonly slos?: readonly Slo[] | undefined;
 }
 
 /** The labels of an instance: the series labels, then the rule labels, then `alertname` */
@@ -534,8 +565,32 @@ export const instanceIdOf = (labels: { readonly [name: string]: string }): strin
 
 const tracer = () => trace.getTracer("@mark1russell7/otel-sink");
 
-/** This function runs the query of a rule at the time `nowMs` and gives the series. It throws for a query that cannot run. */
-export const ruleSeries = (db: DatabaseSync, rule: AlertRule, nowMs: number): readonly SeriesView[] => {
+/** This function gives the value of a measure from the budget of an SLO, or null with no measure. */
+const measureOf = (view: BudgetView, measure: SloMeasure): number | null => {
+  if (measure === "spent") return view.spent;
+  if (measure === "difference") return view.reported?.difference ?? null;
+  const alert: BurnAlert = measure === "burn.fast" ? "fast" : "slow";
+  const windows = BURN_RULES.find((rule) => rule.alert === alert);
+  const long = windows === undefined ? null : view.burn[windows.long];
+  const short = windows === undefined ? null : view.burn[windows.short];
+  return typeof long === "number" && typeof short === "number" ? Math.min(long, short) : null;
+};
+
+/** This function gives one series for each SLO with a value of the measure. The series has one point, at the time `nowMs`. */
+const sloSeries = (db: DatabaseSync, text: string, slos: readonly Slo[], nowMs: number): readonly SeriesView[] => {
+  if (!isMeasure(text)) throw new Error(`no SLO measure ${text}`);
+  return slos.flatMap((slo) => {
+    const value = measureOf(budget(db, slo, nowMs), text);
+    return value === null ? [] : [{ labels: { slo: slo.id, service: slo.service }, points: [{ timeMs: nowMs, value }] }];
+  });
+};
+
+/**
+ * This function runs the query of a rule at the time `nowMs` and gives the series. It throws for a query that cannot run.
+ * `slos` is the list of the SLOs of the sink, for a query with the language `slo`.
+ */
+export const ruleSeries = (db: DatabaseSync, rule: AlertRule, nowMs: number, slos: readonly Slo[] = []): readonly SeriesView[] => {
+  if (rule.query.language === "slo") return sloSeries(db, rule.query.text, slos, nowMs);
   const rangeMs = rule.query.rangeMs ?? DEFAULT_RANGE_MS;
   const stepMs = Math.min(rule.query.stepMs ?? DEFAULT_STEP_MS, rangeMs);
   const window = { sinceMs: nowMs - rangeMs, untilMs: nowMs, limit: MAX_SERIES + 1, query: rule.query.text, stepMs };
@@ -619,7 +674,7 @@ export interface AlertStore {
  * the events of the store. Thus a restart does not send the notices of a firing instance again.
  */
 export const alertEngine = (config: AlertingConfig, store: () => AlertStore, options: AlertEngineOptions = {}): AlertEngine => {
-  const problems = alertingProblems(config);
+  const problems = alertingProblems(config, options.slos);
   if (problems.length > 0) throw new RangeError(`the alerting config has problems: ${problems.join("; ")}`);
   const runs = new Map<string, RuleRun>(config.rules.map((rule) => [rule.id, { instances: new Map(), evaluatedMs: null, durationMs: null }]));
   const evaluations = { ok: 0, error: 0, timeout: 0, skipped: 0 };
@@ -664,7 +719,7 @@ export const alertEngine = (config: AlertingConfig, store: () => AlertStore, opt
     return tracer().startActiveSpan("otel_sink.alert.evaluate", { attributes: { [ALERT_ATTRIBUTES.rule]: rule.id } }, (span) => {
       const started = elapsed();
       try {
-        const series = ruleSeries(db, rule, nowMs);
+        const series = ruleSeries(db, rule, nowMs, options.slos);
         const tookMs = elapsed() - started;
         if (tookMs > ruleTimeoutMs) throw new AlertTimeoutError(`the evaluation took ${Math.round(tookMs)} ms, more than the limit of ${ruleTimeoutMs} ms`);
         evaluations.ok++;
