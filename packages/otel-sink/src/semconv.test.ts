@@ -15,6 +15,7 @@ import { DataPointType } from "@opentelemetry/sdk-metrics";
 import { describe, expect, it } from "vitest";
 import { logs, metrics, traces } from "./fixtures.test-util.ts";
 import type { AlertCounts } from "./alerting.ts";
+import { createIntake } from "./intake.ts";
 import { sinkMetrics } from "./metrics.ts";
 import { logRows, pointRows, spanRows } from "./otlp.ts";
 import { DEFAULT_RETENTION, type RetentionRules } from "./retention.ts";
@@ -31,7 +32,7 @@ const pairsOf = (attributes: Attributes): KeyValue[] =>
     .map((key) => ({ key, value: { stringValue: String(attributes[key]) } }));
 
 describe("the samples of otel-sink for Weaver", () => {
-  it("are the metrics of a store after a prune of rows of each signal and of an event rule, and the metrics of the alert rules", async () => {
+  it("are the metrics of a store after a prune of rows of each signal and of an event rule, and the metrics of the alert rules and of the intake", async () => {
     const store = openStore(":memory:", { rules: RULES });
     try {
       store.insert({
@@ -46,7 +47,7 @@ describe("the samples of otel-sink for Weaver", () => {
         evaluations: { ok: 0, error: 0, timeout: 0, skipped: 0 },
         notifications: { alert: 0, update: 0, cancel: 0, silenced: 0, failed: 0 },
       };
-      const { resourceMetrics, errors } = await sinkMetrics(() => store, Date.now, () => alerts).reader.collect();
+      const { resourceMetrics, errors } = await sinkMetrics(() => store, Date.now, () => alerts, () => createIntake().counts()).reader.collect();
       expect(errors).toEqual([]);
       const otlp: OtlpMetric[] = resourceMetrics.scopeMetrics.flatMap((scope) =>
         scope.metrics.map((metric): OtlpMetric => {

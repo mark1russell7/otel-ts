@@ -14,6 +14,7 @@ export { annotationApi, annotationRouteOf, annotationWindowOf, attachApi, covera
 export * from "./annotations.ts";
 export * from "./alerting.ts";
 export * from "./coverage.ts";
+export * from "./intake.ts";
 export * from "./metrics.ts";
 // The names one by one: `resourceOf` and `scopeOf` of the module are for the converter of profiles only.
 export {

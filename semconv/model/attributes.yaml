@@ -128,6 +128,11 @@ groups:
         stability: development
         brief: The end of a hold of a prune for the worker of checkpoints. No wait, a log that caught up, a fault, the time limit or an abort.
         examples: ["none", "caught-up", "fault", "limit", "abort"]
+      - id: otel_sink.intake.outcome
+        type: string
+        stability: development
+        brief: The outcome of an export at the receiver. The store has its rows, the receiver answered 4xx, or the sink had an error.
+        examples: ["stored", "refused", "failed"]
 
   - id: registry.otel_sink.traceql
     type: attribute_group
