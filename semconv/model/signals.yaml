@@ -352,6 +352,37 @@ groups:
     instrument: gauge
     unit: s
 
+  - id: metric.otel_sink.coverage.breaks
+    type: metric
+    metric_name: otel_sink.coverage.breaks
+    stability: development
+    brief: The floors of the coverage of the context keys that do not hold in the newest check. A service with no record breaks its floors.
+    instrument: gauge
+    unit: "{floor}"
+
+  - id: metric.otel_sink.coverage.share
+    type: metric
+    metric_name: otel_sink.coverage.share
+    stability: development
+    brief: The share of the records of a service and a signal that carry the key of a floor, in the newest check of the coverage.
+    instrument: gauge
+    unit: "1"
+    attributes:
+      - ref: otel_sink.coverage.service
+        requirement_level: required
+      - ref: otel_sink.coverage.signal
+        requirement_level: required
+      - ref: otel_sink.coverage.key
+        requirement_level: required
+
+  - id: metric.otel_sink.coverage.age
+    type: metric
+    metric_name: otel_sink.coverage.age
+    stability: development
+    brief: The time from the newest check of the coverage of the context keys.
+    instrument: gauge
+    unit: s
+
   - id: metric.lag.event_loop.blocks
     type: metric
     metric_name: lag.event_loop.blocks

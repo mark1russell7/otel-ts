@@ -7,6 +7,7 @@ import { logRows, OtlpShapeError, pointRows, spanRows, type LogsExport, type Met
 import { PROTOBUF_TYPE, protobufBody, takesProtobuf } from "./otlp-protobuf.ts";
 import { sinkMetrics } from "./metrics.ts";
 import { coverage, coverageWindowProblems, type CoverageWindow } from "./coverage.ts";
+import type { CoverageGate } from "./coverage-check.ts";
 import {
   errors,
   errorWindowProblems,
@@ -77,6 +78,8 @@ export interface ApiOptions {
   readonly slos?: readonly Slo[] | undefined;
   /** This engine gives the answer of `GET /api/alerts`: the rules, their instances and the silences. The default is no rule. */
   readonly alerts?: AlertEngine | undefined;
+  /** This function gives the answer of `GET /api/coverage/floors`: the floors and their newest check. The default is no floor. */
+  readonly coverage?: (() => CoverageGate) | undefined;
   /** This record is the answer of `GET /api/health`. The default has no version, the process ID and the time of the attach. */
   readonly identity?: SinkIdentity | undefined;
   /** This hook gives the principal of a write of a note. With no hook, the sink refuses each write of a note with 403. */
@@ -666,7 +669,8 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
     ),
   );
   // The metrics of the sink: a pull reader collects them at each request, with no timer and no export.
-  const metrics = sinkMetrics(store, now, options.alerts === undefined ? undefined : () => options.alerts!.counts());
+  const gate = options.coverage;
+  const metrics = sinkMetrics(store, now, options.alerts === undefined ? undefined : () => options.alerts!.counts(), gate === undefined ? undefined : () => gate().last);
   http.mount(query("GET /api/metrics", () => metrics.readings(now()), now));
   // The error budget of each SLO at the time of the request
   const slos = options.slos ?? [];
@@ -683,6 +687,8 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   http.mount(query("GET /api/names", (window, req) => names(store().db, { ...nameWindowOf(req.url, 0), ...window }), now));
   // The coverage of the context keys: the share of the records of each service and each signal that carry each key
   http.mount(query("GET /api/coverage", (window, req) => coverage(store().db, { ...coverageWindowOf(req.url, 0), ...window }), now));
+  // The floors of the coverage and their newest check. The route reads no record: the worker did the check.
+  http.mount(query("GET /api/coverage/floors", (): CoverageGate => gate?.() ?? { floors: [], last: null }, now));
   // The shape of the traces of each service: their depth, the orphans, the traces across services, the conventions and the secrets
   http.mount(query("GET /api/trace-shape", (window) => traceShape(store().db, window), now));
   // The ratchet of each measure of the shape over the record of the daily checks, and its losses

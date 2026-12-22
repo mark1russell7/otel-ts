@@ -19,6 +19,7 @@ The environment gives these values. The value in parentheses is the value withou
 - `SINK_DB` (`otel-sink.db` in the home folder): the SQLite file. The sink makes its folder when the folder is not there.
 - `SINK_RETENTION` (the default rules): the path of a JSON file with the retention rules. Refer to [Retention](#retention).
 - `SINK_SLO` (no SLO): the path of a JSON file with a list of SLOs. Refer to [SLOs and error budgets](#slos-and-error-budgets).
+- `SINK_COVERAGE` (no floor): the path of a JSON file with the floors of the coverage of the context keys. Refer to [The floors of the coverage](#the-floors-of-the-coverage).
 - `OTEL_EXPORTER_OTLP_ENDPOINT`: the endpoint of the telemetry of the sink itself. The sink refuses to start when it is its own receiver, because each export then makes a new export.
 
 Point a sender at the sink:
@@ -112,6 +113,7 @@ The person of a record is the attribute `enduser.id` of the record, or else of i
 | `GET /api/profiles` | The profiles of the window, the newest first. Each profile has its type and unit of values, its count of stacks and samples, and the sum of its values. |
 | `GET /api/flame` | The flame graph of the samples of the profiles of the window: a tree of functions from the root, with the `self` and the `total` of each node. `type` and `unit` select the values: the defaults are `cpu` and `nanoseconds`. |
 | `GET /api/coverage` | For each service and each signal: the count and the share of the records that carry each context key. Refer to [Coverage of the context keys](#coverage-of-the-context-keys). |
+| `GET /api/coverage/floors` | The floors of the coverage and their newest check: `{ floors, windowMs, last }`. Refer to [The floors of the coverage](#the-floors-of-the-coverage). |
 | `GET /api/trace-shape` | For each service: the spans of each trace, the spans whose parent is not in the store, the traces across services, the spans with the semantic conventions, the strings with the shape of a token and the links of the spans. Refer to [The shape of the traces](#the-shape-of-the-traces). |
 | `GET /api/trace-shape/ratchet` | The ratchet of each measure of the shape over the record of the daily checks, and the losses. Refer to [The daily check of the shape](#the-daily-check-of-the-shape). |
 | `GET /api/service-graph` | The calls between the services: `{ sinceMs, untilMs, nodes, edges, truncated }`. Each edge goes from the service of a parent span to the service of a child span. It has `calls`, `ratePerS`, `errors`, `errorShare`, `p50Ms`, `p95Ms` and `sampled`. The window is 24 hours at most. Refer to [The service graph](#the-service-graph). |
@@ -146,6 +148,9 @@ The search of the traces and the query of the names read the rows of the window 
 | `otel_sink.shape.losses` | The measures of the shape with the state `loss` in the record of the daily checks |
 | `otel_sink.shape.retired` | The retired services that the gate of the shape skips. Refer to [Retire a service](#retire-a-service). |
 | `otel_sink.shape.age` | The time from the end of the window of the newest daily check, in seconds. It has no value before the first check. |
+| `otel_sink.coverage.breaks` | The floors of the coverage that do not hold in the newest check |
+| `otel_sink.coverage.share` | The share of the records with the key of each floor, with the attributes `otel_sink.coverage.service`, `otel_sink.coverage.signal` and `otel_sink.coverage.key`. A service with no record has no value. |
+| `otel_sink.coverage.age` | The time from the newest check of the coverage, in seconds |
 
 The attribute `signal` is `spans`, `logs`, `points` or `events`. The events have the attribute `rule` with the pattern of their rule. A failed read of the store adds 1 to `errors` and gives no readings of the store.
 
@@ -458,6 +463,29 @@ For example, `GET /api/coverage?service=api&keys=enduser.id,trace_id` can give t
 - **The gate in CI.** The test `shape-gate.test.ts` runs two services in their own processes with `startNodeTelemetry`. They export to a sink over OTLP/HTTP. `front` calls `back` with `tracedFetch`, and `back` reads SQLite through the trace of `@mark1russell7/sqlite`. After each reply, `front` does a job in a new trace with a link to the request (`captureLink` and `runInLinkedSpan`), and the job calls `back` too. The shape of the sink must equal the floors: each trace is deep, each trace crosses the two services, no parent is missing, and each job has a link to a span in the store. Four controls show that the floors fail: a caller with no `traceparent`, a caller that names a parent that it does not export, a job with no link, and a job with a link to a span that it does not export.
 - **The limit.** The parameter `limit` is the most services of each signal, in the order of their names.
 - **The cost.** SQLite counts the records, with one query for each signal. Each query reads the rows of the window through an index on the time. The events have no such index, thus the query of the logs reads each event. The time of a query grows with the count of the records in the window.
+
+### The floors of the coverage
+
+A floor is the least share of the records of a service and a signal that carry a key. The sink checks the floors each hour, so a service that drops its context is a break that a gate can read. The file of `SINK_COVERAGE` gives the floors as JSON (`CoverageGateConfig`):
+
+```json
+{
+  "windowMs": 3600000,
+  "floors": [
+    { "service": "api", "signal": "logs", "key": "trace_id", "share": 0.9 },
+    { "service": "api", "signal": "spans", "key": "enduser.id", "share": 0.75 },
+    { "service": "api", "signal": "metrics", "key": "enduser.id", "share": 0, "better": "lower" }
+  ]
+}
+```
+
+- **The direction.** The default of `better` is `higher`: a smaller share breaks the floor. With `lower`, a larger share breaks it. Use `lower` with the share 0 for a key that no metric point must carry.
+- **A silent service.** A service with no record of the signal in the window breaks its floors. For a service with quiet hours, give a longer `windowMs`. The default is 1 hour (`COVERAGE_CHECK_WINDOW_MS`).
+- **The worker.** The worker `coverage-check` runs at the start and then each hour (`coverageCheckEverySeconds`). With no floors, the sink has no such worker.
+- **The answer.** `GET /api/coverage/floors` gives the newest check as `last`, with its `readings` and its `breaks`. The gate fails when `breaks` is not empty. Before the first check, `last` is null. The route reads no record, so a poll is cheap.
+- **The telemetry.** Each check is one span `coverage check` in a new trace, with the reads of the store as its child spans. Each break gives one WARN log record. A failed check gives an ERROR log record, and its span fails. The metrics are `otel_sink.coverage.breaks`, `otel_sink.coverage.share` and `otel_sink.coverage.age`.
+- **A bad file.** The sink does not start with a problem in the floors. `coverageGateProblems` gives the problems.
+- **As a library.** `coverageCheck(db, nowMs, gate)` does one check, and `coverageFloorReadings(rows, floors)` compares the rows of a coverage query with the floors.
 
 ## The shape of the traces
 

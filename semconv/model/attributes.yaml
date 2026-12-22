@@ -297,6 +297,52 @@ groups:
         brief: The limit of the ratchet of a loss. A loss with too few readings has no limit.
         examples: [0.8]
 
+  - id: registry.otel_sink.coverage
+    type: attribute_group
+    display_name: Coverage check attributes
+    brief: The attributes of the span of a check of the coverage of the context keys of otel-sink, of the log record of a broken floor and of the metrics of the floors.
+    attributes:
+      - id: otel_sink.coverage.floor.count
+        type: int
+        stability: development
+        brief: The count of the floors that the check read.
+        examples: [6]
+      - id: otel_sink.coverage.break.count
+        type: int
+        stability: development
+        brief: The count of the floors that do not hold.
+        examples: [0]
+      - id: otel_sink.coverage.service
+        type: string
+        stability: development
+        brief: The service of a floor.
+        examples: ["api"]
+      - id: otel_sink.coverage.signal
+        type: string
+        stability: development
+        brief: The signal of a floor.
+        examples: ["spans", "logs", "metrics"]
+      - id: otel_sink.coverage.key
+        type: string
+        stability: development
+        brief: The key of a floor. It is an attribute key, or trace_id for the trace id of a record.
+        examples: ["enduser.id", "trace_id"]
+      - id: otel_sink.coverage.value
+        type: double
+        stability: development
+        brief: The measured share of the records with the key. A service with no record has no share.
+        examples: [0.5]
+      - id: otel_sink.coverage.limit
+        type: double
+        stability: development
+        brief: The share of the floor.
+        examples: [0.9]
+      - id: otel_sink.coverage.records
+        type: int
+        stability: development
+        brief: The count of the records of the service and the signal in the window of the check.
+        examples: [400]
+
   - id: otel_ts.node.resource
     type: attribute_group
     display_name: Node resource attributes

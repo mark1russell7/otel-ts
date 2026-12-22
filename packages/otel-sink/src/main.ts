@@ -9,7 +9,8 @@
  * is the path of a JSON file with the retention rules, for example the event rules. Without it, the rules are the
  * default rules. `SINK_SLO` is the path of a JSON file with a list of SLOs, for `GET /api/slo`. Without it, the sink has no SLO.
  * `SINK_ALERTS` is the path of a JSON file with the alert rules, the contact points, the policy tree and the silences
- * (`AlertingConfig`). Without it, the sink has no alert rule and no alerting worker.
+ * (`AlertingConfig`). Without it, the sink has no alert rule and no alerting worker. `SINK_COVERAGE` is the path of a JSON
+ * file with the floors of the coverage of the context keys (`CoverageGateConfig`). Without it, the sink checks no floor.
  *
  * The run starts the context of otel-ts, so each log and each span of a request has its context. With a value in
  * `OTEL_EXPORTER_OTLP_ENDPOINT`, the run also exports the spans.
@@ -31,7 +32,7 @@ import { fileURLToPath } from "node:url";
 import type { Profile } from "@mark1russell7/service";
 import { nodeHostPorts } from "@mark1russell7/service/host";
 import { createPrinter } from "@mark1russell7/text/print";
-import { PROFILES, alertingOf, declare, isOwnEndpoint, retentionOf, sloOf } from "./index.ts";
+import { PROFILES, alertingOf, coverageGateOf, declare, isOwnEndpoint, retentionOf, sloOf } from "./index.ts";
 import { SERVICE_USAGE, discoveryHandle, serviceCommand, sinkPortOf } from "./service.ts";
 import { SUPERVISED_ENV, declareSupervisor } from "./supervise.ts";
 
@@ -78,13 +79,15 @@ async function start(): Promise<void> {
   const slos = sloFile === undefined || sloFile === "" ? undefined : sloOf(readFileSync(sloFile, "utf8"));
   const alertsFile = process.env["SINK_ALERTS"];
   const alerting = alertsFile === undefined || alertsFile === "" ? undefined : alertingOf(readFileSync(alertsFile, "utf8"));
+  const coverageFile = process.env["SINK_COVERAGE"];
+  const coverage = coverageFile === undefined || coverageFile === "" ? undefined : coverageGateOf(readFileSync(coverageFile, "utf8"));
 
   // A bug class: run() resolves when the startup ends. A removal of the file after run() removed it at once.
   // A supervised sink: the supervisor writes the discovery file, and the IPC channel stops the sink.
   const supervised = process.env[SUPERVISED_ENV] === "1";
   const identity = { version: VERSION ?? null, pid: process.pid, startedAt: new Date().toISOString() };
   const discovery = supervised ? undefined : discoveryHandle(api, nodeHostPorts());
-  const svc = declare({ port: api, probePort: port("PROBE_PORT", 9090), profile, path, rules, slos, alerting, identity, discovery });
+  const svc = declare({ port: api, probePort: port("PROBE_PORT", 9090), profile, path, rules, slos, alerting, coverage, identity, discovery });
   await (supervised ? svc.trigger("ipc-close").trigger("ipc-message", { match: "shutdown", as: "SIGTERM" }) : svc).run();
 }
 

@@ -691,6 +691,58 @@
   },
   {
     "metric": {
+      "name": "otel_sink.coverage.breaks",
+      "instrument": "gauge",
+      "unit": "{floor}",
+      "data_points": [
+        {
+          "attributes": [],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.coverage.share",
+      "instrument": "gauge",
+      "unit": "1",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.coverage.key",
+              "value": "enduser.id"
+            },
+            {
+              "name": "otel_sink.coverage.service",
+              "value": "api"
+            },
+            {
+              "name": "otel_sink.coverage.signal",
+              "value": "spans"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.coverage.age",
+      "instrument": "gauge",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
       "name": "otel_sink.shape.retired",
       "instrument": "gauge",
       "unit": "{service}",

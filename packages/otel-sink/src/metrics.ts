@@ -11,6 +11,7 @@ import { MeterProvider } from "@opentelemetry/sdk-metrics";
 import { SIGNALS, type Signal } from "./retention.ts";
 import { shapeRecord } from "./shape-check.ts";
 import { ALERT_STATES, type AlertCounts } from "./alerting.ts";
+import { COVERAGE_CHECK_ATTRIBUTES, type CoverageCheck } from "./coverage-check.ts";
 import { CHECKPOINT_NOTE_KINDS, HOLD_ENDS, type SignalPrune, type SignalSize, type Store } from "./store.ts";
 
 /** The names of the metrics of the sink */
@@ -57,6 +58,12 @@ export const SINK_METRICS = {
   alertNotifications: "otel_sink.alert.notifications",
   /** The services of the record of the checks that are retired now, so the gate skips them */
   shapeRetired: "otel_sink.shape.retired",
+  /** The floors of the coverage that do not hold in the newest check. No value before the first check. */
+  coverageBreaks: "otel_sink.coverage.breaks",
+  /** The share of each floor of the coverage in the newest check, by service, signal and key. A silent service has no value. */
+  coverageShare: "otel_sink.coverage.share",
+  /** The time from the newest check of the coverage, in seconds. No value before the first check. */
+  coverageAge: "otel_sink.coverage.age",
 } as const;
 
 /** The metrics of a sink, read on demand */
@@ -78,9 +85,10 @@ const partsOf = <T>(all: { readonly [signal in Signal]: T } & { readonly profile
  * This function gives the metrics of the store that `store` gives. It makes a meter provider of its own with one pull
  * reader. Thus the metrics of the sink do not mix with the metrics of the process. The function `store` can throw
  * before the store opens. The reading then has no values of the store and one error. The function `alerts` gives the
- * counts of the alert engine. With no function, the reading has no alert metrics.
+ * counts of the alert engine. With no function, the reading has no alert metrics. The function `coverage` gives the
+ * newest check of the floors of the coverage. With no function, the reading has no coverage metrics.
  */
-export function sinkMetrics(store: () => Store, now: () => number = Date.now, alerts?: () => AlertCounts): SinkMetrics {
+export function sinkMetrics(store: () => Store, now: () => number = Date.now, alerts?: () => AlertCounts, coverage?: () => CoverageCheck | null): SinkMetrics {
   const reader = new PullMetricReader();
   const meter = new MeterProvider({ readers: [reader] }).getMeter("@mark1russell7/otel-sink");
   const rows = meter.createObservableGauge(SINK_METRICS.rows, { description: "The rows of each signal", unit: "{row}" });
@@ -113,6 +121,23 @@ export function sinkMetrics(store: () => Store, now: () => number = Date.now, al
       },
       [alertInstances, alertEvaluations, alertNotifications],
     );
+  if (coverage !== undefined) {
+    const breaks = meter.createObservableGauge(SINK_METRICS.coverageBreaks, { description: "The floors of the coverage that do not hold in the newest check", unit: "{floor}" });
+    const share = meter.createObservableGauge(SINK_METRICS.coverageShare, { description: "The share of the records that carry the key of each floor", unit: "1" });
+    const age = meter.createObservableGauge(SINK_METRICS.coverageAge, { description: "The time from the newest check of the coverage", unit: "s" });
+    const a = COVERAGE_CHECK_ATTRIBUTES;
+    meter.addBatchObservableCallback(
+      (result) => {
+        const check = coverage();
+        if (check === null) return;
+        result.observe(breaks, check.breaks.length);
+        result.observe(age, Math.max(0, (now() - check.atMs) / 1000));
+        for (const { floor, share: measured } of check.readings)
+          if (measured !== null) result.observe(share, measured, { [a.service]: floor.service, [a.signal]: floor.signal, [a.key]: floor.key });
+      },
+      [breaks, share, age],
+    );
+  }
   const shapeRetired = meter.createObservableGauge(SINK_METRICS.shapeRetired, { description: "The retired services that the gate of the shape skips", unit: "{service}" });
   meter.addBatchObservableCallback(
     (result) => {
