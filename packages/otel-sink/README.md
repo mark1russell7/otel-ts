@@ -122,6 +122,7 @@ The search of the traces and the query of the names read the rows of the window 
 
 - **The plans.** A test reads `EXPLAIN QUERY PLAN` of each statement, and it fails when a statement reads each row of a table or of an index.
 - **The query gate.** The workflow `measure-queries.yml` times the two queries with no service filter in fresh processes. It runs on each pull request that changes them. The large store has 500k spans and 1M points over 3 days, and the small store has the newest 8 hours of the same rows. The gate holds the median time of each query on the large store at 300 ms, and the two stores must give the same answer. A growth claim holds the large store against the small store at a margin from the records of 47 runs. Refer to `bench/queries-gate.ts`.
+- **The rungs of the text search.** `GET /api/logs?text=` has no index: it reads each body of the window. The same workflow measures it with 10^4, 10^5 and 10^6 log records in a window of one week. It records the p95 of three searches: a common text, a rare text and a text that no body has. The rungs only report. A rung over 200 ms at p95 is the trigger of an index for a sink with that count of logs in one week. `GET /api/stats` gives the count. `node bench/queries.ts week <folder> <rows>` reads the records of a run and tells if a sink needs the index. Refer to `bench/queries-text.ts`.
 
 ## The metrics of the sink
 
