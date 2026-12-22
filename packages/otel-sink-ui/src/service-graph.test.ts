@@ -1,7 +1,8 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { sampleServiceGraph } from "./sample.ts";
-import { edgePath, errorShareText, GRAPH_BOX, GRAPH_EDGE_LIMIT, GRAPH_MAX_RANGE_MS, graphLayout, graphRangeClipped, rateText, readServiceGraph, serviceGraphParams } from "./service-graph.ts";
+import { edgePath, GRAPH_BOX, graphLayout } from "./service-graph-layout.ts";
+import { errorShareText, GRAPH_EDGE_LIMIT, GRAPH_MAX_RANGE_MS, graphRangeClipped, rateText, readServiceGraph, serviceGraphParams } from "./service-graph.ts";
 
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
 const HOUR = 60 * 60 * 1000;
