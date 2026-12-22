@@ -324,7 +324,7 @@ importers:
         version: 1.0.3(@lezer/lr@1.4.10)
       '@mark1russell7/optional':
         specifier: ^1.7.0
-        version: 1.7.0
+        version: 1.8.0
       '@mark1russell7/otel-ts':
         specifier: workspace:^
         version: link:../..
@@ -433,7 +433,7 @@ importers:
         version: 0.0.13
       '@mark1russell7/optional':
         specifier: ^1.6.0
-        version: 1.7.0
+        version: 1.8.0
       '@mark1russell7/otel-ts':
         specifier: workspace:^
         version: link:../..
@@ -470,7 +470,7 @@ importers:
         version: 0.2.7(@mark1russell7/rigor-generators@0.2.10)(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.2(@opentelemetry/api@1.10.0))(fast-check@4.11.0)
       '@mark1russell7/splay':
         specifier: ^0.2.10
-        version: 0.2.10
+        version: 0.2.12
       '@opentelemetry/context-async-hooks':
         specifier: ^3.1.1
         version: 3.1.2(@opentelemetry/api@1.10.0)
@@ -1353,10 +1353,6 @@ packages:
       async-browser-context:
         optional: true
 
-  '@mark1russell7/optional@1.7.0':
-    resolution: {integrity: sha512-HA4K5DP6Tbdgkz5yNl4aYnLSE5HwLwS1W5u9KV9vo6mzNF570pSs5jf/BaVq4uUl9aPcnzCjB4WKXjJgAjPuGQ==}
-    engines: {node: '>=22.12'}
-
   '@mark1russell7/optional@1.8.0':
     resolution: {integrity: sha512-0Da4pHtDY0l48eC9C8vUMd4ZSEqL7bCmpsIhu1SDLDInuKulgKor8AvsoJUwsF/zd7ccXZeIBHtB8lLNBp82IQ==}
     engines: {node: '>=22.12'}
@@ -1491,8 +1487,8 @@ packages:
       react:
         optional: true
 
-  '@mark1russell7/splay@0.2.10':
-    resolution: {integrity: sha512-2Arx6SW1HI3ezMX+9tmhNzhm8jy21TvMAR08kSfvyTzNz500UWd2tOVAqpM375k7mcjOhLqMxaEfs9CCFd83zw==}
+  '@mark1russell7/splay@0.2.12':
+    resolution: {integrity: sha512-ZdFMkeZqzSHHn9+IqIcNMsIn/KxPxgSlkewlOVsKzO2Iasmqgb/B/rn1dYDhp/0ZlAUIVbWl3X1RcapgpUD1dg==}
     engines: {node: '>=22'}
 
   '@mark1russell7/sqlite@0.9.0':
@@ -5067,7 +5063,7 @@ snapshots:
   '@mark1russell7/collections@0.11.6(zod@4.6.7)':
     dependencies:
       '@mark1russell7/algebra': 0.8.10(zod@4.6.7)
-      '@mark1russell7/optional': 1.7.0
+      '@mark1russell7/optional': 1.8.0
       '@mark1russell7/rigor-statistics': 0.2.44
     transitivePeerDependencies:
       - zod
@@ -5093,8 +5089,6 @@ snapshots:
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
       async-browser-context: 0.3.3(@opentelemetry/api@1.10.0)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(yaml@2.9.1))
-
-  '@mark1russell7/optional@1.7.0': {}
 
   '@mark1russell7/optional@1.8.0': {}
 
@@ -5158,14 +5152,14 @@ snapshots:
   '@mark1russell7/site-pages@0.9.9(@types/react@19.3.3)(react@19.3.1)':
     dependencies:
       '@mark1russell7/files': 0.0.13
-      '@mark1russell7/optional': 1.7.0
+      '@mark1russell7/optional': 1.8.0
       '@mark1russell7/rigor-statistics': 0.2.44
       '@mark1russell7/text': 0.0.40
     optionalDependencies:
       '@types/react': 19.3.3
       react: 19.3.1
 
-  '@mark1russell7/splay@0.2.10':
+  '@mark1russell7/splay@0.2.12':
     dependencies:
       '@mark1russell7/optional': 1.8.0
 
