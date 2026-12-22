@@ -12,7 +12,9 @@
  * (`AlertingConfig`). Without it, the sink has no alert rule and no alerting worker. `SINK_COVERAGE` is the path of a JSON
  * file with the floors of the coverage of the context keys (`CoverageGateConfig`) and the budgets of the series. Without it, the sink checks no floor.
  * `SINK_NOTES` is the path of a JSON file with the writers of the notes (`NoteWritersConfig`): each id with the SHA-256 of its token.
- * Without it, the sink refuses each write of a note.
+ * Without it, the sink refuses each write of a note. `SINK_SILENCES` is the path of a JSON file of the same format with the writers of the
+ * silences (`SilenceWritersConfig`). Without it, the sink refuses each write of a silence. `SINK_ALERT_DELIVERY` names a module whose
+ * default export delivers each notice of an alert (`alertDeliveryOf`). Without it, the sink only records the notices.
  *
  * The run starts the context of otel-ts, so each log and each span of a request has its context. With a value in
  * `OTEL_EXPORTER_OTLP_ENDPOINT`, the run also exports the spans.
@@ -35,7 +37,7 @@ import { fileURLToPath } from "node:url";
 import type { Profile } from "@mark1russell7/service";
 import { nodeHostPorts } from "@mark1russell7/service/host";
 import { createPrinter } from "@mark1russell7/text/print";
-import { PROFILES, alertingOf, coverageGateOf, declare, isOwnEndpoint, noteWritersOf, retentionOf, sloOf, tokenNoteWriter } from "./index.ts";
+import { PROFILES, alertDeliveryOf, alertingOf, coverageGateOf, declare, isOwnEndpoint, noteWritersOf, retentionOf, silenceWritersOf, sloOf, tokenNoteWriter, tokenSilenceWriter } from "./index.ts";
 import { childEntryOf } from "./launch.ts";
 import { SERVICE_USAGE, discoveryHandle, serviceCommand, sinkPortOf } from "./service.ts";
 import { SUPERVISED_ENV, declareSupervisor } from "./supervise.ts";
@@ -88,12 +90,18 @@ async function start(): Promise<void> {
   const notesFile = process.env["SINK_NOTES"];
   const noteWriter = notesFile === undefined || notesFile === "" ? undefined : tokenNoteWriter(noteWritersOf(readFileSync(notesFile, "utf8")));
 
+  const silencesFile = process.env["SINK_SILENCES"];
+  const silenceWriter = silencesFile === undefined || silencesFile === "" ? undefined : tokenSilenceWriter(silenceWritersOf(readFileSync(silencesFile, "utf8")));
+  const delivery = process.env["SINK_ALERT_DELIVERY"];
+  if (delivery !== undefined && delivery !== "" && alerting === undefined) throw new Error("SINK_ALERT_DELIVERY needs the alert rules of SINK_ALERTS.");
+  const onNotification = delivery === undefined || delivery === "" ? undefined : alertDeliveryOf(delivery);
+
   // A bug class: run() resolves when the startup ends. A removal of the file after run() removed it at once.
   // A supervised sink: the supervisor writes the discovery file, and the IPC channel stops the sink.
   const supervised = process.env[SUPERVISED_ENV] === "1";
   const identity = { version: VERSION ?? null, pid: process.pid, startedAt: new Date().toISOString() };
   const discovery = supervised ? undefined : discoveryHandle(api, nodeHostPorts());
-  const svc = declare({ port: api, probePort: port("PROBE_PORT", 9090), profile, path, rules, slos, alerting, coverage, noteWriter, identity, discovery });
+  const svc = declare({ port: api, probePort: port("PROBE_PORT", 9090), profile, path, rules, slos, alerting, onNotification, coverage, noteWriter, silenceWriter, identity, discovery });
   await (supervised ? svc.trigger("ipc-close").trigger("ipc-message", { match: "shutdown", as: "SIGTERM" }) : svc).run();
 }
 

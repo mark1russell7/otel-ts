@@ -4,7 +4,7 @@ import { probeServer } from "@mark1russell7/service/http";
 import { diagnostics } from "@mark1russell7/otel-ts/log";
 import { context, SpanStatusCode, trace, type Context } from "@opentelemetry/api";
 import { alertEngine, type AlertEngine, type AlertEngineOptions, type AlertingConfig, type AlertNotification, type DeliveryContext } from "./alerting.ts";
-import { attachApi, type NoteWriter, type SinkIdentity } from "./api.ts";
+import { attachApi, type NoteWriter, type SilenceWriter, type SinkIdentity } from "./api.ts";
 import { type CoverageCheck, coverageCheck } from "./coverage-check.ts";
 import { coverageGateProblems, type CoverageGateConfig } from "./coverage-floor.ts";
 import { DEFAULT_RETENTION, type RetentionRules } from "./retention.ts";
@@ -13,10 +13,15 @@ import type { TrustBaggage } from "./served.ts";
 import { sloProblems, type Slo } from "./slo.ts";
 import { openStore, type Store } from "./store.ts";
 
-export { annotationApi, annotationRouteOf, annotationWindowOf, attachApi, coverageWindowOf, errorWindowOf, eventWindowOf, flameSpansWindowOf, flameWindowOf, grafana, logqlWindowOf, nameWindowOf, pointWindowOf, promqlWindowOf, receiver, stitchWindowOf, traceqlWindowOf, traceWindowOf, windowOf, ANNOTATION_ROUTES, GRAFANA_ROUTES, MAX_BODY_BYTES, QUERY_ROUTES, RECEIVER_ROUTES, WRITE_ROUTES, type ApiOptions, type NoteAction, type NoteWriter, type SinkIdentity } from "./api.ts";
+export { annotationApi, annotationRouteOf, annotationWindowOf, attachApi, coverageWindowOf, errorWindowOf, eventWindowOf, flameSpansWindowOf, flameWindowOf, grafana, logqlWindowOf, nameWindowOf, pointWindowOf, promqlWindowOf, receiver, silenceApi, silenceRouteOf, stitchWindowOf, traceqlWindowOf, traceWindowOf, windowOf, ANNOTATION_ROUTES, GRAFANA_ROUTES, MAX_BODY_BYTES, QUERY_ROUTES, RECEIVER_ROUTES, SILENCE_ROUTES, WRITE_ROUTES, type ApiOptions, type NoteAction, type NoteWriter, type SilenceAction, type SilenceWriter, type SinkIdentity } from "./api.ts";
 export * from "./annotations.ts";
 export * from "./note-writers.ts";
+export * from "./silence-writers.ts";
+export { type TokenWriterEntry, type TokenWritersConfig } from "./token-writers.ts";
 export * from "./alerting.ts";
+export * from "./alert-delivery.ts";
+export { matchesAll, type LabelMatcher } from "./matchers.ts";
+export * from "./silences.ts";
 export * from "./coverage.ts";
 export * from "./coverage-floor.ts";
 export * from "./cardinality.ts";
@@ -209,6 +214,8 @@ export interface Options {
   readonly identity?: SinkIdentity | undefined;
   /** This hook gives the principal of a write of a note. With no hook, the sink refuses each write of a note with 403. */
   readonly noteWriter?: NoteWriter | undefined;
+  /** This hook gives the principal of a write of a silence. With no hook, the sink refuses each write of a silence with 403. */
+  readonly silenceWriter?: SilenceWriter | undefined;
   /**
    * This function tells if the baggage of a request is trusted, for example after a token check. The default trusts no
    * request: the span of a request joins the trace of its caller, and the sink drops the baggage.
@@ -373,6 +380,7 @@ export const declare = (options: Options): ServiceBuilder => {
     coverage: gate === undefined ? undefined : () => ({ ...gate, last: lastCoverage }),
     identity: options.identity,
     noteWriter: options.noteWriter,
+    silenceWriter: options.silenceWriter,
     trustBaggage: options.trustBaggage,
   });
   const withAlerts = alerting === undefined ? withApi : withApi.worker("alerting", alerting.knobs, alerting);

@@ -21,6 +21,9 @@ The environment gives these values. The value in parentheses is the value withou
 - `SINK_SLO` (no SLO): the path of a JSON file with a list of SLOs. Refer to [SLOs and error budgets](#slos-and-error-budgets).
 - `SINK_COVERAGE` (no floor): the path of a JSON file with the floors of the coverage of the context keys and the budgets of the series of the metrics. Refer to [The floors of the coverage](#the-floors-of-the-coverage).
 - `SINK_NOTES` (no writer): the path of a JSON file with the writers of the notes. Refer to [The writers of the notes](#the-writers-of-the-notes).
+- `SINK_ALERTS` (no alert rule): the path of a JSON file with the alert rules, the contact points, the policy tree and the silences. Refer to [Alert rules](#alert-rules).
+- `SINK_ALERT_DELIVERY` (no delivery): the module that delivers each notice. Refer to [The delivery of the notices](#the-delivery-of-the-notices).
+- `SINK_SILENCES` (no writer): the path of a JSON file with the writers of the silences. Refer to [Silences at run time](#silences-at-run-time).
 - `OTEL_EXPORTER_OTLP_ENDPOINT`: the endpoint of the telemetry of the sink itself. The sink refuses to start when it is its own receiver, because each export then makes a new export.
 
 Point a sender at the sink:
@@ -435,9 +438,9 @@ Each change of a state is a log record with the event name `otel_sink.alert.stat
 
 The policy tree (`NotificationPolicy`) sends the notices of an instance to contact points. A notice goes to the first child whose matchers select the labels of the instance. With `continue`, it also goes to the next children. With no such child, it goes to the contact point of the node. A firing instance sends an `alert`, then an `update` after each `repeatIntervalMs` (4 h by default), and a `cancel` at its end.
 
-A notice has the values of CAP 1.2, in lower case: the message type, the severity of the rule, the urgency, the event and the headline. Each notice is a log record with the event name `otel_sink.alert.notification`, and the option `onNotification` gets it. The sink sends nothing on the network. A delivery service reads the records or gets the notices. A contact point has a kind (for example `ntfy`) and settings with no secret.
+A notice has the values of CAP 1.2, in lower case: the message type, the severity of the rule, the urgency, the event and the headline. Each notice is a log record with the event name `otel_sink.alert.notification`, and the option `onNotification` gets it. A contact point has a kind (for example `ntfy`) and settings with no secret.
 
-A silence stops the notices of the instances that all its matchers select, from `startsMs` to `endsMs`. It does not stop the state history. When a silence ends and the instance still fires, the instance sends its alert.
+A silence stops the notices of the instances that all its matchers select, from `startsMs` to `endsMs`. It does not stop the state history. When a silence ends and the instance still fires, the instance sends its alert. The config gives silences, and a person [adds them at run time](#silences-at-run-time).
 
 The service does not start with a config that has problems, and `alertingProblems` gives those problems.
 
@@ -467,6 +470,46 @@ The restore after a restart reads all the instances, page after page. A failure 
   "silences": []
 }
 ```
+
+### The delivery of the notices
+
+The sink itself sends nothing on the network. A function of the host sends each notice:
+
+- **A program** gives the function in the option `onNotification`. It gets the notice and a context: `contactPoint` (the name, the kind and the settings) and `signal`, which aborts at the time limit.
+- **The command** reads the function from the module of `SINK_ALERT_DELIVERY`: the absolute path of a file, or the name of a package next to the sink. The function is the default export of the module. The sink does not start when the module has no such function.
+- **Another service** reads the events of the name `otel_sink.alert.notification` with `GET /api/events`.
+
+The event of a notice has its result in `otel_sink.alert.delivery`: `sent`, `failed` with the cause in `otel_sink.alert.error`, or `none` when the sink has no function.
+
+```js
+// alert-delivery.mjs
+export default async (notice, { contactPoint, signal }) => {
+  const answer = await fetch(contactPoint.settings.url, { method: "POST", signal, headers: { "content-type": "application/json" }, body: JSON.stringify(notice) });
+  if (!answer.ok) throw new Error(`the contact point answered ${answer.status}`);
+};
+```
+
+### Silences at run time
+
+A person adds a silence with no change of the config and no restart. The next evaluation of the rules reads it.
+
+| Route | What it does |
+| --- | --- |
+| `POST /api/alerts/silences` | A new silence from `matchers`, `startsMs` (the time of the write by default), `endsMs` and `comment`. The answer is the silence with its `id`, `createdBy` and `createdMs`. |
+| `DELETE /api/alerts/silences/<id>` | The end of a silence at the time of the write. The sink keeps its record. |
+
+```sh
+curl -X POST http://127.0.0.1:4318/api/alerts/silences -H "authorization: Bearer $TOKEN" -H "content-type: application/json" \
+  -d '{ "matchers": [{ "label": "service", "op": "=", "value": "api" }], "endsMs": 1800000000000, "comment": "the move of the database" }'
+```
+
+- Each write goes through the request hook `silenceWriter` of the sink options, with the action `add` or `end`. The hook gives the principal of the request, or null. A null gets 403. With no hook, the sink refuses each write of a silence.
+- The command reads its writers from the file of `SINK_SILENCES`. The file has the format of [the writers of the notes](#the-writers-of-the-notes), with the actions `add` and `end`. A program gets the same hook from `tokenSilenceWriter(config)`.
+- A silence has 1 to 32 matchers and a time of 366 days at most. The end is after the time of the write. Another body gets 400 with its `problems`.
+- A sink with no alert rule, or with 1000 silences that did not end, gives 409.
+- A silence of the config has no author, and only a change of the config ends it.
+- `GET /api/alerts` gives the silences of the config and of the store. A silence of the store stays in the answer for 7 days after its end. The sink removes it 30 days after its end.
+- Each write is a span `INSERT silences` or `UPDATE silences`. The span of the request has the action in `otel_sink.silence.action`, the principal in `enduser.id` and the cause of a refusal in `otel_sink.silence.refusal`.
 
 ### Alerts on an error budget
 

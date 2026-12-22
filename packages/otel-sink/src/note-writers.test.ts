@@ -1,11 +1,10 @@
 // The writers of the notes of the command otel-sink: the file of SINK_NOTES, the check of the bearer token, the span of
 // a refusal, and the command itself as a process.
-import { type ChildProcess, spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { startNodeContext } from "@mark1russell7/otel-ts/node/context";
 import { sha256Hex } from "@mark1russell7/rigor-generators";
 import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
@@ -13,7 +12,7 @@ import { embeddedProcess, localDev } from "@mark1russell7/service";
 import { SpanKind } from "@opentelemetry/api";
 import { SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
 import { describe, expect, it } from "vitest";
-import { freePort } from "./fixtures.test-util.ts";
+import { freePort, startCommand, stopCommand } from "./fixtures.test-util.ts";
 import { declare, NOTE_REFUSAL_ATTRIBUTE, noteWritersOf, noteWritersProblems, tokenNoteWriter, type NoteWritersConfig } from "./index.ts";
 
 const ANA = "ana-token-of-the-test";
@@ -100,26 +99,6 @@ describe("the telemetry of a write of a note", () => {
   });
 });
 
-/** This function starts the command `otel-sink` with its files in `folder`, and waits until its API answers. */
-const startCommand = async (folder: string, port: number, env: Readonly<Record<string, string>>): Promise<ChildProcess> => {
-  const child = spawn(process.execPath, [fileURLToPath(new URL("./main.ts", import.meta.url))], {
-    env: { PATH: process.env["PATH"] ?? "", HOME: folder, USERPROFILE: folder, XDG_STATE_HOME: folder, SINK_DB: join(folder, "sink.db"), PORT: String(port), PROBE_PORT: String(await freePort()), ...env },
-    stdio: ["ignore", "ignore", "pipe"],
-  });
-  let text = "";
-  child.stderr?.setEncoding("utf8").on("data", (part: string) => (text += part));
-  for (let i = 0; i < 200 && child.exitCode === null; i++) {
-    const up = await fetch(`http://127.0.0.1:${String(port)}/api/health`).then(
-      (answer) => answer.ok,
-      () => false,
-    );
-    if (up) return child;
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  child.kill("SIGKILL");
-  throw new Error(`the sink did not start: ${text}`);
-};
-
 describe("the command otel-sink with SINK_NOTES", () => {
   it("takes a note of a writer of the file, and refuses the others", { timeout: 60_000 }, async () => {
     const folder = mkdtempSync(join(tmpdir(), "otel-sink-notes-"));
@@ -137,11 +116,7 @@ describe("the command otel-sink with SINK_NOTES", () => {
       const notes = (await (await fetch(`${base}?from=${String(NOW - 1000)}&to=${String(NOW + 1000)}`)).json()) as { text: string; login: string }[];
       expect(notes.map(({ text, login }) => [text, login])).toEqual([["a deploy", "ana"]]);
     } finally {
-      if (child !== undefined && child.exitCode === null) {
-        const ended = new Promise((resolve) => child?.once("exit", resolve));
-        child.kill("SIGTERM");
-        await ended;
-      }
+      if (child !== undefined) await stopCommand(child);
       rmSync(folder, { recursive: true, force: true });
     }
   });

@@ -354,6 +354,8 @@ describe("the events of the charts over HTTP", () => {
   it("refuses a body of another type, a bad note, an event id and a bad window", async () => {
     // A form or a text body would pass a page of another origin with no preflight: the sink refuses it.
     expect((await send("POST", "/api/annotations", JSON.stringify({ time: 1, text: "x" }), "text/plain")).status).toBe(415);
+    // The rest of a large body goes, and the client reads the refusal.
+    expect((await send("POST", "/api/annotations", JSON.stringify({ time: 1, text: "x".repeat(200_000) }))).status).toBe(413);
     const bad = await send("POST", "/api/annotations", { time: -1, text: "" });
     expect(bad.status).toBe(400);
     expect(((await bad.json()) as { message: string }).message).toContain("time must be");

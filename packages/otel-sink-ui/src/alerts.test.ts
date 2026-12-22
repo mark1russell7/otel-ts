@@ -24,7 +24,7 @@ describe("the model of the alerts tab", () => {
       ["calm", "normal", ["normal"]],
     ]);
     expect(record.rules[1]?.condition).toBe("last > 1 for 5 min");
-    expect(record.silences).toEqual([{ id: "work", comment: "", matchers: 'team="core"', startsMs: NOW - 1, endsMs: NOW + 1, active: true }]);
+    expect(record.silences).toEqual([{ id: "work", comment: "", matchers: 'team="core"', startsMs: NOW - 1, endsMs: NOW + 1, active: true, createdBy: undefined }]);
     expect(record.contactPoints).toEqual([{ name: "phone", kind: "ntfy" }]);
     expect(alertCounts(record)).toEqual({ firing: 2, pending: 1, silenced: 1 });
     expect(readAlerts(null)).toEqual({ rules: [], silences: [], contactPoints: [] });
