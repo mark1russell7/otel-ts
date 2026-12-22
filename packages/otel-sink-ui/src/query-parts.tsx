@@ -244,7 +244,7 @@ export const SeriesChart = ({ series, range, theme, width, narrow, name, testId,
   const markColor = useCallback((i: number) => (i < 0 ? c.text : theme.visualization.getColorByName(colorOf(i))), [theme, c.text]);
   const markText = useCallback((mark: ExemplarMark) => {
     const labels = series[mark.series]?.labels;
-    return exemplarText(mark, unit, labels === undefined ? undefined : name(labels), zone);
+    return exemplarText(mark, unit, labels === undefined ? undefined : name(labels), zone, unitValueText);
   }, [series, unit, name, zone]);
   const openMark = useCallback((mark: ExemplarMark) => onExemplar?.(mark.traceId, mark.spanId), [onExemplar]);
   if (series.length === 0) {
