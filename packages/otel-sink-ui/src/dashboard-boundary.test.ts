@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { DashboardQuery, PanelFailure, VariableFailure } from "./dashboard.ts";
 import { DashboardPage } from "./dashboards.tsx";
 import { sampleQuery } from "./sample.ts";
-import { stubLayout } from "../test/dom-stubs.ts";
+import { restoreLayout, stubLayout } from "../test/dom-stubs.ts";
 
 vi.mock("./panels.tsx", async (load) => {
   const real = await load<typeof import("./panels.tsx")>();
@@ -27,10 +27,7 @@ vi.mock("./panels.tsx", async (load) => {
 const NOW = Date.UTC(2026, 11, 5, 15, 0, 0);
 
 beforeAll(() => stubLayout(1280));
-afterAll(() => {
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
+afterAll(restoreLayout);
 
 const until = async <T>(find: () => T | null | undefined | false, what: string): Promise<T> => {
   for (let i = 0; i < 300; i++) {
