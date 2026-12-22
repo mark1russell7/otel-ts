@@ -110,6 +110,9 @@ HoldEnd: dist/store.d.ts#HoldEnd
 Indicator: dist/slo.d.ts#Indicator
 InstanceState: dist/alerting.d.ts#InstanceState
 InstanceView: dist/alerting.d.ts#InstanceView
+JunctionEnd: dist/junctions.d.ts#JunctionEnd
+JunctionState: dist/junctions.d.ts#JunctionState
+JunctionView: dist/junctions.d.ts#JunctionView
 KeyCoverage: dist/coverage.d.ts#KeyCoverage
 type KeyValue: @mark1russell7/otel-ts/otlp#KeyValue (external)
 KindCount: dist/annotations.d.ts#KindCount
@@ -244,6 +247,10 @@ SIGNALS: dist/retention.d.ts#SIGNALS
 SINK_METRICS: dist/metrics.d.ts#SINK_METRICS
 SLOW_BURN: dist/slo.d.ts#SLOW_BURN
 SLO_MEASURES: dist/alerting.d.ts#SLO_MEASURES
+STITCH_MAX_DEPTH: dist/junctions.d.ts#STITCH_MAX_DEPTH
+STITCH_MAX_JUNCTIONS: dist/junctions.d.ts#STITCH_MAX_JUNCTIONS
+STITCH_MAX_SPANS: dist/junctions.d.ts#STITCH_MAX_SPANS
+STITCH_MAX_TRACES: dist/junctions.d.ts#STITCH_MAX_TRACES
 SampleRow: dist/profile-otlp.d.ts#SampleRow
 SampleView: dist/logql.d.ts#SampleView
 type ScopeRow: dist/otlp.d.ts#ScopeRow
@@ -280,6 +287,9 @@ SpanView: dist/query.d.ts#SpanView
 SqlPart: dist/logql.d.ts#SqlPart
 SqlValue: dist/logql.d.ts#SqlValue
 StackRow: dist/profile-otlp.d.ts#StackRow
+StitchWindow: dist/junctions.d.ts#StitchWindow
+StitchedAnswer: dist/junctions.d.ts#StitchedAnswer
+StitchedTrace: dist/junctions.d.ts#StitchedTrace
 Store: dist/store.d.ts#Store
 StoreOptions: dist/store.d.ts#StoreOptions
 TIME_COLUMN: dist/store.d.ts#TIME_COLUMN
@@ -390,6 +400,7 @@ instanceIdOf: dist/alerting.d.ts#instanceIdOf
 instanceLabels: dist/alerting.d.ts#instanceLabels
 isFiring: dist/alerting.d.ts#isFiring
 isOwnEndpoint: dist/index.d.ts#isOwnEndpoint
+junctionQuery: dist/junctions.d.ts#junctionQuery
 labelNameOf: dist/logql.d.ts#labelNameOf
 labelPaths: dist/logql.d.ts#labelPaths
 labelsQuery: dist/query.d.ts#labelsQuery
@@ -459,6 +470,9 @@ sloOf: dist/slo.d.ts#sloOf
 sloProblems: dist/slo.d.ts#sloProblems
 slowest: dist/query.d.ts#slowest
 spanRows: dist/otlp.d.ts#spanRows
+stitchWindowOf: dist/api.d.ts#stitchWindowOf
+stitchWindowProblems: dist/junctions.d.ts#stitchWindowProblems
+stitchedTrace: dist/junctions.d.ts#stitchedTrace
 trace: dist/query.d.ts#trace
 traceFilter: dist/query.d.ts#traceFilter
 tracePage: dist/pages.d.ts#tracePage
@@ -1088,6 +1102,9 @@ export declare const promqlWindowOf: (url: string | undefined, nowMs: number) =>
 ### dist/api.d.ts#receiver
 export declare const receiver: (store: () => Store, onStored?: (rows: Rows) => void) => RequestHandler;
 
+### dist/api.d.ts#stitchWindowOf
+export declare const stitchWindowOf: (url: string | undefined) => StitchWindow;
+
 ### dist/api.d.ts#traceWindowOf
 export declare const traceWindowOf: (url: string | undefined, nowMs: number) => TraceWindow;
 
@@ -1318,6 +1335,68 @@ export declare const defaultAlertError: (error: unknown, failures: number) => vo
 
 ### dist/index.d.ts#isOwnEndpoint
 export declare const isOwnEndpoint: (endpoint: string | undefined, port: number) => boolean;
+
+### dist/junctions.d.ts#JunctionEnd
+export interface JunctionEnd {
+    readonly traceId: string;
+    readonly spanId: string;
+}
+
+### dist/junctions.d.ts#JunctionState
+export type JunctionState = "open" | "repeat" | "closed" | "missing" | "cut";
+
+### dist/junctions.d.ts#JunctionView
+export interface JunctionView {
+    readonly from: JunctionEnd;
+    readonly to: JunctionEnd;
+    readonly shape: "junction" | "link";
+    readonly sides: "forward" | "back" | "both";
+    readonly state: JunctionState;
+}
+
+### dist/junctions.d.ts#STITCH_MAX_DEPTH
+export declare const STITCH_MAX_DEPTH = 8;
+
+### dist/junctions.d.ts#STITCH_MAX_JUNCTIONS
+export declare const STITCH_MAX_JUNCTIONS = 500;
+
+### dist/junctions.d.ts#STITCH_MAX_SPANS
+export declare const STITCH_MAX_SPANS = 5000;
+
+### dist/junctions.d.ts#STITCH_MAX_TRACES
+export declare const STITCH_MAX_TRACES = 50;
+
+### dist/junctions.d.ts#StitchWindow
+export interface StitchWindow {
+    readonly traceId: string;
+    readonly hidden?: readonly string[] | undefined;
+}
+
+### dist/junctions.d.ts#StitchedAnswer
+export interface StitchedAnswer {
+    readonly traces: readonly StitchedTrace[];
+    readonly junctions: readonly JunctionView[];
+    readonly callers: readonly JunctionView[];
+    readonly truncated: boolean;
+}
+
+### dist/junctions.d.ts#StitchedTrace
+export interface StitchedTrace {
+    readonly traceId: string;
+    readonly depth: number;
+    readonly spans: readonly SpanView[];
+    readonly logs: readonly LogView[];
+    readonly truncated: boolean;
+}
+
+### dist/junctions.d.ts#junctionQuery
+export declare const junctionQuery: (traceIds: readonly string[], direction: "callees" | "callers", limit: number) => SqlPart;
+
+### dist/junctions.d.ts#stitchWindowProblems
+export declare const stitchWindowProblems: (window: StitchWindow) => string[];
+
+### dist/junctions.d.ts#stitchedTrace
+export declare const stitchedTrace: (db: DatabaseSync, window: StitchWindow) => StitchedAnswer;
 
 ### dist/links.d.ts#LINKS
 export declare const LINKS: readonly Link[];
@@ -2191,7 +2270,7 @@ export declare const ANNOTATION_ROUTES: readonly ["GET /api/annotations", "POST 
 export declare const GRAFANA_ROUTES: readonly ["GET /loki/api/v1/query_range", "GET /loki/api/v1/query", "GET /loki/api/v1/labels", "GET /loki/api/v1/label/{name}/values", "GET /api/v1/query", "POST /api/v1/query", "GET /api/v1/query_range", "POST /api/v1/query_range", "GET /api/v1/labels", "POST /api/v1/labels", "GET /api/v1/label/{name}/values", "GET /api/v1/series", "POST /api/v1/series", "GET /api/v1/metadata", "GET /api/v1/query_exemplars", "POST /api/v1/query_exemplars", "GET /api/v1/status/buildinfo", "GET /api/echo", "GET /api/status/buildinfo", "GET /api/traces/{id}", "GET /api/v2/traces/{id}", "GET /api/search", "GET /api/search/tags", "GET /api/v2/search/tags", "GET /api/search/tag/{name}/values", "GET /api/v2/search/tag/{name}/values"];
 
 ### dist/routes.d.ts#QUERY_ROUTES
-export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/alerts", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/logs/page", "GET /api/traces/page", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/exemplars", "GET /api/traceql", "GET /api/coverage", "GET /api/coverage/floors", "GET /api/cardinality", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/service-graph", "GET /api/trace-shape/retired", "GET /api/profiles", "GET /api/flame", "GET /api/flame/spans", "GET /api/health", "GET /api/chart-events"];
+export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/trace/stitched", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/alerts", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/logs/page", "GET /api/traces/page", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/exemplars", "GET /api/traceql", "GET /api/coverage", "GET /api/coverage/floors", "GET /api/cardinality", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/service-graph", "GET /api/trace-shape/retired", "GET /api/profiles", "GET /api/flame", "GET /api/flame/spans", "GET /api/health", "GET /api/chart-events"];
 
 ### dist/routes.d.ts#WRITE_ROUTES
 export declare const WRITE_ROUTES: readonly ["POST /api/trace-shape/retired"];
