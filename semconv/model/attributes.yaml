@@ -155,6 +155,27 @@ groups:
         brief: False when a limit of the scan stopped the walk before the end of the window and before the limit of traces.
         examples: [true]
 
+  - id: registry.otel_sink.stitch
+    type: attribute_group
+    display_name: Stitched trace attributes
+    brief: The attributes of the span of the read of a stitched trace of otel-sink.
+    attributes:
+      - id: otel_sink.stitch.traces
+        type: int
+        stability: development
+        brief: The count of the traces in the answer, with the trace of the query.
+        examples: [3]
+      - id: otel_sink.stitch.junctions
+        type: int
+        stability: development
+        brief: The count of the junctions from the traces of the answer.
+        examples: [2]
+      - id: otel_sink.stitch.complete
+        type: boolean
+        stability: development
+        brief: False when a limit of the answer stopped the read before the end of the tree.
+        examples: [true]
+
   - id: registry.otel_sink.alert
     type: attribute_group
     display_name: Alert rule attributes

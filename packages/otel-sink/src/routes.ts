@@ -8,6 +8,7 @@ export const QUERY_ROUTES = [
   "GET /api/errors",
   "GET /api/services",
   "GET /api/trace",
+  "GET /api/trace/stitched",
   "GET /api/events",
   "GET /api/points",
   "GET /api/stats",

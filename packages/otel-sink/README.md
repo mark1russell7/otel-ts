@@ -82,6 +82,7 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/slowest` | The slowest spans of the window, the slowest first |
 | `GET /api/errors` | The spans with the status error and the logs from the severity ERROR (17), the newest first. With `enduser=<person>`, only the records of that person. Refer to [The person of a record](#the-person-of-a-record). |
 | `GET /api/trace?id=<trace id>` | The spans and the logs of one trace, in the order of their times, and `linkedBy`: the spans of other traces with a link into this trace |
+| `GET /api/trace/stitched?id=<trace id>` | One trace with each trace that continues its work: `{ traces, junctions, callers, truncated }`. Refer to [The stitched trace](#the-stitched-trace). |
 | `GET /api/services` | For each service: the count of spans, the count of failed spans, the error rate, the slowest span and the end of the newest span (`lastMs`) |
 | `GET /api/events?name=<name>` | The log records with that event name, the newest first. Refer to [Events](#events). |
 | `GET /api/points?name=<name>` | The metric points with that metric name, the newest first. The name can be a prefix with a last `*`, for example `netdiag.*`. A point of a sum or a gauge has its `value`. A point of a histogram has its sum as `value`, and its `histogram` with the count and the buckets. A point with exemplars also has `exemplars`. |
@@ -556,6 +557,19 @@ curl -X POST http://127.0.0.1:4318/api/trace-shape/retired \
 - **The filters.** With `service`, the graph has only the edges to and from that service. `limit` is the most edges, the most calls first. `truncated` is true when the window has more edges.
 - **The cost.** SQLite counts the calls and the errors of each edge. Thus the memory of a query grows with the edges and the samples, not with the spans of the window.
 - **As a library.** `serviceGraph(db, window, nowMs)` gives the same answer.
+
+## The stitched trace
+
+A junction splits one piece of work into two traces: a stub span in the trace of the caller, and a root span that continues in a new trace. `runInJunction` and `continueJunction` of `@mark1russell7/otel-ts/spans` write it. `GET /api/trace/stitched` puts the traces together again. The traces tab of `@mark1russell7/otel-sink-ui` reads it to expand a stub in place.
+
+- **The traces.** `traces` has the trace of `id` first, then the traces under it by their `depth`. Each one has its `spans` and its `logs`. A trace is in the tree one time, so a loop of junctions ends.
+- **The junctions.** Each junction goes `from` the stub `to` the root. `sides` tells who wrote a link: `forward` from the caller, `back` from the root, or `both`. One side is sufficient, because the store indexes each link in both directions.
+- **Plain links.** A link of a root span to another trace, with no `junction.link`, has the `shape` `link`. Its linked span is the caller. Thus a batch and a job of a queue are in the tree too.
+- **The callers.** `callers` has the junctions into the trace of `id`, so a page can go up.
+- **The states.** `open`: the trace is in the answer. `repeat`: the trace is in the answer under an earlier junction. `closed`: the reader sees no span of the trace. `missing`: the store has no span of the trace. `cut`: a limit stopped the read.
+- **The access rule.** `hidden` is a list of services, as in [TraceQL](#traceql). The answer has no span and no log record of these services. A junction to a trace with only such spans is `closed`, not absent.
+- **The limits.** The answer has at most 50 traces, 8 junctions of depth, 500 junctions and 5000 spans, and each trace has at most 1000 spans. `truncated` is true when a limit stopped the read.
+- **As a library.** `stitchedTrace(db, { traceId, hidden })` gives the same answer. Each read is one span `stitch spans`.
 
 ## Retention
 

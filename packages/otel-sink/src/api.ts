@@ -58,6 +58,7 @@ import {
 } from "./annotations.ts";
 import { grafanaAnswer, grafanaRouteOf, type GrafanaReply } from "./grafana.ts";
 import { serviceGraph, serviceGraphWindowProblems } from "./service-graph.ts";
+import { stitchedTrace, stitchWindowProblems, type StitchWindow } from "./junctions.ts";
 import { traceShape } from "./shape.ts";
 import { shapeRecord } from "./shape-check.ts";
 import { retireShapeService, shapeRetirementProblems, shapeRetirements, type ShapeRetirementInput } from "./shape-retire.ts";
@@ -400,6 +401,18 @@ export const promqlWindowOf = (url: string | undefined, nowMs: number): PromqlWi
   };
 };
 
+/** This function gives the list `hidden` of a query string: services with a comma between two services, one time or more. */
+const hiddenOf = (query: URLSearchParams): string[] => query.getAll("hidden").flatMap((list) => list.split(","));
+
+/**
+ * This function gives the query of a stitched trace: `id` and `hidden` of the query string. `hidden` has the same form
+ * as in `traceqlWindowOf`.
+ */
+export const stitchWindowOf = (url: string | undefined): StitchWindow => {
+  const hidden = hiddenOf(new URL(url ?? "/", "http://sink").searchParams);
+  return { traceId: traceIdOf(url), ...(hidden.length === 0 ? {} : { hidden }) };
+};
+
 /**
  * This function gives the window of a TraceQL query: the window, `query`, `spans` and `hidden` of the query string.
  * `hidden` is a list of services with a comma between two services. A query string can also give `hidden` more than one
@@ -408,7 +421,7 @@ export const promqlWindowOf = (url: string | undefined, nowMs: number): PromqlWi
 export const traceqlWindowOf = (url: string | undefined, nowMs: number): TraceqlWindow => {
   const query = new URL(url ?? "/", "http://sink").searchParams;
   const spans = query.get("spans");
-  const hidden = query.getAll("hidden").flatMap((list) => list.split(","));
+  const hidden = hiddenOf(query);
   return {
     ...windowOf(url, nowMs),
     query: query.get("query") ?? "",
@@ -451,6 +464,7 @@ export const coverageWindowOf = (url: string | undefined, nowMs: number): Covera
 /** This function gives the problems of the parameters of a query route. */
 const problemsOf = (route: (typeof QUERY_ROUTES)[number], url: string | undefined, window: Window, nowMs: number): string[] => {
   if (route === "GET /api/trace") return TRACE_ID.test(traceIdOf(url)) ? [] : ["id must be a trace id of 32 hex digits"];
+  if (route === "GET /api/trace/stitched") return stitchWindowProblems(stitchWindowOf(url));
   if (route === "GET /api/errors") return errorWindowProblems(errorWindowOf(url, nowMs));
   if (route === "GET /api/events") return eventWindowProblems(eventWindowOf(url, nowMs));
   if (route === "GET /api/points") return pointWindowProblems(pointWindowOf(url, nowMs));
@@ -661,6 +675,8 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   http.mount(query("GET /api/errors", (window, req) => errors(store().db, { ...errorWindowOf(req.url, 0), ...window }), now));
   http.mount(query("GET /api/services", (window) => services(store().db, window), now));
   http.mount(query("GET /api/trace", (_window, req) => trace(store().db, traceIdOf(req.url)), now));
+  // A trace with each trace that continues its work: the stubs, the roots and the links between them
+  http.mount(query("GET /api/trace/stitched", (_window, req) => stitchedTrace(store().db, stitchWindowOf(req.url)), now));
   http.mount(query("GET /api/events", (window, req) => events(store().db, { ...eventWindowOf(req.url, 0), ...window }), now));
   http.mount(query("GET /api/points", (window, req) => points(store().db, { ...pointWindowOf(req.url, 0), ...window }), now));
   http.mount(
