@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.19.0
+
+### Minor Changes
+
+- b852702: The metric views remove more attributes of high cardinality. Before, they removed the context keys with `cardinality: "high"` and `client.address`. Now they also remove each name of the new list `HIGH_CARDINALITY_ATTRIBUTES` of the new entry `/metric-keys`: the address and the port of the other side (`client.*`, `source.*`, `network.peer.*`), `url.full`, `url.query`, `user_agent.original` and the data of a person (`user.*`, `enduser.pseudo.id`, `session.previous_id`). `url.path` stays. The new functions `isHighCardinalityKey` and `highCardinalityKeysOf` of `/metric-keys` give the same rule to the gate of a program, so each gate has the list of the views. MINOR before 1.0.0: a point loses attributes that a caller set.
+- b852702: `init()` with tracing, `startNodeTelemetry()` and `startNodeContext()` now throw when an SDK outside otel-ts registered the global tracer provider, context manager or propagator. Before, the start continued, and its stop turned off that SDK. To keep a program that starts over another SDK, start only when `contextOwner()` of `/context` gives `undefined`. A `startNodeTelemetry()` that fails in the SDK now also removes the globals that it set. MINOR: a change of behavior before 1.0.0.
+
+### Patch Changes
+
+- b852702: The new entries `/inspector` and `/inspector-view` show the context of a page. The panel shows the active trace and span, each context key with its value and source, the baggage, and the last spans and log records. A key with no value shows as missing. `mountContextInspector()` adds the panel behind a key press (Alt+Shift+C). `inspectContext()` and `readContext()` give the same facts as data. PATCH before 1.0.0: new entries, no change to an existing entry.
+- b852702: The entry `/node/profile` captures heap profiles. The new option `heap` of `startNodeProfiles()` samples the allocations of each window with the HeapProfiler of `node:inspector` and sends them as OTLP profiles of the type `alloc_space` in `bytes` (or `inuse_space` with `heap: { kind: "inuse" }`). The option `cpu: false` turns off the CPU profiles. `captureHeapProfile()` gives one capture, and `heapProfileToOtlp()` converts a sampling heap profile of V8. The default does not change: with no option `heap`, the collector captures CPU profiles only. PATCH before 1.0.0: a new feature that keeps the old behavior.
+- b852702: The entry `/node/context` loads less code. It does not load `incomingContext()` now, because the start of a service does not read the headers of a call. The entry `/context` exports the same names as before. PATCH: no change of the API.
+- b852702: The sink keeps the exemplars of each metric point, and `GET /api/points` gives them in `exemplars`. It keeps 16 exemplars of each point at most: an even spread of their values, with the smallest and the largest. The link from metrics to traces now has the key `exemplar` and the precision `exact`: `linkTarget` gives the trace of the exemplar with the largest value. A point with no exemplar keeps the link by resource and time, which the new field `fallback` of the link names. The entry `@mark1russell7/otel-ts/otlp` has the new type `OtlpExemplar` and the optional field `exemplars` of a number point and a histogram point.
+  
+  otel-sink: MINOR, because the key of one link changes, and before 1.0.0 a breaking change raises MINOR. otel-ts: PATCH, a new optional type before 1.0.0.
+- 48ebf11: docs: the start contract of the sink. The file `capacity-app.json` at the root of the repository tells a lab how to seed a store and start the sink on it, and the README describes it. The code of the package does not change.
+- b852702: The entry `/spans` has trace junctions, a third shape beside a parent and a link. `runInJunction()` starts a stub span in the trace of the caller and plans the ids of a new root trace. `continueJunction()` starts that root in the callee. The stub has a forward link to the root, and the root has a back link to the stub. The root takes the planned ids in the tracer providers of `init()`, `/node` and `/node/context`. `plannedIdGenerator()` gives them in a tracer provider that a program makes itself. The constants `ATTR_JUNCTION_ROLE` and `ATTR_JUNCTION_LINK` name the attributes of a junction. The sampler of `/node` decides on a new random id for the root of a caller that is not trusted. PATCH: a new feature before 1.0.0.
+
 ## 0.18.0
 
 ### Minor Changes
