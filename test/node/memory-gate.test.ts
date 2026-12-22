@@ -1,10 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gateRecord, gateRecordMargin } from "@mark1russell7/rigor-bench";
 import { describe, expect, it } from "vitest";
-import { engineStamp, jobRounds, limitRuns, marginWarnings, memoryRead, nodeVersions, nodeVersionsText, runName, stampChanges, type LimitMargin } from "../../bench/memory-gate.ts";
+import { engineStamp, jobRounds, limitRuns, marginWarnings, memoryRead, memoryRecordCases, nodeVersions, nodeVersionsText, runName, stampChanges, type LimitMargin } from "../../bench/memory-gate.ts";
 
 const MIB = 1024 * 1024;
 
@@ -89,7 +90,7 @@ describe("the memory gate of /node/context", () => {
       const records = jobs(5).flatMap(({ job, children }) => children.map((child) => JSON.stringify({ record: "child", run: "9.1", job, ...child })));
       writeFileSync(join(folder, "records.jsonl"), records.join("\n"));
       const worst = memoryRead(jobs(5), LIMITS).margins.find((margin) => margin.name === "MEMORY_HEAP_LIMIT")!.worst;
-      const verdict = (heapLimit: number, limitRunNames: string | null = "1 2 3 4 5") =>
+      const verdict = (heapLimit: number, limitRunNames: string | null = "1 2 3 4 5", recordDir?: string) =>
         spawnSync(process.execPath, [fileURLToPath(new URL("../../bench/memory.ts", import.meta.url)), "verdict", folder], {
           encoding: "utf8",
           // No variable of GitHub Actions: else the made-up verdict goes to the summary of the run of the tests
@@ -100,14 +101,22 @@ describe("the memory gate of /node/context", () => {
             MEMORY_HEAP_LIMIT: String(heapLimit),
             MEMORY_HEAP_AA: String(LIMITS.heap.maxDifference),
             MEMORY_ENGINES: "made-up@1",
+            ...(recordDir === undefined ? {} : { GATE_RECORD_DIR: recordDir }),
             ...(limitRunNames === null ? {} : { MEMORY_LIMIT_RUNS: limitRunNames }),
           },
         });
       const thin = verdict(worst + 71);
+      // With no GATE_RECORD_DIR, the verdict writes no record.
+      expect(readdirSync(folder)).toEqual(["records.jsonl"]);
       expect(thin.stderr).toBe("");
       expect(thin.status).toBe(0);
       expect(thin.stdout).toContain("::warning title=Memory gate%3A thin margin::The margin of MEMORY_HEAP_LIMIT is 71 bytes");
       expect(verdict(worst + 72).stdout).not.toContain("thin margin");
+      const kept = verdict(worst + 72, undefined, join(folder, "gates"));
+      expect(kept.status).toBe(0);
+      const [name, ...others] = readdirSync(join(folder, "gates"));
+      expect(others).toEqual([]);
+      expect(JSON.parse(readFileSync(join(folder, "gates", name!), "utf8"))).toMatchObject({ schema: "gate-run/1", gate: "node-context-memory", outcome: "pass", enforced: true });
       // Limits with the runs of fewer than 5 have no read.
       const few = verdict(worst + 72, "1 2 3 4");
       expect(few.status).not.toBe(0);
@@ -130,6 +139,33 @@ describe("the memory gate of /node/context", () => {
   it("blocks when the light entry is beyond the limit", () => {
     const heavy = { ...LIGHT, context: { rss: 12 * MIB, heap: 1 * MIB } };
     expect(memoryRead(jobs(5, heavy), LIMITS).gate?.outcome).toBe("block");
+  });
+
+  it("gives a gate record with the worst job of each case, and with the outcome of the gate", () => {
+    const record = (list: ReturnType<typeof jobs>, mixed = false) => {
+      const read = memoryRead(list, LIMITS);
+      const out = gateRecord({ gate: "memory", at: "2026-12-22T00:00:00Z", cases: memoryRecordCases(read, LIMITS, mixed) });
+      if (!mixed) expect(out.outcome).toBe(read.gate?.outcome);
+      return out;
+    };
+    const pass = record(jobs(5));
+    expect(pass.outcome).toBe("pass");
+    expect(pass.cases).toMatchObject([
+      { case: "context rss", outcome: "within", value: 6 * MIB, limit: 8 * MIB, unit: "bytes" },
+      { case: "context heap", outcome: "within", value: 1 * MIB, limit: 2 * MIB, unit: "bytes" },
+      { case: "node rss", outcome: "within", value: 32 * MIB, unit: "bytes" },
+    ]);
+    // The case `node rss` must be beyond the limit, so it has no limit and gives no margin.
+    expect(pass.cases[2]).not.toHaveProperty("limit");
+    expect(gateRecordMargin(pass)).toBeCloseTo(0.25, 2);
+    // One heavy job of 5 blocks, and the record has the value of this job.
+    const heavy = jobs(1, { ...LIGHT, context: { rss: 12 * MIB, heap: 1 * MIB } });
+    const block = record([...jobs(5).slice(1), ...heavy]);
+    expect(block.outcome).toBe("block");
+    expect(block.cases[0]).toMatchObject({ case: "context rss", outcome: "beyond", value: 12 * MIB });
+    expect(record(jobs(4)).outcome).toBe("no read");
+    expect(record(jobs(5, { ...LIGHT, node: LIGHT.context })).outcome).toBe("no read");
+    expect(record(jobs(5), true).outcome).toBe("no read");
   });
 
   it("stamps each engine with its version and the hash of its lock closure, and names each change of a stamp", () => {

@@ -11,7 +11,7 @@
  *   the range.
  * - With a margin, the read gives the claim "the capture is not slower by more than the margin" of `notSlowerVerdict()`.
  */
-import { caseRatios, notSlowerVerdict, runLimit, type JobRecords, type NotSlowerVerdict, type RunLimit } from "@mark1russell7/rigor-bench";
+import { caseRatios, notSlowerVerdict, runLimit, type GateRecordCase, type JobRecords, type NotSlowerVerdict, type RunLimit } from "@mark1russell7/rigor-bench";
 
 /** The cases of the work. `flat` is one hot function. `deep` is a recursion, so each sample has a deep stack. */
 export const CPU_CASES = ["flat", "deep"] as const;
@@ -58,6 +58,17 @@ export function cpuRead(jobs: readonly JobRecords[], margin: number | undefined)
   }
   const gate = margin === undefined ? undefined : notSlowerVerdict(jobs, { margin });
   return { ratios, derived, gate };
+}
+
+/**
+ * This function gives the cases of the gate record: each case of the claim with the ratio of its worst job and the limit.
+ * A read with no margin has no claim, so it gives no cases.
+ */
+export function cpuRecordCases(read: Pick<CpuRead, "ratios" | "gate">, margin: number): GateRecordCase[] {
+  return (read.gate?.cases ?? []).map((item) => {
+    const ratios = read.ratios.filter((ratio) => ratio.case === item.case).map((ratio) => ratio.ratio);
+    return { case: item.case, outcome: item.outcome, ...(ratios.length === 0 ? {} : { value: Math.max(...ratios) }), limit: Math.exp(margin), unit: "ratio" };
+  });
 }
 
 /** The packages that the children of the gate load: the entry `/node/profile` and the child itself. */

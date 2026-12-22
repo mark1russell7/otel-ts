@@ -1,6 +1,6 @@
-import { firstArm, type JobRecords, type PairedTime } from "@mark1russell7/rigor-bench";
+import { firstArm, gateRecord, gateRecordMargin, type JobRecords, type PairedTime } from "@mark1russell7/rigor-bench";
 import { describe, expect, it } from "vitest";
-import { CPU_CASES, cpuRead } from "../../bench/cpu-gate.ts";
+import { CPU_CASES, cpuRead, cpuRecordCases } from "../../bench/cpu-gate.ts";
 
 const ROUNDS = 48;
 
@@ -47,5 +47,20 @@ describe("cpuRead", () => {
 
     expect(cpuRead(jobs(5, 1.02), margin).gate?.outcome).toBe("pass");
     expect(cpuRead(jobs(5, 1.2), margin).gate?.outcome).toBe("block");
+  });
+
+  it("gives a gate record with the ratio of the worst job of each case, and with the outcome of the gate", () => {
+    const margin = Math.log(1.05);
+    const record = (factor: number) => gateRecord({ gate: "cpu", at: "2026-12-22T00:00:00Z", cases: cpuRecordCases(cpuRead(jobs(5, factor), margin), margin) });
+    const pass = record(1.02);
+    expect(pass.outcome).toBe("pass");
+    expect(pass.cases.map((item) => item.case).sort()).toEqual([...CPU_CASES].sort());
+    for (const item of pass.cases) expect(item).toMatchObject({ outcome: "within", value: expect.closeTo(1.02, 1), limit: expect.closeTo(1.05, 10), unit: "ratio" });
+    expect(gateRecordMargin(pass)).toBeGreaterThan(0);
+    const block = record(1.2);
+    expect(block.outcome).toBe("block");
+    expect(gateRecordMargin(block)).toBeLessThan(0);
+    // A read with no margin has no claim.
+    expect(cpuRecordCases(cpuRead(jobs(5, 1.02), undefined), margin)).toEqual([]);
   });
 });

@@ -11,12 +11,13 @@
  *   `bare`) and `PRUNE_BUDGET_MARGIN` (the arm `budget` against the arm `store`), each a ratio of 1 or more, for example
  *   `1.5`. A ratio of 1 means "not slower". Without them, the time claims only report, and the read prints the margin of
  *   5 jobs or more. The gate of rigor-bench takes no margin below 1, so the read prints 1 for a smaller margin.
+ *   `GATE_RECORD_DIR` is the folder of the gate record. Without it, the read writes no record.
  */
 import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { balancedRounds, gateLine, writeGateLine, writeGateVerdict } from "@mark1russell7/rigor-bench";
+import { balancedRounds, gateLine, gateRecord, gateRunPlace, writeGateLine, writeGateRecord, writeGateVerdict } from "@mark1russell7/rigor-bench";
 import { freshRun } from "@mark1russell7/rigor-bench/fresh";
 import { openDatabase } from "@mark1russell7/sqlite";
 import { createPrinter } from "@mark1russell7/text/print";
@@ -30,6 +31,7 @@ import {
   isPruneArm,
   PRUNE_ARMS,
   PRUNE_CASES,
+  pruneCases,
   pruneRead,
   STOP_LIMIT_MS,
   WAL_LIMIT_BYTES,
@@ -159,10 +161,7 @@ function verdict(folder: string): void {
   }
   out.line(JSON.stringify({ record: "run limit", jobs, derived: read.derived }));
 
-  const cases: { case: string; outcome: string }[] = [
-    { case: "longest stop", outcome: read.stop },
-    { case: "log size", outcome: read.wal },
-  ];
+  const cases = pruneCases(read, margins);
   for (const claim of ["store", "budget"] as const) {
     const gate = read.gates[claim];
     const derived = read.derived[claim];
@@ -174,13 +173,13 @@ function verdict(folder: string): void {
       continue;
     }
     out.line(`${claim}: ${gate.outcome}. ${gate.reason}`);
-    cases.push({ case: `${claim} time`, outcome: gate.outcome === "pass" ? "within" : gate.outcome === "block" ? "beyond" : "cannot decide" });
   }
   const gated = read.stops.filter((stop) => stop.arm === "budget");
   const worst = gated.length === 0 ? undefined : Math.max(...gated.map((stop) => Math.max(stop.longestMs, stop.loopMaxMs)));
   const walWorst = gated.length === 0 || gated.some((stop) => stop.walBytes === undefined) ? undefined : Math.max(...gated.map((stop) => stop.walBytes ?? 0));
   const reason = `the longest stop of the event loop in a prune with a time budget is ${worst?.toFixed(1) ?? "no read"} ms, and the limit is ${STOP_LIMIT_MS} ms. The largest log is ${walWorst === undefined ? "no read" : `${(walWorst / 2 ** 20).toFixed(1)} MiB`}, and the limit is ${WAL_LIMIT_BYTES / 2 ** 20} MiB, over ${jobs} jobs`;
   writeGateLine(gateLine(cases, { title: "otel-sink prune", enforced: true, reason }));
+  writeGateRecord(gateRecord({ gate: "otel-sink-prune", title: "otel-sink prune", enforced: true, at: new Date(), ...gateRunPlace(process.env), cases }));
   const blocked = cases.some((item) => item.outcome === "beyond");
   const noRead = cases.some((item) => item.outcome === "no read" || item.outcome === "cannot decide");
   writeGateVerdict(blocked ? "block" : noRead ? "no read" : "pass");

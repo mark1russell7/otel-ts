@@ -11,15 +11,16 @@
  *   A margin below one heap mode gives a warning.
  *   `MEMORY_ENGINES` is the stamp of the engines that the limits came from, with `node@<version>`. A run on other engines
  *   names each change. A run whose jobs had two versions of Node.js has no read.
+ *   `GATE_RECORD_DIR` is the folder of the gate record. Without it, the read writes no record.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { gateLine, writeGateLine, writeGateVerdict } from "@mark1russell7/rigor-bench";
+import { gateLine, gateRecord, gateRunPlace, writeGateLine, writeGateRecord, writeGateVerdict } from "@mark1russell7/rigor-bench";
 import { lockClosure } from "@mark1russell7/rigor-bench/code-stamp";
 import { freshArms } from "@mark1russell7/rigor-bench/fresh";
 import { createPrinter } from "@mark1russell7/text/print";
-import { ARMS, ENGINES, MIN_RUNS, engineStamp, limitRuns, marginWarnings, memoryRead, nodeVersions, nodeVersionsText, runName, stampChanges, type JobNode, type MemoryChild, type MemoryJob, type MemoryLimits } from "./memory-gate.ts";
+import { ARMS, ENGINES, MIN_RUNS, engineStamp, limitRuns, marginWarnings, memoryRead, memoryRecordCases, nodeVersions, nodeVersionsText, runName, stampChanges, type JobNode, type MemoryChild, type MemoryJob, type MemoryLimits } from "./memory-gate.ts";
 
 const CHILD = fileURLToPath(new URL("./memory-child.ts", import.meta.url));
 const LOCK = fileURLToPath(new URL("../pnpm-lock.yaml", import.meta.url));
@@ -160,6 +161,7 @@ function verdict(folder: string): void {
   const cases = [{ case: "context memory", outcome: outcome === "pass" ? "within" : outcome === "block" ? "beyond" : "cannot decide" }];
   writeGateLine(gateLine(cases, { title: "node/context memory", enforced: true, reason: `the entry adds at most ${(limits.rss.limit / MIB).toFixed(1)} MiB of resident memory, over ${jobs.size} jobs` }));
   writeGateVerdict(outcome);
+  writeGateRecord(gateRecord({ gate: "node-context-memory", title: "node/context memory", enforced: true, at: new Date(), ...gateRunPlace(process.env), cases: memoryRecordCases(read, limits, mixed !== undefined) }));
   out.line(`gate: ${outcome}. ${read.gate.reason}${mixed === undefined ? "" : " But the jobs ran on more than one version of Node.js."}`);
   if (mixed !== undefined)
     out.line(`::error title=Memory gate%3A two versions of Node.js::The jobs ran on more than one version of Node.js: ${mixed}. The heap moves with the version, so this read compares two engines. Set one exact node-version in measure-memory.yml.`);
