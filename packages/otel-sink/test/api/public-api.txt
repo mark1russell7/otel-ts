@@ -205,6 +205,8 @@ ROW_OVERHEAD: dist/store.d.ts#ROW_OVERHEAD
 RangeFunction: dist/logql.d.ts#RangeFunction
 RecordOf: dist/links.d.ts#RecordOf
 Reducer: dist/alerting.d.ts#Reducer
+ReportedShare: dist/slo.d.ts#ReportedShare
+ReportedView: dist/slo.d.ts#ReportedView
 type ResourceRow: dist/otlp.d.ts#ResourceRow
 ResourceView: dist/query.d.ts#ResourceView
 RetentionRules: dist/retention.d.ts#RetentionRules
@@ -226,6 +228,7 @@ SHAPE_RECORD_RUNS: dist/shape-check.d.ts#SHAPE_RECORD_RUNS
 SIGNALS: dist/retention.d.ts#SIGNALS
 SINK_METRICS: dist/metrics.d.ts#SINK_METRICS
 SLOW_BURN: dist/slo.d.ts#SLOW_BURN
+SLO_MEASURES: dist/alerting.d.ts#SLO_MEASURES
 SampleRow: dist/profile-otlp.d.ts#SampleRow
 SampleView: dist/logql.d.ts#SampleView
 type ScopeRow: dist/otlp.d.ts#ScopeRow
@@ -250,6 +253,7 @@ Silence: dist/alerting.d.ts#Silence
 type SinkIdentity: dist/api.d.ts#SinkIdentity
 SinkMetrics: dist/metrics.d.ts#SinkMetrics
 Slo: dist/slo.d.ts#Slo
+SloMeasure: dist/alerting.d.ts#SloMeasure
 SpanEventView: dist/query.d.ts#SpanEventView
 SpanIndicator: dist/slo.d.ts#SpanIndicator
 type SpanLinkRow: dist/otlp.d.ts#SpanLinkRow
@@ -523,6 +527,7 @@ export interface AlertEngineOptions {
     readonly tickBudgetMs?: number | undefined;
     readonly deliveryTimeoutMs?: number | undefined;
     readonly elapsed?: (() => number) | undefined;
+    readonly slos?: readonly Slo[] | undefined;
 }
 
 ### dist/alerting.d.ts#AlertNotification
@@ -541,7 +546,7 @@ export interface AlertNotification {
 
 ### dist/alerting.d.ts#AlertQuery
 export interface AlertQuery {
-    readonly language: "promql" | "logql";
+    readonly language: "promql" | "logql" | "slo";
     readonly text: string;
     readonly rangeMs?: number | undefined;
     readonly stepMs?: number | undefined;
@@ -730,6 +735,9 @@ export interface RuleView {
     readonly instances: readonly InstanceView[];
 }
 
+### dist/alerting.d.ts#SLO_MEASURES
+export declare const SLO_MEASURES: readonly ["burn.fast", "burn.slow", "spent", "difference"];
+
 ### dist/alerting.d.ts#Silence
 export interface Silence {
     readonly id: string;
@@ -738,6 +746,9 @@ export interface Silence {
     readonly endsMs: number;
     readonly comment?: string | undefined;
 }
+
+### dist/alerting.d.ts#SloMeasure
+export type SloMeasure = (typeof SLO_MEASURES)[number];
 
 ### dist/alerting.d.ts#TickResult
 export interface TickResult {
@@ -753,7 +764,7 @@ export declare const alertEngine: (config: AlertingConfig, store: () => AlertSto
 export declare const alertingOf: (json: string) => AlertingConfig;
 
 ### dist/alerting.d.ts#alertingProblems
-export declare const alertingProblems: (config: AlertingConfig) => string[];
+export declare const alertingProblems: (config: AlertingConfig, slos?: readonly Slo[]) => string[];
 
 ### dist/alerting.d.ts#breaches
 export declare const breaches: (value: number, condition: AlertRule["condition"]) => boolean;
@@ -788,7 +799,7 @@ export declare const routesOf: (labels: {
 }, policy: NotificationPolicy | undefined) => RouteTarget[];
 
 ### dist/alerting.d.ts#ruleSeries
-export declare const ruleSeries: (db: DatabaseSync, rule: AlertRule, nowMs: number) => readonly SeriesView[];
+export declare const ruleSeries: (db: DatabaseSync, rule: AlertRule, nowMs: number, slos?: readonly Slo[]) => readonly SeriesView[];
 
 ### dist/alerting.d.ts#silencesOf
 export declare const silencesOf: (labels: {
@@ -2366,6 +2377,7 @@ export interface BudgetView {
     };
     readonly fastBurn: boolean;
     readonly slowBurn: boolean;
+    readonly reported?: ReportedView | null;
 }
 
 ### dist/slo.d.ts#FAST_BURN
@@ -2401,6 +2413,24 @@ export interface Measure {
     readonly total: number;
 }
 
+### dist/slo.d.ts#ReportedShare
+export interface ReportedShare {
+    readonly event: string;
+    readonly where: readonly {
+        readonly key: string;
+        readonly value: string;
+    }[];
+    readonly share: string;
+}
+
+### dist/slo.d.ts#ReportedView
+export interface ReportedView {
+    readonly timeMs: number;
+    readonly share: number;
+    readonly good: number | null;
+    readonly difference: number | null;
+}
+
 ### dist/slo.d.ts#SLOW_BURN
 export declare const SLOW_BURN = 6;
 
@@ -2411,6 +2441,7 @@ export interface Slo {
     readonly objective: number;
     readonly windowMs: number;
     readonly indicator: Indicator;
+    readonly reported?: ReportedShare | undefined;
 }
 
 ### dist/slo.d.ts#SpanIndicator

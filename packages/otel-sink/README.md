@@ -331,7 +331,20 @@ A service level objective (SLO) is data (`Slo`): an `id`, a `service`, an `objec
 - **A fast burn** (`fastBurn`) is a burn rate of 14.4 or more on the 1 h window and on the 5 min window.
 - **A slow burn** (`slowBurn`) is a burn rate of 6 or more on the 6 h window and on the 30 min window.
 
-`sloCrossings(state, budgets, timeMs)` turns the answers of `GET /api/slo` into crossings, one tick at a time. An alert starts when the burn rates of both of its windows are at the threshold or above. It stops when one of them is below the threshold times `1 - hysteresis` (default 0.1), so a burn rate near the threshold gives no train of crossings. The same answer two times gives no second crossing. Each crossing carries its evidence: the query (the SLO and the alert), the direction, the value, the threshold, the burn rate of each window and the objective. A reader with a loop keeps the `state` between ticks, and writes each crossing as one event. The sink does not run this loop and writes no event.
+`sloCrossings(state, budgets, timeMs)` turns the answers of `GET /api/slo` into crossings, one tick at a time. An alert starts when the burn rates of both of its windows are at the threshold or above. It stops when one of them is below the threshold times `1 - hysteresis` (default 0.1), so a burn rate near the threshold gives no train of crossings. The same answer two times gives no second crossing. Each crossing carries its evidence: the query (the SLO and the alert), the direction, the value, the threshold, the burn rate of each window and the objective. A reader with a loop keeps the `state` between ticks, and writes each crossing as one event. The sink does not run this function. Its own loop is an [alert rule](#alert-rules) with the language `slo`.
+
+A service can also report its own share. Give the SLO the field `reported`: the `event` of the reports, the attributes that select them (`where`) and the attribute of the good `share`. The answer then has `reported`: the newest report in the window, and the share that the sink measures for the window that ends at the time of the report. The field `difference` is the absolute difference of the two shares. A large difference shows an error in one of the two calculations, for example a lost flip. The start of that window is older than the window of the budget. Thus keep the flips longer than the window, by the time between two reports.
+
+```json
+"reported": {
+  "event": "alerts.uptime.window",
+  "where": [
+    { "key": "alerts.check", "value": "joint" },
+    { "key": "alerts.uptime.window", "value": "7d" }
+  ],
+  "share": "alerts.uptime.share"
+}
+```
 
 The window of an SLO must fit in the age of its records in the store. For flips, add an event rule that keeps them for the window. The service does not start with an SLO that has problems, and `sloProblems` gives those problems. The file of `SINK_SLO` gives the list as JSON:
 
@@ -356,7 +369,7 @@ The window of an SLO must fit in the age of its records in the store. For flips,
 
 An alert rule is data (`AlertRule`): a saved query of the sink with a threshold. The file of `SINK_ALERTS` gives the rules, the contact points, the policy tree and the silences as JSON (`AlertingConfig`). The worker `alerting` evaluates each rule each minute (`alertEverySeconds`).
 
-- **The query.** A PromQL query, or a LogQL metric query. Each evaluation reads the window `rangeMs` (5 min by default) up to the time of the evaluation, with the step `stepMs` (1 min by default).
+- **The query.** A PromQL query, a LogQL metric query, or a measure of the SLOs. Each evaluation of PromQL or LogQL reads the window `rangeMs` (5 min by default) up to the time of the evaluation, with the step `stepMs` (1 min by default).
 - **The reducer.** `reduce` gives one value for each series: `last` (the default), `min`, `max`, `mean`, `sum` or `count`.
 - **The condition.** `condition` compares the value with a threshold: `>`, `>=`, `<`, `<=`, `==` or `!=`.
 - **The pending time.** `pendingMs` is the time that the condition must hold before the instance fires. `keepFiringMs` keeps an instance firing after the condition stops.
@@ -401,6 +414,52 @@ The restore after a restart reads all the instances, page after page. A failure 
   "silences": []
 }
 ```
+
+### Alerts on an error budget
+
+A rule with the language `slo` reads the [error budgets](#slos-and-error-budgets) of the SLOs of the sink. Each SLO with a value is one instance, with the labels `slo` and `service`. The text of the query is one measure:
+
+- `burn.fast`: the smaller burn rate of the 1 h window and the 5 min window. The threshold of a fast burn is 14.4.
+- `burn.slow`: the smaller burn rate of the 6 h window and the 30 min window. The threshold of a slow burn is 6.
+- `spent`: the share of the error budget that the window spent. A value above 1 is a broken SLO.
+- `difference`: the difference between the share of the sink and the share that the service reports.
+
+An SLO with no measure gives no series. The rule does not use `rangeMs` and `stepMs`. The service does not start with a rule for an unknown measure, or with a rule and no SLO. These rules give an alert for a fast burn and for a slow burn, and a gate on the reported share:
+
+```json
+[
+  {
+    "id": "slo-fast-burn",
+    "title": "An error budget burns fast",
+    "query": { "language": "slo", "text": "burn.fast" },
+    "condition": { "op": ">=", "threshold": 14.4 },
+    "pendingMs": 0,
+    "keepFiringMs": 300000,
+    "noData": "keep",
+    "severity": "severe"
+  },
+  {
+    "id": "slo-slow-burn",
+    "title": "An error budget burns slowly",
+    "query": { "language": "slo", "text": "burn.slow" },
+    "condition": { "op": ">=", "threshold": 6 },
+    "pendingMs": 0,
+    "keepFiringMs": 1800000,
+    "noData": "keep"
+  },
+  {
+    "id": "slo-reported-share",
+    "title": "The reported share is not the measured share",
+    "query": { "language": "slo", "text": "difference" },
+    "condition": { "op": ">", "threshold": 0.0005 },
+    "pendingMs": 900000,
+    "noData": "normal",
+    "severity": "minor"
+  }
+]
+```
+
+### The telemetry of the rules
 
 The metrics of the sink give `otel_sink.alert.instances` by state, `otel_sink.alert.evaluations` by outcome (`ok`, `error`, `timeout` and `skipped`) and `otel_sink.alert.notifications` by operation. Each evaluation of a rule is one span `otel_sink.alert.evaluate`.
 
@@ -574,7 +633,7 @@ The retention rules are data (`RetentionRules`). Each signal has a maximum age a
 - **The checkpoints.** A worker thread copies the write-ahead log into the file (`startCheckpointWorker` of `@mark1russell7/sqlite`), and no commit does a checkpoint. Before, the commit that filled 1000 pages of the log copied the log and synced the file on the event loop. That one step stopped the intake for up to 450 ms in CI. The option `checkpoints` of `openStore` and of the sink selects the place: `worker` (the default of the sink) or `commit` (the default of `openStore`). When the worker does not start or ends, the commits do the checkpoints again. `Store.checkpointStats()` gives the place, the notes of the worker and the holds.
 - **The step of a prune.** A copy of the worker syncs the log and the file. In CI, a delete statement that ran in that time stopped the event loop for up to 287 ms. Thus the retention worker does each prune as a step (`Store.pruneStep()`). The prune runs in a pause of the worker of checkpoints, so no copy and no sync share the disk with a delete. Then each prune with work left holds (`Store.holdForCheckpoints()`). The hold asks the worker for a round, until the log has `HOLD_PAGES` (64) pages or fewer that wait for a copy. A hold ends after `HOLD_MAX_MS` (1 s) at most. Then a slow worker does not stop the retention. The log then starts again at its first page before each prune.
 - **The start of the log.** After a full copy, the next write starts the log again. SQLite then syncs the header of the log on the thread of that write, also in a pause of the worker. Thus each step does a small write first, and then the event loop turns. The sync still stops the event loop for its own time, but it adds to no prune. It is also no part of the measured cost of a row. Before, a sync of 60 ms held each prune at 16 rows. `Store.pruneStats()` gives the longest start as `longestLogStartMs`.
-- **The prune gate.** The workflow `measure-prune.yml` prunes 100k spans in fresh processes on each pull request that changes the store. It gives the cost of each part of the delete of one span row. The parts are the triggers of the size, the links and the references, and the indexes of the spans. Its gate holds the longest stop of the event loop by a prune of the worker at 100 ms, with the steps of the retention worker. A second gate holds the write-ahead log after the prunes at 20 MiB. A time gate holds the prune of the store at 12.3 times the bare table. A second time gate holds the budget prune at 1.04 times the full prune. The arm `budget-no-pause` does the same prunes with no pause, and its timer starts a round each 100 ms. The arm `budget-commit` does them with the checkpoints at a commit. These two arms only report. Refer to `bench/prune-gate.ts`.
+- **The prune gate.** The workflow `measure-prune.yml` prunes 100k spans in fresh processes on each pull request that changes the store. It gives the cost of each part of the delete of one span row. The parts are the triggers of the size, the links and the references, and the indexes of the spans. The arm `blob-ids` keeps the ids as bytes, and its pair gives the cost of ids as text. Its gate holds the longest stop of the event loop by a prune of the worker at 100 ms, with the steps of the retention worker. A second gate holds the write-ahead log after the prunes at 20 MiB. A time gate holds the prune of the store at 12.3 times the bare table. A second time gate holds the budget prune at 1.04 times the full prune. The arm `budget-no-pause` does the same prunes with no pause, and its timer starts a round each 100 ms. The arm `budget-commit` does them with the checkpoints at a commit. These two arms only report. Refer to `bench/prune-gate.ts`.
 - **The event rules.** The field `events` is a list of rules, each with a `pattern`, a maximum age and a maximum size. The sink keeps the events of a rule apart from the logs, with the age and the size of the rule. Thus a rare event, for example a change of state, can stay 30 days while the logs stay 3 days. An exact name has priority over a prefix, and a longer prefix has priority over a shorter one. The sizes of the event rules count toward the hard limit.
 - **A change of the rules.** At each start, the sink moves each event to the rule that it matches, or to the logs when no rule matches it. A prune starts at the rule where the last prune stopped, so each rule gets its turn.
 

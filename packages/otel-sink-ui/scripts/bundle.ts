@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
+import { createPrinter } from "@mark1russell7/text/print";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const shims = join(root, "scripts", "shims");
@@ -65,11 +66,12 @@ await build({
   plugins: [trim],
 });
 
+const print = createPrinter({ out: process.stdout, err: process.stderr });
 const js = readFileSync(join(out, "otel-sink-ui.js"));
 const gzip = gzipSync(js, { level: 9 }).length;
-console.log(`otel-sink-ui.js: ${(js.length / 1e6).toFixed(2)} MB, gzip ${(gzip / 1e6).toFixed(2)} MB (limit ${(GZIP_LIMIT / 1e6).toFixed(2)} MB)`);
+print.line(`otel-sink-ui.js: ${(js.length / 1e6).toFixed(2)} MB, gzip ${(gzip / 1e6).toFixed(2)} MB (limit ${(GZIP_LIMIT / 1e6).toFixed(2)} MB)`);
 if (gzip > GZIP_LIMIT) {
-  console.error("The bundle is above its gzip size limit.");
+  print.error("The bundle is above its gzip size limit.");
   process.exitCode = 1;
 }
 

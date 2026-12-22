@@ -254,7 +254,7 @@ export const declare = (options: Options): ServiceBuilder => {
   // The alert rules, on a loop. Each iteration evaluates each rule once, writes each change of a state and each notice to
   // the store as events, and gives each notice to `onNotification`. A throw is a failure, and the loop waits its backoff.
   const alerts: AlertEngine | undefined =
-    options.alerting === undefined ? undefined : alertEngine(options.alerting, store, { ...options.alertLimits, onNotification: options.onNotification });
+    options.alerting === undefined ? undefined : alertEngine(options.alerting, store, { ...options.alertLimits, onNotification: options.onNotification, slos: options.slos });
   // The context of the span of each failed tick, by its error. Thus the error log of the failure has the trace of the tick.
   const failedIn = new WeakMap<object, Context>();
   const onAlertError = options.onAlertError ?? defaultAlertError;

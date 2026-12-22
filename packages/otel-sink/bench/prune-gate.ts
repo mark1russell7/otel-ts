@@ -5,7 +5,8 @@
  * Each job of CI runs the arms of `freshRun` of rigor-bench (`bench/prune.ts`) in the order `arms`. Each arm of each
  * round is a fresh child (`bench/prune-child.ts`) on a fresh copy of a fixture file. The base arm `bare` has no delete
  * trigger and no index of the spans but the index on the time. Each other arm takes away one part of the delete of a
- * span row, or keeps all of them. Thus the difference of the times of two arms in one round is the cost of one part.
+ * span row, changes the form of the ids (`blob-ids`), or keeps all of them. Thus the difference of the times of two
+ * arms in one round is the cost of one part.
  *
  * - The cost of a part is the median over the rounds of a job of (time of `store` - time of the arm) / rows. The
  *   times are of the deletes, without the free of the pages. The read gives it for each job and the median of the jobs.
@@ -95,6 +96,8 @@ export const BUDGET_BATCHES = 20;
 export interface PruneArm {
   readonly triggers: readonly string[];
   readonly indexes: readonly string[];
+  /** The form of the trace ids and the span ids in its fixture: `text` (hex digits, as the store writes them) by default */
+  readonly ids?: "text" | "blob";
   /** The page cache of the connection in KiB, or the default of SQLite (2 MiB) */
   readonly cacheKib?: number;
   /** The place of the checkpoints of the write-ahead log (the option `checkpoints` of `openStore`): `commit` by default */
@@ -129,6 +132,13 @@ export const PRUNE_ARMS = {
   store: { triggers: [], indexes: [], mode: "full" },
   "no-size": { triggers: ["spans_delete"], indexes: [], mode: "full", part: "the trigger of the size" },
   "no-links": { triggers: ["spans_links"], indexes: [], mode: "full", part: "the trigger of the links" },
+  // The part is mostly the delete of the links of 10 % of the spans, not the search for links of the other spans. Run
+  // 51029900922 also had a column that marks the spans with links, so the trigger ran only for them. Its gain was 0.20 us
+  // for a row, and 0.00 and 0.01 us in 2 of the 5 jobs. The A/A noise was 0.06 us, so the store has no such column.
+  // The ids as 16 and 8 bytes, not as 32 and 16 hex digits: the rows and the index spans_trace are smaller. The store
+  // does not write this form. The arm gives the gain of a change of the form. In run 51029900922, the gain was 3.11 us
+  // of the 13.73 us of a row, and 2.26 to 7.24 us in the 5 jobs.
+  "blob-ids": { triggers: [], indexes: [], ids: "blob", mode: "full", part: "the ids as text, not as bytes" },
   "no-refs": { triggers: ["spans_resource_delete", "spans_scope_delete"], indexes: [], mode: "full", part: "the triggers of the references" },
   // The trigger of the links finds the other copies of a span by the index spans_trace. Without the index, each span
   // with links scans the table. Thus this arm also drops the trigger of the links, and its pair is the arm `no-links`.
@@ -161,8 +171,24 @@ export const isPruneArm = (id: string): id is PruneArmId => Object.hasOwn(PRUNE_
 /** This function gives the name of the fixture file of an arm. The arms that drop nothing share the fixture `store`. */
 export const fixtureOf = (id: PruneArmId): string => {
   const arm: PruneArm = PRUNE_ARMS[id];
-  return arm.triggers.length + arm.indexes.length === 0 ? "store" : id;
+  return arm.triggers.length + arm.indexes.length === 0 && arm.ids !== "blob" ? "store" : id;
 };
+
+/** This function gives the bytes of an id in hex. Their type is a text, because the type of a row has text ids. */
+const bytesOf = (hex: string): string => Buffer.from(hex, "hex") as unknown as string;
+
+/**
+ * This function gives a span with its ids as bytes, for the fixture of the arm `blob-ids`. SQLite keeps a blob as it is
+ * in a column of text, so the insert of the store writes the row with no other change. The type of a row has text ids:
+ * only the bench writes this form.
+ */
+export const blobIds = (span: SpanRow): SpanRow => ({
+  ...span,
+  traceId: bytesOf(span.traceId),
+  spanId: bytesOf(span.spanId),
+  parentId: span.parentId === null ? null : bytesOf(span.parentId),
+  links: span.links?.map((link) => ({ ...link, traceId: bytesOf(link.traceId), spanId: bytesOf(link.spanId) })),
+});
 
 /** The record of one child in `records.jsonl` */
 export interface ChildRecord {
