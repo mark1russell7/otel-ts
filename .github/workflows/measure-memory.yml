@@ -7,12 +7,12 @@
 # the limit of the resident set. Else the gate cannot tell the two entries apart, and it has no read. Each limit is the
 # worst of the jobs of 5 runs or more plus their spread, never of one run. A margin below one heap mode (72 bytes)
 # between a limit and the worst job of a run gives a warning.
-# The job changes gives the match, and the job Measure memory OK gives the result.
+# On a pull request, the job Measure memory OK of gates.yml gives the result.
 name: Measure memory
 
 on:
-  # Each pull request starts the workflow. The job changes skips the measure when no file of the gate changes.
-  pull_request:
+  # gates.yml calls this workflow on a pull request that changes an input of the measure.
+  workflow_call:
   # A person starts a run with more rounds: gh workflow run measure-memory.yml -f rounds=20
   workflow_dispatch:
     inputs:
@@ -24,35 +24,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: measure-memory-${{ github.ref }}
-  cancel-in-progress: true
+  group: measure-memory-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
     shell: bash
 
 jobs:
-  changes:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      pull-requests: read
-    outputs:
-      match: ${{ steps.changes.outputs.match }}
-    steps:
-      - id: changes
-        uses: mark1russell7/template/.github/actions/changes@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
-        with:
-          paths: |
-            src/**
-            bench/**
-            package.json
-            pnpm-lock.yaml
-            .github/workflows/measure-memory.yml
-
   measure:
-    needs: changes
-    if: needs.changes.outputs.match == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -90,8 +70,7 @@ jobs:
           retention-days: 90
 
   verdict:
-    needs: [changes, measure]
-    if: needs.changes.outputs.match == 'true'
+    needs: measure
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -178,18 +157,3 @@ jobs:
             @opentelemetry/semantic-conventions@1.45.0#fcc68d2f9ea5
             node@26.13.1
         run: node bench/memory.ts verdict "$GITHUB_WORKSPACE/memory"
-
-  measure-ok:
-    name: Measure memory OK
-    if: ${{ !cancelled() }}
-    needs: [changes, measure, verdict]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions: {}
-    steps:
-      - uses: mark1russell7/template/.github/actions/gate-summary@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
-        with:
-          needs: ${{ toJSON(needs) }}
-
-          # The kind of the gate for the readers of the gates: a limit of the memory of rigor-bench is a speed gate.
-          gate: speed

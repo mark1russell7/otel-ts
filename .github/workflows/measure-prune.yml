@@ -8,12 +8,12 @@
 # references, the indexes of the spans and the page cache. The gate: no prune of the arm budget (the loop of the
 # retention worker, 50 ms for each prune) stops the event loop for more than 100 ms, and no child of it leaves a log of
 # more than 20 MiB. Two time claims also have a margin from 5 runs: store against bare, and budget against store.
-# The job changes gives the match, and the job Measure Prune OK gives the result.
+# On a pull request, the job Measure Prune OK of gates.yml gives the result.
 name: Measure Prune
 
 on:
-  # Each pull request starts the workflow. The job changes skips the measure when no file of the gate changes.
-  pull_request:
+  # gates.yml calls this workflow on a pull request that changes an input of the measure.
+  workflow_call:
   # A person starts a run with more rounds: gh workflow run measure-prune.yml -f rounds=48
   workflow_dispatch:
     inputs:
@@ -25,36 +25,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: measure-prune-${{ github.ref }}
-  cancel-in-progress: true
+  group: measure-prune-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
     shell: bash
 
 jobs:
-  changes:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      pull-requests: read
-    outputs:
-      match: ${{ steps.changes.outputs.match }}
-    steps:
-      - id: changes
-        uses: mark1russell7/template/.github/actions/changes@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
-        with:
-          paths: |
-            packages/otel-sink/src/store.ts
-            packages/otel-sink/package.json
-            packages/otel-sink/bench/prune*.ts
-            packages/otel-sink/bench/fixture.ts
-            pnpm-lock.yaml
-            .github/workflows/measure-prune.yml
-
   measure:
-    needs: changes
-    if: needs.changes.outputs.match == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -93,8 +72,7 @@ jobs:
           retention-days: 90
 
   verdict:
-    needs: [changes, measure]
-    if: needs.changes.outputs.match == 'true'
+    needs: measure
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -123,18 +101,3 @@ jobs:
           PRUNE_STORE_MARGIN: "12.3357"
           PRUNE_BUDGET_MARGIN: "1.0377"
         run: node bench/prune.ts verdict "$GITHUB_WORKSPACE/prune"
-
-  measure-ok:
-    name: Measure Prune OK
-    if: ${{ !cancelled() }}
-    needs: [changes, measure, verdict]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions: {}
-    steps:
-      - uses: mark1russell7/template/.github/actions/gate-summary@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
-        with:
-          needs: ${{ toJSON(needs) }}
-
-          # The kind of the gate for the readers of the gates: a limit of the time of a prune of rigor-bench is a speed gate.
-          gate: speed

@@ -4,12 +4,12 @@
 # - new: rigor-bench 0.3.23 as the lock file had it after #196. The child loads one copy of text.
 # - now: the lock file of this checkout.
 # It is a reading, not a gate. Memory on a shared computer tells nothing, thus the measure runs in CI only.
-# The job changes gives the match, and the job Measure heap probe OK gives the result.
+# On a pull request, gates.yml starts it for a change of its program.
 name: Measure heap probe
 
 on:
-  # Each pull request starts the workflow. The job changes starts a run only when the probe or this workflow changes.
-  pull_request:
+  # gates.yml calls this workflow on a pull request that changes the program of the reading.
+  workflow_call:
   # A person starts a run after a change of the harness: gh workflow run measure-heap-probe.yml
   workflow_dispatch:
 
@@ -17,32 +17,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: measure-heap-probe-${{ github.ref }}
-  cancel-in-progress: true
+  group: measure-heap-probe-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
     shell: bash
 
 jobs:
-  changes:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      pull-requests: read
-    outputs:
-      match: ${{ steps.changes.outputs.match }}
-    steps:
-      - id: changes
-        uses: mark1russell7/template/.github/actions/changes@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
-        with:
-          paths: |
-            bench/heap-probe*.ts
-            .github/workflows/measure-heap-probe.yml
-
   measure:
-    needs: changes
-    if: needs.changes.outputs.match == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -90,8 +73,7 @@ jobs:
           retention-days: 90
 
   report:
-    needs: [changes, measure]
-    if: needs.changes.outputs.match == 'true'
+    needs: measure
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -117,15 +99,3 @@ jobs:
             node bench/heap-probe.ts report "$GITHUB_WORKSPACE/heap-probe"
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
-
-  summary:
-    name: Measure heap probe OK
-    if: ${{ !cancelled() }}
-    needs: [changes, measure, report]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions: {}
-    steps:
-      - uses: mark1russell7/template/.github/actions/gate-summary@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
-        with:
-          needs: ${{ toJSON(needs) }}
