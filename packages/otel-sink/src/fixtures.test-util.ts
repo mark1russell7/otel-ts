@@ -110,7 +110,7 @@ export interface LogSpec {
   readonly body: string;
   readonly trace?: number;
   readonly eventName?: string;
-  readonly attributes?: { readonly [key: string]: string };
+  readonly attributes?: { readonly [key: string]: string | number | boolean };
   /** More attributes of the record with their types: an integer, a double or a boolean */
   readonly values?: { readonly [key: string]: string | number | boolean };
 }

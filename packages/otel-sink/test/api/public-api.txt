@@ -79,6 +79,7 @@ DeliveryContext: dist/alerting.d.ts#DeliveryContext
 ERROR_SEVERITY: dist/query.d.ts#ERROR_SEVERITY
 ErrorWindow: dist/query.d.ts#ErrorWindow
 EventRule: dist/retention.d.ts#EventRule
+EventView: dist/query.d.ts#EventView
 EventWindow: dist/query.d.ts#EventWindow
 ExemplarSeries: dist/promql.d.ts#ExemplarSeries
 ExemplarView: dist/query.d.ts#ExemplarView
@@ -1937,10 +1938,16 @@ export interface ErrorWindow extends Window {
     readonly enduser?: string | undefined;
 }
 
+### dist/query.d.ts#EventView
+export interface EventView extends LogView {
+    readonly rank?: number | undefined;
+}
+
 ### dist/query.d.ts#EventWindow
 export interface EventWindow extends Window {
     readonly name: string;
     readonly distinct?: string | undefined;
+    readonly order?: string | undefined;
 }
 
 ### dist/query.d.ts#ExemplarView
@@ -2161,7 +2168,7 @@ export declare const errors: (db: DatabaseSync, window: ErrorWindow) => {
 export declare const eventWindowProblems: (window: EventWindow) => string[];
 
 ### dist/query.d.ts#events
-export declare const events: (db: DatabaseSync, window: EventWindow) => LogView[];
+export declare const events: (db: DatabaseSync, window: EventWindow) => EventView[];
 
 ### dist/query.d.ts#labelsQuery
 export declare const labelsQuery: (window: NameWindow) => SqlPart;
