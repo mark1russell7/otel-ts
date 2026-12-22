@@ -304,7 +304,7 @@ The sink also answers the query APIs of Loki, Prometheus and Tempo. Thus a Grafa
 
 The routes run the LogQL, PromQL and TraceQL subsets of the sections above. A query out of a subset gets 400 with the position of the problem.
 
-- **Loki**: `GET /loki/api/v1/query_range`, `/query`, `/labels` and `/label/{name}/values`. A log query gives `streams`, and a metric query gives a `matrix`. The labels of a stream are `service` and the attributes of the record. The sink refuses a log query at one time, as Loki does.
+- **Loki**: `GET /loki/api/v1/query_range`, `/query`, `/labels` and `/label/{name}/values`. A log query gives `streams`, and a metric query gives a `matrix`. The labels of a stream are `service`, the attributes of the record, and its `trace_id` and `span_id`. Thus a derived field of the data source on the label `trace_id` links each log record to its trace, and the filter `| trace_id="<id>"` gives the records of one trace. The sink refuses a log query at one time, as Loki does.
 - **Prometheus**: `GET` or `POST` (with a form body) `/api/v1/query`, `/query_range`, `/labels`, `/series` and `/query_exemplars`, and `GET /api/v1/label/{name}/values`. A range query gives a `matrix`, and an instant query gives a `vector`. The values of `__name__` are the metric names with `_` in place of each `.`.
 - **Tempo**: `GET /api/traces/{id}` and `/api/v2/traces/{id}` give a trace as protobuf with `Accept: application/protobuf`, and else as OTLP JSON. `GET /api/search?q=<TraceQL>` gives the traces of a query. `/api/search/tags`, `/api/v2/search/tags` and the routes of the tag values give the attribute keys and values of the spans and of their resources.
 
