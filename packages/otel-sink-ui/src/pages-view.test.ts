@@ -9,7 +9,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App } from "./app.tsx";
 import type { SinkParams, SinkQuery, SinkRoute } from "./model.ts";
 import { sampleQuery } from "./sample.ts";
-import { logPageWindowOf, tracePageWindowOf } from "../../otel-sink/src/api.ts";
+import { logPageWindowOf, logqlWindowOf, tracePageWindowOf } from "../../otel-sink/src/api.ts";
+import { logql } from "../../otel-sink/src/logql.ts";
 import { logRows, spanRows } from "../../otel-sink/src/otlp.ts";
 import { logPage, tracePage } from "../../otel-sink/src/pages.ts";
 import { openStore, type Store } from "../../otel-sink/src/store.ts";
@@ -74,6 +75,7 @@ const queryOf = (store: Store): SinkQuery => {
     const url = `/api/${route}?${new URLSearchParams(Object.entries(params).map(([key, value]) => [key, String(value)])).toString()}`;
     if (route === "logs/page") return JSON.parse(JSON.stringify(logPage(store.db, logPageWindowOf(url, NOW))));
     if (route === "traces/page") return JSON.parse(JSON.stringify(tracePage(store.db, tracePageWindowOf(url, NOW))));
+    if (route === "logql") return JSON.parse(JSON.stringify(logql(store.db, logqlWindowOf(url, NOW), NOW)));
     return sample(route, params);
   };
 };
@@ -91,11 +93,11 @@ const text = (testId: string): string => document.querySelector(`[data-testid="$
 const traceLines = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('ol[aria-label="Traces"] > li')];
 const older = (): HTMLElement | null => document.querySelector<HTMLElement>('[data-testid="load-older"]');
 
-const mount = (tab: "logs" | "traces"): void => {
+const mount = (tab: "logs" | "traces", logqlText?: string): void => {
   const container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
-  act(() => root?.render(createElement(App, { query: queryOf(storeOf()), now: () => NOW, tab, range: "1h" })));
+  act(() => root?.render(createElement(App, { query: queryOf(storeOf()), now: () => NOW, tab, range: "1h", ...(logqlText === undefined ? {} : { logql: logqlText }) })));
 };
 
 /** This function clicks "Load older" and waits until the count text changes to `next`. */
@@ -109,6 +111,14 @@ describe("the pages of the views", () => {
   it("shows 1,000 of 1,200 records, and loads the older records with the button", async () => {
     mount("logs");
     await until(() => text("log-count") === "1,000 of 1,200 records");
+    await loadOlder("log-count", "1,200 records");
+    expect(older()).toBeNull();
+  });
+
+  it("shows 500 of 1,200 records of a LogQL query, and loads the older records with the button", async () => {
+    mount("logs", '{service="api"} |= "record"');
+    await until(() => text("log-count") === "500 of 1,200 records");
+    await loadOlder("log-count", "1,000 of 1,200 records");
     await loadOlder("log-count", "1,200 records");
     expect(older()).toBeNull();
   });

@@ -2,13 +2,13 @@
  * The manager of many dashboards. It has the list with a search, folders, tags and stars, and the import of a Grafana
  * file. Each dashboard has its save, its export to Grafana JSON, its versions with a diff and a restore, its snapshot
  * and a kiosk mode. The manager plays the playlists too. A store adapter of the page keeps the dashboards: the manager has no store of its
- * own. Each call of the store gets its own `traceparent`, and a failed call shows as a record with its trace.
+ * own. Each call of the store is a span with its own `traceparent`, and a failed call shows as a record with its trace.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
 import { Alert, Button, EmptyState, IconButton, Input, TextArea } from "@grafana/ui";
 import { realClock, type Clock } from "@mark1russell7/algebra/clock";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { newTraceparent, readDashboard, traceIdsOf, type Dashboard, type DashboardQuery, type PanelFailure, type VariableFailure } from "./dashboard.ts";
+import { readDashboard, traceIdsOf, type Dashboard, type DashboardQuery, type PanelFailure, type VariableFailure } from "./dashboard.ts";
 import { fromGrafana, toGrafana, type GrafanaImport } from "./dashboard-grafana.ts";
 import {
   folderPath,
@@ -36,6 +36,7 @@ import { DashboardView } from "./dashboard-view.tsx";
 import type { DashboardStore, StoreCall, StoredDashboard, StoreFailure, StoreOperation } from "./dashboard-store.ts";
 import { problemOf, type TimeRange } from "./model.ts";
 import { colorsOf } from "./shared.ts";
+import { DB_SYSTEM_NAME_VALUE_DASHBOARD_STORE, pageContext, tracedCall } from "./telemetry.ts";
 
 /** The lives of a snapshot that the manager offers, in milliseconds. 0 is no end. */
 export const SNAPSHOT_LIVES: readonly { readonly label: string; readonly ms: number }[] = [
@@ -57,7 +58,7 @@ export interface DashboardManagerProps {
   readonly rangeId?: string | undefined;
   /** The uid of the dashboard to open first */
   readonly open?: string | undefined;
-  /** This function gives the `traceparent` of each call of the store and of the panels. The default is a new root trace context for each call. */
+  /** This function gives the `traceparent` of the parent of each call of the store and of the panels. The default is the active span of the page, else a new trace for each call. */
   readonly traceparent?: (() => string) | undefined;
   /** The wall clock of the failure records and the snapshots, in milliseconds since the epoch. The default is `Date.now`. */
   readonly now?: (() => number) | undefined;
@@ -90,15 +91,17 @@ export const DashboardManager = (props: DashboardManagerProps): ReactNode => {
   const { onFailure } = props;
   const [screen, setScreen] = useState<Screen>(props.open === undefined ? { kind: "list" } : { kind: "open", uid: props.open });
   const [failure, setFailure] = useState<StoreFailure | undefined>(undefined);
-  const traceparent = props.traceparent ?? newTraceparent;
+  const { traceparent } = props;
   const now = props.now ?? Date.now;
   const run: Run = useCallback(
     async (operation, work) => {
-      const call = { traceparent: traceparent(), operation };
+      let ids: ReturnType<typeof traceIdsOf>;
       try {
-        return await work(call);
+        return await tracedCall({ system: DB_SYSTEM_NAME_VALUE_DASHBOARD_STORE, operation, from: pageContext(traceparent) }, (call) => {
+          ids = call;
+          return work({ traceparent: call.traceparent, operation });
+        });
       } catch (error) {
-        const ids = traceIdsOf(call.traceparent);
         const record: StoreFailure = { kind: "store-failure", operation, message: problemOf(error), traceId: ids?.traceId ?? "", spanId: ids?.spanId ?? "", atMs: now() };
         setFailure(record);
         onFailure?.(record);

@@ -35,6 +35,7 @@ The package depends only on `@opentelemetry/api` and `@mark1russell7/text`. Each
 | `./lag` | `@mark1russell7/lag`, `page-lifecycle-tracker` |
 | `./pull` | `@opentelemetry/sdk-metrics` |
 | `./error` | none |
+| `./error-kind` | none |
 | `./error-view` | none |
 | `./call-trace` | none |
 | `./trace-words` | none |
@@ -376,6 +377,39 @@ try {
 - The record holds the trace and span id of the active span, the values of the context keys, the procedure, the cause chain and the time. It never holds the input: give the digest of the input, for example the SHA-256 of its canonical JSON.
 - Each text goes through the redaction of `@mark1russell7/text/redact`. A stack stays out, unless you give `stacks: true`.
 - Without an SDK, the record has no trace id, and the log record goes to the no-op logger of the API.
+
+### The kind of an error
+
+A caller must know what to do with an error, and a query must group the errors. A message can do neither: its text changes, and it can hold data. So each shared library follows one rule:
+
+1. Each error of the library has a **kind** and an **action**. Use a common kind when one fits. Else add a kind of the library, as a word with no data.
+2. The span and the log record of the error carry the kind as `error.type`.
+3. A caller decides with the action, and not with a match on the message.
+
+The entry `@mark1russell7/otel-ts/error-kind` holds the rule. It depends on `@opentelemetry/api` only.
+
+```ts
+import { errorKind, withErrorKind } from "@mark1russell7/otel-ts/error-kind";
+
+// In the library
+throw withErrorKind(new Error("The queue is full"), "busy");
+throw withErrorKind(new Error("The file is read-only"), { kind: "read-only", action: "report" });
+
+// In the caller
+if (errorKind(error)?.action === "retry") await again();
+```
+
+| Action | What it tells | The common kinds |
+| --- | --- | --- |
+| `retry` | The fault can go away alone. Do the same work again later. | `busy`, `timeout`, `unavailable` |
+| `stop` | The same call fails again. Change the call, or go on without the result. | `aborted`, `refused`, `invalid`, `not-found`, `conflict` |
+| `report` | A person must act: the program or its computer is at fault. | `exhausted`, `corrupt`, `bug` |
+
+- `errorKind(error)` reads the error first, and then its chain of causes. It also knows `AbortError`, `TimeoutError` and the common codes of Node.js, for example `ECONNREFUSED`. It gives undefined when no rule knows the error.
+- `errorType(error)` gives the value of `error.type`: the kind, else the name of the class of the error, else `_OTHER`.
+- `failSpan(span, error)` marks a span as failed with `error.type`. An `error.type` that the work set before stays.
+- `reportError()`, the `error()` of `diagnostics()`, `tracedFetch()` and each function of this package that runs work in a span set `error.type`. The error record has the kind and the action, and the error view shows them.
+- To find the failed spans that break the rule, ask the sink with TraceQL: `{ status = error && span.error.type = nil }`.
 
 ### The trace of a call with no SDK
 
@@ -802,6 +836,7 @@ export const telemetry = startNodeContext({
 
 - `preloadOtlpExporters()` loads the OTLP exporters that the variables name with `import()`. Without it, the synchronous functions load each exporter with `require()`. In an ES module program, that load adds a CommonJS copy of the exporter and of its OpenTelemetry dependencies.
 - The processors are those of `/node`: the context processor, then one processor for each exporter of `OTEL_TRACES_EXPORTER` (`otlp`, `console` or `none`), with the protocol of `OTEL_EXPORTER_OTLP_PROTOCOL`.
+- Each batch processor of `/node` and `/node/export` counts the records that it loses, on the meter provider of the program. The counters are `otel.sdk.processor.span.processed` and `otel.sdk.processor.log.processed`. A record that a full queue drops has `error.type` `queue_full`, and a record of a failed export has the name of the error. Thus an alert on `error.type` finds telemetry that is lost. A program that loses no record gets no point from them.
 - With no value in `OTEL_EXPORTER_OTLP_ENDPOINT`, `exportSpanProcessors()` gives no processor. The option `exporter` exports to an exporter of the program.
 - The meter provider has the resource of the spans and the views of `/node`: a point gets `service.version` and the context keys with `cardinality: "low"`, and no key with `cardinality: "high"`. It has one periodic reader for each exporter of `OTEL_METRICS_EXPORTER`, each `OTEL_METRIC_EXPORT_INTERVAL` ms (default 60000).
 - With no value in `OTEL_EXPORTER_OTLP_ENDPOINT`, `exportMeterProvider()` gives `undefined`, and the meters of the API record nothing. The option `exporter` exports to a metric exporter of the program.

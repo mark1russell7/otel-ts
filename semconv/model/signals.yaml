@@ -32,6 +32,8 @@ groups:
         requirement_level: required
       - ref: exception.message
         requirement_level: required
+      - ref: error.type
+        requirement_level: required
       - ref: otel_ts.error.record.id
         requirement_level: required
       - ref: otel_ts.error.code
@@ -366,6 +368,71 @@ groups:
     brief: The time from the end of the window of the newest daily check of the shape of the traces.
     instrument: gauge
     unit: s
+
+  - id: metric.otel_sink.coverage.breaks
+    type: metric
+    metric_name: otel_sink.coverage.breaks
+    stability: development
+    brief: The floors of the coverage of the context keys that do not hold in the newest check. A service with no record breaks its floors.
+    instrument: gauge
+    unit: "{floor}"
+
+  - id: metric.otel_sink.coverage.share
+    type: metric
+    metric_name: otel_sink.coverage.share
+    stability: development
+    brief: The share of the records of a service and a signal that carry the key of a floor, in the newest check of the coverage.
+    instrument: gauge
+    unit: "1"
+    attributes:
+      - ref: otel_sink.coverage.service
+        requirement_level: required
+      - ref: otel_sink.coverage.signal
+        requirement_level: required
+      - ref: otel_sink.coverage.key
+        requirement_level: required
+
+  - id: metric.otel_sink.coverage.age
+    type: metric
+    metric_name: otel_sink.coverage.age
+    stability: development
+    brief: The time from the newest check of the coverage of the context keys.
+    instrument: gauge
+    unit: s
+
+  - id: metric.otel_sink.cardinality.overruns
+    type: metric
+    metric_name: otel_sink.cardinality.overruns
+    stability: development
+    brief: The metrics with more series than their budget in the newest check of the coverage.
+    instrument: gauge
+    unit: "{metric}"
+
+  - id: metric.otel_sink.receive.lag
+    type: metric
+    metric_name: otel_sink.receive.lag
+    stability: development
+    brief: The time from the end of the newest record of the newest export to its arrival at the sink. It is negative for a sender with its clock ahead.
+    instrument: gauge
+    unit: s
+    attributes:
+      - ref: otel_sink.receive.service
+        requirement_level: required
+      - ref: otel_sink.signal
+        requirement_level: required
+
+  - id: metric.otel_sink.receive.longest
+    type: metric
+    metric_name: otel_sink.receive.longest
+    stability: development
+    brief: The longest lag of an export after the start of the sink.
+    instrument: gauge
+    unit: s
+    attributes:
+      - ref: otel_sink.receive.service
+        requirement_level: required
+      - ref: otel_sink.signal
+        requirement_level: required
 
   - id: metric.lag.event_loop.blocks
     type: metric

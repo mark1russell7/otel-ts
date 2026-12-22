@@ -37,6 +37,10 @@
           "value": "x"
         },
         {
+          "name": "error.type",
+          "value": "x"
+        },
+        {
           "name": "exception.message",
           "value": "x"
         },
@@ -655,6 +659,10 @@
       "attributes": [
         {
           "name": "enduser.id",
+          "value": "x"
+        },
+        {
+          "name": "error.type",
           "value": "x"
         },
         {

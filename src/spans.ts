@@ -48,10 +48,10 @@ import {
   ATTR_SERVER_PORT,
   ATTR_URL_FULL,
   ATTR_MESSAGING_OPERATION_TYPE,
-  ERROR_TYPE_VALUE_OTHER,
   HTTP_REQUEST_METHOD_VALUE_OTHER,
   MESSAGING_OPERATION_TYPE_VALUE_PROCESS,
 } from "./semconv.js";
+import { failSpan } from "./error-kind.js";
 import { runInSpan } from "./span-run.js";
 import type { IncomingTrust } from "./incoming-context.js";
 
@@ -554,7 +554,8 @@ function requestAttributes(method: string, url: URL | undefined): Attributes {
  * This function runs a fetch in a CLIENT span with the HTTP names of the semantic conventions: `http.request.method`,
  * `server.address`, `server.port`, `url.full` (with no secrets) and `http.response.status_code`. The span name is the
  * method, or `HTTP` for a method that the conventions do not know. The span ends when the response headers arrive. A status of 400 or more, or an error of the fetch, sets the
- * status of the span to ERROR and `error.type`. An error passes through.
+ * status of the span to ERROR and `error.type`: the status code, or the kind of the error (the entry `/error-kind`),
+ * for example `unavailable` for a connection that the server refused. An error passes through.
  *
  * The request gets `traceparent` only when `propagateTo` permits its host, and `baggage` only on an internal call
  * (`withInternalCall` of `/context`) through the propagator of otel-ts. The fetch runs with the tracing of the
@@ -595,9 +596,7 @@ export async function tracedFetch(input: string | URL | Request, init?: RequestI
     }
     return response;
   } catch (error) {
-    span.setAttribute(ATTR_ERROR_TYPE, error instanceof Error && error.name ? error.name : ERROR_TYPE_VALUE_OTHER);
-    span.recordException(error instanceof Error ? error : String(error));
-    span.setStatus({ code: SpanStatusCode.ERROR, ...(error instanceof Error ? { message: error.message } : {}) });
+    failSpan(span, error);
     throw error;
   } finally {
     span.end();

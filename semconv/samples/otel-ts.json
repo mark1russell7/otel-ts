@@ -59,6 +59,10 @@
           "value": "tiles is undefined"
         },
         {
+          "name": "error.type",
+          "value": "TypeError"
+        },
+        {
           "name": "otel_ts.error.record.id",
           "value": "rec-1"
         },

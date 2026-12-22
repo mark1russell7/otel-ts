@@ -91,6 +91,11 @@
       "import": "./dist/error-record.js",
       "default": "./dist/error-record.js"
     },
+    "./error-kind": {
+      "types": "./dist/error-kind.d.ts",
+      "import": "./dist/error-kind.js",
+      "default": "./dist/error-kind.js"
+    },
     "./error-view": {
       "types": "./dist/error-view.d.ts",
       "import": "./dist/error-view.js",

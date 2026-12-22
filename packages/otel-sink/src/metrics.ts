@@ -1,7 +1,7 @@
 /**
  * The metrics of the sink: the rows and the bytes of each signal, the size of the file and the deleted rows. They also
  * give the times of the prunes and their holds, the cost of the delete of a row and the state of the checkpoints. They
- * also give the losses, the age and the retired services of the record of the checks of the shape.
+ * also give the losses, the age and the retired services of the record of the checks of the shape, and the lag of the exports.
  * A pull reader of otel-ts (`/pull`) reads them when a caller asks, for example through
  * `GET /api/metrics`. The reader has no timer and no export. Thus the sink does not send telemetry to itself.
  */
@@ -11,6 +11,8 @@ import { MeterProvider } from "@opentelemetry/sdk-metrics";
 import { SIGNALS, type Signal } from "./retention.ts";
 import { shapeRecord } from "./shape-check.ts";
 import { ALERT_STATES, type AlertCounts } from "./alerting.ts";
+import { COVERAGE_CHECK_ATTRIBUTES, type CoverageCheck } from "./coverage-check.ts";
+import type { ExportLagReading } from "./export-lag.ts";
 import { CHECKPOINT_NOTE_KINDS, HOLD_ENDS, type SignalPrune, type SignalSize, type Store } from "./store.ts";
 
 /** The names of the metrics of the sink */
@@ -57,6 +59,18 @@ export const SINK_METRICS = {
   alertNotifications: "otel_sink.alert.notifications",
   /** The services of the record of the checks that are retired now, so the gate skips them */
   shapeRetired: "otel_sink.shape.retired",
+  /** The floors of the coverage that do not hold in the newest check. No value before the first check. */
+  coverageBreaks: "otel_sink.coverage.breaks",
+  /** The share of each floor of the coverage in the newest check, by service, signal and key. A silent service has no value. */
+  coverageShare: "otel_sink.coverage.share",
+  /** The time from the newest check of the coverage, in seconds. No value before the first check. */
+  coverageAge: "otel_sink.coverage.age",
+  /** The metrics with more series than their budget in the newest check of the coverage. No value before the first check. */
+  cardinalityOverruns: "otel_sink.cardinality.overruns",
+  /** The time from the end of the newest record of the newest export to its arrival, in seconds, by service and signal. It is negative for a sender with its clock ahead. */
+  receiveLag: "otel_sink.receive.lag",
+  /** The longest lag of an export after the start, in seconds, by service and signal */
+  receiveLagLongest: "otel_sink.receive.longest",
 } as const;
 
 // The attributes of the metrics of the store
@@ -83,9 +97,11 @@ const partsOf = <T>(all: { readonly [signal in Signal]: T } & { readonly profile
  * This function gives the metrics of the store that `store` gives. It makes a meter provider of its own with one pull
  * reader. Thus the metrics of the sink do not mix with the metrics of the process. The function `store` can throw
  * before the store opens. The reading then has no values of the store and one error. The function `alerts` gives the
- * counts of the alert engine. With no function, the reading has no alert metrics.
+ * counts of the alert engine. With no function, the reading has no alert metrics. The function `coverage` gives the
+ * newest check of the floors of the coverage. With no function, the reading has no coverage metrics. The function `lags`
+ * gives the lag of the exports of each service. With no function, the reading has no lag.
  */
-export function sinkMetrics(store: () => Store, now: () => number = Date.now, alerts?: () => AlertCounts): SinkMetrics {
+export function sinkMetrics(store: () => Store, now: () => number = Date.now, alerts?: () => AlertCounts, coverage?: () => CoverageCheck | null, lags?: () => readonly ExportLagReading[]): SinkMetrics {
   const reader = new PullMetricReader();
   const meter = new MeterProvider({ readers: [reader] }).getMeter("@mark1russell7/otel-sink");
   const rows = meter.createObservableGauge(SINK_METRICS.rows, { description: "The rows of each signal", unit: "{row}" });
@@ -118,6 +134,39 @@ export function sinkMetrics(store: () => Store, now: () => number = Date.now, al
       },
       [alertInstances, alertEvaluations, alertNotifications],
     );
+  if (coverage !== undefined) {
+    const breaks = meter.createObservableGauge(SINK_METRICS.coverageBreaks, { description: "The floors of the coverage that do not hold in the newest check", unit: "{floor}" });
+    const share = meter.createObservableGauge(SINK_METRICS.coverageShare, { description: "The share of the records that carry the key of each floor", unit: "1" });
+    const age = meter.createObservableGauge(SINK_METRICS.coverageAge, { description: "The time from the newest check of the coverage", unit: "s" });
+    const overruns = meter.createObservableGauge(SINK_METRICS.cardinalityOverruns, { description: "The metrics with more series than their budget in the newest check", unit: "{metric}" });
+    const a = COVERAGE_CHECK_ATTRIBUTES;
+    meter.addBatchObservableCallback(
+      (result) => {
+        const check = coverage();
+        if (check === null) return;
+        result.observe(breaks, check.breaks.length);
+        result.observe(overruns, check.overruns.length);
+        result.observe(age, Math.max(0, (now() - check.atMs) / 1000));
+        for (const { floor, share: measured } of check.readings)
+          if (measured !== null) result.observe(share, measured, { [a.service]: floor.service, [a.signal]: floor.signal, [a.key]: floor.key });
+      },
+      [breaks, share, age, overruns],
+    );
+  }
+  if (lags !== undefined) {
+    const lag = meter.createObservableGauge(SINK_METRICS.receiveLag, { description: "The time from the newest record of the newest export to its arrival", unit: "s" });
+    const longest = meter.createObservableGauge(SINK_METRICS.receiveLagLongest, { description: "The longest lag of an export after the start", unit: "s" });
+    meter.addBatchObservableCallback(
+      (result) => {
+        for (const { service, signal, lastMs, longestMs } of lags()) {
+          const attributes = { "otel_sink.receive.service": service, [SIGNAL]: signal };
+          result.observe(lag, lastMs / 1000, attributes);
+          result.observe(longest, longestMs / 1000, attributes);
+        }
+      },
+      [lag, longest],
+    );
+  }
   const shapeRetired = meter.createObservableGauge(SINK_METRICS.shapeRetired, { description: "The retired services that the gate of the shape skips", unit: "{service}" });
   meter.addBatchObservableCallback(
     (result) => {

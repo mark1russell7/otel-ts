@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { cpuProfileToOtlp, type CpuProfile, type CpuProfileCallFrame } from "../../src/cpu-profile.js";
 
 const frame = (functionName: string, lineNumber = 0, columnNumber = 0, url = "file:///app/main.js"): CpuProfileCallFrame => ({
@@ -108,6 +108,19 @@ describe("cpuProfileToOtlp", () => {
 
     expect(JSON.parse(JSON.stringify(body))).toEqual(body);
     expect(atob(id)).toHaveLength(16);
+  });
+
+  it("makes the random id with no Web Crypto, because its first use costs each process more than 1 ms of CPU time", () => {
+    const read = vi.fn();
+    vi.stubGlobal("crypto", new Proxy({}, { get: (_, name) => read(name) }));
+    try {
+      const ids = Array.from({ length: 100 }, () => cpuProfileToOtlp(PROFILE, { startTimeMs: START_MS, intervalUs: 1000 }).resourceProfiles![0]!.scopeProfiles![0]!.profiles![0]!.profileId!);
+      expect(new Set(ids).size).toBe(100);
+      for (const id of ids) expect(atob(id)).toHaveLength(16);
+      expect(read).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("gives a profile with no sample for a profile with only idle time", () => {
