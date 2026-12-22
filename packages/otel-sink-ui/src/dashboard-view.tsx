@@ -1,8 +1,8 @@
 /**
  * The view of a dashboard: its title bar, its rows that fold, and its panels on a grid of 24 columns. Each panel is a
  * PanelChrome of @grafana/ui with the draw of its type. Each panel reads its data through the query function of the
- * page, with a new trace context for each call. A failed read shows as the record of the failure with its trace. A
- * draw that throws shows its record in its own panel, and the other panels stay. The
+ * page, with a trace context for each call. Each load of a panel is a span with its query under it. A failed read shows
+ * as the record of the failure with its trace. A draw that throws shows its record in its own panel, and the other panels stay. The
  * auto refresh skips a tick while a panel loads, and it pauses while the page is hidden. In the edit mode, each panel
  * has a picker of its type and a button that opens the panel editor.
  */
@@ -15,7 +15,6 @@ import {
   changeType,
   GRID_COLUMNS,
   GRID_UNIT_PX,
-  newTraceparent,
   panelAnswer,
   panelFailure,
   panelRequest,
@@ -36,6 +35,15 @@ import { PanelEditor } from "./panel-editor.tsx";
 import { PanelDraw } from "./panels.tsx";
 import { expandRepeats } from "./repeat.ts";
 import { colorsOf, useWidth } from "./shared.ts";
+import {
+  ATTR_DASHBOARD_PANEL,
+  ATTR_DASHBOARD_PANEL_TYPE,
+  pageContext,
+  startDraw,
+  tracedCall,
+  userAction,
+  type PanelDraw as DrawSpan,
+} from "./telemetry.ts";
 import { durationText } from "./traces.ts";
 import { useVariableState, VariableBar } from "./variable-bar.tsx";
 import { adhocFilters, fillTitle, fillValuesOf, repeatValuesOf, type AdhocFilter, type DashboardVariable, type FillValues } from "./variables.ts";
@@ -55,7 +63,7 @@ export interface DashboardViewProps {
   readonly dashboard: Dashboard;
   readonly range: TimeRange;
   readonly theme: GrafanaTheme2;
-  /** This function gives the `traceparent` of each call. The default is a new root trace context for each call. */
+  /** This function gives the `traceparent` of the parent of each call. The default is the active span of the page, else a new trace for each call. */
   readonly traceparent?: (() => string) | undefined;
   /** This function gets the record of each failed read of a panel, and of each failed load of the options of a variable. */
   readonly onFailure?: ((failure: PanelFailure | VariableFailure) => void) | undefined;
@@ -129,7 +137,7 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
       globalThis.document?.removeEventListener("visibilitychange", onVisible);
     };
   }, [dashboard.refreshMs, clock]);
-  const traceparent = props.traceparent ?? newTraceparent;
+  const { traceparent } = props;
   const now = props.now ?? Date.now;
   const templating = dashboard.templating ?? NO_VARIABLES;
   const variables = useVariableState({ variables: templating, range, query, search: props.search, onSearch: props.onSearch, traceparent, now, onFailure });
@@ -186,7 +194,10 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
             {paused ? "Auto refresh paused: the page is hidden" : `Auto refresh each ${durationText(dashboard.refreshMs)}`}
           </span>
         ) : null}
-        <Button size="sm" variant="secondary" icon="sync" onClick={() => setReload((n) => n + 1)}>
+        <Button size="sm" variant="secondary" icon="sync" onClick={() => {
+            userAction("refresh dashboard");
+            setReload((n) => n + 1);
+          }}>
           Refresh
         </Button>
         <Button size="sm" variant={editing ? "primary" : "secondary"} icon="pen" aria-pressed={editing} onClick={() => setEditing((on) => !on)}>
@@ -235,7 +246,10 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
                         onLoading={onLoading}
                         onFailure={onFailure}
                         onType={(type) => change(updatePanel(dashboard, panel.repeatOf ?? panel.id, (one) => changeType(one, type)))}
-                        onEdit={() => setOpen(panel.repeatOf ?? panel.id)}
+                        onEdit={() => {
+                          userAction("edit panel", { [ATTR_DASHBOARD_PANEL]: panel.repeatOf ?? panel.id });
+                          setOpen(panel.repeatOf ?? panel.id);
+                        }}
                       />
                     </div>
                   ))}
@@ -282,7 +296,7 @@ export interface PanelBoxProps {
   readonly height: number;
   readonly reload: number;
   readonly editing: boolean;
-  readonly traceparent: () => string;
+  readonly traceparent: (() => string) | undefined;
   readonly now: () => number;
   readonly onLoading: (id: string, busy: boolean) => void;
   readonly onFailure: ((failure: PanelFailure) => void) | undefined;
@@ -298,37 +312,66 @@ export const PanelBox = ({ panel, query, range, variables, filters, title, theme
   const [load, setLoad] = useState<PanelLoad>({ state: "loading" });
   // The call of the last read. A draw failure names its trace.
   const call = useRef<QueryCall | undefined>(undefined);
+  // The span of the last draw, and the load that waits for its commit
+  const last = useRef<DrawSpan | undefined>(undefined);
+  const settled = useRef<{ readonly load: PanelLoad; readonly draw: DrawSpan } | undefined>(undefined);
+  const drawStart = (): DrawSpan => startDraw("dashboard panel", { from: pageContext(traceparent), attributes: { [ATTR_DASHBOARD_PANEL]: panel.id, [ATTR_DASHBOARD_PANEL_TYPE]: panel.type } });
   useEffect(() => {
     if (request === undefined) {
       call.current = undefined;
+      last.current = undefined;
       setLoad({ state: "done", answer: { kind: "none" } });
       return undefined;
     }
     let live = true;
-    const one = { traceparent: traceparent(), panel: panel.id };
-    call.current = one;
+    const draw = drawStart();
+    last.current = draw;
     setLoad({ state: "loading" });
     onLoading(panel.id, true);
-    query(request.route, request.params, one)
+    const settle = (next: PanelLoad): void => {
+      settled.current = { load: next, draw };
+      setLoad(next);
+    };
+    let one: QueryCall | undefined;
+    tracedCall({ operation: request.route, text: request.params["query"], from: draw.context }, ({ traceparent: sent }) => {
+      one = { traceparent: sent, panel: panel.id };
+      call.current = one;
+      return query(request.route, request.params, one);
+    })
       .then((answer) => panelAnswer(panel.type, request, answer))
       .then(
         (answer) => {
-          if (live) setLoad({ state: "done", answer });
+          if (live) settle({ state: "done", answer });
         },
         (error: unknown) => {
+          draw.fail(error);
           const failure = panelFailure(panel, request, one, error, now());
           onFailure?.(failure);
-          if (live) setLoad({ state: "failed", failure });
+          if (live) settle({ state: "failed", failure });
         },
       )
       .finally(() => onLoading(panel.id, false));
     return () => {
       live = false;
       onLoading(panel.id, false);
+      draw.drop();
     };
     // The key is the request. A new panel type needs a new decode of the answer.
   }, [key, panel.type, reload, query]);
-  const failureOf = useCallback((error: unknown): PanelFailure => panelFailure(panel, request, call.current, error, now(), "draw"), [panel, request, now]);
+  // The span of a draw ends after React commits its data or its problem.
+  useEffect(() => {
+    const open = settled.current;
+    if (open?.load !== load) return;
+    settled.current = undefined;
+    open.draw.end();
+  }, [load]);
+  const failureOf = (error: unknown): PanelFailure => {
+    // A panel with no query, for example a text panel, has no span before its draw fails.
+    const draw = last.current ?? drawStart();
+    draw.fail(error);
+    if (last.current === undefined) draw.end();
+    return panelFailure(panel, request, call.current, error, now(), "draw");
+  };
   const loadingState = load.state === "loading" ? LoadingState.Loading : load.state === "failed" ? LoadingState.Error : LoadingState.Done;
   return (
     <div data-panel={panel.id} data-type={panel.type} data-state={load.state}>
@@ -373,7 +416,7 @@ interface DrawBoundaryProps {
   /** The panel and the answer of its draw. A change of one of them clears the failure, so the next draw runs. */
   readonly panel: DashboardPanel;
   readonly answer: PanelAnswer;
-  /** This function gives the record of a draw that threw. */
+  /** This function reports a draw that threw on the span of the draw, and gives its record. */
   readonly failureOf: (error: unknown) => PanelFailure;
   readonly onFailure: ((failure: PanelFailure) => void) | undefined;
   readonly theme: GrafanaTheme2;

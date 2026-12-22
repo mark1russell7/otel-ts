@@ -313,8 +313,9 @@ editor with no React: `transformFrames`, `readTransformations`, `fieldConfigOf`,
 
 The query function of a dashboard gets a third argument: `{ traceparent, panel }`. Each call of a panel has its own
 W3C `traceparent`. Send it as the header `traceparent`, so the sink and the page join one trace. The option
-`traceparent` gives the context of each call, for example a child of the span of the page. Without it, each call starts
-a new trace. A failed read shows as a record with the problem, the route and the trace id of the call. The option
+`traceparent` gives the parent of each call, for example the span of the page. Without it, the parent is the active span
+of the page. With no active span, each call starts a new trace. With an SDK, the `traceparent` of a call is the context
+of its own span (the part "Telemetry"). A failed read shows as a record with the problem, the route and the trace id of the call. The option
 `onFailure` gets each record, so the page can log it with its trace.
 
 The auto refresh (`refreshMs`) does not refresh while a panel loads. It pauses while the page is hidden, and it
@@ -614,16 +615,20 @@ register no SDK, context manager or propagator. The page starts the SDK, for exa
 | Signal | Name | When |
 | --- | --- | --- |
 | Span, CLIENT | `sink <route>` | Each query, with `db.system.name` `otel-sink`, `db.operation.name` and `db.query.text` |
-| Histogram | `db.client.operation.duration` | Each query, in seconds, with `error.type` for a failed query |
+| Span, CLIENT | `dashboard-store <operation>` | Each call of the store of the dashboards, with `db.system.name` `dashboard-store` |
+| Histogram | `db.client.operation.duration` | Each query and each call of the store, in seconds, with `error.type` for a failure |
 | Span | `draw <panel>` | Each load of a panel, until React shows its data or its problem |
+| Span | `draw dashboard panel` | Each load of a panel of a dashboard, with `otel_sink_ui.dashboard.panel` (its id) and `otel_sink_ui.dashboard.panel_type` |
 | Span | `open trace` | Each open of a trace from a log record, a span link or a list |
 | Span | `change tab`, `reload` | Each change of the tab and each reload |
-| Log record, ERROR | the message of the error | Each failed query, and each answer that a panel cannot read |
+| Span | `refresh dashboard`, `edit panel`, `pick variable` | Each of these actions of a person on a dashboard |
+| Log record, ERROR | the message of the error | Each failed query or call of the store, each answer that a panel cannot read, and each draw of a panel of a dashboard that throws |
 
 The query function of the page runs in the span of its query. Thus the span of a traced fetch of the page is a child
 of that span. The queries of a panel are children of its draw. A failed read gives one error record of
 `@mark1russell7/otel-ts/error`, with the trace id and the span id of the failed span. A failed query and the failed
-draw of its panel give one record, not two.
+draw of its panel give one record, not two. The query that loads the options of a variable has the name of the variable
+in `otel_sink_ui.dashboard.variable`.
 
 The scope of each signal is `@mark1russell7/otel-sink-ui`. The bundle has its own copy of `@opentelemetry/api`. That
 copy finds the providers of the page if the API of the page has the same major version and a minor version that is

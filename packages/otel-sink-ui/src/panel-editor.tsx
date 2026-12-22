@@ -69,7 +69,7 @@ export interface PanelEditorProps {
   /** The ad hoc filters of the dashboard. The default is none. */
   readonly filters?: readonly AdhocFilter[] | undefined;
   readonly theme: GrafanaTheme2;
-  readonly traceparent: () => string;
+  readonly traceparent: (() => string) | undefined;
   readonly now: () => number;
   readonly onFailure?: ((failure: PanelFailure) => void) | undefined;
   /** This function gets the draft when the person applies it. */
