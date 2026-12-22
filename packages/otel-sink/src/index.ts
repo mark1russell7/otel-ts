@@ -15,6 +15,7 @@ import { openStore, type Store } from "./store.ts";
 
 export { annotationApi, annotationRouteOf, annotationWindowOf, attachApi, coverageWindowOf, errorWindowOf, eventWindowOf, flameSpansWindowOf, flameWindowOf, grafana, logqlWindowOf, nameWindowOf, pointWindowOf, promqlWindowOf, receiver, stitchWindowOf, traceqlWindowOf, traceWindowOf, windowOf, ANNOTATION_ROUTES, GRAFANA_ROUTES, MAX_BODY_BYTES, QUERY_ROUTES, RECEIVER_ROUTES, WRITE_ROUTES, type ApiOptions, type NoteAction, type NoteWriter, type SinkIdentity } from "./api.ts";
 export * from "./annotations.ts";
+export * from "./note-writers.ts";
 export * from "./alerting.ts";
 export * from "./coverage.ts";
 export * from "./coverage-floor.ts";

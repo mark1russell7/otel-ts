@@ -294,6 +294,8 @@ PageHealthRecord: dist/page-health.d.ts#PageHealthRecord
 PageHealthWatch: dist/page-health.d.ts#PageHealthWatch
 PageSpan: dist/page-health.d.ts#PageSpan
 PageSpanOptions: dist/page-health.d.ts#PageSpanOptions
+PageTraceIds: dist/page-health.d.ts#PageTraceIds
+PageTraceReader: dist/page-health.d.ts#PageTraceReader
 WatchPageHealthOptions: dist/page-health.d.ts#WatchPageHealthOptions
 browserNotice: dist/page-health.d.ts#browserNotice
 capturePageErrors: dist/page-health.d.ts#capturePageErrors
@@ -427,6 +429,8 @@ type HeapProfileSample: dist/heap-profile.d.ts#HeapProfileSample
 NodeProfiles: dist/node-profile.d.ts#NodeProfiles
 NodeProfilesOptions: dist/node-profile.d.ts#NodeProfilesOptions
 PROFILES_PATH: dist/node-profile.d.ts#PROFILES_PATH
+type ProfileSpanLink: dist/cpu-profile.d.ts#ProfileSpanLink
+type SpanTimeline: dist/cpu-profile.d.ts#SpanTimeline
 type V8CallFrame: dist/profile-dictionary.d.ts#V8CallFrame
 captureCpuProfile: dist/node-profile.d.ts#captureCpuProfile
 captureHeapProfile: dist/node-profile.d.ts#captureHeapProfile
@@ -652,6 +656,19 @@ export interface CpuProfileOptions {
     readonly resource?: readonly KeyValue[];
     readonly scope?: OtlpScope;
     readonly profileId?: string;
+    readonly spans?: SpanTimeline;
+}
+
+### dist/cpu-profile.d.ts#ProfileSpanLink
+export interface ProfileSpanLink {
+    readonly traceId: string;
+    readonly spanId: string;
+}
+
+### dist/cpu-profile.d.ts#SpanTimeline
+export interface SpanTimeline {
+    readonly startsUs: readonly number[];
+    readonly links: readonly (ProfileSpanLink | undefined)[];
 }
 
 ### dist/cpu-profile.d.ts#cpuProfileToOtlp
@@ -1321,6 +1338,7 @@ export interface CpuCapture {
     readonly profile: CpuProfile;
     readonly startTimeMs: number;
     readonly intervalUs: number;
+    readonly spans?: SpanTimeline;
 }
 
 ### dist/node-profile.d.ts#CpuCaptureOptions
@@ -1329,6 +1347,7 @@ export interface CpuCaptureOptions {
     intervalUs?: number;
     signal?: AbortSignal;
     unref?: boolean;
+    spans?: boolean;
 }
 
 ### dist/node-profile.d.ts#DEFAULT_HEAP_INTERVAL_BYTES
@@ -1374,6 +1393,7 @@ export interface NodeProfilesOptions {
     everyMs?: number;
     intervalUs?: number;
     cpu?: boolean;
+    spans?: boolean;
     heap?: boolean | {
         readonly intervalBytes?: number;
         readonly kind?: HeapProfileKind;
@@ -1816,10 +1836,21 @@ export interface PageSpanOptions {
     readonly scope?: string;
 }
 
+### dist/page-health.d.ts#PageTraceIds
+export interface PageTraceIds {
+    readonly traceId: string;
+    readonly spanId?: string | undefined;
+}
+
+### dist/page-health.d.ts#PageTraceReader
+export type PageTraceReader = () => PageTraceIds | undefined;
+
 ### dist/page-health.d.ts#WatchPageHealthOptions
 export interface WatchPageHealthOptions {
     readonly send: (records: readonly PageHealthRecord[]) => unknown;
-    readonly liveMark?: false | Omit<LiveMarkOptions, "onRevived">;
+    readonly liveMark?: false | (Omit<LiveMarkOptions, "onRevived" | "trace"> & {
+        readonly trace?: PageTraceReader;
+    });
     readonly errors?: false | Omit<PageErrorCaptureOptions, "onRecord" | "loadId">;
     readonly now?: () => number;
 }

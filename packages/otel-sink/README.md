@@ -20,6 +20,7 @@ The environment gives these values. The value in parentheses is the value withou
 - `SINK_RETENTION` (the default rules): the path of a JSON file with the retention rules. Refer to [Retention](#retention).
 - `SINK_SLO` (no SLO): the path of a JSON file with a list of SLOs. Refer to [SLOs and error budgets](#slos-and-error-budgets).
 - `SINK_COVERAGE` (no floor): the path of a JSON file with the floors of the coverage of the context keys and the budgets of the series of the metrics. Refer to [The floors of the coverage](#the-floors-of-the-coverage).
+- `SINK_NOTES` (no writer): the path of a JSON file with the writers of the notes. Refer to [The writers of the notes](#the-writers-of-the-notes).
 - `OTEL_EXPORTER_OTLP_ENDPOINT`: the endpoint of the telemetry of the sink itself. The sink refuses to start when it is its own receiver, because each export then makes a new export.
 
 Point a sender at the sink:
@@ -109,8 +110,8 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/exemplars?query=<PromQL>` | The exemplars of the series that a PromQL query reads. Refer to [Exemplars](#exemplars). |
 | `GET /api/traceql?query=<TraceQL>` | The traces with a span set of a TraceQL query, the newest first. Refer to [TraceQL](#traceql). |
 | `GET /api/profiles` | The profiles of the window, the newest first. Each profile has its type and unit of values, its count of stacks and samples, and the sum of its values. |
-| `GET /api/flame` | The flame graph of the samples of the profiles of the window: a tree of functions from the root, with the `self` and the `total` of each node. `type` and `unit` select the values: the defaults are `cpu` and `nanoseconds`. |
-| `GET /api/flame/spans?name=<function>` | The spans of a function of the flame graph, by time window: `{ name, file, profiles, read, windowMs, spans }`. Refer to [The spans of a hot function](#the-spans-of-a-hot-function). |
+| `GET /api/flame` | The flame graph of the samples of the profiles of the window: a tree of functions from the root, with the `self` and the `total` of each node. `type` and `unit` select the values: the defaults are `cpu` and `nanoseconds`. `trace=<trace id>` and `span=<span id>` keep only the samples of that trace or span, when the samples have span ids. |
+| `GET /api/flame/spans?name=<function>` | The spans of a function of the flame graph, by the span ids of its samples or by time window: `{ name, file, profiles, read, precision, linked, windowMs, spans }`. Refer to [The spans of a hot function](#the-spans-of-a-hot-function). |
 | `GET /api/coverage` | For each service and each signal: the count and the share of the records that carry each context key. Refer to [Coverage of the context keys](#coverage-of-the-context-keys). |
 | `GET /api/coverage/floors` | The floors of the coverage and their newest check: `{ floors, windowMs, last }`. Refer to [The floors of the coverage](#the-floors-of-the-coverage). |
 | `GET /api/cardinality` | The count of the series and of the points of each metric of each service: `{ service, metric, series, points }`, the most series first. Refer to [The budgets of the series](#the-budgets-of-the-series). |
@@ -224,7 +225,34 @@ The sink also gives the events in the shape of the [annotations API of Grafana](
 - A write takes only a JSON body with the type `application/json`. Thus a page of another origin cannot write a note without the preflight of CORS, and the sink answers no preflight.
 - Only a note takes a change. A change of the id 0 gets 404.
 - The retention rules do not apply to the notes. The sink keeps at most 100000 notes.
-- Each read and each write is a span with the names of the semantic conventions of databases: `SELECT annotations`, `INSERT notes`, `UPDATE notes` or `DELETE notes`.
+- Each read and each write is a span with the names of the semantic conventions of databases: `SELECT annotations`, `INSERT notes`, `UPDATE notes` or `DELETE notes`. The span of the request has the action in `otel_sink.annotation.action` and the id of the principal in `enduser.id`.
+
+### The writers of the notes
+
+The command `otel-sink` reads its writers from the file of `SINK_NOTES` (`NoteWritersConfig`). Without the file, the sink refuses each write of a note.
+
+```json
+{
+  "writers": [
+    { "id": "ana", "tokenSha256": "<64 hexadecimal digits>" },
+    { "id": "deploy-bot", "tokenSha256": "<64 hexadecimal digits>", "actions": ["add"] }
+  ]
+}
+```
+
+- `id` is the id of the principal, and the login of each note that it adds. Two entries can have one id, so you can change a token with no gap.
+- `tokenSha256` is the SHA-256 of the token. The file never has the token. The sink refuses to start with a file that has a `token`.
+- `actions` is a list of `add`, `change` and `delete`. The default is each action.
+
+This command makes a random token and its hash:
+
+```sh
+node -e 'const c = require("node:crypto"); const t = c.randomBytes(32).toString("base64url"); console.log(t, c.createHash("sha256").update(t).digest("hex"))'
+```
+
+A request gives the token in the header `authorization: Bearer <token>`. Another request gets 403. The span of a refused request has the cause in `otel_sink.annotation.refusal`: `no_token`, `unknown_token` or `action`. The reply does not have the cause.
+
+A program that uses the package gets the same hook from `tokenNoteWriter(config)` for the option `noteWriter`.
 
 ## LogQL
 
@@ -512,15 +540,16 @@ Logs, metrics, traces and profiles give 12 directed links. `LINKS` holds each li
 - **By exemplar** (exact): a metric point goes to the trace of its exemplar with the largest value, for example the slowest request. Of equal values, the newest one counts. A point with no exemplar uses its `fallback`: resource and time. The OpenTelemetry SDK for JavaScript records no exemplars yet, thus its points use the fallback.
 - **By resource and time** (a window): a span, a log, a metric point or a profile goes to the records of its service in a window. The window starts 60 s (`LINK_WINDOW_MS`) before the record and ends 60 s after it. The default export interval of the metrics is 60 s, so the window holds at least one point.
 
-All 12 links are live: logs and traces by trace id, metrics to traces by exemplar, and nine links by resource and time. The links between traces and profiles have the field `exact`: it names the better key (the span id on each sample) and what that key waits on. For one function, `GET /api/flame/spans` gives the spans by time. A test follows each live link through the API, from a record to its target record.
+All 12 links are live: logs and traces by trace id, metrics to traces by exemplar, and nine links by resource and time. The links between traces and profiles have the field `exact`: it names the better key (the span id on each sample) and what that key waits on. For one function, `GET /api/flame/spans` gives the exact spans when the samples have span ids, else the spans by time. A test follows each live link through the API, from a record to its target record.
 
 ## The spans of a hot function
 
-`GET /api/flame/spans?name=<function>&file=<path>` gives the spans that ran while a function was on the CPU. `type`, `unit`, `service` and the window are the same as for `GET /api/flame`. The sink finds the profiles that have a sample of the function. The list has each span of the same service that overlaps one of these profiles.
+`GET /api/flame/spans?name=<function>&file=<path>` gives the spans of a function that was on the CPU. `type`, `unit`, `service` and the window are the same as for `GET /api/flame`. The sink finds the profiles that have a sample of the function. The field `precision` tells how the list links the function to its spans.
 
-- **The precision is a window.** A sample has no span id. Thus a span in the list ran at the time of a profile, and the list does not tell that it ran the function. `windowMs` is the length of the longest profile that the list reads, for example 10,000 ms.
-- **The order.** The span with the longest overlap is first, then the newest one. `overlapMs` is the time that the span shares with the profiles.
-- **The limits.** The list reads the newest 100 profiles of the function (`MAX_FLAME_PROFILES`): `profiles` counts all of them, and `read` counts the ones that the list reads. A span that starts more than 10 minutes before a profile is not in the list (`FLAME_SPAN_LOOKBACK_MS`).
+- **`exact`.** A sample can have a link to its span. The collector of `@mark1russell7/otel-ts/node/profile` gives it with the option `spans`. The list then has only the spans that ran the function. `total` is the time of the function in each span, and the largest is first. `linked` is the part of the time of the function that has a span id, from 0 to 1. A span that the sink does not have is not in the list.
+- **`window`.** With no id on the samples, the list has each span of the same service that overlaps one of these profiles. A span in the list ran at the time of a profile, and the list does not tell that it ran the function. `windowMs` is the length of the longest profile that the list reads, for example 10,000 ms. The span with the longest overlap is first, then the newest one, and `total` is null.
+- **The overlap.** `overlapMs` is the time that the span shares with the profiles.
+- **The limits.** The list reads the newest 100 profiles of the function (`MAX_FLAME_PROFILES`): `profiles` counts all of them, and `read` counts the ones that the list reads. A span that starts more than 10 minutes before a profile is not in a list by time window (`FLAME_SPAN_LOOKBACK_MS`).
 
 ## Coverage of the context keys
 

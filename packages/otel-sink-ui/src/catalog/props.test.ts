@@ -27,6 +27,7 @@ describe("startOf", () => {
     });
     expect(startOf("metrics", { promql: "up", from: 10, to: 20 }).start).toStrictEqual({ promql: "up", from: 10, to: 20 });
     expect(startOf("profiles", { service: "web" }).start).toStrictEqual({ service: "web" });
+    expect(startOf("profiles", { profile: "alloc" })).toStrictEqual({ start: { profile: "alloc" }, problems: [] });
   });
 
   it("names each prop that the view cannot use, and leaves it out of the start", () => {
@@ -35,6 +36,8 @@ describe("startOf", () => {
     expect(problems.map((p) => p.prop).sort()).toStrictEqual(["from", "promql", "range", "service"]);
     expect(startOf("traces", { trace: "abc", span: 3 }).problems.map((p) => p.prop)).toStrictEqual(["trace", "span"]);
     expect(startOf("alerts", { service: "api", range: "6h" })).toStrictEqual({ start: { range: "6h" }, problems: [{ prop: "service", reason: "the alerts view has no prop service" }] });
+    expect(startOf("profiles", { profile: "goroutine" })).toStrictEqual({ start: {}, problems: [{ prop: "profile", reason: "expected one of cpu, alloc, inuse" }] });
+    expect(startOf("logs", { profile: "cpu" }).problems.map((p) => p.prop)).toStrictEqual(["profile"]);
     expect(startOf("logs", 5).problems).toStrictEqual([{ prop: "", reason: "the props are not an object" }]);
   });
 

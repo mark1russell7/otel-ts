@@ -40,10 +40,10 @@ describe("the map of the links between the signals", () => {
     expect(CORRELATIONS.every((c) => c.from !== c.to)).toBe(true);
   });
 
-  it("names the reason of each missing link, and the exact links that wait on the sink", () => {
+  it("names the reason of each missing link, and the exact link that waits on a button", () => {
     const missing = CORRELATIONS.filter((c) => c.state === "missing");
     expect(missing.every((c) => c.note.startsWith("missing: "))).toBe(true);
-    expect(missing.map((c) => `${c.from}>${c.to}:${c.key}`).sort()).toEqual(["profiles>traces:span id on sample", "traces>profiles:span id on sample"]);
+    expect(missing.map((c) => `${c.from}>${c.to}:${c.key}`).sort()).toEqual(["traces>profiles:span id on sample"]);
   });
 });
 

@@ -10,6 +10,13 @@ describe("the first state of the page", () => {
     for (const options of [{ traceql: "{ }" }, { saved: "traceql" }] as const) expect([firstTab(options), firstSaved(options)]).toEqual(["traces", "traceql"]);
   });
 
+  it("opens the profiles for a kind of profile, after each other option that selects a tab", () => {
+    expect(firstTab({ profile: "inuse" })).toBe("profiles");
+    expect(firstTab({ profile: "inuse", tab: "logs" })).toBe("logs");
+    expect(firstTab({ profile: "inuse", promql: "up" })).toBe("metrics");
+    expect(firstTab({ profile: "inuse", saved: "shape" })).toBe("traces");
+  });
+
   it("keeps the named saved view and the named tab before a query", () => {
     expect([firstTab({ saved: "shape", traceql: "{ }" }), firstSaved({ saved: "shape", traceql: "{ }" })]).toEqual(["traces", "shape"]);
     expect(firstTab({ tab: "logs", traceql: "{ }" })).toBe("logs");
