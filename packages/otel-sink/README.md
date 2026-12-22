@@ -124,14 +124,14 @@ The search of the traces and the query of the names read the rows of the window 
 
 ## The metrics of the sink
 
-`GET /api/metrics` gives the metrics of the store as `{ readings, errors }`. Each reading has a `series`, an `at` time and a `value`. The series is the name of the metric with its attributes, for example `otel_sink.store.rows{signal="logs"}`. The reader collects at each request. It has no timer and no export, thus the sink sends no telemetry to itself.
+`GET /api/metrics` gives the metrics of the store as `{ readings, errors }`. Each reading has a `series`, an `at` time and a `value`. The series is the name of the metric with its attributes, for example `otel_sink.store.rows{otel_sink.signal="logs"}`. The reader collects at each request. It has no timer and no export, thus the sink sends no telemetry to itself.
 
 | Metric | Value |
 | --- | --- |
 | `otel_sink.store.rows` | The rows of each signal, and of the events of each rule |
 | `otel_sink.store.bytes` | The bytes that the store counts for each signal, and for the events of each rule |
 | `otel_sink.store.file.size` | The size of the file in bytes, without its write-ahead log |
-| `otel_sink.store.deleted` | The rows that the store deleted after it opened, with the attribute `reason`: `age` or `size` |
+| `otel_sink.store.deleted` | The rows that the store deleted after it opened, with the attribute `otel_sink.prune.reason`: `age` or `size` |
 | `otel_sink.prune.count` | The prunes after the store opened |
 | `otel_sink.prune.time` | The sum of the times of the prunes after the store opened, in seconds |
 | `otel_sink.prune.longest` | The longest prune after the store opened, in seconds: the longest stop of the intake by a prune |
@@ -147,7 +147,7 @@ The search of the traces and the query of the names read the rows of the window 
 | `otel_sink.shape.retired` | The retired services that the gate of the shape skips. Refer to [Retire a service](#retire-a-service). |
 | `otel_sink.shape.age` | The time from the end of the window of the newest daily check, in seconds. It has no value before the first check. |
 
-The attribute `signal` is `spans`, `logs`, `points` or `events`. The events have the attribute `rule` with the pattern of their rule. A failed read of the store adds 1 to `errors` and gives no readings of the store.
+The attribute `otel_sink.signal` is `spans`, `logs`, `points` or `events`. The events have the attribute `otel_sink.retention.rule` with the pattern of their rule. A failed read of the store adds 1 to `errors` and gives no readings of the store.
 
 ## Events
 

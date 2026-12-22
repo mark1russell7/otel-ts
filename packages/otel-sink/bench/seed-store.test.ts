@@ -72,7 +72,7 @@ describe("the start contract of the sink", () => {
       }
       expect(ready).toBe(true);
       const status = (await (await fetch(`${url}/api/metrics`)).json()) as { readings: { series: string; value: number }[] };
-      expect(status.readings.find((each) => each.series === 'otel_sink.store.rows{signal="spans"}')?.value).toBeGreaterThan(0);
+      expect(status.readings.find((each) => each.series === 'otel_sink.store.rows{otel_sink.signal="spans"}')?.value).toBeGreaterThan(0);
       for (const { id, entry } of contract.classes) {
         const answer = await fetch(`${url}${entry.path}`, { method: entry.method, headers: { "content-type": "application/json" }, body: "{}" });
         expect(answer.status, id).toBe(200);

@@ -156,7 +156,7 @@ describe("reportError", () => {
     expect(log?.spanContext?.traceId).toBe(record.traceId);
     expect(log?.spanContext?.spanId).toBe(record.spanId);
     expect(log?.attributes).toEqual(errorLogAttributes(record));
-    expect(log?.attributes["error.record.id"]).toBe(record.id);
+    expect(log?.attributes["otel_ts.error.record.id"]).toBe(record.id);
 
     const [span] = spans.getFinishedSpans();
     expect(span?.status.code).toBe(SpanStatusCode.ERROR);

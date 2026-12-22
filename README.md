@@ -336,7 +336,7 @@ try {
 - Each record goes to the global logger provider of that moment, in the active context. Thus it has the trace id and the span id of the active span.
 - With no provider, a record goes to the no-op logger of the API.
 - A library can make its logger when its module loads. The records also arrive after the program registers a provider, or replaces one.
-- `error()` puts the error record of the cause in the attributes: `exception.type`, `exception.message` and `error.record.id`. It gives the record. It does not mark the active span as failed, because the caller decides that.
+- `error()` puts the error record of the cause in the attributes: `exception.type`, `exception.message` and `otel_ts.error.record.id`. It gives the record. It does not mark the active span as failed, because the caller decides that.
 - Each text goes through the redaction of the error record.
 - `enabled(level)` tells if the provider takes the records of a level. Use it before the attributes of a record cost much to make.
 
@@ -458,20 +458,21 @@ health.liveMark?.action("zoom"); // a short token, never typed text
 
 | Event | Severity | When |
 | --- | --- | --- |
-| `browser.page.error` | `ERROR` | An uncaught error or an unhandled rejection of this load |
-| `browser.page.crash` | `ERROR` | The next load finds the live mark of a load with no clean end |
-| `browser.page.discard` | `WARN` | The next load finds the live mark of a discarded load |
-| `browser.page.hang` | `WARN` | A visible load holds its Web Lock, but it does not answer |
-| `browser.page.crash.retracted` | `INFO` | A load continued after a report of its crash or its discard |
+| `otel_ts.page.error` | `ERROR` | An uncaught error or an unhandled rejection of this load |
+| `otel_ts.page.notice` | `WARN` | A notice of the browser on the `error` event, with no error object |
+| `otel_ts.page.crash` | `ERROR` | The next load finds the live mark of a load with no clean end |
+| `otel_ts.page.discard` | `WARN` | The next load finds the live mark of a discarded load |
+| `otel_ts.page.hang` | `WARN` | A visible load holds its Web Lock, but it does not answer |
+| `otel_ts.page.crash.retracted` | `INFO` | A load continued after a report of its crash or its discard |
 
 - The live mark comes from `page-lifecycle-tracker/live-mark`. Its README tells the verdicts, the basis of each verdict and the probes.
-- Each record has the attribute `page.health.basis`: `error` or `unhandledrejection` for an error, the basis of the live mark for a crash.
+- Each record has the attribute `otel_ts.page.health.basis`: `error` or `unhandledrejection` for an error, the basis of the live mark for a crash.
 - An error record comes from `errorRecord()`, with the trace and span id of the active context. A stack stays out, unless you give `stacks: true`.
 - The capture limits each message to 300 characters and each load to 20 records. A repeat of an error is not a new record.
 - The path of a record has no query string and no hash. The message of an error is the text of the page itself, with the known secrets removed.
 - The time of a crash, a discard or a hang is the last beat of its mark. The observed time is the time of the report.
 - The watch looks for stale marks one time, at its start. A load that becomes stale later is found by a later load.
-- `toOtlpLogs(records, resource)` gives the body of `POST /v1/logs` in OTLP/HTTP JSON. `@mark1russell7/otel-sink` stores it, and `GET /api/events?name=browser.page.*` finds it.
+- `toOtlpLogs(records, resource)` gives the body of `POST /v1/logs` in OTLP/HTTP JSON. `@mark1russell7/otel-sink` stores it, and `GET /api/events?name=otel_ts.page.*` finds it.
 - `toOtlpSpans(spans, { attributes, resource, scope })` gives the body of `POST /v1/traces` for the spans that a page made with no SDK. It keeps only the attributes that `attributes` lists, and `url.path` keeps no query string and no hash.
 - `capturePageErrors()` captures the errors only. Where there is no `document`, the entry registers nothing.
 - The entry `@mark1russell7/otel-ts/otlp` has the types of the OTLP JSON body of logs. The sink uses the same types.
@@ -483,7 +484,7 @@ The folder `semconv/model` is the registry of the telemetry of otel-ts and otel-
 - The tests make the samples from the real record builders, from `init()` in a page and from the Node entries, and pin them. `UPDATE_SEMCONV_SAMPLES=1` writes them again after a change of the telemetry.
 - `semconv/model/lag.yaml` has the names of the monitors of lag. A test makes it from the catalog of lag.
 - A test fails on a captured name that the registry does not have, before CI starts Weaver.
-- `semconv/exceptions.json` lists each name that is outside the namespaces `otel_ts.`, `otel_sink.` and `lag.`. Each exception has the rule that it breaks, the reason and the roadmap item that ends it. A test refuses a name with no exception.
+- `semconv/exceptions.json` lists each name that is outside the namespaces `otel_ts.`, `otel_sink.` and `lag.`. Each exception has the rule that it breaks, the reason and the roadmap item that ends it. A test refuses a name with no exception, and it refuses a new exception.
 - The entry `@mark1russell7/otel-ts/weaver` gives the samples of Weaver from OTLP JSON bodies of logs, traces and metrics. Thus an app can check its own telemetry in the same way:
 
 ```ts

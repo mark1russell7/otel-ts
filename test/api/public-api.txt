@@ -1644,12 +1644,12 @@ export declare const BROWSER_NOTICES: readonly RegExp[];
 
 ### dist/page-health.d.ts#PAGE_HEALTH_EVENTS
 export declare const PAGE_HEALTH_EVENTS: {
-    readonly error: "browser.page.error";
-    readonly notice: "browser.page.notice";
-    readonly crash: "browser.page.crash";
-    readonly discard: "browser.page.discard";
-    readonly hang: "browser.page.hang";
-    readonly retracted: "browser.page.crash.retracted";
+    readonly error: "otel_ts.page.error";
+    readonly notice: "otel_ts.page.notice";
+    readonly crash: "otel_ts.page.crash";
+    readonly discard: "otel_ts.page.discard";
+    readonly hang: "otel_ts.page.hang";
+    readonly retracted: "otel_ts.page.crash.retracted";
 };
 
 ### dist/page-health.d.ts#PAGE_HEALTH_SCOPE
