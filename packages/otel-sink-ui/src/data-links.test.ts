@@ -125,7 +125,7 @@ describe("the safe URLs", () => {
     ["https://h/${x}", "https://h/$%7Bx%7D"],
     ["https://h/a b", "https://h/a%20b"],
     ["https://h/%zz", "https://h/%zz"],
-    ["http://127.0.0.1:4731/a/", "http://127.0.0.1:4731/a/"],
+    ["http://127.0.0.1:8080/a/", "http://127.0.0.1:8080/a/"],
     ["https://u:p@h:8080/p#f", "https://u:p@h:8080/p#f"],
     ["https://h/?q=1&r=\u00e9", "https://h/?q=1&r=%C3%A9"],
     ["https://[::1]/", "https://[::1]/"],

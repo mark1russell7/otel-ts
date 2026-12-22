@@ -208,7 +208,7 @@ describe("the count of the kinds", () => {
 describe("the link of an event", () => {
   it("keeps only http and https URLs", () => {
     expect(safeUrl("https://a.example/x?y=1")).toBe("https://a.example/x?y=1");
-    expect(safeUrl("http://127.0.0.1:4731/a/")).toBe("http://127.0.0.1:4731/a/");
+    expect(safeUrl("http://127.0.0.1:8080/a/")).toBe("http://127.0.0.1:8080/a/");
     for (const bad of ["javascript:alert(1)", "data:text/html,x", "/relative", "", 5, null]) expect(safeUrl(bad), String(bad)).toBeNull();
     const event = annotationOfEvent({ timeMs: 1, service: "a", body: null, traceId: null, spanId: null, eventName: "x", attributes: { "url.full": "file:///etc/passwd", "cicd.pipeline.run.url.full": "https://ci/1" } });
     expect(event.url).toBe("https://ci/1");
