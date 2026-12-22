@@ -6,6 +6,7 @@ import { handle, httpTransport, pathOf, type RequestHandler } from "@mark1russel
 import { logRows, OtlpShapeError, pointRows, spanRows, type LogsExport, type MetricsExport, type TracesExport } from "./otlp.ts";
 import { PROTOBUF_TYPE, protobufBody, takesProtobuf } from "./otlp-protobuf.ts";
 import { sinkMetrics } from "./metrics.ts";
+import { cardinality } from "./cardinality.ts";
 import { coverage, coverageWindowProblems, type CoverageWindow } from "./coverage.ts";
 import type { CoverageGate } from "./coverage-check.ts";
 import { exportLag } from "./export-lag.ts";
@@ -703,6 +704,8 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   http.mount(query("GET /api/coverage", (window, req) => coverage(store().db, { ...coverageWindowOf(req.url, 0), ...window }), now, trust));
   // The floors of the coverage and their newest check. The route reads no record: the worker did the check.
   http.mount(query("GET /api/coverage/floors", (): CoverageGate => gate?.() ?? { floors: [], last: null }, now, trust));
+  // The cardinality of the metrics: the count of the series of each metric of each service, the most series first
+  http.mount(query("GET /api/cardinality", (window) => cardinality(store().db, window), now, trust));
   // The shape of the traces of each service: their depth, the orphans, the traces across services, the conventions and the secrets
   http.mount(query("GET /api/trace-shape", (window) => traceShape(store().db, window), now, trust));
   // The ratchet of each measure of the shape over the record of the daily checks, and its losses

@@ -65,6 +65,8 @@ export const SINK_METRICS = {
   coverageShare: "otel_sink.coverage.share",
   /** The time from the newest check of the coverage, in seconds. No value before the first check. */
   coverageAge: "otel_sink.coverage.age",
+  /** The metrics with more series than their budget in the newest check of the coverage. No value before the first check. */
+  cardinalityOverruns: "otel_sink.cardinality.overruns",
   /** The time from the end of the newest record of the newest export to its arrival, in seconds, by service and signal. It is negative for a sender with its clock ahead. */
   receiveLag: "otel_sink.receive.lag",
   /** The longest lag of an export after the start, in seconds, by service and signal */
@@ -131,17 +133,19 @@ export function sinkMetrics(store: () => Store, now: () => number = Date.now, al
     const breaks = meter.createObservableGauge(SINK_METRICS.coverageBreaks, { description: "The floors of the coverage that do not hold in the newest check", unit: "{floor}" });
     const share = meter.createObservableGauge(SINK_METRICS.coverageShare, { description: "The share of the records that carry the key of each floor", unit: "1" });
     const age = meter.createObservableGauge(SINK_METRICS.coverageAge, { description: "The time from the newest check of the coverage", unit: "s" });
+    const overruns = meter.createObservableGauge(SINK_METRICS.cardinalityOverruns, { description: "The metrics with more series than their budget in the newest check", unit: "{metric}" });
     const a = COVERAGE_CHECK_ATTRIBUTES;
     meter.addBatchObservableCallback(
       (result) => {
         const check = coverage();
         if (check === null) return;
         result.observe(breaks, check.breaks.length);
+        result.observe(overruns, check.overruns.length);
         result.observe(age, Math.max(0, (now() - check.atMs) / 1000));
         for (const { floor, share: measured } of check.readings)
           if (measured !== null) result.observe(share, measured, { [a.service]: floor.service, [a.signal]: floor.signal, [a.key]: floor.key });
       },
-      [breaks, share, age],
+      [breaks, share, age, overruns],
     );
   }
   if (lags !== undefined) {

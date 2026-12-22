@@ -18,6 +18,7 @@ export * from "./annotations.ts";
 export * from "./alerting.ts";
 export * from "./coverage.ts";
 export * from "./coverage-floor.ts";
+export * from "./cardinality.ts";
 export * from "./coverage-check.ts";
 export * from "./export-lag.ts";
 export * from "./metrics.ts";
@@ -189,7 +190,7 @@ export interface Options {
   readonly onShapeCheck?: ((check: ShapeCheck) => void) | undefined;
   /** This function gets each failure of a check of the shape. The default does nothing: the next check tries again after its backoff. */
   readonly onShapeCheckError?: ((error: unknown, failures: number) => void) | undefined;
-  /** These floors of the coverage of the context keys give the worker of the check and the answer of `GET /api/coverage/floors`. The default is no floor and no worker. */
+  /** These floors of the coverage of the context keys and these budgets of the series give the worker of the check and the answer of `GET /api/coverage/floors`. The default is no floor and no worker. */
   readonly coverage?: CoverageGateConfig | undefined;
   /** This time is the sleep of the worker of the check of the coverage between two checks, in seconds. The default is 3600. */
   readonly coverageCheckEverySeconds?: number | undefined;

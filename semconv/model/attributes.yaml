@@ -297,6 +297,32 @@ groups:
         brief: The limit of the ratchet of a loss. A loss with too few readings has no limit.
         examples: [0.8]
 
+  - id: registry.otel_sink.cardinality
+    type: attribute_group
+    display_name: Series budget attributes
+    brief: The attributes of the budgets of the series of the metrics, on the span of a check of the coverage and on the log record of an overrun.
+    attributes:
+      - id: otel_sink.cardinality.overrun.count
+        type: int
+        stability: development
+        brief: The count of the metrics with more series than their budget.
+        examples: [0]
+      - id: otel_sink.cardinality.metric
+        type: string
+        stability: development
+        brief: The name of the metric of an overrun.
+        examples: ["http.server.request.duration"]
+      - id: otel_sink.cardinality.series
+        type: int
+        stability: development
+        brief: The count of the series of the metric in the window of the check.
+        examples: [1200]
+      - id: otel_sink.cardinality.budget
+        type: int
+        stability: development
+        brief: The most series of the budget.
+        examples: [1000]
+
   - id: registry.otel_sink.receive
     type: attribute_group
     display_name: Receiver attributes

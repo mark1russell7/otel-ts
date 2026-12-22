@@ -19,7 +19,7 @@ The environment gives these values. The value in parentheses is the value withou
 - `SINK_DB` (`otel-sink.db` in the home folder): the SQLite file. The sink makes its folder when the folder is not there.
 - `SINK_RETENTION` (the default rules): the path of a JSON file with the retention rules. Refer to [Retention](#retention).
 - `SINK_SLO` (no SLO): the path of a JSON file with a list of SLOs. Refer to [SLOs and error budgets](#slos-and-error-budgets).
-- `SINK_COVERAGE` (no floor): the path of a JSON file with the floors of the coverage of the context keys. Refer to [The floors of the coverage](#the-floors-of-the-coverage).
+- `SINK_COVERAGE` (no floor): the path of a JSON file with the floors of the coverage of the context keys and the budgets of the series of the metrics. Refer to [The floors of the coverage](#the-floors-of-the-coverage).
 - `OTEL_EXPORTER_OTLP_ENDPOINT`: the endpoint of the telemetry of the sink itself. The sink refuses to start when it is its own receiver, because each export then makes a new export.
 
 Point a sender at the sink:
@@ -106,6 +106,7 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/flame` | The flame graph of the samples of the profiles of the window: a tree of functions from the root, with the `self` and the `total` of each node. `type` and `unit` select the values: the defaults are `cpu` and `nanoseconds`. |
 | `GET /api/coverage` | For each service and each signal: the count and the share of the records that carry each context key. Refer to [Coverage of the context keys](#coverage-of-the-context-keys). |
 | `GET /api/coverage/floors` | The floors of the coverage and their newest check: `{ floors, windowMs, last }`. Refer to [The floors of the coverage](#the-floors-of-the-coverage). |
+| `GET /api/cardinality` | The count of the series and of the points of each metric of each service: `{ service, metric, series, points }`, the most series first. Refer to [The budgets of the series](#the-budgets-of-the-series). |
 | `GET /api/trace-shape` | For each service: the spans of each trace, the spans whose parent is not in the store, the traces across services, the spans with the semantic conventions, the strings with the shape of a token and the links of the spans. Refer to [The shape of the traces](#the-shape-of-the-traces). |
 | `GET /api/trace-shape/ratchet` | The ratchet of each measure of the shape over the record of the daily checks, and the losses. Refer to [The daily check of the shape](#the-daily-check-of-the-shape). |
 | `GET /api/service-graph` | The calls between the services: `{ sinceMs, untilMs, nodes, edges, truncated }`. Each edge goes from the service of a parent span to the service of a child span. It has `calls`, `ratePerS`, `errors`, `errorShare`, `p50Ms`, `p95Ms` and `sampled`. The window is 24 hours at most. Refer to [The service graph](#the-service-graph). |
@@ -151,6 +152,7 @@ The person of a record is the attribute `enduser.id` of the record, or else of i
 | `otel_sink.coverage.breaks` | The floors of the coverage that do not hold in the newest check |
 | `otel_sink.coverage.share` | The share of the records with the key of each floor, with the attributes `otel_sink.coverage.service`, `otel_sink.coverage.signal` and `otel_sink.coverage.key`. A service with no record has no value. |
 | `otel_sink.coverage.age` | The time from the newest check of the coverage, in seconds |
+| `otel_sink.cardinality.overruns` | The metrics with more series than their budget in the newest check of the coverage |
 | `otel_sink.receive.lag` | The time from the end of the newest record of the newest export to its arrival, in seconds, with the attributes `otel_sink.receive.service` and `signal`. A negative lag tells that the clock of the sender is ahead. |
 | `otel_sink.receive.longest` | The longest lag of an export after the start of the sink, in seconds, with the same attributes. The two metrics cover the first 200 services. |
 
@@ -491,10 +493,30 @@ A floor is the least share of the records of a service and a signal that carry a
 - **The direction.** The default of `better` is `higher`: a smaller share breaks the floor. With `lower`, a larger share breaks it. Use `lower` with the share 0 for a key that no metric point must carry.
 - **A silent service.** A service with no record of the signal in the window breaks its floors. For a service with quiet hours, give a longer `windowMs`. The default is 1 hour (`COVERAGE_CHECK_WINDOW_MS`).
 - **The worker.** The worker `coverage-check` runs at the start and then each hour (`coverageCheckEverySeconds`). With no floors, the sink has no such worker.
-- **The answer.** `GET /api/coverage/floors` gives the newest check as `last`, with its `readings` and its `breaks`. The gate fails when `breaks` is not empty. Before the first check, `last` is null. The route reads no record, so a poll is cheap.
+- **The answer.** `GET /api/coverage/floors` gives the newest check as `last`, with its `readings` and its `breaks`. The gate fails when `breaks` or `overruns` is not empty. Before the first check, `last` is null. The route reads no record, so a poll is cheap.
 - **The telemetry.** Each check is one span `coverage check` in a new trace, with the reads of the store as its child spans. Each break gives one WARN log record. A failed check gives an ERROR log record, and its span fails. The metrics are `otel_sink.coverage.breaks`, `otel_sink.coverage.share` and `otel_sink.coverage.age`.
 - **A bad file.** The sink does not start with a problem in the floors. `coverageGateProblems` gives the problems.
 - **As a library.** `coverageCheck(db, nowMs, gate)` does one check, and `coverageFloorReadings(rows, floors)` compares the rows of a coverage query with the floors.
+
+### The budgets of the series
+
+A metric has one series for each set of its attributes. An attribute with a value for each request, for example an id, makes a series for each request, and the store grows with them. A budget is the most series of a metric in one service. The file of `SINK_COVERAGE` gives the budgets next to the floors:
+
+```json
+{
+  "floors": [],
+  "budgets": [
+    { "series": 200 },
+    { "metric": "http.server.request.duration", "series": 1000 },
+    { "metric": "http.server.request.duration", "service": "api", "series": 2000 }
+  ]
+}
+```
+
+- **The most exact budget holds.** The order is: the metric in the service, the metric, the service, then each metric.
+- **The window.** The check counts the series of the window of the floors (`windowMs`). A histogram counts as one series, not as one for each bucket.
+- **An overrun.** `overruns` of the newest check gives the metric, its count and its budget, at most 100 (`MAX_OVERRUNS`). Each overrun gives one WARN log record, and the metric is `otel_sink.cardinality.overruns`.
+- **Find the numbers.** `GET /api/cardinality` gives the count of each metric now. Use it to choose a budget.
 
 ## The shape of the traces
 

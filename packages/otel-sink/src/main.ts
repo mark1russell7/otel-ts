@@ -10,7 +10,7 @@
  * default rules. `SINK_SLO` is the path of a JSON file with a list of SLOs, for `GET /api/slo`. Without it, the sink has no SLO.
  * `SINK_ALERTS` is the path of a JSON file with the alert rules, the contact points, the policy tree and the silences
  * (`AlertingConfig`). Without it, the sink has no alert rule and no alerting worker. `SINK_COVERAGE` is the path of a JSON
- * file with the floors of the coverage of the context keys (`CoverageGateConfig`). Without it, the sink checks no floor.
+ * file with the floors of the coverage of the context keys (`CoverageGateConfig`) and the budgets of the series. Without it, the sink checks no floor.
  *
  * The run starts the context of otel-ts, so each log and each span of a request has its context. With a value in
  * `OTEL_EXPORTER_OTLP_ENDPOINT`, the run also exports the spans.

@@ -1,21 +1,29 @@
 /**
  * The check of the coverage of the context keys against its floors. Each check reads the coverage of the newest window
  * and compares it with the floors (`coverage-floor.ts`). The floors are fixed limits, so the check keeps no record in
- * the store: the service keeps the newest check in memory for the API and for the metrics.
+ * the store: the service keeps the newest check in memory for the API and for the metrics. The check also reads the
+ * count of the series of the metrics against the budgets of the gate (`cardinality.ts`).
  *
  * Each check is one span `coverage check` in a new trace, as the check of the shape. The reads of the store are its
- * child spans. Each broken floor gives one WARN log record. A failed check gives an ERROR log record, and its span fails.
+ * child spans. Each broken floor and each overrun of a budget gives one WARN log record. A failed check gives an ERROR log record, and its span fails.
  */
 import type { DatabaseSync } from "node:sqlite";
 import { diagnostics } from "@mark1russell7/otel-ts/log";
 import { ATTR_ERROR_TYPE } from "@mark1russell7/otel-ts/semconv";
 import { runInLinkedSpan } from "@mark1russell7/otel-ts/spans";
 import { trace } from "@opentelemetry/api";
+import { cardinality, type SeriesOverrun, seriesOverruns } from "./cardinality.ts";
 import { coverage } from "./coverage.ts";
 import { type CoverageFloorReading, coverageFloorReadings, coverageGateProblems, type CoverageGateConfig } from "./coverage-floor.ts";
 
 /** The default length of the window of a check: 1 hour. The check is synchronous, so the window bounds its time. */
 export const COVERAGE_CHECK_WINDOW_MS: number = 60 * 60 * 1000;
+
+/** The most metrics that a check reads against the budgets: the metrics with the most series */
+export const MAX_CHECKED_METRICS = 10_000;
+
+/** The most overruns of a check. The metrics with the most series come first. */
+export const MAX_OVERRUNS = 100;
 
 /** The result of one check of the coverage */
 export interface CoverageCheck {
@@ -27,6 +35,8 @@ export interface CoverageCheck {
   readonly readings: readonly CoverageFloorReading[];
   /** The readings that do not hold. A gate fails when this list is not empty. */
   readonly breaks: readonly CoverageFloorReading[];
+  /** The metrics with more series than their budget, at most `MAX_OVERRUNS`. A gate also fails when this list is not empty. */
+  readonly overruns: readonly SeriesOverrun[];
 }
 
 /** The answer of `GET /api/coverage/floors`: the floors, and the newest check, or null before the first check */
@@ -55,6 +65,14 @@ export const COVERAGE_CHECK_ATTRIBUTES = {
   limit: "otel_sink.coverage.limit",
   /** The count of the records of the service and the signal in the window of a break */
   records: "otel_sink.coverage.records",
+  /** The count of the metrics with more series than their budget */
+  overruns: "otel_sink.cardinality.overrun.count",
+  /** The metric of an overrun */
+  metric: "otel_sink.cardinality.metric",
+  /** The count of the series of the metric of an overrun */
+  series: "otel_sink.cardinality.series",
+  /** The most series of the budget of an overrun */
+  budget: "otel_sink.cardinality.budget",
 } as const;
 
 const SCOPE = "@mark1russell7/otel-sink";
@@ -77,13 +95,16 @@ const checkOnce = (db: DatabaseSync, nowMs: number, gate: CoverageGateConfig): C
     return coverage(db, { service, sinceMs, untilMs: nowMs, limit: 1, keys: [...new Set(keys)] });
   });
   const readings = coverageFloorReadings(rows, gate.floors);
-  return { atMs: nowMs, sinceMs, readings, breaks: readings.filter((reading) => !reading.holds) };
+  const budgets = gate.budgets ?? [];
+  const metrics = budgets.length === 0 ? [] : cardinality(db, { sinceMs, untilMs: nowMs, limit: MAX_CHECKED_METRICS });
+  const overruns = seriesOverruns(metrics, budgets).slice(0, MAX_OVERRUNS);
+  return { atMs: nowMs, sinceMs, readings, breaks: readings.filter((reading) => !reading.holds), overruns };
 };
 
 /**
  * This function does one check of the coverage at the time `nowMs`, in one span `coverage check` in a new trace. The
- * span has the count of the floors and of the breaks. Each break gives one WARN log record in the trace of the check. A
- * throw gives an ERROR log record with its error record, fails the span and passes through. With no SDK, the span and
+ * span has the count of the floors, of the breaks and of the overruns. Each break and each overrun gives one WARN log
+ * record in the trace of the check. A throw gives an ERROR log record with its error record, fails the span and passes through. With no SDK, the span and
  * the records go to the no-op of the API.
  */
 export const coverageCheck = (db: DatabaseSync, nowMs: number, gate: CoverageGateConfig): CoverageCheck =>
@@ -95,7 +116,7 @@ export const coverageCheck = (db: DatabaseSync, nowMs: number, gate: CoverageGat
       const span = trace.getActiveSpan();
       try {
         const check = checkOnce(db, nowMs, gate);
-        span?.setAttributes({ [a.floors]: check.readings.length, [a.breaks]: check.breaks.length });
+        span?.setAttributes({ [a.floors]: check.readings.length, [a.breaks]: check.breaks.length, [a.overruns]: check.overruns.length });
         for (const reading of check.breaks)
           log.warn(breakText(reading), {
             [a.service]: reading.floor.service,
@@ -104,6 +125,13 @@ export const coverageCheck = (db: DatabaseSync, nowMs: number, gate: CoverageGat
             [a.limit]: reading.floor.share,
             [a.records]: reading.records,
             ...(reading.share === null ? {} : { [a.value]: reading.share }),
+          });
+        for (const { service, metric, series, budget } of check.overruns)
+          log.warn(`The metric ${metric} of the service ${service} has ${series} series. Its budget is ${budget.series}. Remove an attribute with many values.`, {
+            [a.service]: service,
+            [a.metric]: metric,
+            [a.series]: series,
+            [a.budget]: budget.series,
           });
         return check;
       } catch (error) {

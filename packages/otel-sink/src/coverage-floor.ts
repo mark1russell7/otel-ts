@@ -4,6 +4,7 @@
  * them. This module is the rule only: it reads no store, and it has no clock.
  */
 import { isRecord } from "@mark1russell7/optional/read";
+import { type SeriesBudget, seriesBudgetProblems } from "./cardinality.ts";
 import { COVERAGE_SIGNALS, type CoverageSignal, type CoverageView, coverageWindowProblems, MAX_COVERAGE_KEYS, TRACE_ID_KEY } from "./coverage.ts";
 import type { ShapeDirection } from "./shape.ts";
 
@@ -26,6 +27,8 @@ export interface CoverageFloor {
 /** The gate of the coverage as data, for example the file of `SINK_COVERAGE` */
 export interface CoverageGateConfig {
   readonly floors: readonly CoverageFloor[];
+  /** The most series of the metrics. The default is no budget. A gate has one floor or one budget at least. */
+  readonly budgets?: readonly SeriesBudget[] | undefined;
   /** The length of the window of a check, in milliseconds. The default is `COVERAGE_CHECK_WINDOW_MS`. */
   readonly windowMs?: number | undefined;
 }
@@ -65,11 +68,12 @@ const floorProblems = (floor: unknown, at: string): string[] => {
 export const coverageGateProblems = (gate: CoverageGateConfig): string[] => {
   const given: unknown = gate;
   if (!isRecord(given)) return ["the gate of the coverage must be an object with floors"];
-  const { floors, windowMs } = given;
+  const { floors, budgets, windowMs } = given;
   const problems: string[] = [];
   if (windowMs !== undefined && !(typeof windowMs === "number" && Number.isFinite(windowMs) && windowMs > 0)) problems.push("windowMs must be a positive finite number");
   if (!Array.isArray(floors)) return [...problems, "floors must be a list"];
-  if (floors.length === 0) problems.push("floors must have one floor or more");
+  if (budgets !== undefined) problems.push(...seriesBudgetProblems(budgets));
+  if (floors.length === 0 && (!Array.isArray(budgets) || budgets.length === 0)) problems.push("floors or budgets must have one entry or more");
   problems.push(...floors.flatMap((floor: unknown, index) => floorProblems(floor, `floor ${index}`)));
   if (problems.length > 0) return problems;
   const keys = new Map<string, Set<string>>();

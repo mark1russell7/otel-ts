@@ -383,6 +383,14 @@ groups:
     instrument: gauge
     unit: s
 
+  - id: metric.otel_sink.cardinality.overruns
+    type: metric
+    metric_name: otel_sink.cardinality.overruns
+    stability: development
+    brief: The metrics with more series than their budget in the newest check of the coverage.
+    instrument: gauge
+    unit: "{metric}"
+
   - id: metric.otel_sink.receive.lag
     type: metric
     metric_name: otel_sink.receive.lag

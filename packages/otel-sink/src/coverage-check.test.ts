@@ -37,7 +37,7 @@ describe("coverageCheck", () => {
     const opened = store();
     opened.insert({ spans: spanRows(spansAt(NOW - 1000, 3)) });
     const good = coverageCheck(opened.db, NOW, gateOf(PERSON));
-    expect(good).toEqual({ atMs: NOW, sinceMs: NOW - COVERAGE_CHECK_WINDOW_MS, readings: [{ floor: PERSON, records: 4, share: 0.75, holds: true }], breaks: [] });
+    expect(good).toEqual({ atMs: NOW, sinceMs: NOW - COVERAGE_CHECK_WINDOW_MS, readings: [{ floor: PERSON, records: 4, share: 0.75, holds: true }], breaks: [], overruns: [] });
     // The flip: the next hour has one span fewer with the person
     opened.insert({ spans: spanRows(spansAt(NOW + HOUR - 1000, 2)) });
     expect(coverageCheck(opened.db, NOW + HOUR, gateOf(PERSON)).breaks).toEqual([{ floor: PERSON, records: 4, share: 0.5, holds: false }]);
@@ -85,7 +85,7 @@ describe("the gate as data", () => {
       "floor 0: better must be higher or lower",
       "floor 1 must be an object",
     ]);
-    expect(coverageGateProblems(gateOf())).toEqual(["floors must have one floor or more"]);
+    expect(coverageGateProblems(gateOf())).toEqual(["floors or budgets must have one entry or more"]);
     expect(coverageGateProblems([] as unknown as CoverageGateConfig)).toEqual(["the gate of the coverage must be an object with floors"]);
     expect(coverageGateProblems({} as CoverageGateConfig)).toEqual(["floors must be a list"]);
     expect(coverageGateProblems(gateOf({ service: "api", signal: "metrics", key: "trace_id", share: 1 }))).toEqual(["floor 0: a metric point has no trace id of its own"]);
@@ -95,7 +95,7 @@ describe("the gate as data", () => {
   });
 
   it("stops the declaration of a service with a bad gate", () => {
-    expect(() => declare({ port: 0, probePort: 0, profile: localDev, path: ":memory:", coverage: gateOf() })).toThrow(/floors must have one floor/);
+    expect(() => declare({ port: 0, probePort: 0, profile: localDev, path: ":memory:", coverage: gateOf() })).toThrow(/floors or budgets must have one entry/);
   });
 });
 

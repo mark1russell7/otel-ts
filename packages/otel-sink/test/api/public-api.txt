@@ -48,6 +48,7 @@ COVERAGE_CHECK_WINDOW_MS: dist/coverage-check.d.ts#COVERAGE_CHECK_WINDOW_MS
 COVERAGE_SIGNALS: dist/coverage.d.ts#COVERAGE_SIGNALS
 CROSS_SERVICE_TRACES: dist/shape-floor.d.ts#CROSS_SERVICE_TRACES
 CapValues: dist/alerting.d.ts#CapValues
+CardinalityView: dist/cardinality.d.ts#CardinalityView
 CheckpointNoteKind: dist/store.d.ts#CheckpointNoteKind
 CheckpointPlace: dist/store.d.ts#CheckpointPlace
 CheckpointStats: dist/store.d.ts#CheckpointStats
@@ -132,6 +133,7 @@ LogqlWindow: dist/logql.d.ts#LogqlWindow
 type LogsExport: @mark1russell7/otel-ts/otlp#LogsExport (external)
 MAX_ALERT_RANGE_MS: dist/alerting.d.ts#MAX_ALERT_RANGE_MS
 MAX_BODY_BYTES: dist/api.d.ts#MAX_BODY_BYTES
+MAX_CHECKED_METRICS: dist/coverage-check.d.ts#MAX_CHECKED_METRICS
 MAX_COVERAGE_KEYS: dist/coverage.d.ts#MAX_COVERAGE_KEYS
 MAX_COVERAGE_KEY_LENGTH: dist/coverage.d.ts#MAX_COVERAGE_KEY_LENGTH
 MAX_ENDUSER: dist/query.d.ts#MAX_ENDUSER
@@ -142,6 +144,7 @@ MAX_LIMIT: dist/query.d.ts#MAX_LIMIT
 MAX_NAMES: dist/annotations.d.ts#MAX_NAMES
 MAX_NOTES: dist/annotations.d.ts#MAX_NOTES
 MAX_NOTE_TEXT: dist/annotations.d.ts#MAX_NOTE_TEXT
+MAX_OVERRUNS: dist/coverage-check.d.ts#MAX_OVERRUNS
 MAX_PATTERN: dist/logql.d.ts#MAX_PATTERN
 MAX_POINTS: dist/logql.d.ts#MAX_POINTS
 MAX_PROGRAM: dist/logql.d.ts#MAX_PROGRAM
@@ -237,6 +240,8 @@ SampleRow: dist/profile-otlp.d.ts#SampleRow
 SampleView: dist/logql.d.ts#SampleView
 type ScopeRow: dist/otlp.d.ts#ScopeRow
 ScopeView: dist/query.d.ts#ScopeView
+SeriesBudget: dist/cardinality.d.ts#SeriesBudget
+SeriesOverrun: dist/cardinality.d.ts#SeriesOverrun
 SeriesView: dist/logql.d.ts#SeriesView
 ServiceGraph: dist/service-graph.d.ts#ServiceGraph
 ServiceGraphEdge: dist/service-graph.d.ts#ServiceGraphEdge
@@ -335,6 +340,7 @@ attachApi: dist/api.d.ts#attachApi
 attributesOf: dist/otlp.d.ts#attributesOf
 breaches: dist/alerting.d.ts#breaches
 budget: dist/slo.d.ts#budget
+cardinality: dist/cardinality.d.ts#cardinality
 changeNote: dist/annotations.d.ts#changeNote
 compileLogql: dist/logql.d.ts#compileLogql
 compilePromql: dist/promql.d.ts#compilePromql
@@ -421,6 +427,8 @@ retireShapeService: dist/shape-retire.d.ts#retireShapeService
 routesOf: dist/alerting.d.ts#routesOf
 ruleSeries: dist/alerting.d.ts#ruleSeries
 safeUrl: dist/annotations.d.ts#safeUrl
+seriesBudgetProblems: dist/cardinality.d.ts#seriesBudgetProblems
+seriesOverruns: dist/cardinality.d.ts#seriesOverruns
 seriesSql: dist/logql.d.ts#seriesSql
 served: dist/served.d.ts#served
 serviceGraph: dist/service-graph.d.ts#serviceGraph
@@ -1067,6 +1075,35 @@ export declare const traceqlWindowOf: (url: string | undefined, nowMs: number) =
 ### dist/api.d.ts#windowOf
 export declare const windowOf: (url: string | undefined, nowMs: number) => Window;
 
+### dist/cardinality.d.ts#CardinalityView
+export interface CardinalityView {
+    readonly service: string;
+    readonly metric: string;
+    readonly series: number;
+    readonly points: number;
+}
+
+### dist/cardinality.d.ts#SeriesBudget
+export interface SeriesBudget {
+    readonly metric?: string | undefined;
+    readonly service?: string | undefined;
+    readonly series: number;
+}
+
+### dist/cardinality.d.ts#SeriesOverrun
+export interface SeriesOverrun extends CardinalityView {
+    readonly budget: SeriesBudget;
+}
+
+### dist/cardinality.d.ts#cardinality
+export declare const cardinality: (db: DatabaseSync, window: Window) => CardinalityView[];
+
+### dist/cardinality.d.ts#seriesBudgetProblems
+export declare const seriesBudgetProblems: (budgets: unknown) => string[];
+
+### dist/cardinality.d.ts#seriesOverruns
+export declare const seriesOverruns: (rows: readonly CardinalityView[], budgets: readonly SeriesBudget[]) => SeriesOverrun[];
+
 ### dist/coverage-check.d.ts#COVERAGE_CHECK_ATTRIBUTES
 export declare const COVERAGE_CHECK_ATTRIBUTES: {
     readonly floors: "otel_sink.coverage.floor.count";
@@ -1077,6 +1114,10 @@ export declare const COVERAGE_CHECK_ATTRIBUTES: {
     readonly value: "otel_sink.coverage.value";
     readonly limit: "otel_sink.coverage.limit";
     readonly records: "otel_sink.coverage.records";
+    readonly overruns: "otel_sink.cardinality.overrun.count";
+    readonly metric: "otel_sink.cardinality.metric";
+    readonly series: "otel_sink.cardinality.series";
+    readonly budget: "otel_sink.cardinality.budget";
 };
 
 ### dist/coverage-check.d.ts#COVERAGE_CHECK_SPAN
@@ -1091,12 +1132,19 @@ export interface CoverageCheck {
     readonly sinceMs: number;
     readonly readings: readonly CoverageFloorReading[];
     readonly breaks: readonly CoverageFloorReading[];
+    readonly overruns: readonly SeriesOverrun[];
 }
 
 ### dist/coverage-check.d.ts#CoverageGate
 export interface CoverageGate extends CoverageGateConfig {
     readonly last: CoverageCheck | null;
 }
+
+### dist/coverage-check.d.ts#MAX_CHECKED_METRICS
+export declare const MAX_CHECKED_METRICS = 10000;
+
+### dist/coverage-check.d.ts#MAX_OVERRUNS
+export declare const MAX_OVERRUNS = 100;
 
 ### dist/coverage-check.d.ts#coverageCheck
 export declare const coverageCheck: (db: DatabaseSync, nowMs: number, gate: CoverageGateConfig) => CoverageCheck;
@@ -1121,6 +1169,7 @@ export interface CoverageFloorReading {
 ### dist/coverage-floor.d.ts#CoverageGateConfig
 export interface CoverageGateConfig {
     readonly floors: readonly CoverageFloor[];
+    readonly budgets?: readonly SeriesBudget[] | undefined;
     readonly windowMs?: number | undefined;
 }
 
@@ -1435,6 +1484,7 @@ export declare const SINK_METRICS: {
     readonly coverageBreaks: "otel_sink.coverage.breaks";
     readonly coverageShare: "otel_sink.coverage.share";
     readonly coverageAge: "otel_sink.coverage.age";
+    readonly cardinalityOverruns: "otel_sink.cardinality.overruns";
     readonly receiveLag: "otel_sink.receive.lag";
     readonly receiveLagLongest: "otel_sink.receive.longest";
 };
@@ -2086,7 +2136,7 @@ export declare const ANNOTATION_ROUTES: readonly ["GET /api/annotations", "POST 
 export declare const GRAFANA_ROUTES: readonly ["GET /loki/api/v1/query_range", "GET /loki/api/v1/query", "GET /loki/api/v1/labels", "GET /loki/api/v1/label/{name}/values", "GET /api/v1/query", "POST /api/v1/query", "GET /api/v1/query_range", "POST /api/v1/query_range", "GET /api/v1/labels", "POST /api/v1/labels", "GET /api/v1/label/{name}/values", "GET /api/v1/series", "POST /api/v1/series", "GET /api/v1/metadata", "GET /api/v1/query_exemplars", "POST /api/v1/query_exemplars", "GET /api/v1/status/buildinfo", "GET /api/echo", "GET /api/status/buildinfo", "GET /api/traces/{id}", "GET /api/v2/traces/{id}", "GET /api/search", "GET /api/search/tags", "GET /api/v2/search/tags", "GET /api/search/tag/{name}/values", "GET /api/v2/search/tag/{name}/values"];
 
 ### dist/routes.d.ts#QUERY_ROUTES
-export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/alerts", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/logs/page", "GET /api/traces/page", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/exemplars", "GET /api/traceql", "GET /api/coverage", "GET /api/coverage/floors", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/service-graph", "GET /api/trace-shape/retired", "GET /api/profiles", "GET /api/flame", "GET /api/health", "GET /api/chart-events"];
+export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/alerts", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/logs/page", "GET /api/traces/page", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/exemplars", "GET /api/traceql", "GET /api/coverage", "GET /api/coverage/floors", "GET /api/cardinality", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/service-graph", "GET /api/trace-shape/retired", "GET /api/profiles", "GET /api/flame", "GET /api/health", "GET /api/chart-events"];
 
 ### dist/routes.d.ts#WRITE_ROUTES
 export declare const WRITE_ROUTES: readonly ["POST /api/trace-shape/retired"];
