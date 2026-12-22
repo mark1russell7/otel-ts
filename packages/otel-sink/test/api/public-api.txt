@@ -1418,6 +1418,7 @@ export type IntakeSignal = (typeof INTAKE_SIGNALS)[number];
 
 ### dist/intake.d.ts#createIntake
 export declare const createIntake: () => Intake;
+
 ### dist/junctions.d.ts#JunctionEnd
 export interface JunctionEnd {
     readonly traceId: string;

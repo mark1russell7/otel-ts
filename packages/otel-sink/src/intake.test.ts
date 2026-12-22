@@ -1,9 +1,9 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { gzipSync } from "node:zlib";
 import { embeddedProcess, localDev } from "@mark1russell7/service";
+import { openDatabase } from "@mark1russell7/sqlite";
 import { describe, expect, it } from "vitest";
 import { freePort, traces } from "./fixtures.test-util.ts";
 import { declare } from "./index.ts";
@@ -38,7 +38,7 @@ describe("the counts of the intake", () => {
       expect(await post("/v1/traces", packed, { "content-encoding": "gzip" })).toBe(200);
       expect(await post("/v1/traces", "{")).toBe(400);
       expect(await post("/v1/logs", body, { "content-type": "text/plain" })).toBe(415);
-      const db = new DatabaseSync(path);
+      const db = openDatabase(path, { busyTimeoutMs: 5000 });
       db.exec("DROP TABLE spans");
       db.close();
       expect(await post("/v1/traces", body)).toBeGreaterThanOrEqual(500);
