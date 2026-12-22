@@ -79,6 +79,30 @@ export interface AppProps {
   readonly to?: number | undefined;
   /** This function gets the view of the page as a link: first, and then after each change of the view. */
   readonly onLink?: ((link: ViewLink) => void) | undefined;
+  /**
+   * The page shows only the view of `tab`: it has no tab bar and no theme button, and it keeps `mode` as it is. A link
+   * to a trace then does not change the tab. It only gives the pick.
+   */
+  readonly only?: boolean | undefined;
+  /** The title in the header. The default is "Observability". */
+  readonly title?: string | undefined;
+  /** This function gets each pick of a person: a trace, a span of it or a time range. It gets no first state. */
+  readonly onPick?: ((pick: ViewPick) => void) | undefined;
+  /** The part of the page below the view, for example the text of its data */
+  readonly children?: ReactNode | undefined;
+}
+
+/**
+ * A pick of a person in a view. A pick of a trace has the trace id and maybe the span id. A pick of a time range has
+ * `from` and `to`. The other fields are null.
+ */
+export interface ViewPick {
+  readonly traceId: string | null;
+  readonly spanId: string | null;
+  /** The start of the range, in milliseconds since the epoch */
+  readonly from: number | null;
+  /** The end of the range, in milliseconds since the epoch */
+  readonly to: number | null;
 }
 
 const TABS: readonly { readonly id: TabId; readonly label: string }[] = [
@@ -489,13 +513,15 @@ const BOX_SIZING = [
 
 /** The page: the frame and the selected view */
 export const App = (props: AppProps): ReactNode => {
-  const { query: pageQuery, mode: initialMode = "dark", now = Date.now, tab: initialTab, trace, saved, span, logql, promql, traceql, onLink } = props;
+  const { query: pageQuery, mode: initialMode = "dark", now = Date.now, tab: initialTab, trace, saved, span, logql, promql, traceql, onLink, only = false, onPick } = props;
   // Each view reads through this log, so the inspector has the queries from before it opens. The panel alone reads the
   // records: a new record does not draw the page again.
   const log = useMemo(() => queryLog(pageQuery), [pageQuery]);
   const query = log.query;
   const [inspect, setInspect] = useState(false);
-  const [mode, setMode] = useState<ThemeMode>(initialMode);
+  const [chosenMode, setMode] = useState<ThemeMode>(initialMode);
+  // A page with one view follows its host: only the host changes the theme.
+  const mode = only ? initialMode : chosenMode;
   const theme = useMemo(() => createTheme({ colors: { mode } }), [mode]);
   const [tab, setTab] = useState<TabId>(() => firstTab({ tab: initialTab, saved, promql, traceql }));
   // The last PromQL query stays when the tab changes, and runs again in the metrics view.
@@ -519,16 +545,24 @@ export const App = (props: AppProps): ReactNode => {
   // The range ends at the time of the last choice or reload, so the queries of one view read one range.
   const range = useMemo(() => absolute ?? rangeOf(preset, now()), [absolute, preset, reload, now]);
   const fixed = absolute !== undefined;
+  const pickRange = (next: TimeRange): void => onPick?.({ traceId: null, spanId: null, from: next.fromMs, to: next.toMs });
+  const chooseRange = (next: TimeRange | undefined): void => {
+    setAbsolute(next);
+    if (next !== undefined) pickRange(next);
+  };
   const pickPreset = (id: string): void => {
     setPreset(id);
     setAbsolute(undefined);
+    pickRange(rangeOf(id, now()));
   };
   const onChartRange = useCallback(
     (fromMs: number, toMs: number): void => {
       const dragged = dragRange(fromMs, toMs, now());
-      if (dragged !== null) setAbsolute(dragged);
+      if (dragged === null) return;
+      setAbsolute(dragged);
+      onPick?.({ traceId: null, spanId: null, from: dragged.fromMs, to: dragged.toMs });
     },
-    [now],
+    [now, onPick],
   );
   const services = useLoad(async () => readServices(await query("services", serviceParams(range))), [query, range.fromMs, range.toMs]);
   const serviceOptions = [{ label: "All services", value: "" }, ...(services.state === "done" ? services.data.map((s) => ({ label: s.service, value: s.service })) : [])];
@@ -550,9 +584,13 @@ export const App = (props: AppProps): ReactNode => {
   useEffect(() => {
     onLink?.(link);
   }, [onLink, search]);
-  const openTrace = (id: string, spanId?: string): void => {
+  const showTrace = (id: string, spanId?: string): void => {
     setTarget({ traceId: id, span: spanId });
-    setTab("traces");
+    onPick?.({ traceId: id, spanId: spanId ?? null, from: null, to: null });
+  };
+  const openTrace = (id: string, spanId?: string): void => {
+    showTrace(id, spanId);
+    if (!only) setTab("traces");
   };
   return (
     <ThemeContext.Provider value={theme}>
@@ -576,7 +614,7 @@ export const App = (props: AppProps): ReactNode => {
         }}
       >
         <header style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 8 }}>
-          <h1 style={{ fontSize: theme.typography.h3.fontSize, margin: "0 auto 0 0" }}>Observability</h1>
+          <h1 style={{ fontSize: theme.typography.h3.fontSize, margin: "0 auto 0 0" }}>{props.title ?? "Observability"}</h1>
           {/* The Combobox fills its box: a box of fixed width keeps it inside the header. */}
           <div style={{ width: 200, flex: "0 0 auto" }}>
             <Combobox
@@ -597,10 +635,10 @@ export const App = (props: AppProps): ReactNode => {
           <RangeControls
             range={range}
             absolute={absolute !== undefined}
-            onBack={() => setAbsolute(shiftRange(range, -1, now()))}
-            onForward={() => setAbsolute(shiftRange(range, 1, now()))}
-            onZoomOut={() => setAbsolute(zoomOut(range, now()))}
-            onAbsolute={setAbsolute}
+            onBack={() => chooseRange(shiftRange(range, -1, now()))}
+            onForward={() => chooseRange(shiftRange(range, 1, now()))}
+            onZoomOut={() => chooseRange(zoomOut(range, now()))}
+            onAbsolute={chooseRange}
           />
           <Button size="sm" variant="secondary" onClick={() => setReload((n) => n + 1)}>
             Reload
@@ -608,21 +646,25 @@ export const App = (props: AppProps): ReactNode => {
           <Button size="sm" variant={inspect ? "primary" : "secondary"} aria-pressed={inspect} onClick={() => setInspect(!inspect)}>
             Inspector
           </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            aria-label={mode === "dark" ? "Light theme" : "Dark theme"}
-            onClick={() => setMode(mode === "dark" ? "light" : "dark")}
-          >
-            {mode === "dark" ? "Light" : "Dark"}
-          </Button>
+          {only ? null : (
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-label={mode === "dark" ? "Light theme" : "Dark theme"}
+              onClick={() => setMode(mode === "dark" ? "light" : "dark")}
+            >
+              {mode === "dark" ? "Light" : "Dark"}
+            </Button>
+          )}
         </header>
         <ChartRangeContext.Provider value={onChartRange}>
-        <TabsBar>
-          {TABS.map((t) => (
-            <Tab key={t.id} label={t.label} active={tab === t.id} onChangeTab={() => setTab(t.id)} />
-          ))}
-        </TabsBar>
+        {only ? null : (
+          <TabsBar>
+            {TABS.map((t) => (
+              <Tab key={t.id} label={t.label} active={tab === t.id} onChangeTab={() => setTab(t.id)} />
+            ))}
+          </TabsBar>
+        )}
         {inspect ? <Inspector log={log} theme={theme} /> : null}
         {tab === "logs" ? <LogsView query={query} range={range} service={service} theme={theme} reload={reload} onTrace={openTrace} logql={logsQuery} onLogql={setLogsQuery} options={logOptions} onOptions={setLogOptions} fixed={fixed} /> : null}
         {tab === "traces" ? (
@@ -639,12 +681,13 @@ export const App = (props: AppProps): ReactNode => {
             onTraceql={setTracesQuery}
             traceId={target.traceId}
             span={target.span}
-            onTrace={(id, spanId) => setTarget({ traceId: id, span: spanId })}
+            onTrace={(id, spanId) => (id === undefined ? setTarget({ traceId: undefined, span: undefined }) : showTrace(id, spanId))}
           />
         ) : null}
         {tab === "metrics" ? <MetricsView query={query} range={range} service={service} theme={theme} reload={reload} first={metricsQuery} onRun={setMetricsQuery} /> : null}
         {tab === "profiles" ? <ProfilesView query={query} range={range} service={service} theme={theme} reload={reload} /> : null}
         </ChartRangeContext.Provider>
+        {props.children}
       </div>
     </ThemeContext.Provider>
   );

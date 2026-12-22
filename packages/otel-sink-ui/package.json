@@ -18,6 +18,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./mount": "./src/mount.tsx",
+    "./catalog": "./src/catalog/index.ts",
+    "./catalog/mount": "./src/catalog/mount.tsx",
     "./package.json": "./package.json"
   },
   "files": [
@@ -41,6 +43,14 @@
       },
       "./mount": {
         "types": "./dist/mount.d.ts",
+        "default": "./dist/bundle/otel-sink-ui.js"
+      },
+      "./catalog": {
+        "types": "./dist/catalog/index.d.ts",
+        "default": "./dist/catalog/index.js"
+      },
+      "./catalog/mount": {
+        "types": "./dist/catalog/mount.d.ts",
         "default": "./dist/bundle/otel-sink-ui.js"
       },
       "./bundle": "./dist/bundle/otel-sink-ui.js",
@@ -75,6 +85,7 @@
     "@grafana/ui": "13.3.2",
     "@mark1russell7/cue": "^2.0.0",
     "@mark1russell7/rigor-generators": "^0.2.10",
+    "@mark1russell7/splay": "^0.2.10",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "esbuild": "^0.28.2",
