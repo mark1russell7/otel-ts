@@ -3,6 +3,7 @@
  * calls between them. The model decodes the answer and gives the place of each service and each edge in a drawing.
  */
 import { arrayOf, booleanOf, numberOf, textOf } from "@mark1russell7/optional/read";
+import { layers, layout } from "ireko";
 import type { SinkParams, TimeRange } from "./model.ts";
 
 /** One service of the graph */
@@ -100,7 +101,7 @@ export const readServiceGraph = (answer: unknown): ServiceGraphView => {
 export interface PlacedNode extends GraphNode {
   readonly x: number;
   readonly y: number;
-  /** The column: the count of the calls from the first callers, from 0 */
+  /** The column of the box, from 0 on the left */
   readonly column: number;
 }
 
@@ -118,62 +119,46 @@ export const GRAPH_BOX = { width: 150, height: 48, columnGap: 90, rowGap: 28, ma
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
- * This function gives the column of each service: the least count of calls from a service that no other service
- * calls. A service in a loop of calls with no such first caller starts a new column 0. A small graph of services needs
- * no general layout engine.
+ * This function gives the drawing of a graph. The strategy `layers` of ireko gives the place of each box: a call goes
+ * from a column to a later one, and only a call that closes a loop goes back. The order in a column has few crossings.
+ * The order of the services in the answer has no effect.
  */
-const columnsOf = (graph: ServiceGraphView): Map<string, number> => {
-  const callers = new Map<string, Set<string>>();
-  const callees = new Map<string, string[]>();
-  for (const edge of graph.edges) {
-    if (edge.client === edge.server) continue;
-    callers.set(edge.server, (callers.get(edge.server) ?? new Set()).add(edge.client));
-    callees.set(edge.client, [...(callees.get(edge.client) ?? []), edge.server]);
-  }
-  const names = graph.nodes.map((node) => node.service).sort(byText);
-  const column = new Map<string, number>();
-  const walk = (starts: readonly string[]): void => {
-    const queue = starts.filter((name) => !column.has(name));
-    for (const name of queue) column.set(name, 0);
-    for (let i = 0; i < queue.length; i++) {
-      const name = queue[i] as string;
-      for (const next of (callees.get(name) ?? []).toSorted(byText)) {
-        if (column.has(next)) continue;
-        column.set(next, (column.get(name) ?? 0) + 1);
-        queue.push(next);
-      }
-    }
-  };
-  walk(names.filter((name) => (callers.get(name)?.size ?? 0) === 0));
-  for (const name of names) if (!column.has(name)) walk([name]);
-  return column;
-};
-
-/** This function gives the drawing of a graph: one column for each count of calls from the first callers. */
 export const graphLayout = (graph: ServiceGraphView): GraphLayout => {
-  const column = columnsOf(graph);
-  const rows = new Map<number, number>();
-  const nodes = graph.nodes
-    .toSorted((a, b) => (column.get(a.service) ?? 0) - (column.get(b.service) ?? 0) || byText(a.service, b.service))
-    .map((node): PlacedNode => {
-      const c = column.get(node.service) ?? 0;
-      const row = rows.get(c) ?? 0;
-      rows.set(c, row + 1);
-      return {
-        ...node,
-        column: c,
-        x: GRAPH_BOX.margin + c * (GRAPH_BOX.width + GRAPH_BOX.columnGap),
-        y: GRAPH_BOX.margin + row * (GRAPH_BOX.height + GRAPH_BOX.rowGap),
-      };
-    });
-  const columns = nodes.length === 0 ? 0 : Math.max(...nodes.map((node) => node.column)) + 1;
-  const tallest = Math.max(0, ...rows.values());
+  if (graph.nodes.length === 0) return { nodes: [], edges: graph.edges, width: 0, height: 0 };
+  const nodes = graph.nodes.toSorted((a, b) => byText(a.service, b.service));
+  // The id of a box is its index, so no name of a service can be the id of the root.
+  const ids = new Map(nodes.map((node, index) => [node.service, String(index)]));
+  const calls = graph.edges
+    .flatMap(({ client, server }) => {
+      const source = ids.get(client);
+      const target = ids.get(server);
+      return source === undefined || target === undefined || source === target ? [] : [{ source, target }];
+    })
+    .toSorted((a, b) => Number(a.source) - Number(b.source) || Number(a.target) - Number(b.target));
+  const { nodes: boxes, bounds } = layout(
+    {
+      root: layers.nested(
+        "services",
+        { side: "right", distance: GRAPH_BOX.columnGap, gap: GRAPH_BOX.rowGap, padding: GRAPH_BOX.margin },
+        ...ids.values(),
+      ),
+      edges: calls,
+    },
+    { nodeSize: { width: GRAPH_BOX.width, height: GRAPH_BOX.height }, header: 0, audit: false },
+  );
+  const places = new Map(boxes.map((box) => [box.id, box]));
+  const columns = [...new Set(nodes.map((_, index) => places.get(String(index))?.x ?? 0))].toSorted((a, b) => a - b);
   return {
-    nodes,
+    nodes: nodes
+      .map((node, index): PlacedNode => {
+        const { x = 0, y = 0 } = places.get(String(index)) ?? {};
+        return { ...node, column: columns.indexOf(x), x, y };
+      })
+      .toSorted((a, b) => a.column - b.column || a.y - b.y),
     edges: graph.edges,
-    width: columns === 0 ? 0 : 2 * GRAPH_BOX.margin + columns * GRAPH_BOX.width + (columns - 1) * GRAPH_BOX.columnGap,
+    width: bounds.width,
     // The last row gap below the boxes holds the curves of the edges back to an earlier column.
-    height: tallest === 0 ? 0 : 2 * GRAPH_BOX.margin + tallest * (GRAPH_BOX.height + GRAPH_BOX.rowGap),
+    height: bounds.height + GRAPH_BOX.rowGap,
   };
 };
 
@@ -191,6 +176,7 @@ export const errorShareText = (share: number): string => (share <= 0 ? "0%" : `$
 /**
  * This function gives the SVG path of an edge from the right side of the client box to the left side of the server
  * box. An edge in one column curves to the right of the boxes. An edge back to an earlier column curves below the boxes.
+ * The routers of `@mark1russell7/highways` add 0.2 MB to the bundle after gzip, so the path of these curves stays here.
  */
 export const edgePath = (from: PlacedNode, to: PlacedNode): string => {
   const y1 = from.y + GRAPH_BOX.height / 2;
