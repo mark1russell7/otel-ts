@@ -1,0 +1,103 @@
+/**
+ * The model of the coverage view of the traces. The route `coverage/floors` of the sink gives the floors of the context
+ * keys, the budgets of the series and the newest check. The model gives the problems of the check first.
+ */
+import { arrayOf, booleanOf, numberOf, recordOf, textOf } from "@mark1russell7/optional/read";
+
+/** The reading of one floor: the share of the records of a service that carry a context key */
+export interface FloorReading {
+  readonly service: string;
+  /** The signal of the floor: `spans`, `logs` or `metrics` */
+  readonly signal: string;
+  /** The attribute key, or `trace_id` for the trace id of a record */
+  readonly key: string;
+  /** The limit of the share, from 0 to 1 */
+  readonly floor: number;
+  /** The good direction of the share */
+  readonly better: "higher" | "lower";
+  /** The count of the records in the window of the check */
+  readonly records: number;
+  /** The measured share, or null when the window has no record */
+  readonly share: number | null;
+  /** False when the reading breaks its floor */
+  readonly holds: boolean;
+}
+
+/** A metric with more series than its budget */
+export interface BudgetOverrun {
+  readonly service: string;
+  readonly metric: string;
+  /** The count of the series of the metric in the window of the check */
+  readonly series: number;
+  /** The most series of the budget */
+  readonly budget: number;
+}
+
+/** The answer of the route `coverage/floors`: the size of the gate and its newest check */
+export interface CoverageRecord {
+  /** The count of the floors of the gate */
+  readonly floors: number;
+  /** The count of the budgets of the gate */
+  readonly budgets: number;
+  /** The time of the newest check, in milliseconds since the epoch, or null before the first check */
+  readonly lastMs: number | null;
+  /** The length of the window of the newest check, in milliseconds, or null before the first check */
+  readonly windowMs: number | null;
+  readonly readings: readonly FloorReading[];
+  readonly overruns: readonly BudgetOverrun[];
+}
+
+/** The age past which the check is stale. The worker runs each hour, so two checks did not run. */
+export const COVERAGE_STALE_MS: number = 2 * 60 * 60 * 1000 + 5 * 60 * 1000;
+
+const readReading = (value: unknown): FloorReading | undefined => {
+  const floor = recordOf(value, "floor");
+  const service = textOf(floor, "service");
+  const signal = textOf(floor, "signal");
+  const key = textOf(floor, "key");
+  const limit = numberOf(floor, "share");
+  const holds = booleanOf(value, "holds");
+  if (service === undefined || signal === undefined || key === undefined || limit === undefined || holds === undefined) return undefined;
+  return {
+    service,
+    signal,
+    key,
+    floor: limit,
+    better: textOf(floor, "better") === "lower" ? "lower" : "higher",
+    records: numberOf(value, "records") ?? 0,
+    share: numberOf(value, "share") ?? null,
+    holds,
+  };
+};
+
+const readOverrun = (value: unknown): BudgetOverrun | undefined => {
+  const service = textOf(value, "service");
+  const metric = textOf(value, "metric");
+  const series = numberOf(value, "series");
+  const budget = numberOf(recordOf(value, "budget"), "series");
+  return service === undefined || metric === undefined || series === undefined || budget === undefined ? undefined : { service, metric, series, budget };
+};
+
+/**
+ * This function decodes the answer of the route `coverage/floors`. It skips a reading with no floor or no result, and
+ * an overrun with no metric or no budget. A sink with no gate gives no floor and no budget.
+ */
+export const readCoverageRecord = (answer: unknown): CoverageRecord => {
+  const last = recordOf(answer, "last");
+  const lastMs = numberOf(last, "atMs") ?? null;
+  const sinceMs = numberOf(last, "sinceMs");
+  return {
+    floors: arrayOf(answer, "floors", (one) => one)?.length ?? 0,
+    budgets: arrayOf(answer, "budgets", (one) => one)?.length ?? 0,
+    lastMs,
+    windowMs: lastMs === null || sinceMs === undefined ? null : lastMs - sinceMs,
+    readings: arrayOf(last, "readings", readReading) ?? [],
+    overruns: arrayOf(last, "overruns", readOverrun) ?? [],
+  };
+};
+
+/** This function gives the count of the problems of the newest check: the broken floors and the overruns. */
+export const coverageProblems = (record: CoverageRecord): number => record.readings.filter((reading) => !reading.holds).length + record.overruns.length;
+
+/** This function gives the readings with the broken floors first. Each part keeps the order of the answer. */
+export const brokenFirst = (readings: readonly FloorReading[]): FloorReading[] => [...readings.filter((one) => !one.holds), ...readings.filter((one) => one.holds)];

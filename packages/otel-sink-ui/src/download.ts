@@ -4,6 +4,7 @@
  */
 import { CSVHeaderStyle, FieldType, toCSV } from "@grafana/data";
 import { attributeText, scopeText, seriesTable, severityName, type LogRow, type SeriesRow } from "./model.ts";
+import type { CoverageRecord } from "./coverage.ts";
 import type { FlameGraph, FlameNode } from "./profiles.ts";
 import type { ShapeVerdict } from "./shape.ts";
 import type { TraceqlRow } from "./traceql.ts";
@@ -114,6 +115,18 @@ export const flameTable = (graph: FlameGraph): Table => {
   };
   add(graph.root, 0);
   return { columns: ["depth", "function", "file", "self", "total", "unit"], rows };
+};
+
+/** This function gives the table of a check of the coverage: one row for each floor, and one for each metric over its budget. */
+export const coverageTable = (record: CoverageRecord): Table => {
+  const at = record.lastMs === null ? null : timeCell(record.lastMs);
+  return {
+    columns: ["at", "kind", "service", "signal", "name", "value", "limit", "better", "records", "holds"],
+    rows: [
+      ...record.overruns.map((o) => [at, "budget", o.service, "metrics", o.metric, o.series, o.budget, "lower", null, false]),
+      ...record.readings.map((r) => [at, "floor", r.service, r.signal, r.key, r.share, r.floor, r.better, r.records, r.holds]),
+    ],
+  };
 };
 
 /** This function gives the table of the measures of the shape checks. */

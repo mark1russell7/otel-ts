@@ -102,7 +102,7 @@ FrameValue: dist/transformations.d.ts#FrameValue
 GENERAL_FOLDER: dist/dashboard-manage.d.ts#GENERAL_FOLDER
 GRAFANA_SCHEMA_VERSION: dist/dashboard-grafana.d.ts#GRAFANA_SCHEMA_VERSION
 GRAFANA_TYPE_ALIASES: dist/dashboard-grafana.d.ts#GRAFANA_TYPE_ALIASES
-GRAPH_BOX: dist/service-graph.d.ts#GRAPH_BOX
+GRAPH_BOX: dist/service-graph-layout.d.ts#GRAPH_BOX
 GRAPH_EDGE_LIMIT: dist/service-graph.d.ts#GRAPH_EDGE_LIMIT
 GRAPH_MAX_RANGE_MS: dist/service-graph.d.ts#GRAPH_MAX_RANGE_MS
 GRID_COLUMNS: dist/dashboard.d.ts#GRID_COLUMNS
@@ -110,7 +110,7 @@ GRID_UNIT_PX: dist/dashboard.d.ts#GRID_UNIT_PX
 GrafanaExportOptions: dist/dashboard-grafana.d.ts#GrafanaExportOptions
 GrafanaImport: dist/dashboard-grafana.d.ts#GrafanaImport
 GraphEdge: dist/service-graph.d.ts#GraphEdge
-GraphLayout: dist/service-graph.d.ts#GraphLayout
+GraphLayout: dist/service-graph-layout.d.ts#GraphLayout
 GraphNode: dist/service-graph.d.ts#GraphNode
 GridPos: dist/dashboard.d.ts#GridPos
 Inline: dist/panel-data.d.ts#Inline
@@ -202,7 +202,7 @@ PanelRequest: dist/dashboard.d.ts#PanelRequest
 PanelType: dist/panel-types.d.ts#PanelType
 PanelTypeId: dist/panel-types.d.ts#PanelTypeId
 PanelUnit: dist/field-options.d.ts#PanelUnit
-PlacedNode: dist/service-graph.d.ts#PlacedNode
+PlacedNode: dist/service-graph-layout.d.ts#PlacedNode
 Playlist: dist/dashboard-manage.d.ts#Playlist
 PlaylistItem: dist/dashboard-manage.d.ts#PlaylistItem
 PointHistogram: dist/metrics.d.ts#PointHistogram
@@ -366,6 +366,7 @@ changeStep: dist/panel-edit.d.ts#changeStep
 changeText: dist/dashboard-versions.d.ts#changeText
 changeType: dist/dashboard.d.ts#changeType
 chartEventParams: dist/chart-events.d.ts#chartEventParams
+checkAge: dist/shape.d.ts#checkAge
 checkQuery: dist/panel-query.d.ts#checkQuery
 cleanData: dist/dashboard-manage.d.ts#cleanData
 copyId: dist/repeat.d.ts#copyId
@@ -384,8 +385,8 @@ draftProblems: dist/chart-events.d.ts#draftProblems
 draftTags: dist/chart-events.d.ts#draftTags
 dragRange: dist/range.d.ts#dragRange
 durationText: dist/traces.d.ts#durationText
-edgeMiddle: dist/service-graph.d.ts#edgeMiddle
-edgePath: dist/service-graph.d.ts#edgePath
+edgeMiddle: dist/service-graph-layout.d.ts#edgeMiddle
+edgePath: dist/service-graph-layout.d.ts#edgePath
 editablePanel: dist/panel-edit.d.ts#editablePanel
 emptyDashboard: dist/dashboard-versions.d.ts#emptyDashboard
 errorShareText: dist/service-graph.d.ts#errorShareText
@@ -418,7 +419,7 @@ formatPanelUnit: dist/field-options.d.ts#formatPanelUnit
 framesOfAnswer: dist/transformations.d.ts#framesOfAnswer
 framesToSeries: dist/transformations.d.ts#framesToSeries
 fromGrafana: dist/dashboard-grafana.d.ts#fromGrafana
-graphLayout: dist/service-graph.d.ts#graphLayout
+graphLayout: dist/service-graph-layout.d.ts#graphLayout
 graphRangeClipped: dist/service-graph.d.ts#graphRangeClipped
 gridPosOf: dist/dashboard.d.ts#gridPosOf
 groupCards: dist/dashboard-manage.d.ts#groupCards
@@ -1515,8 +1516,8 @@ export declare const SINK_TRACES_RECORD: {
                 readonly description: "The TraceQL query. With it, the view opens the saved view TraceQL and runs it.";
             };
             readonly saved: {
-                readonly enum: readonly ["search", "traceql", "shape", "service-graph"];
-                readonly description: "The saved view: the search, the TraceQL view, the shape of the traces or the service graph.";
+                readonly enum: readonly ["search", "traceql", "shape", "coverage", "service-graph"];
+                readonly description: "The saved view: the search, the TraceQL view, the shape of the traces, the coverage of the context or the service graph.";
             };
             readonly trace: {
                 readonly type: "string";
@@ -3331,7 +3332,7 @@ export type Resource = Readonly<Record<string, unknown>>;
 export declare const SEVERITY_LEVELS: readonly SeverityLevel[];
 
 ### dist/model.d.ts#SavedView
-export type SavedView = "search" | "traceql" | "shape" | "service-graph";
+export type SavedView = "search" | "traceql" | "shape" | "coverage" | "service-graph";
 
 ### dist/model.d.ts#Scope
 export interface Scope {
@@ -3392,7 +3393,7 @@ export type SinkParams = Readonly<Record<string, string | number>>;
 export type SinkQuery = (route: SinkRoute, params: SinkParams) => Promise<unknown>;
 
 ### dist/model.d.ts#SinkRoute
-export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "trace/stitched" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "exemplars" | "traceql" | "flame" | "flame/spans" | "trace-shape/ratchet" | "service-graph" | "chart-events" | "alerts";
+export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "trace/stitched" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "exemplars" | "traceql" | "flame" | "flame/spans" | "trace-shape/ratchet" | "coverage/floors" | "service-graph" | "chart-events" | "alerts";
 
 ### dist/model.d.ts#TAB_IDS
 export declare const TAB_IDS: readonly ["logs", "traces", "metrics", "profiles", "alerts"];
@@ -3995,7 +3996,7 @@ export declare const sampleSpans: (nowMs: number, k: number) => SpanRow[];
 ### dist/sample.d.ts#sampleTraces
 export declare const sampleTraces: (nowMs: number) => TraceRow[];
 
-### dist/service-graph.d.ts#GRAPH_BOX
+### dist/service-graph-layout.d.ts#GRAPH_BOX
 export declare const GRAPH_BOX: {
     readonly width: 150;
     readonly height: 48;
@@ -4003,6 +4004,33 @@ export declare const GRAPH_BOX: {
     readonly rowGap: 28;
     readonly margin: 16;
 };
+
+### dist/service-graph-layout.d.ts#GraphLayout
+export interface GraphLayout {
+    readonly nodes: readonly PlacedNode[];
+    readonly edges: readonly GraphEdge[];
+    readonly width: number;
+    readonly height: number;
+}
+
+### dist/service-graph-layout.d.ts#PlacedNode
+export interface PlacedNode extends GraphNode {
+    readonly x: number;
+    readonly y: number;
+    readonly column: number;
+}
+
+### dist/service-graph-layout.d.ts#edgeMiddle
+export declare const edgeMiddle: (from: PlacedNode, to: PlacedNode) => {
+    readonly x: number;
+    readonly y: number;
+};
+
+### dist/service-graph-layout.d.ts#edgePath
+export declare const edgePath: (from: PlacedNode, to: PlacedNode) => string;
+
+### dist/service-graph-layout.d.ts#graphLayout
+export declare const graphLayout: (graph: ServiceGraphView) => GraphLayout;
 
 ### dist/service-graph.d.ts#GRAPH_EDGE_LIMIT
 export declare const GRAPH_EDGE_LIMIT = 200;
@@ -4023,26 +4051,11 @@ export interface GraphEdge {
     readonly sampled: number;
 }
 
-### dist/service-graph.d.ts#GraphLayout
-export interface GraphLayout {
-    readonly nodes: readonly PlacedNode[];
-    readonly edges: readonly GraphEdge[];
-    readonly width: number;
-    readonly height: number;
-}
-
 ### dist/service-graph.d.ts#GraphNode
 export interface GraphNode {
     readonly service: string;
     readonly spans: number;
     readonly errors: number;
-}
-
-### dist/service-graph.d.ts#PlacedNode
-export interface PlacedNode extends GraphNode {
-    readonly x: number;
-    readonly y: number;
-    readonly column: number;
 }
 
 ### dist/service-graph.d.ts#ServiceGraphView
@@ -4052,20 +4065,8 @@ export interface ServiceGraphView {
     readonly truncated: boolean;
 }
 
-### dist/service-graph.d.ts#edgeMiddle
-export declare const edgeMiddle: (from: PlacedNode, to: PlacedNode) => {
-    readonly x: number;
-    readonly y: number;
-};
-
-### dist/service-graph.d.ts#edgePath
-export declare const edgePath: (from: PlacedNode, to: PlacedNode) => string;
-
 ### dist/service-graph.d.ts#errorShareText
 export declare const errorShareText: (share: number) => string;
-
-### dist/service-graph.d.ts#graphLayout
-export declare const graphLayout: (graph: ServiceGraphView) => GraphLayout;
 
 ### dist/service-graph.d.ts#graphRangeClipped
 export declare const graphRangeClipped: (range: TimeRange) => boolean;
@@ -4129,6 +4130,9 @@ export interface ShapeVerdict {
     readonly silentRuns: number;
     readonly quiet: boolean;
 }
+
+### dist/shape.d.ts#checkAge
+export declare const checkAge: (lastMs: number | null, nowMs: number, staleMs: number) => ShapeAge;
 
 ### dist/shape.d.ts#readShapeRecord
 export declare const readShapeRecord: (answer: unknown) => ShapeRecord;

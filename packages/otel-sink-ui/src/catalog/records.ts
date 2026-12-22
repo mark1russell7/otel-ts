@@ -99,7 +99,7 @@ export const SINK_TRACES_RECORD = {
       from: { type: "integer", minimum: 0, description: "The start of an absolute range, in milliseconds since the epoch. It needs `to`." },
       to: { type: "integer", minimum: 0, description: "The end of an absolute range, in milliseconds since the epoch. It needs `from`." },
       traceql: { type: "string", minLength: 1, description: "The TraceQL query. With it, the view opens the saved view TraceQL and runs it." },
-      saved: { enum: ["search", "traceql", "shape", "service-graph"], description: "The saved view: the search, the TraceQL view, the shape of the traces or the service graph." },
+      saved: { enum: ["search", "traceql", "shape", "coverage", "service-graph"], description: "The saved view: the search, the TraceQL view, the shape of the traces, the coverage of the context or the service graph." },
       trace: { type: "string", pattern: "^[0-9a-fA-F]{32}$", description: "The trace that the view opens, with 32 hexadecimal digits. Another block can set it from its event pick." },
       span: { type: "string", pattern: "^[0-9a-fA-F]{16}$", description: "The span of that trace whose details are open, with 16 hexadecimal digits." },
     },

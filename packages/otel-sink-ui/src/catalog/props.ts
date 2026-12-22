@@ -94,7 +94,7 @@ export interface SinkPropProblem {
 
 const TRACE_ID = /^[0-9a-f]{32}$/i;
 const SPAN_ID = /^[0-9a-f]{16}$/i;
-const SAVED: readonly SavedView[] = ["search", "traceql", "shape", "service-graph"];
+const SAVED: readonly SavedView[] = ["search", "traceql", "shape", "coverage", "service-graph"];
 
 /** The default name of each view. */
 export const SINK_LABELS: { readonly [V in TabId]: string } = {

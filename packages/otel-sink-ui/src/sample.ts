@@ -346,12 +346,45 @@ export const sampleQuery = (nowMs: number): SinkQuery => {
     if (route === "flame") return sampleFlame(params);
     if (route === "flame/spans") return sampleFlameSpans(params, traces.flatMap((_, k) => sampleSpans(nowMs, k)));
     if (route === "trace-shape/ratchet") return sampleShapeRecord(nowMs);
+    if (route === "coverage/floors") return sampleCoverage(nowMs);
     if (route === "service-graph") return sampleServiceGraph(params);
     if (route === "chart-events") return sampleChartEvents(nowMs, params);
     if (route === "alerts") return sampleAlerts(nowMs);
     if (route === "events") return sampleAlertEvents(nowMs, params);
     if (route !== "logs") return [];
     return filterLogs(nowMs, logs, params).slice(0, numberParam(params, "limit") ?? 100);
+  };
+};
+
+/**
+ * This function gives the sample answer of the route `coverage/floors`: a check of 20 minutes before `nowMs` with one
+ * broken floor, one service with no logs and one metric over its budget.
+ */
+export const sampleCoverage = (nowMs: number): unknown => {
+  const atMs = nowMs - 20 * 60_000;
+  const reading = (service: string, signal: string, key: string, share: number, records: number, measured: number | null, holds: boolean, better?: string) => ({
+    floor: { service, signal, key, share, ...(better === undefined ? {} : { better }) },
+    records,
+    share: measured,
+    holds,
+  });
+  const readings = [
+    reading("checkout", "spans", "service.version", 1, 1840, 1, true),
+    reading("checkout", "logs", "trace_id", 0.9, 412, 0.63, false),
+    reading("payments", "logs", "trace_id", 0.9, 0, null, false),
+    reading("payments", "metrics", "user.id", 0, 960, 0, true, "lower"),
+  ];
+  const budgets = [{ series: 200 }, { metric: "http.server.request.duration", series: 1000 }];
+  return {
+    floors: readings.map((one) => one.floor),
+    budgets,
+    last: {
+      atMs,
+      sinceMs: atMs - 60 * 60_000,
+      readings,
+      breaks: readings.filter((one) => !one.holds),
+      overruns: [{ service: "gateway", metric: "queue.depth", series: 318, points: 1204, budget: budgets[0] }],
+    },
   };
 };
 

@@ -83,6 +83,7 @@ const CASES: readonly TabCase[] = [
   { tab: "traces", trace: "0af7651916cd43dd8448eb211c80319c", routes: ["trace"], name: "Trace" },
   { tab: "traces", traceql: "{ status = error }", routes: ["traceql"], name: "TraceQL" },
   { tab: "traces", saved: "shape", routes: ["trace-shape/ratchet"], name: "Trace shape" },
+  { tab: "traces", saved: "coverage", routes: ["coverage/floors"], name: "Coverage" },
   { tab: "traces", saved: "service-graph", routes: ["service-graph"], name: "Service graph" },
   { tab: "metrics", promql: "up", routes: ["promql"], name: "Metrics" },
   { tab: "metrics", routes: ["names"], name: "The list of metric names" },
