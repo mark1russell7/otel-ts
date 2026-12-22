@@ -31,7 +31,7 @@ export const SINK_METRICS = {
   pruneTime: "otel_sink.prune.time",
   /** The longest prune after the store opened, in seconds: the longest stop of the intake by a prune */
   pruneLongest: "otel_sink.prune.longest",
-  /** The longest write that started the write-ahead log before a prune, in seconds: the intake stops for it too */
+  /** The longest write that started the write-ahead log before a prune, in seconds. A thread of its own does it, so the intake goes on. */
   pruneLogStartLongest: "otel_sink.prune.log_start.longest",
   /** 1 when the last prune stopped at a limit with work left, else 0 */
   pruneBehind: "otel_sink.prune.behind",

@@ -273,7 +273,7 @@ groups:
     type: metric
     metric_name: otel_sink.prune.log_start.longest
     stability: development
-    brief: The longest write that started the write-ahead log before a prune. The intake stops for the sync of its header.
+    brief: The longest write that started the write-ahead log before a prune. A thread of its own syncs its header, so the intake goes on.
     instrument: gauge
     unit: s
 

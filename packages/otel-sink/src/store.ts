@@ -34,6 +34,7 @@ import { suppressTracing } from "@opentelemetry/core";
 import { resolve } from "node:path";
 import { setImmediate as turn, setTimeout as sleep } from "node:timers/promises";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
+import { startLogStarter, type LogStarter } from "./log-start.ts";
 import type { LogRow, PointRow, ResourceRow, RowContext, ScopeRow, SpanLinkRow, SpanRow } from "./otlp.ts";
 import type { ProfileRow, SampleRow, StackRow } from "./profile-otlp.ts";
 import { DEFAULT_RETENTION, eventRuleOf, profileRuleOf, retentionProblems, SIGNALS, type RetentionRules, type Signal } from "./retention.ts";
@@ -265,8 +266,9 @@ export interface PruneStats {
   /** The longest prune, in milliseconds: the longest time that one prune held the thread */
   readonly longestMs: number;
   /**
-   * The longest write that started the write-ahead log before a prune of `pruneStep`, in milliseconds. This write holds
-   * the thread for the sync of the header of the log. It is no part of `longestMs`.
+   * The longest write that started the write-ahead log before a prune of `pruneStep`, in milliseconds. A thread
+   * of its own does this write and the sync of the header of the log, so the event loop goes on. When that thread does
+   * not run, the write holds the event loop. It is no part of `longestMs`.
    */
   readonly longestLogStartMs: number;
   /** The time of the last prune, in milliseconds */
@@ -408,8 +410,9 @@ export interface Store {
    * `holdForCheckpoints`, when the prune is not done. Thus no copy and no sync of the worker share the disk with a delete.
    *
    * After a full copy, the next write starts the log again, and SQLite syncs the new header on the thread of that write.
-   * Thus the step does a small write first, and the event loop turns before the prune. The time of that sync is then no
-   * part of the budget of the prune, and no part of the measured cost of a row.
+   * Thus the step does a small write first, on a thread of its own, and the event loop goes on in the time of that sync.
+   * The time of the sync is no part of the budget of the prune, and no part of the measured cost of a row. An insert at
+   * the time of that write waits for its write lock.
    *
    * A store with its checkpoints at a commit only prunes.
    */
@@ -428,9 +431,9 @@ export interface Store {
   deleted(): { readonly [signal in Signal]: SignalPrune } & { readonly profiles: SignalPrune; readonly events: { readonly [pattern: string]: SignalPrune } };
   /** This method gives the size of the file in bytes, without its write-ahead log. */
   fileBytes(): number;
-  /** This method closes the connection, and it stops the worker of checkpoints. A second call does nothing. */
+  /** This method closes the connection, and it stops the worker of checkpoints and the thread of the log start. A second call does nothing. */
   close(): void;
-  /** This promise resolves after the close, when the worker of checkpoints stopped and its thread holds no file. */
+  /** This promise resolves after the close, when the worker of checkpoints and the thread of the log start stopped, and they hold no file. */
   readonly closed: Promise<void>;
 }
 
@@ -916,16 +919,23 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     );
   }
 
+  /** The thread that starts the log before a prune. The first step with a worker of checkpoints makes it. */
+  let logStarter: LogStarter | undefined;
   /**
-   * This function does the smallest write that adds a page to the log: it sets `user_version` to its own value. SQLite
-   * writes the page also when the value is the same. When the worker copied the full log, this write starts the log
-   * again. The function gives the time of the write.
+   * This function does the smallest write that adds a page to the log (`log-start.ts`). When the worker copied the full
+   * log, this write starts the log again. The thread does the write, so the sync of the header does not stop the event
+   * loop. When the thread fails, the function does the same write on this thread. It gives the time of the write.
    */
-  const startLog = (): number => {
-    const start = clock();
-    transaction(db, () => {
-      db.exec(`PRAGMA user_version = ${Number(db.prepare("PRAGMA user_version").get()?.["user_version"] ?? 0)}`);
-    });
+  const startLog = async (starter: LogStarter): Promise<number> => {
+    let start = clock();
+    try {
+      await starter.start();
+    } catch {
+      start = clock();
+      transaction(db, () => {
+        db.exec(`PRAGMA user_version = ${Number(db.prepare("PRAGMA user_version").get()?.["user_version"] ?? 0)}`);
+      });
+    }
     const ms = clock() - start;
     stats.longestLogStartMs = Math.max(stats.longestLogStartMs, ms);
     return ms;
@@ -1098,13 +1108,16 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     },
     async pruneStep(nowMs, limits, { maxHoldMs, signal } = {}) {
       const current = checkpointing.place === "worker" ? worker : undefined;
+      // The start of the thread is no part of the pause, and no part of the time of the write.
+      const starter = current === undefined ? undefined : (logStarter ??= startLogStarter(resolve(path)));
+      await starter?.ready.catch(() => undefined);
       // A worker that ended gives no pause. Then the commits do the checkpoints, and the prune goes on.
       await current?.pause().catch(() => undefined);
       let pruned: Pruned;
       let logStartMs = 0;
       try {
-        if (current !== undefined) {
-          logStartMs = startLog();
+        if (starter !== undefined) {
+          logStartMs = await startLog(starter);
           // The intake gets a turn between the sync of the log and the prune. The first wait ends in the check phase of this
           // turn of the event loop. The loop reads its sockets before the second one ends.
           await turn();
@@ -1156,10 +1169,11 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
       if (closed) return;
       closed = true;
       // The stop does not wait for a checkpoint in progress. SQLite keeps the file good when a checkpoint stops.
-      const stopping = worker?.stop().catch(() => undefined);
+      const stopping = [worker?.stop(), logStarter?.stop()];
       worker = undefined;
+      logStarter = undefined;
       db.close();
-      void Promise.resolve(stopping).then(markClosed);
+      void Promise.allSettled(stopping).then(markClosed);
     },
   };
   return store;
