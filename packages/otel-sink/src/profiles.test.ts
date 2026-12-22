@@ -1,3 +1,4 @@
+import { cpuProfileToOtlp } from "@mark1russell7/otel-ts/node/profile";
 import { embeddedProcess, localDev } from "@mark1russell7/service";
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
@@ -66,7 +67,7 @@ const allStacks = (timeMs: number): Sample[] => [
   { stackIndex: 3 },
 ];
 
-const cpuExport = (timeMs: number, options: { readonly id?: number; readonly service?: string; readonly samples?: Sample[] } = {}): ProfilesExport => ({
+const cpuExport = (timeMs: number, options: { readonly id?: number; readonly service?: string; readonly samples?: Sample[]; readonly links?: NonNullable<ProfilesExport["dictionary"]>["linkTable"] } = {}): ProfilesExport => ({
   resourceProfiles: [
     {
       resource: {
@@ -93,7 +94,7 @@ const cpuExport = (timeMs: number, options: { readonly id?: number; readonly ser
       ],
     },
   ],
-  dictionary: DICTIONARY,
+  dictionary: options.links === undefined ? DICTIONARY : { ...DICTIONARY, linkTable: options.links },
 });
 
 const withStore = <T>(rules: RetentionRules | undefined, run: (store: Store) => T): T => {
@@ -151,6 +152,20 @@ describe("the rows of an export of profiles", () => {
     expect(() => profileRows(cpuExport(T0, { samples: [{ stackIndex: 99 }] }))).toThrow(OtlpShapeError);
     expect(() => profileRows(cpuExport(T0, { samples: [{ stackIndex: 1, values: ["1.5"] }] }))).toThrow(OtlpShapeError);
     expect(() => profileRows({ ...cpuExport(T0), dictionary: { ...DICTIONARY, stackTable: [{}, { locationIndices: [9] }] } })).toThrow(OtlpShapeError);
+  });
+
+  it("gives one sample row for each stack and span, and no span for a link with no valid ids", () => {
+    const links = [{}, { traceId: "A".repeat(32), spanId: "b".repeat(16) }, { traceId: "0".repeat(32), spanId: "b".repeat(16) }, { traceId: "a".repeat(32) }];
+    const samples = [1, 0, 1, 2, 3].map((linkIndex): Sample => ({ stackIndex: 1, linkIndex, values: [MS] }));
+    const row = profileRows(cpuExport(T0, { links, samples }))[0];
+
+    expect(row?.samples.map((sample) => [sample.span, sample.count, sample.total])).toEqual([
+      [{ traceId: "a".repeat(32), spanId: "b".repeat(16) }, 2, 2 * MS],
+      [undefined, 3, 3 * MS],
+    ]);
+    expect(new Set(row?.samples.map((sample) => sample.stack.hash)).size).toBe(1);
+    expect(() => profileRows(cpuExport(T0, { links, samples: [{ stackIndex: 1, linkIndex: 9 }] }))).toThrow(OtlpShapeError);
+    expect(() => profileRows(cpuExport(T0, { links: [{}, { traceId: "no hex" }], samples: [{ stackIndex: 1, linkIndex: 1 }] }))).toThrow(OtlpShapeError);
   });
 
   it("gives no id for an id of zero bytes, and an empty export gives no rows", () => {
@@ -377,6 +392,62 @@ describe("the spans of a function", () => {
       const view = flameSpans(store.db, { ...WINDOW, sinceMs: T0 });
       expect([view.profiles, view.read]).toEqual([MAX_FLAME_PROFILES + 1, MAX_FLAME_PROFILES]);
       expect(list(view)).toEqual([[4, 7], [2, 5]]);
+    });
+  });
+
+  it("are the spans of the samples of the function, when the samples have span ids", () => {
+    withSpans((store) => {
+      const link = (n: number) => ({ traceId: n.toString(16).padStart(32, "0"), spanId: spanId(n) });
+      // Span 1 has 5 ms of work in 2 stacks, span 2 has 1 ms, and span 99 is not in the store. 2 ms of work have no span.
+      const samples: Sample[] = [
+        { stackIndex: 1, linkIndex: 1, values: [2 * MS] },
+        { stackIndex: 2, linkIndex: 1, values: [3 * MS] },
+        { stackIndex: 1, linkIndex: 2, values: [MS] },
+        { stackIndex: 1, linkIndex: 3, values: [2 * MS] },
+        { stackIndex: 1, values: [2 * MS] },
+        // The span 5 ran the address only, not work
+        { stackIndex: 3, linkIndex: 4, values: [9 * MS] },
+      ];
+      store.insert({ profiles: profileRows(cpuExport(T0 + 100, { id: 4, links: [{}, link(1), link(2), link(99), link(5)], samples })) });
+
+      const view = flameSpans(store.db, { ...WINDOW, sinceMs: T0 + 100, untilMs: T0 + 5000 });
+      expect(view.spans.map((s) => [Number.parseInt(s.spanId, 16), s.total, s.overlapMs])).toEqual([[1, 5 * MS, 100], [2, MS, 100]]);
+      expect([view.precision, view.linked, view.profiles]).toEqual(["exact", 0.8, 1]);
+      expect(flameSpans(store.db, { ...WINDOW, sinceMs: T0 + 100, untilMs: T0 + 5000, limit: 1 })).toMatchObject({ linked: 0.8, spans: [{ total: 5 * MS }] });
+      // The list by time window tells its precision too, and it gives no total
+      const window = flameSpans(store.db, { ...WINDOW, untilMs: T0 + 100 });
+      expect([window.precision, window.linked, window.spans.every((s) => s.total === null)]).toEqual(["window", 0, true]);
+      // A stack with 2 spans is one stack of the profile
+      expect(profiles(store.db, { sinceMs: T0 + 100, untilMs: T0 + 101, limit: 1 })[0]).toMatchObject({ stacks: 3, count: 6, total: 19 * MS });
+    });
+  });
+
+  it("come from the ids that the collector of otel-ts writes", () => {
+    withSpans((store) => {
+      const link = { traceId: "1".padStart(32, "0"), spanId: spanId(1) };
+      const callFrame = (functionName: string) => ({ functionName, scriptId: "1", url: "file:///srv/a.js", lineNumber: 1, columnNumber: 0 });
+      // 4 samples of 10 ms from T0 + 200 ms: the span 1 is active in the first 25 ms
+      const body = cpuProfileToOtlp(
+        { nodes: [{ id: 1, callFrame: callFrame("(root)"), children: [2] }, { id: 2, callFrame: callFrame("hot") }], startTime: 0, endTime: 40_000, samples: [2, 2, 2, 2], timeDeltas: [0, 10_000, 10_000, 10_000] },
+        { startTimeMs: T0 + 200, intervalUs: 10_000, resource: [{ key: "service.name", value: { stringValue: "api" } }], scope: { name: "test" }, spans: { startsUs: [0, 25_000], links: [link, undefined] } },
+      );
+      store.insert({ profiles: profileRows(JSON.parse(JSON.stringify(body)) as ProfilesExport) });
+
+      const view = flameSpans(store.db, { ...WINDOW, name: "hot" });
+      expect(view).toMatchObject({ precision: "exact", linked: 0.75, spans: [{ spanId: link.spanId, total: 30 * MS }] });
+    });
+  });
+
+  it("have a flame graph of their own samples", () => {
+    withSpans((store) => {
+      const links = [{}, { traceId: "a".repeat(32), spanId: "b".repeat(16) }, { traceId: "a".repeat(32), spanId: "c".repeat(16) }];
+      const samples: Sample[] = [{ stackIndex: 1, linkIndex: 1, values: [2 * MS] }, { stackIndex: 1, linkIndex: 2, values: [3 * MS] }, { stackIndex: 1, values: [4 * MS] }];
+      store.insert({ profiles: profileRows(cpuExport(T0 + 100, { id: 4, links, samples })) });
+      const total = (more: object) => flame(store.db, { sinceMs: T0 + 100, untilMs: T0 + 101, limit: 1, ...more }).root.total;
+
+      expect([total({}), total({ trace: "a".repeat(32) }), total({ span: "b".repeat(16) }), total({ trace: "d".repeat(32) })]).toEqual([9 * MS, 5 * MS, 2 * MS, 0]);
+      expect(flameWindowProblems({ sinceMs: 0, limit: 1, trace: "a", span: "b" })).toEqual(["trace must be a trace id of 32 hex digits", "span must be a span id of 16 hex digits"]);
+      expect(flameSpans(store.db, { ...WINDOW, sinceMs: T0 + 100, untilMs: T0 + 101, trace: "d".repeat(32) })).toMatchObject({ precision: "exact", spans: [] });
     });
   });
 

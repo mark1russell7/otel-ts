@@ -246,6 +246,7 @@ SIGNALS: dist/retention.d.ts#SIGNALS
 SINK_METRICS: dist/metrics.d.ts#SINK_METRICS
 SLOW_BURN: dist/slo.d.ts#SLOW_BURN
 SampleRow: dist/profile-otlp.d.ts#SampleRow
+SampleSpan: dist/profile-otlp.d.ts#SampleSpan
 SampleView: dist/logql.d.ts#SampleView
 type ScopeRow: dist/otlp.d.ts#ScopeRow
 ScopeView: dist/query.d.ts#ScopeView
@@ -1711,9 +1712,16 @@ export interface ProfileRow extends RowContext {
 ### dist/profile-otlp.d.ts#SampleRow
 export interface SampleRow {
     readonly stack: StackRow;
+    readonly span?: SampleSpan;
     readonly count: number;
     readonly total: number;
     readonly offsetsUs: string | null;
+}
+
+### dist/profile-otlp.d.ts#SampleSpan
+export interface SampleSpan {
+    readonly traceId: string;
+    readonly spanId: string;
 }
 
 ### dist/profile-otlp.d.ts#StackRow
@@ -1749,6 +1757,7 @@ export interface FlameNode {
 ### dist/profiles.d.ts#FlameSpan
 export interface FlameSpan extends SpanView {
     readonly overlapMs: number;
+    readonly total: number | null;
 }
 
 ### dist/profiles.d.ts#FlameSpansView
@@ -1757,6 +1766,8 @@ export interface FlameSpansView {
     readonly file: string | null;
     readonly profiles: number;
     readonly read: number;
+    readonly precision: "exact" | "window";
+    readonly linked: number;
     readonly windowMs: number;
     readonly spans: readonly FlameSpan[];
 }
@@ -1779,6 +1790,8 @@ export interface FlameView {
 export interface FlameWindow extends Window {
     readonly type?: string | undefined;
     readonly unit?: string | undefined;
+    readonly trace?: string | undefined;
+    readonly span?: string | undefined;
 }
 
 ### dist/profiles.d.ts#MAX_FLAME_PROFILES

@@ -1,12 +1,13 @@
 /**
  * The queries of the profiles: the list of the profiles in a window, the flame graph of their samples, and the spans
- * that ran during the profiles of one function. The list and the graph are one SQLite query each. The paths of the frames hold no home folder: the converter of the export removes it.
+ * that ran during the profiles of one function. The list and the graph are one SQLite query each. A flame
+ * graph can have the samples of one trace or of one span only, when the samples have span ids. The paths of the frames hold no home folder: the converter of the export removes it.
  */
 import type { DatabaseSync } from "node:sqlite";
 import { mergeRanges, overlapOf, type TimeSpan } from "./overlap.ts";
 import type { Frame } from "./profile-otlp.ts";
 import { readTransaction } from "@mark1russell7/sqlite";
-import { windowProblems, type ResourceView, type ScopeView, type SpanView, type Window } from "./query.ts";
+import { TRACE_ID, windowProblems, type ResourceView, type ScopeView, type SpanView, type Window } from "./query.ts";
 import { contextsOf, serviceFilter, serviceParam, sinceNs, SPAN_COLUMNS, spansOf } from "./tables.ts";
 
 /** A profile in a result: the capture, its type of values, and the sum of its samples */
@@ -40,6 +41,10 @@ export interface FlameWindow extends Window {
   readonly type?: string | undefined;
   /** The unit of the values. The default is `nanoseconds`. */
   readonly unit?: string | undefined;
+  /** Only the samples of the spans of this trace, as 32 hex digits. A sample with no span id is not in the graph. */
+  readonly trace?: string | undefined;
+  /** Only the samples of this span, as 16 hex digits */
+  readonly span?: string | undefined;
 }
 
 /** A node of a flame graph: a function, and the functions that it starts */
@@ -68,6 +73,9 @@ export interface FlameView {
 /** The name of the root of a flame graph */
 export const FLAME_ROOT = "(all)";
 
+/** A span id: 16 hex digits */
+const SPAN_ID = /^[0-9a-f]{16}$/;
+
 /** The most characters of the type and of the unit of a flame graph */
 const MAX_TYPE_LENGTH = 100;
 
@@ -76,7 +84,15 @@ export const flameWindowProblems = (window: FlameWindow): string[] => [
   ...windowProblems(window),
   ...(window.type !== undefined && (window.type === "" || window.type.length > MAX_TYPE_LENGTH) ? [`type must have 1 to ${MAX_TYPE_LENGTH} characters`] : []),
   ...(window.unit !== undefined && (window.unit === "" || window.unit.length > MAX_TYPE_LENGTH) ? [`unit must have 1 to ${MAX_TYPE_LENGTH} characters`] : []),
+  ...(window.trace !== undefined && !TRACE_ID.test(window.trace) ? ["trace must be a trace id of 32 hex digits"] : []),
+  ...(window.span !== undefined && !SPAN_ID.test(window.span) ? ["span must be a span id of 16 hex digits"] : []),
 ];
+
+/** The filter of the samples `s` by the trace and the span of a window, and its parameters */
+const sampleFilter = (window: FlameWindow): { readonly sql: string; readonly params: readonly string[] } => ({
+  sql: `${window.trace === undefined ? "" : " AND s.trace_id = ?"}${window.span === undefined ? "" : " AND s.span_id = ?"}`,
+  params: [window.trace, window.span].filter((id) => id !== undefined),
+});
 
 /** This function gives the profiles that start in the window, the newest first. */
 export const profiles = (db: DatabaseSync, window: Window): ProfileView[] => {
@@ -84,7 +100,7 @@ export const profiles = (db: DatabaseSync, window: Window): ProfileView[] => {
     .prepare(
       `SELECT p.profile_id AS profileId, p.service AS service, p.time_ns / 1000000 AS timeMs, p.duration_ns / 1000000.0 AS durationMs,
          p.sample_type AS sampleType, p.sample_unit AS sampleUnit, p.period AS period, p.resource_id AS resourceId, p.scope_id AS scopeId,
-         COUNT(s.stack_id) AS stacks, COALESCE(SUM(s.count), 0) AS count, COALESCE(SUM(s.total), 0) AS total
+         COUNT(DISTINCT s.stack_id) AS stacks, COALESCE(SUM(s.count), 0) AS count, COALESCE(SUM(s.total), 0) AS total
        FROM profiles p LEFT JOIN samples s ON s.profile = p.id
        WHERE p.time_ns >= ?${serviceFilter(window, "p.time_ns")}
        GROUP BY p.id ORDER BY p.time_ns DESC, p.id DESC LIMIT ?`,
@@ -128,20 +144,21 @@ const done = (node: Growing): FlameNode => ({
 
 /**
  * This function gives the flame graph of the samples of the profiles that start in the window. Only the profiles with
- * the type and the unit of the window count. Two frames merge when they have the same name and file and the same path from the root. One
+ * the type and the unit of the window count. With a trace or a span, only its samples count. Two frames merge when they have the same name and file and the same path from the root. One
  * SQLite query sums the samples of each stack. A profile with no samples counts in `profiles`.
  */
 export const flame = (db: DatabaseSync, window: FlameWindow): FlameView => {
   const sampleType = window.type ?? "cpu";
   const sampleUnit = window.unit ?? "nanoseconds";
+  const samples = sampleFilter(window);
   const rows = db
     .prepare(
       `WITH chosen AS (SELECT id FROM profiles WHERE time_ns >= ? AND sample_type = ? AND sample_unit = ?${serviceFilter(window, "time_ns")})
        SELECT st.frames AS frames, SUM(s.total) AS total, (SELECT COUNT(*) FROM chosen) AS profiles
-       FROM chosen LEFT JOIN samples s ON s.profile = chosen.id LEFT JOIN stacks st ON st.id = s.stack_id
+       FROM chosen LEFT JOIN samples s ON s.profile = chosen.id${samples.sql} LEFT JOIN stacks st ON st.id = s.stack_id
        GROUP BY s.stack_id`,
     )
-    .all(sinceNs(window), sampleType, sampleUnit, ...serviceParam(window));
+    .all(sinceNs(window), sampleType, sampleUnit, ...serviceParam(window), ...samples.params);
   const root = grow(FLAME_ROOT, "");
   for (const row of rows) {
     if (row["frames"] === null) continue;
@@ -178,11 +195,14 @@ export interface FlameSpansWindow extends FlameWindow {
 export interface FlameSpan extends SpanView {
   /** The time that the span shares with the profiles of the function, in milliseconds */
   readonly overlapMs: number;
+  /** The sum of the values of the samples of the function that ran in the span, in the unit of the samples. Null in a list by time window. */
+  readonly total: number | null;
 }
 
 /**
- * The spans of a function by time window. A sample has no span id. Thus a span in the list ran at the time of a
- * profile with the function, and the list does not tell that the span ran the function.
+ * The spans of a function. The samples of the function can have the ids of their spans. Then the list is exact: each
+ * span in it ran the function. With no id on the samples, the list is a time window: a span in the list ran at the time
+ * of a profile with the function, and the list does not tell that the span ran the function.
  */
 export interface FlameSpansView {
   readonly name: string;
@@ -192,9 +212,13 @@ export interface FlameSpansView {
   readonly profiles: number;
   /** The count of the profiles that the list reads: the newest ones, `MAX_FLAME_PROFILES` at most */
   readonly read: number;
-  /** The precision of the list: the length of the longest profile that it reads, in milliseconds */
+  /** `exact`: the samples of the function name their spans. `window`: the spans ran at the time of the profiles. */
+  readonly precision: "exact" | "window";
+  /** The part of the values of the function that has a span id, from 0 to 1. The list by time window has 0. */
+  readonly linked: number;
+  /** The precision of a list by time window: the length of the longest profile that it reads, in milliseconds */
   readonly windowMs: number;
-  /** The spans of the same service that overlap a profile, the longest overlap first */
+  /** An exact list: the largest `total` first. A list by time window: the spans of the same service that overlap a profile, the longest overlap first. */
   readonly spans: readonly FlameSpan[];
 }
 
@@ -214,20 +238,50 @@ export const flameSpansWindowProblems = (window: FlameSpansWindow): string[] => 
   ...(window.file !== undefined && window.file.length > MAX_FUNCTION_LENGTH ? [`file must have ${MAX_FUNCTION_LENGTH} characters at most`] : []),
 ];
 
+/** The stacks that go through the function of a query, from the samples of the profiles of `chosen` */
+const hotStacks = (window: FlameSpansWindow): string =>
+  `hot AS MATERIALIZED (SELECT id FROM stacks WHERE id IN (SELECT s.stack_id FROM chosen JOIN samples s ON s.profile = chosen.id)
+     AND EXISTS (SELECT 1 FROM json_each(stacks.frames) f WHERE json_extract(f.value, '$.name') = ?${window.file === undefined ? "" : " AND json_extract(f.value, '$.file') = ?"}))`;
+
+/** The spans of the samples of a function in the given profiles, with the part of the values that has a span id */
+const sampledSpans = (db: DatabaseSync, window: FlameSpansWindow, profileIds: readonly number[]) => {
+  const samples = sampleFilter(window);
+  const rows = db
+    .prepare(
+      `WITH chosen AS (SELECT value AS id FROM json_each(?)), ${hotStacks(window)},
+         sums AS MATERIALIZED (SELECT s.trace_id, s.span_id, SUM(s.total) AS total FROM chosen JOIN samples s ON s.profile = chosen.id
+           WHERE s.stack_id IN (SELECT id FROM hot)${samples.sql} GROUP BY s.trace_id, s.span_id)
+       SELECT sp.rowid AS id, sp.start_ns / 1000 AS fromUs, sp.end_ns / 1000 AS toUs, sums.total AS total, (SELECT SUM(total) FROM sums) AS every,
+         (SELECT SUM(total) FROM sums WHERE span_id IS NOT NULL) AS linked, (SELECT COUNT(*) FROM sums WHERE span_id IS NOT NULL) AS ids
+       FROM sums LEFT JOIN spans sp ON sp.trace_id = sums.trace_id AND sp.span_id = sums.span_id
+       ORDER BY sp.rowid IS NULL, sums.total DESC, sp.start_ns DESC LIMIT ?`,
+    )
+    .all(JSON.stringify(profileIds), window.name, ...(window.file === undefined ? [] : [window.file]), ...samples.params, window.limit);
+  const every = Number(rows[0]?.["every"] ?? 0);
+  return {
+    ids: Number(rows[0]?.["ids"] ?? 0),
+    linked: every === 0 ? 0 : Number(rows[0]?.["linked"] ?? 0) / every,
+    spans: rows.filter((row) => row["id"] !== null).map((row) => ({ id: Number(row["id"]), from: Number(row["fromUs"]), to: Number(row["toUs"]), total: Number(row["total"]) })),
+  };
+};
+
 /**
- * This function gives the spans of the services of a hot function that ran during its profiles. A profile counts when
- * it starts in the window, has the type and the unit, and has a sample whose stack goes through the function. The list
- * reads the newest `MAX_FLAME_PROFILES` of them, and the spans that start `FLAME_SPAN_LOOKBACK_MS` before a profile at
- * most. The longest overlap is first, then the newest span.
+ * This function gives the spans of a hot function. A profile counts when it starts in the window, has the type and the
+ * unit, and has a sample whose stack goes through the function. The list reads the newest `MAX_FLAME_PROFILES` of them.
+ *
+ * - When a sample of the function has a span id, the list has the spans of these samples, the largest total first. A span
+ *   that is not in the store is not in the list.
+ * - Else the list has the spans of the same service that ran during the profiles, the longest overlap first, then the
+ *   newest span. It reads the spans that start `FLAME_SPAN_LOOKBACK_MS` before a profile at most.
+ * - With a trace or a span in the window, only the samples with its id count. Thus the list is always exact.
  */
 export const flameSpans = (db: DatabaseSync, window: FlameSpansWindow): FlameSpansView =>
   readTransaction(db, () => {
     const hot = db
       .prepare(
         `WITH chosen AS (SELECT id, service, time_ns, duration_ns FROM profiles WHERE time_ns >= ? AND sample_type = ? AND sample_unit = ?${serviceFilter(window, "time_ns")}),
-           hot AS (SELECT id FROM stacks WHERE id IN (SELECT s.stack_id FROM chosen JOIN samples s ON s.profile = chosen.id)
-             AND EXISTS (SELECT 1 FROM json_each(stacks.frames) f WHERE json_extract(f.value, '$.name') = ?${window.file === undefined ? "" : " AND json_extract(f.value, '$.file') = ?"}))
-         SELECT service, time_ns / 1000 AS fromUs, duration_ns / 1000 AS lengthUs, COUNT(*) OVER () AS profiles
+           ${hotStacks(window)}
+         SELECT id, service, time_ns / 1000 AS fromUs, duration_ns / 1000 AS lengthUs, COUNT(*) OVER () AS profiles
          FROM chosen WHERE EXISTS (SELECT 1 FROM samples s WHERE s.profile = chosen.id AND s.stack_id IN (SELECT id FROM hot))
          ORDER BY time_ns DESC LIMIT ?`,
       )
@@ -239,19 +293,25 @@ export const flameSpans = (db: DatabaseSync, window: FlameSpansWindow): FlameSpa
       ranges.push({ from, to: from + Number(row["lengthUs"]) });
       byService.set(String(row["service"]), ranges);
     }
+    const exact = sampledSpans(db, window, hot.map((row) => Number(row["id"])));
+    const byIds = exact.ids > 0 || window.trace !== undefined || window.span !== undefined;
     // The span table has an index on the service and the start only. Thus each read has a first start: the look-back.
     const starts = db.prepare("SELECT rowid AS id, start_ns / 1000 AS fromUs, end_ns / 1000 AS toUs FROM spans WHERE service = ? AND start_ns >= ? AND start_ns < ?");
-    const found: { readonly id: number; readonly from: number; readonly overlap: number }[] = [];
-    for (const [service, ranges] of byService) {
+    const found: { readonly id: number; readonly from: number; readonly overlap: number; readonly total: number | null }[] = [];
+    if (byIds) {
+      const merged = mergeRanges([...byService.values()].flat());
+      for (const { id, from, to, total } of exact.spans) found.push({ id, from, overlap: overlapOf({ from, to }, merged) ?? 0, total });
+    }
+    for (const [service, ranges] of byIds ? [] : byService) {
       const merged = mergeRanges(ranges);
       for (const read of mergeRanges(merged.map((range) => ({ from: range.from - FLAME_SPAN_LOOKBACK_MS * 1000, to: range.to }))))
         for (const row of starts.iterate(service, BigInt(read.from) * 1000n, BigInt(read.to) * 1000n)) {
           const from = Number(row["fromUs"]);
           const overlap = overlapOf({ from, to: Number(row["toUs"]) }, merged);
-          if (overlap !== undefined) found.push({ id: Number(row["id"]), from, overlap });
+          if (overlap !== undefined) found.push({ id: Number(row["id"]), from, overlap, total: null });
         }
     }
-    const best = found.sort((a, b) => b.overlap - a.overlap || b.from - a.from || a.id - b.id).slice(0, window.limit);
+    const best = found.sort((a, b) => (b.total ?? 0) - (a.total ?? 0) || b.overlap - a.overlap || b.from - a.from || a.id - b.id).slice(0, window.limit);
     const place = new Map(best.map((span, index) => [span.id, index]));
     const rows = db
       .prepare(`SELECT rowid AS id, ${SPAN_COLUMNS} FROM spans WHERE rowid IN (SELECT value FROM json_each(?))`)
@@ -262,7 +322,9 @@ export const flameSpans = (db: DatabaseSync, window: FlameSpansWindow): FlameSpa
       file: window.file ?? null,
       profiles: Number(hot[0]?.["profiles"] ?? 0),
       read: hot.length,
+      precision: byIds ? "exact" : "window",
+      linked: exact.linked,
       windowMs: Math.max(0, ...hot.map((row) => Number(row["lengthUs"]))) / 1000,
-      spans: spansOf(db, rows).map((span, index) => ({ ...span, overlapMs: (best[index]?.overlap ?? 0) / 1000 })),
+      spans: spansOf(db, rows).map((span, index) => ({ ...span, overlapMs: (best[index]?.overlap ?? 0) / 1000, total: best[index]?.total ?? null })),
     };
   });

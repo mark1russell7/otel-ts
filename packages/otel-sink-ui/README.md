@@ -96,9 +96,9 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   of the page keeps the kind. The
   root is at the top, and the width of each function is in proportion to its total. A click, Enter or Space on a
   function fills the width with it, and "Show all" goes back. The tooltip shows its file and its total and self values.
-  Below the graph, the view lists the spans that ran during the profiles of that function, from the route
-  `flame/spans`. The list shows its precision, for example a window of 10 s: a sample has no span id. A click on a span
-  opens its trace. A sink without the route gives a warning in place of the list.
+  Below the graph, the view lists the spans of that function, from the route `flame/spans`. When the samples have span
+  ids, the list has the exact spans, with the time of the function in each one. Else it has the spans that ran during
+  the profiles, and it shows its precision, for example a window of 10 s. A click on a span opens its trace. A sink without the route gives a warning in place of the list.
 - the events of the charts (annotations): the log volume and each series chart show the events of their range from the
   route `chart-events` of the sink (otel-sink later than 0.4.20): deploys, restarts, CI runs, releases, alerts and the
   notes of persons. Each event is a mark at its time, or a region from its time to its end. A click on a mark opens its
@@ -158,8 +158,9 @@ of the page. The logs of a span use the LogQL query `{service="<service>"} | tra
 otel-sink that reads the label `trace_id` as the trace id of a record.
 
 The marks need the route `/api/exemplars` of the sink and a sender that records exemplars. One link does not work yet: a
-span to its exact profile samples, and back. The profiles in the sink have no span id on a sample. The list of the
-spans of a function gives the spans by time only.
+span to its exact profile samples. The route `flame` of the sink takes a span id, and no button of a span asks it yet.
+The other direction works: the list of the spans of a function is exact when the collector records the active span.
+Without these ids, the list gives the spans by time.
 
 The root entry has the map of the links (`CORRELATIONS`) and the functions that give each link as a `ViewLink`.
 

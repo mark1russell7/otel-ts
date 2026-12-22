@@ -106,8 +106,8 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/exemplars?query=<PromQL>` | The exemplars of the series that a PromQL query reads. Refer to [Exemplars](#exemplars). |
 | `GET /api/traceql?query=<TraceQL>` | The traces with a span set of a TraceQL query, the newest first. Refer to [TraceQL](#traceql). |
 | `GET /api/profiles` | The profiles of the window, the newest first. Each profile has its type and unit of values, its count of stacks and samples, and the sum of its values. |
-| `GET /api/flame` | The flame graph of the samples of the profiles of the window: a tree of functions from the root, with the `self` and the `total` of each node. `type` and `unit` select the values: the defaults are `cpu` and `nanoseconds`. |
-| `GET /api/flame/spans?name=<function>` | The spans of a function of the flame graph, by time window: `{ name, file, profiles, read, windowMs, spans }`. Refer to [The spans of a hot function](#the-spans-of-a-hot-function). |
+| `GET /api/flame` | The flame graph of the samples of the profiles of the window: a tree of functions from the root, with the `self` and the `total` of each node. `type` and `unit` select the values: the defaults are `cpu` and `nanoseconds`. `trace=<trace id>` and `span=<span id>` keep only the samples of that trace or span, when the samples have span ids. |
+| `GET /api/flame/spans?name=<function>` | The spans of a function of the flame graph, by the span ids of its samples or by time window: `{ name, file, profiles, read, precision, linked, windowMs, spans }`. Refer to [The spans of a hot function](#the-spans-of-a-hot-function). |
 | `GET /api/coverage` | For each service and each signal: the count and the share of the records that carry each context key. Refer to [Coverage of the context keys](#coverage-of-the-context-keys). |
 | `GET /api/coverage/floors` | The floors of the coverage and their newest check: `{ floors, windowMs, last }`. Refer to [The floors of the coverage](#the-floors-of-the-coverage). |
 | `GET /api/cardinality` | The count of the series and of the points of each metric of each service: `{ service, metric, series, points }`, the most series first. Refer to [The budgets of the series](#the-budgets-of-the-series). |
@@ -470,15 +470,16 @@ Logs, metrics, traces and profiles give 12 directed links. `LINKS` holds each li
 - **By exemplar** (exact): a metric point goes to the trace of its exemplar with the largest value, for example the slowest request. Of equal values, the newest one counts. A point with no exemplar uses its `fallback`: resource and time. The OpenTelemetry SDK for JavaScript records no exemplars yet, thus its points use the fallback.
 - **By resource and time** (a window): a span, a log, a metric point or a profile goes to the records of its service in a window. The window starts 60 s (`LINK_WINDOW_MS`) before the record and ends 60 s after it. The default export interval of the metrics is 60 s, so the window holds at least one point.
 
-All 12 links are live: logs and traces by trace id, metrics to traces by exemplar, and nine links by resource and time. The links between traces and profiles have the field `exact`: it names the better key (the span id on each sample) and what that key waits on. For one function, `GET /api/flame/spans` gives the spans by time. A test follows each live link through the API, from a record to its target record.
+All 12 links are live: logs and traces by trace id, metrics to traces by exemplar, and nine links by resource and time. The links between traces and profiles have the field `exact`: it names the better key (the span id on each sample) and what that key waits on. For one function, `GET /api/flame/spans` gives the exact spans when the samples have span ids, else the spans by time. A test follows each live link through the API, from a record to its target record.
 
 ## The spans of a hot function
 
-`GET /api/flame/spans?name=<function>&file=<path>` gives the spans that ran while a function was on the CPU. `type`, `unit`, `service` and the window are the same as for `GET /api/flame`. The sink finds the profiles that have a sample of the function. The list has each span of the same service that overlaps one of these profiles.
+`GET /api/flame/spans?name=<function>&file=<path>` gives the spans of a function that was on the CPU. `type`, `unit`, `service` and the window are the same as for `GET /api/flame`. The sink finds the profiles that have a sample of the function. The field `precision` tells how the list links the function to its spans.
 
-- **The precision is a window.** A sample has no span id. Thus a span in the list ran at the time of a profile, and the list does not tell that it ran the function. `windowMs` is the length of the longest profile that the list reads, for example 10,000 ms.
-- **The order.** The span with the longest overlap is first, then the newest one. `overlapMs` is the time that the span shares with the profiles.
-- **The limits.** The list reads the newest 100 profiles of the function (`MAX_FLAME_PROFILES`): `profiles` counts all of them, and `read` counts the ones that the list reads. A span that starts more than 10 minutes before a profile is not in the list (`FLAME_SPAN_LOOKBACK_MS`).
+- **`exact`.** A sample can have a link to its span. The collector of `@mark1russell7/otel-ts/node/profile` gives it with the option `spans`. The list then has only the spans that ran the function. `total` is the time of the function in each span, and the largest is first. `linked` is the part of the time of the function that has a span id, from 0 to 1. A span that the sink does not have is not in the list.
+- **`window`.** With no id on the samples, the list has each span of the same service that overlaps one of these profiles. A span in the list ran at the time of a profile, and the list does not tell that it ran the function. `windowMs` is the length of the longest profile that the list reads, for example 10,000 ms. The span with the longest overlap is first, then the newest one, and `total` is null.
+- **The overlap.** `overlapMs` is the time that the span shares with the profiles.
+- **The limits.** The list reads the newest 100 profiles of the function (`MAX_FLAME_PROFILES`): `profiles` counts all of them, and `read` counts the ones that the list reads. A span that starts more than 10 minutes before a profile is not in a list by time window (`FLAME_SPAN_LOOKBACK_MS`).
 
 ## Coverage of the context keys
 

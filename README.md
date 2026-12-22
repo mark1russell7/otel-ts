@@ -969,7 +969,7 @@ await profiles?.stop();
 - `spans: true` gives each CPU sample the id of the span that it ran in. The collector records the active span only during a capture, and it needs a context manager on `AsyncLocalStorage` (`@mark1russell7/otel-ts/node` has one). The record costs time for each callback and each continuation of a promise, so the default is `false`. A sample outside a span, or in a span that is not sampled, has no id.
 - `captureHeapProfile()` gives one heap capture, and `heapProfileToOtlp()` converts a sampling heap profile of V8 to OTLP profiles.
 
-The profiles signal of OpenTelemetry is in development, so a later version of the format can change. The format here is that of opentelemetry-proto 1.12.0. Without the option `spans`, the collector links no sample to a span, and the sink links the samples to the spans of the service by the time of each CPU sample. A heap sample has no time, so the sink links it by the window of its profile.
+The profiles signal of OpenTelemetry is in development, so a later version of the format can change. The format here is that of opentelemetry-proto 1.12.0. Without the option `spans`, the collector links no sample to a span, and the sink links the samples to the spans of the service by time. A heap sample has no time, so the sink links it by the window of its profile.
 
 ### Make sure that the spans arrive
 

@@ -52,10 +52,11 @@ const FunctionSpans = ({ node, kind, query, range, service, theme, reload, onTra
   }, [query, node.name, node.file, range.fromMs, range.toMs, service, reload, kind], "spans of a function");
   const timeText = useTimeText();
   const c = colorsOf(theme);
+  const exact = load.state === "done" && load.data.precision === "exact";
   const cell = { padding: "2px 12px 2px 0", borderTop: `1px solid ${c.border}`, whiteSpace: "nowrap" } as const;
   return (
     <section aria-label={`Spans of ${node.name}`} data-testid="function-spans" style={{ marginTop: 16, fontSize: 13 }}>
-      <h3 style={{ margin: "0 0 4px", fontSize: 14, overflowWrap: "anywhere" }}>Spans at the time of {node.name}</h3>
+      <h3 style={{ margin: "0 0 4px", fontSize: 14, overflowWrap: "anywhere" }}>{exact ? "Spans of" : "Spans at the time of"} {node.name}</h3>
       {load.state === "loading" ? <span aria-live="polite">Loading…</span> : null}
       {load.state === "failed" ? <Alert severity="warning" title="The spans of the function are not available">{load.problem}</Alert> : null}
       {load.state === "done" ? (
@@ -63,7 +64,7 @@ const FunctionSpans = ({ node, kind, query, range, service, theme, reload, onTra
           {flameSpansText(load.data)}
         </p>
       ) : null}
-      {load.state === "done" && load.data.spans.length === 0 ? <p style={{ margin: 0 }}>No span of the service ran during these profiles.</p> : null}
+      {load.state === "done" && load.data.spans.length === 0 ? <p style={{ margin: 0 }}>{exact ? "The sink has none of the spans of these samples." : "No span of the service ran during these profiles."}</p> : null}
       {load.state === "done" && load.data.spans.length > 0 ? (
         <div style={{ overflowX: "auto" }}>
           <table style={{ borderCollapse: "collapse", fontVariantNumeric: "tabular-nums" }}>
@@ -76,6 +77,11 @@ const FunctionSpans = ({ node, kind, query, range, service, theme, reload, onTra
                 <th style={cell} title="The time that the span shares with the profiles of the function">
                   Overlap
                 </th>
+                {exact ? (
+                  <th style={cell} title="The sum of the samples of the function that ran in the span">
+                    In the function
+                  </th>
+                ) : null}
               </tr>
             </thead>
             <tbody>
@@ -90,6 +96,7 @@ const FunctionSpans = ({ node, kind, query, range, service, theme, reload, onTra
                   <td style={cell}>{timeText(span.startMs)}</td>
                   <td style={cell}>{durationText(span.durationMs)}</td>
                   <td style={cell}>{durationText(span.overlapMs)}</td>
+                  {exact ? <td style={cell}>{profileValueText(span.total ?? 0, kind.unit)}</td> : null}
                 </tr>
               ))}
             </tbody>
