@@ -63,7 +63,7 @@ describe("the metrics of the lag", () => {
     expect(await post("{")).toBe(400);
     expect(await lags()).toEqual([]);
     expect(await post(JSON.stringify(traces([{ trace: 1, span: 1, startMs: NOW - 3000, durationMs: 1000 }])))).toBe(200);
-    const labels = `{otel_sink.receive.service="api",signal="spans"}`;
+    const labels = `{otel_sink.receive.service="api",otel_sink.signal="spans"}`;
     expect(await lags()).toEqual([
       [`${SINK_METRICS.receiveLag}${labels}`, 2],
       [`${SINK_METRICS.receiveLagLongest}${labels}`, 2],

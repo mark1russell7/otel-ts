@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { EVENT_CATALOG, EVENT_TIME_ATTRIBUTE, METRIC_CATALOG, SPAN_CATALOG } from "@mark1russell7/lag";
 import * as stable from "@opentelemetry/semantic-conventions";
 import * as incubating from "@opentelemetry/semantic-conventions/incubating";
-import { NOT_REGISTRABLE, registry, semconvFolder } from "../support/semconv.js";
+import { registry, semconvFolder } from "../support/semconv.js";
 
 const conventions = Object.entries({ ...incubating, ...stable });
 /** The values of the constants of the conventions with one prefix */
@@ -46,7 +46,7 @@ function attributeNames(): string[] {
   for (const metric of METRIC_CATALOG) for (const name of Object.keys(metric.attributes)) names.add(name);
   for (const signal of [...EVENT_CATALOG, ...SPAN_CATALOG]) for (const name of signal.attributes) names.add(name);
   if (names.delete("lag.web_vital.*")) for (const name of [...VITAL_DOUBLES, ...VITAL_STRINGS]) names.add(`lag.web_vital.${name}`);
-  return [...names].filter((name) => !NOT_REGISTRABLE.has(name)).sort();
+  return [...names].sort();
 }
 
 const quoted = (value: string): string => JSON.stringify(value);
@@ -72,7 +72,6 @@ function lagRegistry(): string {
   return [
     "# The names of @mark1russell7/lag, which init() sends. test/node/semconv-lag.test.ts makes this file from the catalog",
     "# of lag. Do not edit it. UPDATE_SEMCONV_SAMPLES=1 writes it again.",
-    `# Not here: ${[...NOT_REGISTRABLE].join(", ")}. A name of lag that is also a namespace of the registry (test/support/semconv.ts).`,
     "imports:",
     "  events:",
     ...imported.map((event) => `    - ${event.name}`),
@@ -101,7 +100,7 @@ function lagRegistry(): string {
       `    brief: ${quoted(metric.description)}`,
       `    instrument: ${metric.kind}`,
       `    unit: ${quoted(metric.unit)}`,
-      ...refs(Object.keys(metric.attributes).filter((name) => !NOT_REGISTRABLE.has(name))),
+      ...refs(Object.keys(metric.attributes)),
     ]),
     "",
   ].join("\n");
@@ -116,7 +115,7 @@ describe("the registry of the names of lag", () => {
   });
 
   it("has no attribute that is also a namespace of another attribute", () => {
-    // Weaver refuses `page.state` when the registry has an attribute `page`
+    // Weaver refuses an attribute `a.b` when the registry has an attribute `a`
     const names = registry().attributes;
     const namespaces = (name: string): string[] => name.split(".").slice(0, -1).map((_, index, parts) => parts.slice(0, index + 1).join("."));
     expect([...names].flatMap((name) => namespaces(name).filter((namespace) => names.has(namespace)).map((namespace) => `${namespace} and ${name}`))).toEqual([]);

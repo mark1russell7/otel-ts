@@ -14,7 +14,7 @@
     "url": "git+https://github.com/mark1russell7/otel-ts.git"
   },
   "type": "module",
-  "packageManager": "pnpm@12.23.0",
+  "packageManager": "pnpm@12.30.1",
   "engines": {
     "node": ">=22.15.0"
   },
@@ -106,6 +106,11 @@
       "import": "./dist/call-trace.js",
       "default": "./dist/call-trace.js"
     },
+    "./trace-words": {
+      "types": "./dist/trace-words.d.ts",
+      "import": "./dist/trace-words.js",
+      "default": "./dist/trace-words.js"
+    },
     "./otlp": {
       "types": "./dist/otlp-json.d.ts",
       "import": "./dist/otlp-json.js",
@@ -195,7 +200,7 @@
     "@opentelemetry/sdk-node": ">=0.300.0 <0.400.0",
     "@opentelemetry/sdk-trace": "^3.1.1",
     "@opentelemetry/semantic-conventions": "^1.40.0",
-    "async-browser-context": "^0.3.0",
+    "async-browser-context": "^0.3.0 || ^0.4.0",
     "page-lifecycle-tracker": "^0.1.3"
   },
   "peerDependenciesMeta": {
@@ -301,7 +306,7 @@
     "@opentelemetry/semantic-conventions": "^1.45.0",
     "@types/node": "^26.6.5",
     "@vitest/coverage-v8": "^5.0.0",
-    "async-browser-context": "^0.3.0",
+    "async-browser-context": "^0.4.0",
     "es-module-lexer": "^3.0.5",
     "esbuild": "^0.28.2",
     "fast-check": "^4.11.0",

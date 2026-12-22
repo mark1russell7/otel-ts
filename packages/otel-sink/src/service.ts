@@ -5,6 +5,9 @@
  * The task has no environment of its own. Thus the settings of the sink (`PORT`, `PROBE_PORT`, `SINK_DB`) go in an env
  * file, and Node reads it with `--env-file` before the sink starts.
  *
+ * The task starts the launcher of the folder of the service (`./launch.ts`), and the launcher starts the entry of the sink. Thus
+ * the task has no path in the folder of one Node version. `status` tells when the Node program or each entry is missing.
+ *
  * The sink writes a discovery file at its start (`sinkDiscoveryPath`). Stop and uninstall read it and stop the process
  * tree of the sink. On Windows, the end of the task does not stop the Node process, so without the file the old process keeps the port.
  */
@@ -23,6 +26,7 @@ import {
   writeDiscovery,
 } from "@mark1russell7/service/host";
 import type { Printer } from "@mark1russell7/text/print";
+import { LAUNCHER_FILE, launchRecordOf, launchState, removeLauncher, writeLauncher, type LaunchState } from "./launch.ts";
 
 /** This name is the name of the task and of the unit. */
 export const SERVICE_NAME = "otel-sink";
@@ -34,7 +38,7 @@ export const SERVICE_USAGE = "otel-sink service install [--env-file <absolute pa
 export interface SinkProgram {
   /** This path is the path of Node, for example `process.execPath`. */
   readonly program: string;
-  /** This path is the path of the entry of the sink: `main.js` of the package. */
+  /** This path is the path of the entry of the sink: `main.js` of the package, or the launcher that starts it. */
   readonly entry: string;
   /** This text is the version of the installed package. Restart waits for a sink with this version. */
   readonly version?: string | undefined;
@@ -176,6 +180,62 @@ const instanceWords = (instance: DiscoveryRead | null): string => {
   return `unknown (${instance.problem})`;
 };
 
+/** This function gives the words of the state of the launcher, for the status table. */
+const launchWords = (state: LaunchState): string => {
+  if (state.kind === "unknown") return "unknown (an older version installed the service)";
+  if (state.kind === "missing") return `missing: ${state.paths.join(", ")}`;
+  return state.missing.length === 0 ? state.entry : `${state.entry} (missing: ${state.missing.join(", ")})`;
+};
+
+/**
+ * This function writes the status of the service. It gives 1 when the service is installed and cannot start, because the
+ * Node program or each entry of the sink is missing. Else it gives 0.
+ */
+const status = async (spec: ServiceSpec, instance: { readonly discovery: string }, ports: HostPorts, printer: Printer): Promise<number> => {
+  const read = await serviceStatus(spec, ports, instance);
+  const launch = read.installed ? await launchState(sinkStateDir(ports), ports) : undefined;
+  printer.table(
+    [
+      ["installed", read.installed ? "yes" : "no"],
+      ["state", read.state],
+      ["instance", instanceWords(read.instance)],
+      ...(launch === undefined ? [] : [["entry", launchWords(launch)]]),
+    ],
+    { head: [SERVICE_NAME, ""] },
+  );
+  if (launch?.kind !== "missing") return 0;
+  printer.status("fail", `${SERVICE_NAME} status: the service cannot start, because these files are missing: ${launch.paths.join(", ")}. Run "otel-sink service install" again.`);
+  return 1;
+};
+
+/**
+ * This function writes the launcher, then installs the service that starts it. A platform with no user services gets no
+ * launcher. A write that fails gives 1.
+ */
+const install = async (spec: ServiceSpec, program: SinkProgram, ports: HostPorts, printer: Printer): Promise<number> => {
+  if (ports.platform === "win32" || ports.platform === "linux") {
+    try {
+      await writeLauncher(sinkStateDir(ports), launchRecordOf(ports.platform, program.program, program.entry), ports);
+    } catch (error) {
+      printer.error(error, `${SERVICE_NAME} install: the launcher was not written`);
+      return 1;
+    }
+  }
+  return report("install", await installService(spec, ports), printer);
+};
+
+/** This function removes the service, then its launcher. The launcher stays when the service stays. */
+const uninstall = async (spec: ServiceSpec, instance: { readonly discovery: string }, ports: HostPorts, printer: Printer): Promise<number> => {
+  const outcome = await uninstallService(spec, ports, instance);
+  if (outcome.kind === "done")
+    try {
+      await removeLauncher(sinkStateDir(ports), ports);
+    } catch (error) {
+      printer.error(error, `${SERVICE_NAME} uninstall: the launcher stays`);
+    }
+  return report("uninstall", outcome, printer);
+};
+
 /** A parse is the action of the command and its env file, or the problem of the command line. */
 type Parse = { readonly action: string; readonly envFile: string | undefined } | { readonly problem: string };
 
@@ -245,29 +305,13 @@ export const serviceCommand = async (args: readonly string[], ports: HostPorts, 
       return 2;
     }
   }
-  const spec = sinkServiceSpec({ ...program, envFile }, ports);
+  // The task names the launcher, not the entry: the path of the entry can be in the folder of one Node version.
+  const spec = sinkServiceSpec({ ...program, entry: joinPath(ports.platform, sinkStateDir(ports), LAUNCHER_FILE), envFile }, ports);
   // Stop, uninstall and status read the discovery file. Thus stop ends the process of the sink, not only the task.
   const instance = { discovery: sinkDiscoveryPath(ports) };
-  if (action === "status") {
-    const status = await serviceStatus(spec, ports, instance);
-    printer.table(
-      [
-        ["installed", status.installed ? "yes" : "no"],
-        ["state", status.state],
-        ["instance", instanceWords(status.instance)],
-      ],
-      { head: [SERVICE_NAME, ""] },
-    );
-    return 0;
-  }
+  if (action === "status") return status(spec, instance, ports, printer);
+  if (action === "install") return install(spec, program, ports, printer);
+  if (action === "uninstall") return uninstall(spec, instance, ports, printer);
   if (action === "restart") return restart(spec, instance, await sinkPortOf(envFile, ports), program, ports, printer);
-  const outcome =
-    action === "install"
-      ? await installService(spec, ports)
-      : action === "uninstall"
-        ? await uninstallService(spec, ports, instance)
-        : action === "start"
-          ? await startService(spec, ports)
-          : await stopService(spec, ports, instance);
-  return report(action, outcome, printer);
+  return report(action, action === "start" ? await startService(spec, ports) : await stopService(spec, ports, instance), printer);
 };

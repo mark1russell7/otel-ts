@@ -21,6 +21,7 @@ CALC_TITLES: dist/transformations.d.ts#CALC_TITLES
 CALENDAR_RANGES: dist/range.d.ts#CALENDAR_RANGES
 CHART_EVENT_LIMIT: dist/chart-events.d.ts#CHART_EVENT_LIMIT
 COLOR_MODES: dist/field-options.d.ts#COLOR_MODES
+CONTEXT_FIRST: dist/model.d.ts#CONTEXT_FIRST
 CORRELATIONS: dist/correlations.d.ts#CORRELATIONS
 CORRELATION_WINDOW_MS: dist/correlations.d.ts#CORRELATION_WINDOW_MS
 CalendarRange: dist/range.d.ts#CalendarRange
@@ -171,6 +172,8 @@ PANEL_TYPES: dist/panel-types.d.ts#PANEL_TYPES
 PANEL_TYPE_IDS: dist/panel-types.d.ts#PANEL_TYPE_IDS
 PANEL_UNITS: dist/field-options.d.ts#PANEL_UNITS
 PLAYLIST_MIN_MS: dist/dashboard-manage.d.ts#PLAYLIST_MIN_MS
+POINT_LIMIT: dist/metrics.d.ts#POINT_LIMIT
+POINT_METRICS: dist/metrics.d.ts#POINT_METRICS
 PROMQL_EXAMPLES: dist/metrics.d.ts#PROMQL_EXAMPLES
 PROMQL_FUNCTIONS: dist/panel-query.d.ts#PROMQL_FUNCTIONS
 Page: dist/model.d.ts#Page
@@ -189,6 +192,8 @@ PanelUnit: dist/field-options.d.ts#PanelUnit
 PlacedNode: dist/service-graph.d.ts#PlacedNode
 Playlist: dist/dashboard-manage.d.ts#Playlist
 PlaylistItem: dist/dashboard-manage.d.ts#PlaylistItem
+PointHistogram: dist/metrics.d.ts#PointHistogram
+PointRow: dist/metrics.d.ts#PointRow
 PromqlFilter: dist/metrics.d.ts#PromqlFilter
 QUERY_LANGS: dist/panel-query.d.ts#QUERY_LANGS
 QUERY_MAX: dist/variables.d.ts#QUERY_MAX
@@ -208,6 +213,7 @@ RESOURCE_FIRST: dist/model.d.ts#RESOURCE_FIRST
 RESOURCE_FOLD: dist/model.d.ts#RESOURCE_FOLD
 RangePreset: dist/model.d.ts#RangePreset
 RangeProblem: dist/range.d.ts#RangeProblem
+RecordEntries: dist/model.d.ts#RecordEntries
 Reducer: dist/panel-types.d.ts#Reducer
 Refresh: dist/dashboard.d.ts#Refresh
 RefreshInterval: dist/refresh.d.ts#RefreshInterval
@@ -330,6 +336,7 @@ autoInterval: dist/variables.d.ts#autoInterval
 barRange: dist/model.d.ts#barRange
 binsOf: dist/panel-data.d.ts#binsOf
 browserZone: dist/time-zone.d.ts#browserZone
+bucketsText: dist/metrics.d.ts#bucketsText
 builtinValues: dist/variables.d.ts#builtinValues
 calcValues: dist/transformations.d.ts#calcValues
 calendarRange: dist/range.d.ts#calendarRange
@@ -437,6 +444,7 @@ metricNameParams: dist/metrics.d.ts#metricNameParams
 metricOfQuery: dist/metrics.d.ts#metricOfQuery
 metricQuery: dist/metrics.d.ts#metricQuery
 metricSelector: dist/metrics.d.ts#metricSelector
+metricsOfQuery: dist/metrics.d.ts#metricsOfQuery
 moveItem: dist/panel-edit.d.ts#moveItem
 msOfNoteInput: dist/chart-events.d.ts#msOfNoteInput
 namesIn: dist/variables.d.ts#namesIn
@@ -466,6 +474,8 @@ personText: dist/traces.d.ts#personText
 placePanels: dist/dashboard.d.ts#placePanels
 playlistOrder: dist/dashboard-manage.d.ts#playlistOrder
 playlistStepMs: dist/dashboard-manage.d.ts#playlistStepMs
+pointParams: dist/metrics.d.ts#pointParams
+pointText: dist/metrics.d.ts#pointText
 positionOf: dist/model.d.ts#positionOf
 problemOf: dist/model.d.ts#problemOf
 promqlParams: dist/metrics.d.ts#promqlParams
@@ -498,6 +508,7 @@ readOverridesJson: dist/panel-edit.d.ts#readOverridesJson
 readPage: dist/model.d.ts#readPage
 readPanelJson: dist/panel-edit.d.ts#readPanelJson
 readPlaylist: dist/dashboard-manage.d.ts#readPlaylist
+readPoints: dist/metrics.d.ts#readPoints
 readPromql: dist/metrics.d.ts#readPromql
 readResource: dist/model.d.ts#readResource
 readScope: dist/model.d.ts#readScope
@@ -506,6 +517,7 @@ readServiceGraph: dist/service-graph.d.ts#readServiceGraph
 readServices: dist/model.d.ts#readServices
 readShapeRecord: dist/shape.d.ts#readShapeRecord
 readSnapshot: dist/dashboard-manage.d.ts#readSnapshot
+readSpan: dist/traces.d.ts#readSpan
 readThresholds: dist/field-options.d.ts#readThresholds
 readTrace: dist/traces.d.ts#readTrace
 readTracePage: dist/traces.d.ts#readTracePage
@@ -516,6 +528,7 @@ readVariableLink: dist/variables.d.ts#readVariableLink
 readVariables: dist/variables.d.ts#readVariables
 readVersion: dist/dashboard-versions.d.ts#readVersion
 recordAnswers: dist/dashboard-manage.d.ts#recordAnswers
+recordEntries: dist/model.d.ts#recordEntries
 recordTrace: dist/correlations.d.ts#recordTrace
 reduceSeries: dist/panel-data.d.ts#reduceSeries
 reducerOf: dist/panel-data.d.ts#reducerOf
@@ -3022,14 +3035,42 @@ export interface MetricName {
     readonly unit?: string;
 }
 
+### dist/metrics.d.ts#POINT_LIMIT
+export declare const POINT_LIMIT = 20;
+
+### dist/metrics.d.ts#POINT_METRICS
+export declare const POINT_METRICS = 3;
+
 ### dist/metrics.d.ts#PROMQL_EXAMPLES
 export declare const PROMQL_EXAMPLES: readonly QueryExample[];
+
+### dist/metrics.d.ts#PointHistogram
+export interface PointHistogram {
+    readonly count: number;
+    readonly explicitBounds: readonly number[];
+    readonly bucketCounts: readonly number[];
+}
+
+### dist/metrics.d.ts#PointRow
+export interface PointRow {
+    readonly timeMs: number;
+    readonly service: string;
+    readonly metric: string;
+    readonly attributes: Readonly<Record<string, unknown>>;
+    readonly value: number | null;
+    readonly histogram: PointHistogram | null;
+    readonly resource: Resource | null;
+    readonly scope: Scope | null;
+}
 
 ### dist/metrics.d.ts#PromqlFilter
 export type PromqlFilter = QueryFilter;
 
 ### dist/metrics.d.ts#SERIES_LIMIT
 export declare const SERIES_LIMIT = 100;
+
+### dist/metrics.d.ts#bucketsText
+export declare const bucketsText: ({ explicitBounds, bucketCounts }: PointHistogram) => string;
 
 ### dist/metrics.d.ts#histogramQueries
 export declare const histogramQueries: (name: string) => readonly QueryExample[];
@@ -3049,6 +3090,15 @@ export declare const metricQuery: (name: string) => string;
 ### dist/metrics.d.ts#metricSelector
 export declare const metricSelector: (name: string, suffix?: string) => string;
 
+### dist/metrics.d.ts#metricsOfQuery
+export declare const metricsOfQuery: (names: readonly MetricName[], query: string) => readonly string[];
+
+### dist/metrics.d.ts#pointParams
+export declare const pointParams: (name: string, range: TimeRange, service?: string) => SinkParams;
+
+### dist/metrics.d.ts#pointText
+export declare const pointText: (point: PointRow) => string;
+
 ### dist/metrics.d.ts#promqlParams
 export declare const promqlParams: (filter: PromqlFilter) => SinkParams;
 
@@ -3058,11 +3108,17 @@ export declare const promqlSeriesName: (labels: Readonly<Record<string, string>>
 ### dist/metrics.d.ts#readMetricNames
 export declare const readMetricNames: (answer: unknown) => readonly MetricName[];
 
+### dist/metrics.d.ts#readPoints
+export declare const readPoints: (answer: unknown) => readonly PointRow[];
+
 ### dist/metrics.d.ts#readPromql
 export declare const readPromql: (answer: unknown) => SeriesResult | undefined;
 
 ### dist/metrics.d.ts#unitOfQuery
 export declare const unitOfQuery: (names: readonly MetricName[], query: string) => string | undefined;
+
+### dist/model.d.ts#CONTEXT_FIRST
+export declare const CONTEXT_FIRST: readonly string[];
 
 ### dist/model.d.ts#LOGQL_EXAMPLES
 export declare const LOGQL_EXAMPLES: readonly LogqlExample[];
@@ -3173,6 +3229,12 @@ export interface RangePreset {
     readonly ms: number;
 }
 
+### dist/model.d.ts#RecordEntries
+export interface RecordEntries {
+    readonly context: readonly (readonly [string, string])[];
+    readonly others: readonly (readonly [string, string])[];
+}
+
 ### dist/model.d.ts#Resource
 export type Resource = Readonly<Record<string, unknown>>;
 
@@ -3241,7 +3303,7 @@ export type SinkParams = Readonly<Record<string, string | number>>;
 export type SinkQuery = (route: SinkRoute, params: SinkParams) => Promise<unknown>;
 
 ### dist/model.d.ts#SinkRoute
-export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "exemplars" | "traceql" | "flame" | "trace-shape/ratchet" | "service-graph" | "chart-events" | "alerts";
+export type SinkRoute = "logs" | "logs/page" | "traces/page" | "services" | "trace" | "slowest" | "errors" | "points" | "stats" | "metrics" | "links" | "events" | "slo" | "traces" | "names" | "logql" | "promql" | "exemplars" | "traceql" | "flame" | "flame/spans" | "trace-shape/ratchet" | "service-graph" | "chart-events" | "alerts";
 
 ### dist/model.d.ts#TAB_IDS
 export declare const TAB_IDS: readonly ["logs", "traces", "metrics", "profiles", "alerts"];
@@ -3335,6 +3397,9 @@ export declare const readSeries: (answer: unknown) => SeriesResult;
 
 ### dist/model.d.ts#readServices
 export declare const readServices: (answer: unknown) => ServiceRow[];
+
+### dist/model.d.ts#recordEntries
+export declare const recordEntries: (attributes: Readonly<Record<string, unknown>>) => RecordEntries;
 
 ### dist/model.d.ts#resourceEntries
 export declare const resourceEntries: (resource: Resource | null) => (readonly [string, string])[];
@@ -4281,6 +4346,9 @@ export declare const personText: (endusers: readonly string[]) => string;
 
 ### dist/traces.d.ts#queryTracePage
 export declare const queryTracePage: (query: SinkQuery, filter: TraceFilter, cursor: string | undefined) => Promise<Page<TraceRow>>;
+
+### dist/traces.d.ts#readSpan
+export declare const readSpan: (value: unknown) => SpanRow | undefined;
 
 ### dist/traces.d.ts#readTrace
 export declare const readTrace: (answer: unknown) => TraceDetail;

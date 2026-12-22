@@ -8,7 +8,7 @@
         {
           "attributes": [
             {
-              "name": "signal",
+              "name": "otel_sink.signal",
               "value": "spans"
             }
           ],
@@ -17,7 +17,7 @@
         {
           "attributes": [
             {
-              "name": "signal",
+              "name": "otel_sink.signal",
               "value": "logs"
             }
           ],
@@ -26,7 +26,7 @@
         {
           "attributes": [
             {
-              "name": "signal",
+              "name": "otel_sink.signal",
               "value": "points"
             }
           ],
@@ -35,7 +35,7 @@
         {
           "attributes": [
             {
-              "name": "signal",
+              "name": "otel_sink.signal",
               "value": "profiles"
             }
           ],
@@ -44,11 +44,11 @@
         {
           "attributes": [
             {
-              "name": "rule",
+              "name": "otel_sink.retention.rule",
               "value": "alerts.*"
             },
             {
-              "name": "signal",
+              "name": "otel_sink.signal",
               "value": "events"
             }
           ],
@@ -66,7 +66,7 @@
         {
           "attributes": [
             {
-              "name": "signal",
+              "name": "otel_sink.signal",
               "value": "spans"
             }
           ],
@@ -75,7 +75,7 @@
         {
           "attributes": [
             {
-              "name": "signal",
+              "name": "otel_sink.signal",
               "value": "logs"
             }
           ],
@@ -84,7 +84,7 @@
         {
           "attributes": [
             {
-              "name": "signal",
+              "name": "otel_sink.signal",
               "value": "points"
             }
           ],
@@ -93,7 +93,7 @@
         {
           "attributes": [
             {
-              "name": "signal",
+              "name": "otel_sink.signal",
               "value": "profiles"
             }
           ],
@@ -102,11 +102,11 @@
         {
           "attributes": [
             {
-              "name": "rule",
+              "name": "otel_sink.retention.rule",
               "value": "alerts.*"
             },
             {
-              "name": "signal",
+              "name": "otel_sink.signal",
               "value": "events"
             }
           ],
@@ -137,11 +137,11 @@
         {
           "attributes": [
             {
-              "name": "reason",
+              "name": "otel_sink.prune.reason",
               "value": "age"
             },
             {
-              "name": "signal",
+              "name": "otel_sink.signal",
               "value": "spans"
             }
           ],
@@ -150,11 +150,11 @@
         {
           "attributes": [
             {
-              "name": "reason",
+              "name": "otel_sink.prune.reason",
               "value": "size"
             },
             {
-              "name": "signal",
+              "name": "otel_sink.signal",
               "value": "spans"
             }
           ],
@@ -163,11 +163,11 @@
         {
           "attributes": [
             {
-              "name": "reason",
+              "name": "otel_sink.prune.reason",
               "value": "age"
             },
             {
-              "name": "signal",
+              "name": "otel_sink.signal",
               "value": "logs"
             }
           ],
@@ -176,11 +176,11 @@
         {
           "attributes": [
             {
-              "name": "reason",
+              "name": "otel_sink.prune.reason",
               "value": "size"
             },
             {
-              "name": "signal",
+              "name": "otel_sink.signal",
               "value": "logs"
             }
           ],
@@ -189,11 +189,11 @@
         {
           "attributes": [
             {
-              "name": "reason",
+              "name": "otel_sink.prune.reason",
               "value": "age"
             },
             {
-              "name": "signal",
+              "name": "otel_sink.signal",
               "value": "points"
             }
           ],
@@ -202,11 +202,11 @@
         {
           "attributes": [
             {
-              "name": "reason",
+              "name": "otel_sink.prune.reason",
               "value": "size"
             },
             {
-              "name": "signal",
+              "name": "otel_sink.signal",
               "value": "points"
             }
           ],
@@ -215,11 +215,11 @@
         {
           "attributes": [
             {
-              "name": "reason",
+              "name": "otel_sink.prune.reason",
               "value": "age"
             },
             {
-              "name": "signal",
+              "name": "otel_sink.signal",
               "value": "profiles"
             }
           ],
@@ -228,11 +228,11 @@
         {
           "attributes": [
             {
-              "name": "reason",
+              "name": "otel_sink.prune.reason",
               "value": "size"
             },
             {
-              "name": "signal",
+              "name": "otel_sink.signal",
               "value": "profiles"
             }
           ],
@@ -241,15 +241,15 @@
         {
           "attributes": [
             {
-              "name": "reason",
+              "name": "otel_sink.prune.reason",
               "value": "age"
             },
             {
-              "name": "rule",
+              "name": "otel_sink.retention.rule",
               "value": "alerts.*"
             },
             {
-              "name": "signal",
+              "name": "otel_sink.signal",
               "value": "events"
             }
           ],
@@ -258,15 +258,15 @@
         {
           "attributes": [
             {
-              "name": "reason",
+              "name": "otel_sink.prune.reason",
               "value": "size"
             },
             {
-              "name": "rule",
+              "name": "otel_sink.retention.rule",
               "value": "alerts.*"
             },
             {
-              "name": "signal",
+              "name": "otel_sink.signal",
               "value": "events"
             }
           ],
@@ -349,7 +349,7 @@
         {
           "attributes": [
             {
-              "name": "signal",
+              "name": "otel_sink.signal",
               "value": "spans"
             }
           ],
@@ -358,7 +358,7 @@
         {
           "attributes": [
             {
-              "name": "signal",
+              "name": "otel_sink.signal",
               "value": "logs"
             }
           ],
@@ -367,7 +367,7 @@
         {
           "attributes": [
             {
-              "name": "signal",
+              "name": "otel_sink.signal",
               "value": "points"
             }
           ],
@@ -376,11 +376,11 @@
         {
           "attributes": [
             {
-              "name": "rule",
+              "name": "otel_sink.retention.rule",
               "value": "alerts.*"
             },
             {
-              "name": "signal",
+              "name": "otel_sink.signal",
               "value": "events"
             }
           ],
@@ -767,7 +767,7 @@
               "value": "api"
             },
             {
-              "name": "signal",
+              "name": "otel_sink.signal",
               "value": "spans"
             }
           ],
@@ -789,7 +789,7 @@
               "value": "api"
             },
             {
-              "name": "signal",
+              "name": "otel_sink.signal",
               "value": "spans"
             }
           ],

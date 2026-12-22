@@ -46,6 +46,8 @@ otel-sink service uninstall
 - The task has no environment of its own. Thus the settings go in an env file, one `NAME=value` on each line, for example `PORT=4318`. Node reads the file before the sink starts.
 - Give the full path of the env file. The command refuses a file that does not exist.
 - The task file and the unit go in the folder `.otel-sink` of the home folder.
+- The service starts the launcher `otel-sink.launch.mjs` in the same folder, not the entry of the package. An entry can be in the folder of one Node version, and that folder can go. The launcher starts the installed entry. When it is gone, the launcher starts the entry of the global folder of the Node program of the service.
+- `status` shows the entry. When the Node program or each entry is missing, it names the missing files and gives the exit code 1. Then do `install` again. A service of an older version has no launcher until the next `install`.
 - The service runs `otel-sink supervise`, and the supervisor starts the sink as its child, with an IPC channel. The supervisor starts the sink again after an exit, with a delay of 1 s that doubles to 1 minute.
 - The supervisor stops when its parent process stops. On Windows, the end of a task stops only the console host of the task, and the Node process stays alive. Thus a sink with no supervisor kept its port after a stop.
 - The sink stops when its IPC channel closes or gives the message `shutdown`. Thus a stop of the supervisor also stops the sink.
@@ -104,6 +106,7 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/traceql?query=<TraceQL>` | The traces with a span set of a TraceQL query, the newest first. Refer to [TraceQL](#traceql). |
 | `GET /api/profiles` | The profiles of the window, the newest first. Each profile has its type and unit of values, its count of stacks and samples, and the sum of its values. |
 | `GET /api/flame` | The flame graph of the samples of the profiles of the window: a tree of functions from the root, with the `self` and the `total` of each node. `type` and `unit` select the values: the defaults are `cpu` and `nanoseconds`. |
+| `GET /api/flame/spans?name=<function>` | The spans of a function of the flame graph, by time window: `{ name, file, profiles, read, windowMs, spans }`. Refer to [The spans of a hot function](#the-spans-of-a-hot-function). |
 | `GET /api/coverage` | For each service and each signal: the count and the share of the records that carry each context key. Refer to [Coverage of the context keys](#coverage-of-the-context-keys). |
 | `GET /api/coverage/floors` | The floors of the coverage and their newest check: `{ floors, windowMs, last }`. Refer to [The floors of the coverage](#the-floors-of-the-coverage). |
 | `GET /api/cardinality` | The count of the series and of the points of each metric of each service: `{ service, metric, series, points }`, the most series first. Refer to [The budgets of the series](#the-budgets-of-the-series). |
@@ -116,6 +119,7 @@ The search of the traces and the query of the names read the rows of the window 
 
 - **The plans.** A test reads `EXPLAIN QUERY PLAN` of each statement, and it fails when a statement reads each row of a table or of an index.
 - **The query gate.** The workflow `measure-queries.yml` times the two queries with no service filter in fresh processes. It runs on each pull request that changes them. The large store has 500k spans and 1M points over 3 days, and the small store has the newest 8 hours of the same rows. The gate holds the median time of each query on the large store at 300 ms, and the two stores must give the same answer. A growth claim holds the large store against the small store at a margin from the records of 47 runs. Refer to `bench/queries-gate.ts`.
+- **The rungs of the text search.** `GET /api/logs?text=` has no index: it reads each body of the window. The same workflow measures it with 10^4, 10^5 and 10^6 log records in a window of one week. It records the p95 of three searches: a common text, a rare text and a text that no body has. The rungs only report. A rung over 200 ms at p95 is the trigger of an index for a sink with that count of logs in one week. `GET /api/stats` gives the count. `node bench/queries.ts week <folder> <rows>` reads the records of a run and tells if a sink needs the index. Refer to `bench/queries-text.ts`.
 
 ### The person of a record
 
@@ -127,14 +131,14 @@ The person of a record is the attribute `enduser.id` of the record, or else of i
 
 ## The metrics of the sink
 
-`GET /api/metrics` gives the metrics of the store as `{ readings, errors }`. Each reading has a `series`, an `at` time and a `value`. The series is the name of the metric with its attributes, for example `otel_sink.store.rows{signal="logs"}`. The reader collects at each request. It has no timer and no export, thus the sink sends no telemetry to itself.
+`GET /api/metrics` gives the metrics of the store as `{ readings, errors }`. Each reading has a `series`, an `at` time and a `value`. The series is the name of the metric with its attributes, for example `otel_sink.store.rows{otel_sink.signal="logs"}`. The reader collects at each request. It has no timer and no export, thus the sink sends no telemetry to itself.
 
 | Metric | Value |
 | --- | --- |
 | `otel_sink.store.rows` | The rows of each signal, and of the events of each rule |
 | `otel_sink.store.bytes` | The bytes that the store counts for each signal, and for the events of each rule |
 | `otel_sink.store.file.size` | The size of the file in bytes, without its write-ahead log |
-| `otel_sink.store.deleted` | The rows that the store deleted after it opened, with the attribute `reason`: `age` or `size` |
+| `otel_sink.store.deleted` | The rows that the store deleted after it opened, with the attribute `otel_sink.prune.reason`: `age` or `size` |
 | `otel_sink.prune.count` | The prunes after the store opened |
 | `otel_sink.prune.time` | The sum of the times of the prunes after the store opened, in seconds |
 | `otel_sink.prune.longest` | The longest prune after the store opened, in seconds: the longest stop of the intake by a prune |
@@ -153,10 +157,10 @@ The person of a record is the attribute `enduser.id` of the record, or else of i
 | `otel_sink.coverage.share` | The share of the records with the key of each floor, with the attributes `otel_sink.coverage.service`, `otel_sink.coverage.signal` and `otel_sink.coverage.key`. A service with no record has no value. |
 | `otel_sink.coverage.age` | The time from the newest check of the coverage, in seconds |
 | `otel_sink.cardinality.overruns` | The metrics with more series than their budget in the newest check of the coverage |
-| `otel_sink.receive.lag` | The time from the end of the newest record of the newest export to its arrival, in seconds, with the attributes `otel_sink.receive.service` and `signal`. A negative lag tells that the clock of the sender is ahead. |
+| `otel_sink.receive.lag` | The time from the end of the newest record of the newest export to its arrival, in seconds, with the attributes `otel_sink.receive.service` and `otel_sink.signal`. A negative lag tells that the clock of the sender is ahead. |
 | `otel_sink.receive.longest` | The longest lag of an export after the start of the sink, in seconds, with the same attributes. The two metrics cover the first 200 services. |
 
-The attribute `signal` is `spans`, `logs`, `points` or `events`. The events have the attribute `rule` with the pattern of their rule. A failed read of the store adds 1 to `errors` and gives no readings of the store.
+The attribute `otel_sink.signal` is `spans`, `logs`, `points` or `events`. The events have the attribute `otel_sink.retention.rule` with the pattern of their rule. A failed read of the store adds 1 to `errors` and gives no readings of the store.
 
 ## The telemetry of a request
 
@@ -322,7 +326,7 @@ The sink also answers the query APIs of Loki, Prometheus and Tempo. Thus a Grafa
 
 The routes run the LogQL, PromQL and TraceQL subsets of the sections above. A query out of a subset gets 400 with the position of the problem.
 
-- **Loki**: `GET /loki/api/v1/query_range`, `/query`, `/labels` and `/label/{name}/values`. A log query gives `streams`, and a metric query gives a `matrix`. The labels of a stream are `service` and the attributes of the record. The sink refuses a log query at one time, as Loki does.
+- **Loki**: `GET /loki/api/v1/query_range`, `/query`, `/labels` and `/label/{name}/values`. A log query gives `streams`, and a metric query gives a `matrix`. The labels of a stream are `service`, the attributes of the record, and its `trace_id` and `span_id`. Thus a derived field of the data source on the label `trace_id` links each log record to its trace, and the filter `| trace_id="<id>"` gives the records of one trace. The sink refuses a log query at one time, as Loki does.
 - **Prometheus**: `GET` or `POST` (with a form body) `/api/v1/query`, `/query_range`, `/labels`, `/series` and `/query_exemplars`, and `GET /api/v1/label/{name}/values`. A range query gives a `matrix`, and an instant query gives a `vector`. The values of `__name__` are the metric names with `_` in place of each `.`.
 - **Tempo**: `GET /api/traces/{id}` and `/api/v2/traces/{id}` give a trace as protobuf with `Accept: application/protobuf`, and else as OTLP JSON. `GET /api/search?q=<TraceQL>` gives the traces of a query. `/api/search/tags`, `/api/v2/search/tags` and the routes of the tag values give the attribute keys and values of the spans and of their resources.
 
@@ -438,7 +442,15 @@ Logs, metrics, traces and profiles give 12 directed links. `LINKS` holds each li
 - **By exemplar** (exact): a metric point goes to the trace of its exemplar with the largest value, for example the slowest request. Of equal values, the newest one counts. A point with no exemplar uses its `fallback`: resource and time. The OpenTelemetry SDK for JavaScript records no exemplars yet, thus its points use the fallback.
 - **By resource and time** (a window): a span, a log, a metric point or a profile goes to the records of its service in a window. The window starts 60 s (`LINK_WINDOW_MS`) before the record and ends 60 s after it. The default export interval of the metrics is 60 s, so the window holds at least one point.
 
-All 12 links are live: logs and traces by trace id, metrics to traces by exemplar, and nine links by resource and time. The links between traces and profiles have the field `exact`: it names the better key (the span id on each sample) and what that key waits on. A test follows each live link through the API, from a record to its target record.
+All 12 links are live: logs and traces by trace id, metrics to traces by exemplar, and nine links by resource and time. The links between traces and profiles have the field `exact`: it names the better key (the span id on each sample) and what that key waits on. For one function, `GET /api/flame/spans` gives the spans by time. A test follows each live link through the API, from a record to its target record.
+
+## The spans of a hot function
+
+`GET /api/flame/spans?name=<function>&file=<path>` gives the spans that ran while a function was on the CPU. `type`, `unit`, `service` and the window are the same as for `GET /api/flame`. The sink finds the profiles that have a sample of the function. The list has each span of the same service that overlaps one of these profiles.
+
+- **The precision is a window.** A sample has no span id. Thus a span in the list ran at the time of a profile, and the list does not tell that it ran the function. `windowMs` is the length of the longest profile that the list reads, for example 10,000 ms.
+- **The order.** The span with the longest overlap is first, then the newest one. `overlapMs` is the time that the span shares with the profiles.
+- **The limits.** The list reads the newest 100 profiles of the function (`MAX_FLAME_PROFILES`): `profiles` counts all of them, and `read` counts the ones that the list reads. A span that starts more than 10 minutes before a profile is not in the list (`FLAME_SPAN_LOOKBACK_MS`).
 
 ## Coverage of the context keys
 
@@ -638,7 +650,7 @@ The file of `SINK_RETENTION` gives the rules as JSON. Each signal that the file 
 
 `openStore`, the decoders (`spanRows`, `logRows`, `pointRows`) and the queries (`slowest`, `errors`, `trace`, `services`, `events`) are plain functions. `retentionOf(json)` reads the rules of a JSON text. `budget`, `downTime`, `sloProblems`, `sloOf(json)` and `sloCrossings` are the functions of the SLOs. `LINKS` and `linkTarget` give the links between the signals. `coverage(db, window)` gives the coverage of the context keys. `traceShape(db, window)` gives the shape of the traces, and `traceShapeReadings(shape)` gives its readings. `traceShapeRatchet(runs)` gives the ratchet of each measure over a record of runs, `traceShapeBreaks(shape, floors)` gives the values below their floors, and `traceShapeGains(shape, floors)` gives the values above them.
 
-`profileRows` decodes an export of profiles. `framePath` removes the home folder from the path of a frame. `profiles(db, window)` and `flame(db, window)` are the queries of the profiles. `compileLogql(query)` gives the plan of a LogQL query, and `logql(db, window, nowMs)` runs it. `compilePromql(query)` and `promql(db, window, nowMs)` do the same for PromQL. `compileTraceql(query)` and `traceql(db, window)` do the same for TraceQL. `traceqlText(plan)` gives the text of a plan, and `traceqlSpans(set, spans)` runs a span set on the spans of one trace. `declare(options)` gives the service with its receiver, its queries and its retention worker, and it starts nothing.
+`profileRows` decodes an export of profiles. `framePath` removes the home folder from the path of a frame. `profiles(db, window)`, `flame(db, window)` and `flameSpans(db, window)` are the queries of the profiles. `compileLogql(query)` gives the plan of a LogQL query, and `logql(db, window, nowMs)` runs it. `compilePromql(query)` and `promql(db, window, nowMs)` do the same for PromQL. `compileTraceql(query)` and `traceql(db, window)` do the same for TraceQL. `traceqlText(plan)` gives the text of a plan, and `traceqlSpans(set, spans)` runs a span set on the spans of one trace. `declare(options)` gives the service with its receiver, its queries and its retention worker, and it starts nothing.
 
 ```ts
 import { declare, PROFILES } from "@mark1russell7/otel-sink";

@@ -2,11 +2,14 @@ import type { FakeHostOptions } from "@mark1russell7/service/testing";
 import { fakeHost } from "@mark1russell7/service/testing";
 import { createPrinter } from "@mark1russell7/text/print";
 import { describe, expect, it } from "vitest";
+import { LAUNCH_RECORD_FILE, LAUNCHER_FILE, LAUNCHER_TEXT } from "./launch.ts";
 import { RESTART_POLL_MS, SERVICE_NAME, discoveryHandle, serviceCommand, sinkDiscoveryPath, sinkServiceSpec } from "./service.ts";
 
 const PROGRAM = { program: "Z:\\node\\node.exe", entry: "Z:\\npm\\otel-sink\\dist\\main.js" };
 const ENV = "Z:\\home\\.otel-sink\\sink.env";
 const TASK_FILE = "Z:\\home\\.otel-sink\\otel-sink.task.xml";
+const LAUNCHER = `Z:\\home\\.otel-sink\\${LAUNCHER_FILE}`;
+const LAUNCH_RECORD = `Z:\\home\\.otel-sink\\${LAUNCH_RECORD_FILE}`;
 const DISCOVERY = "Z:\\home\\.otel-sink\\otel-sink.json";
 const SINK_PID = 4242;
 const SINK_START = Date.parse("2026-12-01T08:54:00Z");
@@ -183,7 +186,73 @@ describe("serviceCommand", () => {
     const out = capture();
     const program = { program: "/usr/bin/node", entry: "/usr/lib/node_modules/@mark1russell7/otel-sink/dist/main.js" };
     expect(await serviceCommand(["install"], host.ports, program, out.printer)).toBe(0);
-    expect(host.text("/srv/sink/.config/systemd/user/otel-sink.service")).toContain(program.entry);
+    // The unit names the launcher, and the record of the launcher names the entry.
+    expect(host.text("/srv/sink/.config/systemd/user/otel-sink.service")).toContain(`/srv/sink/.otel-sink/${LAUNCHER_FILE}`);
+    expect(host.text("/srv/sink/.config/systemd/user/otel-sink.service")).not.toContain(program.entry);
+    expect(host.text(`/srv/sink/.otel-sink/${LAUNCH_RECORD_FILE}`)).toContain(program.entry);
+  });
+
+  describe("the launcher", () => {
+    const NVM = { program: PROGRAM.program, entry: "Z:\\nvm\\v24.21.0\\node_modules\\@mark1russell7\\otel-sink\\dist\\main.js" };
+    const NEW_ENTRY = "Z:\\node\\node_modules\\@mark1russell7\\otel-sink\\dist\\main.js";
+    const status = async (host: ReturnType<typeof windows>) => {
+      const out = capture();
+      return { code: await serviceCommand(["status"], host.ports, NVM, out.printer), text: out.text() };
+    };
+
+    it("puts no path of a Node version in the task: a switch of the version broke the task", async () => {
+      const host = windows();
+      expect(await serviceCommand(["install"], host.ports, NVM, capture().printer)).toBe(0);
+      expect(taskXml(host)).toContain(LAUNCHER);
+      expect(taskXml(host)).not.toContain("v24.21.0");
+      expect(host.text(LAUNCHER)).toBe(LAUNCHER_TEXT);
+      expect(JSON.parse(host.text(LAUNCH_RECORD) ?? "")).toEqual({ program: NVM.program, entries: [NVM.entry, NEW_ENTRY] });
+    });
+
+    it("tells the entry in the status, and gives 1 with the missing files when the service cannot start", async () => {
+      const host = windows({ files: { [NVM.program]: "node", [NVM.entry]: "main" } });
+      await serviceCommand(["install"], host.ports, NVM, capture().printer);
+      const before = await status(host);
+      expect(before.code).toBe(0);
+      expect(before.text).toContain(NVM.entry);
+      expect(before.text).not.toContain("missing");
+
+      host.files.delete(NVM.entry);
+      const gone = await status(host);
+      expect(gone.code).toBe(1);
+      expect(gone.text).toContain(`the service cannot start, because these files are missing: ${NVM.entry}, ${NEW_ENTRY}`);
+
+      // An install of the package in the new version repairs the service with no new install of the task.
+      host.files.set(NEW_ENTRY, "main");
+      const after = await status(host);
+      expect(after.code).toBe(0);
+      expect(after.text).toContain(`${NEW_ENTRY} (missing: ${NVM.entry})`);
+    });
+
+    it("tells that an older version installed the service, and shows no entry for a service that is not installed", async () => {
+      const old = await status(windows());
+      expect([old.code, old.text.includes("unknown (an older version installed the service)")]).toEqual([0, true]);
+      const absent = await status(windows({ answer: (command) => (command.args[0] === "/Query" ? { code: 1, out: "ERROR: The system cannot find the file specified.\r\n" } : undefined) }));
+      expect([absent.code, absent.text.includes("entry")]).toEqual([0, false]);
+    });
+
+    it("removes the launcher at the uninstall, and keeps it when the task stays", async () => {
+      const host = windows();
+      await serviceCommand(["install"], host.ports, NVM, capture().printer);
+      expect(await serviceCommand(["uninstall"], host.ports, NVM, capture().printer)).toBe(0);
+      expect([host.files.has(LAUNCHER), host.files.has(LAUNCH_RECORD)]).toEqual([false, false]);
+      const refused = windows({ answer: (command) => (command.args[0] === "/Delete" ? { code: 1, out: "ERROR: Access is denied.\r\n" } : undefined) });
+      await serviceCommand(["install"], refused.ports, NVM, capture().printer);
+      expect(await serviceCommand(["uninstall"], refused.ports, NVM, capture().printer)).toBe(1);
+      expect(refused.files.has(LAUNCHER)).toBe(true);
+    });
+
+    it("installs no task when the launcher cannot be written", async () => {
+      const host = windows();
+      host.failFiles = (operation, path) => operation === "write" && path === LAUNCHER;
+      expect(await serviceCommand(["install"], host.ports, NVM, capture().printer)).toBe(1);
+      expect(host.commands).toEqual([]);
+    });
   });
 
   describe("restart", () => {

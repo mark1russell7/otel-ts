@@ -38,7 +38,7 @@ const mark = (id: string, state: LiveMark["state"], beat = NOW - 30_000): LiveMa
 /** The records of one page: an error, a crash of the load before, a hang, a discard and a retraction */
 const records = (): PageHealthRecord[] => [
   {
-    event: "browser.page.error",
+    event: "otel_ts.page.error",
     timeMs: NOW - 4000,
     basis: "unhandledrejection",
     path: "/map",
@@ -65,7 +65,7 @@ const records = (): PageHealthRecord[] => [
 ];
 
 describe("the records of @mark1russell7/otel-ts/page-health in the sink", () => {
-  it("go in through POST /v1/logs and come out of GET /api/events?name=browser.page.*", async () => {
+  it("go in through POST /v1/logs and come out of GET /api/events?name=otel_ts.page.*", async () => {
     const port = await freePort();
     const probePort = await freePort();
     const life = await declare({ port, probePort, profile: localDev, path: ":memory:", now: () => NOW }).run({ process: embeddedProcess() });
@@ -75,42 +75,42 @@ describe("the records of @mark1russell7/otel-ts/page-health in the sink", () => 
       const sent = await fetch(url("/v1/logs"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       expect(sent.status).toBe(200);
 
-      const found = (await (await fetch(url("/api/events?name=browser.page.*"))).json()) as LogView[];
+      const found = (await (await fetch(url("/api/events?name=otel_ts.page.*"))).json()) as LogView[];
       // the newest first: the time of a crash, a discard or a hang is the last beat of its mark
       expect(found.map((event) => [event.eventName, event.severity, event.service, event.timeMs])).toEqual([
-        ["browser.page.crash.retracted", 9, "web", NOW - 1000],
-        ["browser.page.error", 17, "web", NOW - 4000],
-        ["browser.page.hang", 13, "web", NOW - 20_000],
-        ["browser.page.crash", 17, "web", NOW - 30_000],
-        ["browser.page.discard", 13, "web", NOW - 50_000],
+        ["otel_ts.page.crash.retracted", 9, "web", NOW - 1000],
+        ["otel_ts.page.error", 17, "web", NOW - 4000],
+        ["otel_ts.page.hang", 13, "web", NOW - 20_000],
+        ["otel_ts.page.crash", 17, "web", NOW - 30_000],
+        ["otel_ts.page.discard", 13, "web", NOW - 50_000],
       ]);
       const byName = new Map(found.map((event) => [event.eventName, event]));
-      const error = byName.get("browser.page.error");
+      const error = byName.get("otel_ts.page.error");
       expect([error?.body, error?.traceId, error?.spanId]).toEqual(["TypeError: tiles is undefined", TRACE, SPAN]);
       expect(error?.attributes).toMatchObject({
-        "page.health.basis": "unhandledrejection",
+        "otel_ts.page.health.basis": "unhandledrejection",
         "url.path": "/map",
-        "page.load.id": "load-2",
+        "otel_ts.page.load.id": "load-2",
         "exception.type": "TypeError",
         "exception.message": "tiles is undefined",
-        "error.record.id": "rec-1",
+        "otel_ts.error.record.id": "rec-1",
       });
-      expect(byName.get("browser.page.crash")?.attributes).toMatchObject({
-        "page.health.basis": "same-tab",
-        "page.health.probe": "lock",
-        "page.health.age_ms": 30_000,
-        "page.load.start_ms": NOW - 60_000,
-        "page.load.id": "load-1",
-        "page.state": "visible",
-        "page.sample.domNodes": 1200,
-        "page.actions": ["zoom", "pan"],
+      expect(byName.get("otel_ts.page.crash")?.attributes).toMatchObject({
+        "otel_ts.page.health.basis": "same-tab",
+        "otel_ts.page.health.probe": "lock",
+        "otel_ts.page.health.age_ms": 30_000,
+        "otel_ts.page.load.start_ms": NOW - 60_000,
+        "otel_ts.page.load.id": "load-1",
+        "otel_ts.page.state": "visible",
+        "otel_ts.page.sample.domNodes": 1200,
+        "otel_ts.page.actions": ["zoom", "pan"],
       });
-      expect(byName.get("browser.page.discard")?.attributes).toMatchObject({ "page.health.basis": "wasDiscarded", "page.state": "hidden" });
-      expect(byName.get("browser.page.crash.retracted")?.attributes).toMatchObject({ "page.health.basis": "revived", "page.load.id": "load-1" });
+      expect(byName.get("otel_ts.page.discard")?.attributes).toMatchObject({ "otel_ts.page.health.basis": "wasDiscarded", "otel_ts.page.state": "hidden" });
+      expect(byName.get("otel_ts.page.crash.retracted")?.attributes).toMatchObject({ "otel_ts.page.health.basis": "revived", "otel_ts.page.load.id": "load-1" });
 
       // one event name, exactly
-      const crashes = (await (await fetch(url("/api/events?name=browser.page.crash"))).json()) as LogView[];
-      expect(crashes.map((event) => event.eventName)).toEqual(["browser.page.crash"]);
+      const crashes = (await (await fetch(url("/api/events?name=otel_ts.page.crash"))).json()) as LogView[];
+      expect(crashes.map((event) => event.eventName)).toEqual(["otel_ts.page.crash"]);
     } finally {
       await life.shutdown("the test ended");
     }

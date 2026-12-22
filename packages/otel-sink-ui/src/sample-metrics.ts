@@ -1,10 +1,10 @@
 /**
- * The sample metrics of the demo and the tests, with the sample routes `names` and `promql`. Three services send four
+ * The sample metrics of the demo and the tests, with the sample routes `names`, `points` and `promql`. Three services send four
  * metrics of the Node.js runtime: a point each 30 seconds of the last hour. A fixed rule makes the values, with no
  * random numbers. The route `promql` answers only a small part of PromQL. A sink answers a larger part.
  */
 import type { SeriesPoint, SeriesRow, SinkParams } from "./model.ts";
-import { SAMPLE_SERVICES, sampleWindow, scannerOf, seriesAnswer, type SampleProblem } from "./sample-parts.ts";
+import { nameMatches, SAMPLE_SERVICES, sampleWindow, scannerOf, seriesAnswer, type SampleProblem } from "./sample-parts.ts";
 
 /** One sample series: the points of one metric of one service with one set of attributes, the oldest first */
 export interface SampleSeries {
@@ -96,6 +96,33 @@ export const sampleMetricNames = (nowMs: number, all: readonly SampleSeries[], p
     .sort(([a], [b]) => byText(a, b))
     .slice(0, limit)
     .map(([name, row]) => ({ name, count: row.count, lastMs: row.lastMs, services: [...row.services].sort(byText), unit: row.unit }));
+};
+
+/** One point of the route `points` of the sample, with no resource and no scope: `sampleQuery` adds them */
+export interface SamplePoint {
+  readonly timeMs: number;
+  readonly service: string;
+  readonly metric: string;
+  readonly attributes: Readonly<Record<string, string>>;
+  readonly value: number;
+  readonly histogram: null;
+}
+
+/**
+ * The route `points` of the sample: the points whose metric name matches `name`, the newest first. It has the filters
+ * `since`, `until`, `service` and `limit` of the sink.
+ */
+export const samplePoints = (nowMs: number, all: readonly SampleSeries[], params: SinkParams): readonly SamplePoint[] => {
+  const { since, until, limit, service } = sampleWindow(nowMs, params);
+  return all
+    .filter((series) => nameMatches(series.name, String(params["name"] ?? "")) && (service === undefined || series.service === service))
+    .flatMap((series) =>
+      series.points
+        .filter((p) => p.timeMs >= since && p.timeMs < until)
+        .map((p) => ({ timeMs: p.timeMs, service: series.service, metric: series.name, attributes: series.attributes, value: p.value, histogram: null })),
+    )
+    .sort((a, b) => b.timeMs - a.timeMs)
+    .slice(0, limit);
 };
 
 /** The part of PromQL that the sample answers. A sink answers a larger part. */

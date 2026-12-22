@@ -33,13 +33,13 @@
   },
   {
     "log": {
-      "event_name": "browser.page.error",
+      "event_name": "otel_ts.page.error",
       "severity_number": 17,
       "severity_text": "ERROR",
       "body": "TypeError: tiles is undefined",
       "attributes": [
         {
-          "name": "page.health.basis",
+          "name": "otel_ts.page.health.basis",
           "value": "unhandledrejection"
         },
         {
@@ -47,7 +47,7 @@
           "value": "/map"
         },
         {
-          "name": "page.load.id",
+          "name": "otel_ts.page.load.id",
           "value": "load-2"
         },
         {
@@ -63,25 +63,25 @@
           "value": "TypeError"
         },
         {
-          "name": "error.record.id",
+          "name": "otel_ts.error.record.id",
           "value": "rec-1"
         },
         {
-          "name": "error.code",
+          "name": "otel_ts.error.code",
           "value": "TILES_MISSING"
         },
         {
-          "name": "error.causes",
+          "name": "otel_ts.error.causes",
           "value": [
             "Error: the tile server answered 503"
           ]
         },
         {
-          "name": "error.procedure",
+          "name": "otel_ts.error.procedure",
           "value": "map.tiles"
         },
         {
-          "name": "error.input_digest",
+          "name": "otel_ts.error.input_digest",
           "value": "sha256:9f2c"
         }
       ]
@@ -89,13 +89,39 @@
   },
   {
     "log": {
-      "event_name": "browser.page.crash",
-      "severity_number": 17,
-      "severity_text": "ERROR",
-      "body": "browser.page.crash /map",
+      "event_name": "otel_ts.page.notice",
+      "severity_number": 13,
+      "severity_text": "WARN",
+      "body": "ResizeObserver loop completed with undelivered notifications.",
       "attributes": [
         {
-          "name": "page.health.basis",
+          "name": "otel_ts.page.health.basis",
+          "value": "error"
+        },
+        {
+          "name": "url.path",
+          "value": "/map"
+        },
+        {
+          "name": "otel_ts.page.load.id",
+          "value": "load-2"
+        },
+        {
+          "name": "otel_ts.page.notice.count",
+          "value": 10
+        }
+      ]
+    }
+  },
+  {
+    "log": {
+      "event_name": "otel_ts.page.crash",
+      "severity_number": 17,
+      "severity_text": "ERROR",
+      "body": "otel_ts.page.crash /map",
+      "attributes": [
+        {
+          "name": "otel_ts.page.health.basis",
           "value": "same-tab"
         },
         {
@@ -103,34 +129,34 @@
           "value": "/map"
         },
         {
-          "name": "page.load.id",
+          "name": "otel_ts.page.load.id",
           "value": "load-1"
         },
         {
-          "name": "page.health.probe",
+          "name": "otel_ts.page.health.probe",
           "value": "lock"
         },
         {
-          "name": "page.health.age_ms",
+          "name": "otel_ts.page.health.age_ms",
           "value": 30000
         },
         {
-          "name": "page.load.start_ms",
+          "name": "otel_ts.page.load.start_ms",
           "value": 1796201940000
         },
         {
-          "name": "page.state",
+          "name": "otel_ts.page.state",
           "value": "visible"
         },
         {
-          "name": "page.actions",
+          "name": "otel_ts.page.actions",
           "value": [
             "zoom",
             "pan"
           ]
         },
         {
-          "name": "page.sample.domNodes",
+          "name": "otel_ts.page.sample.domNodes",
           "value": 1200
         }
       ]
@@ -138,13 +164,13 @@
   },
   {
     "log": {
-      "event_name": "browser.page.hang",
+      "event_name": "otel_ts.page.hang",
       "severity_number": 13,
       "severity_text": "WARN",
-      "body": "browser.page.hang /map",
+      "body": "otel_ts.page.hang /map",
       "attributes": [
         {
-          "name": "page.health.basis",
+          "name": "otel_ts.page.health.basis",
           "value": "other-tab"
         },
         {
@@ -152,34 +178,34 @@
           "value": "/map"
         },
         {
-          "name": "page.load.id",
+          "name": "otel_ts.page.load.id",
           "value": "load-0"
         },
         {
-          "name": "page.health.probe",
+          "name": "otel_ts.page.health.probe",
           "value": "ping"
         },
         {
-          "name": "page.health.age_ms",
+          "name": "otel_ts.page.health.age_ms",
           "value": 18000
         },
         {
-          "name": "page.load.start_ms",
+          "name": "otel_ts.page.load.start_ms",
           "value": 1796201940000
         },
         {
-          "name": "page.state",
+          "name": "otel_ts.page.state",
           "value": "visible"
         },
         {
-          "name": "page.actions",
+          "name": "otel_ts.page.actions",
           "value": [
             "zoom",
             "pan"
           ]
         },
         {
-          "name": "page.sample.domNodes",
+          "name": "otel_ts.page.sample.domNodes",
           "value": 1200
         }
       ]
@@ -187,13 +213,13 @@
   },
   {
     "log": {
-      "event_name": "browser.page.discard",
+      "event_name": "otel_ts.page.discard",
       "severity_number": 13,
       "severity_text": "WARN",
-      "body": "browser.page.discard /map",
+      "body": "otel_ts.page.discard /map",
       "attributes": [
         {
-          "name": "page.health.basis",
+          "name": "otel_ts.page.health.basis",
           "value": "wasDiscarded"
         },
         {
@@ -201,34 +227,34 @@
           "value": "/map"
         },
         {
-          "name": "page.load.id",
+          "name": "otel_ts.page.load.id",
           "value": "load-3"
         },
         {
-          "name": "page.health.probe",
+          "name": "otel_ts.page.health.probe",
           "value": "lock"
         },
         {
-          "name": "page.health.age_ms",
+          "name": "otel_ts.page.health.age_ms",
           "value": 48500
         },
         {
-          "name": "page.load.start_ms",
+          "name": "otel_ts.page.load.start_ms",
           "value": 1796201940000
         },
         {
-          "name": "page.state",
+          "name": "otel_ts.page.state",
           "value": "hidden"
         },
         {
-          "name": "page.actions",
+          "name": "otel_ts.page.actions",
           "value": [
             "zoom",
             "pan"
           ]
         },
         {
-          "name": "page.sample.domNodes",
+          "name": "otel_ts.page.sample.domNodes",
           "value": 1200
         }
       ]
@@ -236,13 +262,13 @@
   },
   {
     "log": {
-      "event_name": "browser.page.crash.retracted",
+      "event_name": "otel_ts.page.crash.retracted",
       "severity_number": 9,
       "severity_text": "INFO",
-      "body": "browser.page.crash.retracted /map",
+      "body": "otel_ts.page.crash.retracted /map",
       "attributes": [
         {
-          "name": "page.health.basis",
+          "name": "otel_ts.page.health.basis",
           "value": "revived"
         },
         {
@@ -250,26 +276,26 @@
           "value": "/map"
         },
         {
-          "name": "page.load.id",
+          "name": "otel_ts.page.load.id",
           "value": "load-1"
         },
         {
-          "name": "page.load.start_ms",
+          "name": "otel_ts.page.load.start_ms",
           "value": 1796201940000
         },
         {
-          "name": "page.state",
+          "name": "otel_ts.page.state",
           "value": "visible"
         },
         {
-          "name": "page.actions",
+          "name": "otel_ts.page.actions",
           "value": [
             "zoom",
             "pan"
           ]
         },
         {
-          "name": "page.sample.domNodes",
+          "name": "otel_ts.page.sample.domNodes",
           "value": 1200
         }
       ]

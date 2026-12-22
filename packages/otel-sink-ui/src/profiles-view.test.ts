@@ -1,82 +1,94 @@
 // @vitest-environment happy-dom
 /**
- * The UI test of the kinds of profiles: the switch of the view asks the sink for the CPU, the allocations or the heap in
- * use, and the view writes the bytes with their unit.
+ * The UI test of the profiles view: a click on a function of the flame graph lists the spans of its time window, shows
+ * the precision of the list, and a click on a span opens its trace.
  */
-import { act, createElement } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { HEAP_SAMPLE_TYPES, HEAP_SAMPLE_UNIT } from "@mark1russell7/otel-ts/node/profile";
-import { afterEach, describe, expect, it } from "vitest";
-import { App } from "./app.tsx";
-import type { SinkParams, SinkQuery } from "./model.ts";
-import { CPU_TYPE, PROFILE_KINDS } from "./profiles.ts";
+import { act } from "react";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import type { SinkParams, SinkQuery, SinkRoute } from "./model.ts";
+import { mount } from "./mount.tsx";
 import { sampleQuery } from "./sample.ts";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-// happy-dom has no canvas. Grafana measures text on a canvas, so the test gives it a context that measures each character as 7 px.
-HTMLCanvasElement.prototype.getContext = function getContext() {
-  return new Proxy({ measureText: (value: string) => ({ width: value.length * 7 }) }, { get: (target, key) => (key in target ? target[key as "measureText"] : () => undefined) });
-} as unknown as HTMLCanvasElement["getContext"];
+const NOW = Date.UTC(2026, 11, 7, 12);
 
-const NOW = Date.UTC(2026, 11, 5, 15, 0, 0);
+let calls: { readonly route: SinkRoute; readonly params: SinkParams }[] = [];
+let unmount = (): void => {};
 
-let root: Root | undefined;
-afterEach(() => {
-  act(() => root?.unmount());
-  root = undefined;
-  document.body.innerHTML = "";
+beforeAll(() => {
+  // happy-dom has no canvas and loads no icons: the views measure text and fetch the SVG of each icon.
+  globalThis.fetch = (async () => new Response('<svg xmlns="http://www.w3.org/2000/svg"></svg>', { headers: { "content-type": "image/svg+xml" } })) as typeof fetch;
+  (HTMLCanvasElement.prototype as unknown as { getContext: () => unknown }).getContext = () => ({ font: "", measureText: (text: string) => ({ width: text.length * 7 }) });
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 
-/** This function mounts the profiles view on the sample data. It gives the parameters of each query of a flame graph. */
-const mount = (): SinkParams[] => {
+afterEach(() => {
+  act(() => unmount());
+  document.body.replaceChildren();
+  calls = [];
+});
+
+const settle = async (): Promise<void> => {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  });
+};
+
+/** This function opens the profiles view of the service `gateway` over the demo. `spans` replaces the answer of the list. */
+const mounted = async (spans?: () => Promise<unknown>): Promise<HTMLElement> => {
   const sample = sampleQuery(NOW);
-  const asked: SinkParams[] = [];
   const query: SinkQuery = (route, params) => {
-    if (route === "flame") asked.push(params);
-    return sample(route, params);
+    calls.push({ route, params });
+    return route === "flame/spans" && spans !== undefined ? spans() : sample(route, params);
   };
-  const container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-  act(() => root?.render(createElement(App, { query, now: () => NOW, tab: "profiles" })));
-  return asked;
+  const element = document.createElement("div");
+  document.body.append(element);
+  await act(async () => {
+    unmount = mount(element, { query, now: () => NOW, tab: "profiles", service: "gateway", range: "1h" });
+  });
+  await settle();
+  return element;
 };
 
-const text = async (part: string): Promise<void> => {
-  for (let i = 0; i < 300; i++) {
-    if (document.body.textContent?.includes(part)) return;
-    await act(() => new Promise((ok) => setTimeout(ok, 10)));
-  }
-  throw new Error(`the text "${part}" did not come: ${document.body.textContent}`);
+const pick = async (root: HTMLElement, name: string): Promise<void> => {
+  const box = [...root.querySelectorAll<HTMLElement>('[role="treeitem"]')].find((item) => item.textContent === name);
+  expect(box, `the function ${name}`).toBeDefined();
+  await act(async () => box?.click());
+  await settle();
 };
 
-const choose = (label: string): void => {
-  const input = [...document.querySelectorAll<HTMLInputElement>('input[type="radio"]')].find((one) => document.querySelector(`label[for="${one.id}"]`)?.textContent === label);
-  if (input === undefined) throw new Error(`no choice ${label}`);
-  act(() => input.click());
-};
-
-describe("the kinds of profiles", () => {
-  it("have the types and the units that the profile collector of otel-ts sends", () => {
-    expect(PROFILE_KINDS.map(({ id, type, unit }) => [id, type, unit])).toEqual([
-      ["cpu", CPU_TYPE.type, CPU_TYPE.unit],
-      ["alloc", HEAP_SAMPLE_TYPES.alloc, HEAP_SAMPLE_UNIT],
-      ["inuse", HEAP_SAMPLE_TYPES.inuse, HEAP_SAMPLE_UNIT],
+describe("the spans of a hot function", { timeout: 20_000 }, () => {
+  it("shows after a click on the function, with the precision, and a span opens its trace", async () => {
+    const root = await mounted();
+    expect(root.querySelector('[data-testid="function-spans"]')).toBeNull();
+    await pick(root, "rankOffers");
+    // The strict mode of React runs each load two times in a development build.
+    const asked = new Set(calls.filter((call) => call.route === "flame/spans").map((call) => JSON.stringify(call.params)));
+    expect([...asked].map((params) => JSON.parse(params))).toEqual([
+      { since: NOW - 3_600_000, until: NOW, limit: 50, type: "cpu", unit: "nanoseconds", service: "gateway", name: "rankOffers", file: "src/rank.ts" },
     ]);
+    const list = root.querySelector<HTMLElement>('[data-testid="function-spans"]')!;
+    expect(list.querySelector('[data-testid="function-spans-precision"]')?.textContent).toContain("a window of 10 s, not the exact spans");
+    const rows = [...list.querySelectorAll("tbody tr")];
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((row) => row.children[1]?.textContent === "gateway")).toBe(true);
+    await act(async () => rows[0]?.querySelector("button")?.click());
+    await settle();
+    expect(root.querySelector<HTMLElement>("[data-otel-sink-ui]")?.dataset["tab"]).toBe("traces");
+    expect(calls.some((call) => call.route === "trace")).toBe(true);
   });
 
-  it("start with the CPU, and the switch asks for the chosen kind", async () => {
-    const asked = mount();
-    await text("of cpu");
-    expect(asked.at(-1)).toMatchObject({ type: "cpu", unit: "nanoseconds" });
-    choose("Allocations");
-    await text("of alloc_space");
-    expect(asked.at(-1)).toMatchObject({ type: "alloc_space", unit: "bytes" });
-    expect(document.body.textContent).toMatch(/6 profiles · \d+(\.\d+)? MiB of alloc_space/);
-    expect(document.querySelector('[role="tree"] [role="treeitem"]')?.getAttribute("title")).toMatch(/total: [\d.]+ MiB \(100 %\)/);
-    choose("Heap in use");
-    // The sample has no such profile: the view tells how a service sends it.
-    await text('heap: { kind: "inuse" }');
-    expect(asked.at(-1)).toMatchObject({ type: "inuse_space", unit: "bytes" });
+  it("leaves with the focus, and the root has no list", async () => {
+    const root = await mounted();
+    await pick(root, "render");
+    expect(root.querySelector('[data-testid="function-spans"]')).not.toBeNull();
+    await pick(root, "(all)");
+    expect(root.querySelector('[data-testid="function-spans"]')).toBeNull();
+  });
+
+  it("keeps the flame graph and tells the problem when the sink does not have the route", async () => {
+    const root = await mounted(() => Promise.reject(new Error("404 Not Found")));
+    await pick(root, "render");
+    expect(root.querySelector('[role="tree"]')).not.toBeNull();
+    expect(root.querySelector('[data-testid="function-spans"]')?.textContent).toContain("404 Not Found");
   });
 });

@@ -33,6 +33,7 @@ export const QUERY_ROUTES = [
   "GET /api/trace-shape/retired",
   "GET /api/profiles",
   "GET /api/flame",
+  "GET /api/flame/spans",
   "GET /api/health",
   "GET /api/chart-events",
 ] as const;

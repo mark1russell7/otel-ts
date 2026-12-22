@@ -87,7 +87,11 @@ ExportLagReading: dist/export-lag.d.ts#ExportLagReading
 FAST_BURN: dist/slo.d.ts#FAST_BURN
 FIRST_DELETE_ROWS: dist/store.d.ts#FIRST_DELETE_ROWS
 FLAME_ROOT: dist/profiles.d.ts#FLAME_ROOT
+FLAME_SPAN_LOOKBACK_MS: dist/profiles.d.ts#FLAME_SPAN_LOOKBACK_MS
 FlameNode: dist/profiles.d.ts#FlameNode
+FlameSpan: dist/profiles.d.ts#FlameSpan
+FlameSpansView: dist/profiles.d.ts#FlameSpansView
+FlameSpansWindow: dist/profiles.d.ts#FlameSpansWindow
 FlameView: dist/profiles.d.ts#FlameView
 FlameWindow: dist/profiles.d.ts#FlameWindow
 Flip: dist/slo.d.ts#Flip
@@ -138,6 +142,7 @@ MAX_COVERAGE_KEYS: dist/coverage.d.ts#MAX_COVERAGE_KEYS
 MAX_COVERAGE_KEY_LENGTH: dist/coverage.d.ts#MAX_COVERAGE_KEY_LENGTH
 MAX_ENDUSER: dist/query.d.ts#MAX_ENDUSER
 MAX_EXEMPLARS: dist/promql.d.ts#MAX_EXEMPLARS
+MAX_FLAME_PROFILES: dist/profiles.d.ts#MAX_FLAME_PROFILES
 MAX_KINDS: dist/annotations.d.ts#MAX_KINDS
 MAX_LAG_SERVICES: dist/export-lag.d.ts#MAX_LAG_SERVICES
 MAX_LIMIT: dist/query.d.ts#MAX_LIMIT
@@ -368,6 +373,9 @@ eventWindowProblems: dist/query.d.ts#eventWindowProblems
 events: dist/query.d.ts#events
 exportLag: dist/export-lag.d.ts#exportLag
 flame: dist/profiles.d.ts#flame
+flameSpans: dist/profiles.d.ts#flameSpans
+flameSpansWindowOf: dist/api.d.ts#flameSpansWindowOf
+flameSpansWindowProblems: dist/profiles.d.ts#flameSpansWindowProblems
 flameWindowOf: dist/api.d.ts#flameWindowOf
 flameWindowProblems: dist/profiles.d.ts#flameWindowProblems
 framePath: dist/profile-otlp.d.ts#framePath
@@ -1045,6 +1053,9 @@ export declare const errorWindowOf: (url: string | undefined, nowMs: number) => 
 ### dist/api.d.ts#eventWindowOf
 export declare const eventWindowOf: (url: string | undefined, nowMs: number) => EventWindow;
 
+### dist/api.d.ts#flameSpansWindowOf
+export declare const flameSpansWindowOf: (url: string | undefined, nowMs: number) => FlameSpansWindow;
+
 ### dist/api.d.ts#flameWindowOf
 export declare const flameWindowOf: (url: string | undefined, nowMs: number) => FlameWindow;
 
@@ -1689,6 +1700,9 @@ export declare const profileRows: (body: ProfilesExport) => ProfileRow[];
 ### dist/profiles.d.ts#FLAME_ROOT
 export declare const FLAME_ROOT = "(all)";
 
+### dist/profiles.d.ts#FLAME_SPAN_LOOKBACK_MS
+export declare const FLAME_SPAN_LOOKBACK_MS = 600000;
+
 ### dist/profiles.d.ts#FlameNode
 export interface FlameNode {
     readonly name: string;
@@ -1696,6 +1710,27 @@ export interface FlameNode {
     readonly self: number;
     readonly total: number;
     readonly children: readonly FlameNode[];
+}
+
+### dist/profiles.d.ts#FlameSpan
+export interface FlameSpan extends SpanView {
+    readonly overlapMs: number;
+}
+
+### dist/profiles.d.ts#FlameSpansView
+export interface FlameSpansView {
+    readonly name: string;
+    readonly file: string | null;
+    readonly profiles: number;
+    readonly read: number;
+    readonly windowMs: number;
+    readonly spans: readonly FlameSpan[];
+}
+
+### dist/profiles.d.ts#FlameSpansWindow
+export interface FlameSpansWindow extends FlameWindow {
+    readonly name: string;
+    readonly file?: string | undefined;
 }
 
 ### dist/profiles.d.ts#FlameView
@@ -1711,6 +1746,9 @@ export interface FlameWindow extends Window {
     readonly type?: string | undefined;
     readonly unit?: string | undefined;
 }
+
+### dist/profiles.d.ts#MAX_FLAME_PROFILES
+export declare const MAX_FLAME_PROFILES = 100;
 
 ### dist/profiles.d.ts#ProfileView
 export interface ProfileView {
@@ -1730,6 +1768,12 @@ export interface ProfileView {
 
 ### dist/profiles.d.ts#flame
 export declare const flame: (db: DatabaseSync, window: FlameWindow) => FlameView;
+
+### dist/profiles.d.ts#flameSpans
+export declare const flameSpans: (db: DatabaseSync, window: FlameSpansWindow) => FlameSpansView;
+
+### dist/profiles.d.ts#flameSpansWindowProblems
+export declare const flameSpansWindowProblems: (window: FlameSpansWindow) => string[];
 
 ### dist/profiles.d.ts#flameWindowProblems
 export declare const flameWindowProblems: (window: FlameWindow) => string[];
@@ -2136,7 +2180,7 @@ export declare const ANNOTATION_ROUTES: readonly ["GET /api/annotations", "POST 
 export declare const GRAFANA_ROUTES: readonly ["GET /loki/api/v1/query_range", "GET /loki/api/v1/query", "GET /loki/api/v1/labels", "GET /loki/api/v1/label/{name}/values", "GET /api/v1/query", "POST /api/v1/query", "GET /api/v1/query_range", "POST /api/v1/query_range", "GET /api/v1/labels", "POST /api/v1/labels", "GET /api/v1/label/{name}/values", "GET /api/v1/series", "POST /api/v1/series", "GET /api/v1/metadata", "GET /api/v1/query_exemplars", "POST /api/v1/query_exemplars", "GET /api/v1/status/buildinfo", "GET /api/echo", "GET /api/status/buildinfo", "GET /api/traces/{id}", "GET /api/v2/traces/{id}", "GET /api/search", "GET /api/search/tags", "GET /api/v2/search/tags", "GET /api/search/tag/{name}/values", "GET /api/v2/search/tag/{name}/values"];
 
 ### dist/routes.d.ts#QUERY_ROUTES
-export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/alerts", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/logs/page", "GET /api/traces/page", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/exemplars", "GET /api/traceql", "GET /api/coverage", "GET /api/coverage/floors", "GET /api/cardinality", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/service-graph", "GET /api/trace-shape/retired", "GET /api/profiles", "GET /api/flame", "GET /api/health", "GET /api/chart-events"];
+export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/alerts", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/logs/page", "GET /api/traces/page", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/exemplars", "GET /api/traceql", "GET /api/coverage", "GET /api/coverage/floors", "GET /api/cardinality", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/service-graph", "GET /api/trace-shape/retired", "GET /api/profiles", "GET /api/flame", "GET /api/flame/spans", "GET /api/health", "GET /api/chart-events"];
 
 ### dist/routes.d.ts#WRITE_ROUTES
 export declare const WRITE_ROUTES: readonly ["POST /api/trace-shape/retired"];

@@ -1,6 +1,6 @@
 // The gates of the override "i18next-pseudo>i18next" in pnpm-workspace.yaml. i18next-pseudo 2.2.1 comes with
 // @grafana/i18n and asks for i18next ^19.1.0, which has the advisory GHSA-6jcc-5g8w-32mx (fixed in 26.3.4). The
-// override gives it the 26 line. Each gate reads its input as a stream.
+// override gives it the 27 line. Each gate reads its input as a stream.
 import { createReadStream, realpathSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";

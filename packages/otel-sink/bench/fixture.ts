@@ -4,7 +4,7 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { canonicalJson, random, sha256Hex } from "@mark1russell7/rigor-generators";
-import type { PointRow, ResourceRow, SpanRow } from "../src/otlp.ts";
+import type { LogRow, PointRow, ResourceRow, SpanRow } from "../src/otlp.ts";
 
 /** The services of the rows. Each service has one resource. */
 export const SERVICES = ["api", "web", "worker", "billing", "search", "auth"] as const;
@@ -120,6 +120,54 @@ export function* seededPoints({ seed, count, timeMs, chunk = 1000 }: RowFixture)
       attributes: JSON.stringify({ "http.route": `/items/${draw.below(20)}`, "http.response.status_code": draw.chance(0.05) ? 500 : 200 }),
       value: histogram ? total * 4.5 : draw.int(0, 10_000),
       histogram: histogram ? JSON.stringify({ count: total, explicitBounds: [5, 10, 25, 50, 100], bucketCounts: [total, 0, 0, 0, 0, 0] }) : null,
+      resource,
+      scope: draw.pick(SCOPES),
+    });
+    if (rows.length === chunk) {
+      yield rows;
+      rows = [];
+    }
+  }
+  if (rows.length > 0) yield rows;
+}
+
+const LOG_TEXTS = [
+  "request completed in the time of its budget",
+  "cache miss, the value comes from the database",
+  "retry of the call after a timeout of the upstream service",
+  "the job took a lease and starts its work",
+  "configuration read again after a change of the file",
+  "the pool gave a connection to the query",
+] as const;
+
+/** The text that 1 log record of 10 has */
+export const COMMON_TEXT = "slow response";
+/** The text that 1 log record of 10,000 has */
+export const RARE_TEXT = "checksum mismatch";
+
+/**
+ * This function gives the log records of a fixture in chunks, in the order of their time, as a sink gets them. Each body
+ * has one of 6 texts, a path and an id, thus approximately 110 characters. The index of a record decides if its body has
+ * `COMMON_TEXT` or `RARE_TEXT`. Thus a store of a given count has a known count of matches.
+ */
+export function* seededLogs({ seed, count, timeMs, chunk = 1000 }: RowFixture): Generator<LogRow[]> {
+  const draw = random(seed);
+  const hex = hexOf(draw);
+  const resources = resourcesOf();
+  let rows: LogRow[] = [];
+  for (let index = 0; index < count; index++) {
+    const { service, resource } = draw.pick(resources);
+    const found = index % 10_000 === 5000 ? ` ${RARE_TEXT}` : index % 10 === 1 ? ` ${COMMON_TEXT}` : "";
+    const inTrace = draw.chance(0.7);
+    rows.push({
+      timeNs: BigInt(Math.floor(timeMs(index))) * 1_000_000n + BigInt(draw.below(1_000_000)),
+      service,
+      severity: draw.chance(0.02) ? 17 : 9,
+      body: `GET /items/${hex(8)}: ${draw.pick(LOG_TEXTS)}${found} (request ${hex(16)})`,
+      traceId: inTrace ? hex(32) : null,
+      spanId: inTrace ? hex(16) : null,
+      attributes: JSON.stringify({ "http.route": `/items/${draw.below(20)}`, "server.address": `${service}.internal` }),
+      eventName: null,
       resource,
       scope: draw.pick(SCOPES),
     });

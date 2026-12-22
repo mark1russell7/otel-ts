@@ -1,9 +1,11 @@
 /**
  * The metrics view. It has a picker of the metric names of the sink and one PromQL query box with example queries. A
  * picked metric fills the box with its query and runs it. The answer shows as series on one chart, with a legend of the
- * labels and the smallest, largest and last values of each series. The query of a picked metric shows its unit. A refused query shows its problem with a mark at its position. The box, the problem and the
- * chart are the parts of `query-parts.tsx`, which the LogQL mode of the logs view also uses. With the switch
- * "Exemplars" on, the chart marks the exemplars of the query, and a click on a mark opens its trace.
+ * labels and the smallest, largest and last values of each series. The query of a picked metric shows its unit. Under
+ * them are the newest points of each metric of the query, each with its full record. A refused query shows its problem
+ * with a mark at its position. The box, the problem and the chart are the parts of `query-parts.tsx`, which the LogQL
+ * mode of the logs view also uses. With the switch "Exemplars" on, the chart marks the exemplars of the query, and a
+ * click on a mark opens its trace.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
 import { Alert, Button, Combobox, InlineSwitch } from "@grafana/ui";
@@ -15,6 +17,8 @@ import {
   metricNameParams,
   metricOfQuery,
   metricQuery,
+  metricsOfQuery,
+  POINT_METRICS,
   PROMQL_EXAMPLES,
   promqlParams,
   promqlSeriesName,
@@ -24,7 +28,9 @@ import {
   type MetricName,
 } from "./metrics.ts";
 import type { SeriesResult, SeriesRow, SinkQuery, TimeRange } from "./model.ts";
-import { QueryBox, QueryButtons, SeriesChart, seriesCountText, useQueryBox } from "./query-parts.tsx";
+import { PointsList } from "./points-view.tsx";
+import { useQueryBox } from "./query-box.tsx";
+import { QueryBox, QueryButtons, SeriesChart, seriesCountText } from "./query-parts.tsx";
 import { colorsOf, useLoad, useWidth } from "./shared.ts";
 import { seriesLink, seriesService } from "./correlations.ts";
 import type { ViewLink } from "./link.ts";
@@ -52,7 +58,7 @@ const NO_METRICS: readonly MetricName[] = [];
 export const MetricsView = ({ query, range, service, theme, reload, first, onRun, onOpen, onTrace }: MetricsProps): ReactNode => {
   const [ref, width] = useWidth();
   const narrow = width > 0 && width < 640;
-  const box = useQueryBox(first, onRun);
+  const box = useQueryBox({ language: "PromQL", first, onRun });
   const names = useLoad(async () => readMetricNames(await query("names", metricNameParams(range, service))), [query, range.fromMs, range.toMs, service, reload], "metric names");
   const load = useLoad(async (): Promise<SeriesResult | null> => {
     if (box.run.text.trim() === "") return null;
@@ -73,6 +79,8 @@ export const MetricsView = ({ query, range, service, theme, reload, first, onRun
   const picked = metricOfQuery(metrics, box.run.text);
   // The query of a picked metric keeps its unit. The unit of another query is not known.
   const unit = unitOfQuery(metrics, box.run.text);
+  // A series of PromQL has labels but no resource, so the view lists the points of the metrics that the query reads.
+  const read = useMemo(() => metricsOfQuery(metrics, box.run.text).slice(0, POINT_METRICS), [metrics, box.run.text]);
   const c = colorsOf(theme);
   const result = load.state === "done" ? load.data : null;
   /** The buttons of a series: the traces and the logs of its service near its largest value */
@@ -137,7 +145,6 @@ export const MetricsView = ({ query, range, service, theme, reload, first, onRun
       ) : null}
       <QueryBox
         box={box}
-        language="PromQL"
         placeholder="max by (service) (nodejs_eventloop_delay_max)"
         examples={PROMQL_EXAMPLES}
         failed={load.state === "failed" ? load : undefined}
@@ -151,6 +158,9 @@ export const MetricsView = ({ query, range, service, theme, reload, first, onRun
           {picked === undefined ? null : <QueryButtons label="A histogram has its series under other names. Try:" queries={histogramQueries(picked)} theme={theme} onPick={box.start} />}
         </SeriesChart>
       )}
+      {result === null
+        ? null
+        : read.map((metric, i) => <PointsList key={metric} metric={metric} first={i === 0} query={query} range={range} service={service} theme={theme} narrow={narrow} reload={reload} />)}
     </div>
   );
 };

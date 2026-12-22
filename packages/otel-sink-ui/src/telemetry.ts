@@ -55,7 +55,7 @@ export const ATTR_DROPPED = "otel_sink_ui.dropped";
 export const ATTR_LINK_FROM = "otel_sink_ui.link.from";
 
 /** The sources of a link open, as values of `otel_sink_ui.link.from` */
-export type LinkFrom = "log" | "span" | "list" | "exemplar";
+export type LinkFrom = "log" | "span" | "list" | "exemplar" | "profile";
 
 /** The tab of the views that a user action opens */
 export const ATTR_TAB = "otel_sink_ui.tab";

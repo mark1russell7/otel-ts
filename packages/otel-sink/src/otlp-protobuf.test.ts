@@ -82,6 +82,8 @@ const sdkMetrics = async (): Promise<ResourceMetrics> => {
   meter.createUpDownCounter("queue").add(-3);
   meter.createGauge("temperature").record(0);
   meter.createGauge("load").record(1.5);
+  meter.createGauge("no value").record(Number.NaN);
+  meter.createGauge("no limit").record(Number.NEGATIVE_INFINITY);
   const duration = meter.createHistogram("duration", { advice: { explicitBucketBoundaries: [0.1, 1] } });
   for (const value of [0, 0.5, 2]) duration.record(value);
   const { resourceMetrics, errors } = await reader.collect();
@@ -188,6 +190,8 @@ describe("the bodies of the real exporters", () => {
       ["queue", -3, null],
       ["temperature", 0, null],
       ["load", 1.5, null],
+      ["no value", null, null],
+      ["no limit", null, null],
       ["duration", 2.5, '{"count":3,"explicitBounds":[0.1,1],"bucketCounts":[1,1,1]}'],
     ]);
   });
@@ -297,7 +301,7 @@ describe("the receiver of OTLP protobuf", () => {
       ];
       expect(results.map((result) => result.code)).toEqual(results.map(() => ExportResultCode.SUCCESS));
       const stats = (await (await fetch(url("/api/stats"))).json()) as { sizes: Record<string, { rows: number }> };
-      expect([stats.sizes["spans"]?.rows, stats.sizes["logs"]?.rows, stats.sizes["points"]?.rows]).toEqual([4, 2, 5]);
+      expect([stats.sizes["spans"]?.rows, stats.sizes["logs"]?.rows, stats.sizes["points"]?.rows]).toEqual([4, 2, 7]);
 
       // The success is the empty response message, in protobuf.
       const empty = await post("/v1/traces", new Uint8Array());

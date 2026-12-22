@@ -65,7 +65,7 @@ describe("capturePageErrors", () => {
     fire("error", { error: new TypeError("tiles is undefined"), message: "Uncaught TypeError: tiles is undefined" });
     expect(records).toHaveLength(1);
     const [record] = records;
-    expect(record).toMatchObject({ event: "browser.page.error", basis: "error", path: "/map", timeMs: T0, loadId: "load-1" });
+    expect(record).toMatchObject({ event: "otel_ts.page.error", basis: "error", path: "/map", timeMs: T0, loadId: "load-1" });
     expect(record?.error).toMatchObject({ name: "TypeError", message: "tiles is undefined", at: new Date(T0).toISOString() });
     expect(record?.error?.causes[0]?.stack).toBeUndefined();
   });
@@ -157,8 +157,8 @@ describe("capturePageErrors", () => {
     expect(handle.count).toBe(1);
     expect(handle.notices).toBe(1);
     const [log] = toOtlpLogs([records[0]!], { "service.name": "web" }).resourceLogs?.[0]?.scopeLogs?.[0]?.logRecords ?? [];
-    expect(log).toMatchObject({ severityNumber: 13, severityText: "WARN", eventName: "browser.page.notice", body: { stringValue: notice } });
-    expect(log?.attributes).toContainEqual({ key: "page.notice.count", value: { intValue: 1 } });
+    expect(log).toMatchObject({ severityNumber: 13, severityText: "WARN", eventName: "otel_ts.page.notice", body: { stringValue: notice } });
+    expect(log?.attributes).toContainEqual({ key: "otel_ts.page.notice.count", value: { intValue: 1 } });
     expect(log?.attributes?.some((pair) => pair.key.startsWith("exception."))).toBe(false);
   });
 
@@ -221,7 +221,7 @@ describe("the records of the live mark", () => {
   it("give the event of each verdict, at the last beat, with the basis, the probe, the age and the start of the load", () => {
     const crash = staleMarkRecord({ verdict: "crash", basis: "same-tab", probe: "lock", mark: liveMark("a"), age: 30_000 }, T0);
     expect(crash).toEqual({
-      event: "browser.page.crash",
+      event: "otel_ts.page.crash",
       timeMs: T0 - 30_000,
       observedMs: T0,
       basis: "same-tab",
@@ -234,9 +234,9 @@ describe("the records of the live mark", () => {
       probe: "lock",
       ageMs: 30_000,
     });
-    expect(staleMarkRecord({ verdict: "discard", basis: "inferred", probe: "ping", mark: liveMark("b", "hidden"), age: 1 }, T0).event).toBe("browser.page.discard");
-    expect(staleMarkRecord({ verdict: "hang", basis: "other-tab", probe: "lock", mark: liveMark("c"), age: 1 }, T0).event).toBe("browser.page.hang");
-    expect(revivedRecord(liveMark("a"), T0)).toMatchObject({ event: "browser.page.crash.retracted", timeMs: T0, basis: "revived", loadId: "a" });
+    expect(staleMarkRecord({ verdict: "discard", basis: "inferred", probe: "ping", mark: liveMark("b", "hidden"), age: 1 }, T0).event).toBe("otel_ts.page.discard");
+    expect(staleMarkRecord({ verdict: "hang", basis: "other-tab", probe: "lock", mark: liveMark("c"), age: 1 }, T0).event).toBe("otel_ts.page.hang");
+    expect(revivedRecord(liveMark("a"), T0)).toMatchObject({ event: "otel_ts.page.crash.retracted", timeMs: T0, basis: "revived", loadId: "a" });
   });
 });
 
@@ -259,19 +259,19 @@ describe("toOtlpLogs", () => {
       observedTimeUnixNano: `${T0}000000`,
       severityNumber: 17,
       severityText: "ERROR",
-      eventName: "browser.page.crash",
-      body: { stringValue: "browser.page.crash /map" },
+      eventName: "otel_ts.page.crash",
+      body: { stringValue: "otel_ts.page.crash /map" },
       attributes: [
-        { key: "page.health.basis", value: { stringValue: "same-tab" } },
+        { key: "otel_ts.page.health.basis", value: { stringValue: "same-tab" } },
         { key: "url.path", value: { stringValue: "/map" } },
-        { key: "page.load.id", value: { stringValue: "a" } },
-        { key: "page.health.probe", value: { stringValue: "lock" } },
-        { key: "page.health.age_ms", value: { intValue: 30_000 } },
-        { key: "page.load.start_ms", value: { intValue: T0 - 60_000 } },
-        { key: "page.state", value: { stringValue: "visible" } },
-        { key: "page.actions", value: { arrayValue: { values: [{ stringValue: "zoom" }] } } },
-        { key: "page.sample.domNodes", value: { intValue: 1200 } },
-        { key: "page.sample.heapMb", value: { doubleValue: 41.5 } },
+        { key: "otel_ts.page.load.id", value: { stringValue: "a" } },
+        { key: "otel_ts.page.health.probe", value: { stringValue: "lock" } },
+        { key: "otel_ts.page.health.age_ms", value: { intValue: 30_000 } },
+        { key: "otel_ts.page.load.start_ms", value: { intValue: T0 - 60_000 } },
+        { key: "otel_ts.page.state", value: { stringValue: "visible" } },
+        { key: "otel_ts.page.actions", value: { arrayValue: { values: [{ stringValue: "zoom" }] } } },
+        { key: "otel_ts.page.sample.domNodes", value: { intValue: 1200 } },
+        { key: "otel_ts.page.sample.heapMb", value: { doubleValue: 41.5 } },
       ],
     });
   });
@@ -282,18 +282,18 @@ describe("toOtlpLogs", () => {
     const log = toOtlpLogRecord(staleMarkRecord({ verdict: "crash", basis: "other-tab", probe: "lock", mark, age: 2 * HOUR }, T0));
     expect([log.timeUnixNano, log.observedTimeUnixNano]).toEqual([nanosOf(T0 - 2 * HOUR), nanosOf(T0)]);
     const attribute = (key: string) => log.attributes?.find((pair) => pair.key === key)?.value;
-    expect([attribute("page.health.age_ms"), attribute("page.load.start_ms")]).toEqual([{ intValue: 2 * HOUR }, { intValue: T0 - 3 * HOUR }]);
+    expect([attribute("otel_ts.page.health.age_ms"), attribute("otel_ts.page.load.start_ms")]).toEqual([{ intValue: 2 * HOUR }, { intValue: T0 - 3 * HOUR }]);
   });
 
   it("leaves out a time that is not finite, and toOtlpLogs leaves out its record", () => {
     const good = staleMarkRecord({ verdict: "crash", basis: "same-tab", probe: "lock", mark: liveMark("a"), age: 1 }, Number.NaN);
-    const bad: PageHealthRecord = { event: "browser.page.crash", timeMs: Number.POSITIVE_INFINITY, basis: "same-tab", path: "/" };
+    const bad: PageHealthRecord = { event: "otel_ts.page.crash", timeMs: Number.POSITIVE_INFINITY, basis: "same-tab", path: "/" };
     expect(() => toOtlpLogRecord(bad)).not.toThrow();
     expect(toOtlpLogRecord(bad)).not.toHaveProperty("timeUnixNano");
     // an observed time that is not finite gives the time of the event
     expect(toOtlpLogRecord(good).observedTimeUnixNano).toBe(nanosOf(T0 - 30_000));
     const logs = toOtlpLogs([bad, good, { ...bad, timeMs: Number.NaN }]).resourceLogs?.[0]?.scopeLogs?.[0]?.logRecords ?? [];
-    expect(logs.map((log) => log.attributes?.find((pair) => pair.key === "page.load.id")?.value)).toEqual([{ stringValue: "a" }]);
+    expect(logs.map((log) => log.attributes?.find((pair) => pair.key === "otel_ts.page.load.id")?.value)).toEqual([{ stringValue: "a" }]);
   });
 
   it("gives each event its severity", () => {
@@ -302,12 +302,12 @@ describe("toOtlpLogs", () => {
       return [event, record.severityNumber, record.severityText];
     });
     expect(severities).toEqual([
-      ["browser.page.error", 17, "ERROR"],
-      ["browser.page.notice", 13, "WARN"],
-      ["browser.page.crash", 17, "ERROR"],
-      ["browser.page.discard", 13, "WARN"],
-      ["browser.page.hang", 13, "WARN"],
-      ["browser.page.crash.retracted", 9, "INFO"],
+      ["otel_ts.page.error", 17, "ERROR"],
+      ["otel_ts.page.notice", 13, "WARN"],
+      ["otel_ts.page.crash", 17, "ERROR"],
+      ["otel_ts.page.discard", 13, "WARN"],
+      ["otel_ts.page.hang", 13, "WARN"],
+      ["otel_ts.page.crash.retracted", 9, "INFO"],
     ]);
   });
 
@@ -319,17 +319,17 @@ describe("toOtlpLogs", () => {
     expect([log.traceId, log.spanId, log.body]).toEqual([TRACE, SPAN, { stringValue: "Error: outer" }]);
     const keys = (log.attributes ?? []).map((pair) => pair.key);
     expect(keys.filter((key) => key === "url.path")).toHaveLength(1);
-    expect(keys).toEqual(expect.arrayContaining(["page.health.basis", "page.load.id", "exception.type", "exception.message", "error.record.id", "error.causes"]));
-    expect(log.attributes?.find((pair) => pair.key === "error.record.id")?.value).toEqual({ stringValue: records[0]!.error!.id });
+    expect(keys).toEqual(expect.arrayContaining(["otel_ts.page.health.basis", "otel_ts.page.load.id", "exception.type", "exception.message", "otel_ts.error.record.id", "otel_ts.error.causes"]));
+    expect(log.attributes?.find((pair) => pair.key === "otel_ts.error.record.id")?.value).toEqual({ stringValue: records[0]!.error!.id });
   });
 
   it("keeps the time in nanoseconds exact past the safe integers", () => {
     for (const ms of [0, 1, 9_007_199_254, 9_007_199_255, T0, 4_102_444_800_000, Number.MAX_SAFE_INTEGER]) {
-      const log = toOtlpLogRecord({ event: "browser.page.crash", timeMs: ms, basis: "same-tab", path: "/" });
+      const log = toOtlpLogRecord({ event: "otel_ts.page.crash", timeMs: ms, basis: "same-tab", path: "/" });
       expect(BigInt(log.timeUnixNano as string)).toBe(BigInt(ms) * 1_000_000n);
     }
     // a fraction of a millisecond goes away
-    expect(toOtlpLogRecord({ event: "browser.page.crash", timeMs: 1.9, basis: "same-tab", path: "/" }).timeUnixNano).toBe("1000000");
+    expect(toOtlpLogRecord({ event: "otel_ts.page.crash", timeMs: 1.9, basis: "same-tab", path: "/" }).timeUnixNano).toBe("1000000");
   });
 });
 
@@ -378,14 +378,14 @@ describe("watchPageHealth", () => {
     await two.ready;
     // The time of the crash is the last beat of the first load, and the second load saw it 1 s later
     expect(sentSecond.map((record) => [record.event, record.basis, record.probe, record.loadId, record.timeMs, record.observedMs, record.ageMs])).toEqual([
-      ["browser.page.crash", "same-tab", "ping", "load-1", T0, T0 + 1000, 1000],
+      ["otel_ts.page.crash", "same-tab", "ping", "load-1", T0, T0 + 1000, 1000],
     ]);
 
     // The first load was alive: its next beat writes its mark again and sends the retraction
     now += 1000;
     first.beat();
     expect(sentFirst.map((record) => [record.event, record.basis, record.loadId, record.timeMs])).toEqual([
-      ["browser.page.crash.retracted", "revived", "load-1", T0 + 2000],
+      ["otel_ts.page.crash.retracted", "revived", "load-1", T0 + 2000],
     ]);
     expect(one.liveMark?.isRevived()).toBe(true);
     one.stop();
@@ -403,7 +403,7 @@ describe("watchPageHealth", () => {
     });
     await watch.ready;
     fake.fire("error", { error: new Error("boom") });
-    expect(sent.map((record) => [record.event, record.loadId, record.error?.message])).toEqual([["browser.page.error", "load-9", "boom"]]);
+    expect(sent.map((record) => [record.event, record.loadId, record.error?.message])).toEqual([["otel_ts.page.error", "load-9", "boom"]]);
     watch.stop();
     expect(fake.count()).toBe(0);
   });

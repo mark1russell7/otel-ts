@@ -384,7 +384,7 @@ const rangeSelectorOf = (c: Compile, node: Node | undefined, call: Node): Select
   }
   if (at?.name !== "MatrixSelector") throw new PromqlError("the argument must be a range selector, for example x[5m]", (at ?? call).from);
   const [vector, range, ...rest] = childrenOf(at);
-  if (vector?.name !== "VectorSelector" || range?.name !== "NumberDurationLiteralInDurationContext" || rest.length > 0) throw unsupported(c, at);
+  if (vector?.name !== "VectorSelector" || range?.name !== "DurationExpr" || rest.length > 0) throw unsupported(c, at);
   return { matchers: matchersOf(c, vector), offsetMs, rangeMs: durationOf(c, range, false) };
 };
 

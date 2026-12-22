@@ -268,6 +268,6 @@ describe("the telemetry of a check", () => {
     expect(records.map((record) => record.severityNumber)).toEqual([SeverityNumber.ERROR]);
     expect(records[0]?.spanContext?.spanId).toBe(span?.spanContext().spanId);
     expect(records[0]?.attributes["exception.type"]).toBe("Error");
-    expect(records[0]?.attributes["error.record.id"]).toEqual(expect.any(String));
+    expect(records[0]?.attributes["otel_ts.error.record.id"]).toEqual(expect.any(String));
   });
 });
