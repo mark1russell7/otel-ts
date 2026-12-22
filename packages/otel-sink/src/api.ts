@@ -62,6 +62,7 @@ import { serviceGraph, serviceGraphWindowProblems } from "./service-graph.ts";
 import { traceShape } from "./shape.ts";
 import { shapeRecord } from "./shape-check.ts";
 import { retireShapeService, shapeRetirementProblems, shapeRetirements, type ShapeRetirementInput } from "./shape-retire.ts";
+import { measured, served, type TrustBaggage } from "./served.ts";
 import type { Rows, Store } from "./store.ts";
 
 const unzip = promisify(gunzip);
@@ -84,6 +85,8 @@ export interface ApiOptions {
   readonly identity?: SinkIdentity | undefined;
   /** This hook gives the principal of a write of a note. With no hook, the sink refuses each write of a note with 403. */
   readonly noteWriter?: NoteWriter | undefined;
+  /** This function tells if the baggage of a request is trusted. The default trusts no request. */
+  readonly trustBaggage?: TrustBaggage | undefined;
 }
 
 /** The change of a note that a write request asks for */
@@ -254,7 +257,7 @@ const receive = async (req: IncomingMessage, store: () => Store): Promise<JsonRe
  * goes through the service, as each query does. Thus the drain waits for it.
  */
 export const receiver = (store: () => Store): RequestHandler =>
-  handle<JsonReply>("receiver", receiverRouteOf, (req) => receive(req, store), asJson);
+  handle<JsonReply>("receiver", receiverRouteOf, (req) => measured(receiverRouteOf(req) ?? "receiver", req, () => receive(req, store)), asJson);
 
 /**
  * This function reads the input of one retire and stores its record with the time of the sink. It takes only the content
@@ -281,8 +284,8 @@ const retire = async (req: IncomingMessage, store: () => Store, now: () => numbe
 };
 
 /** This function gives the handler of the write of one retire. It goes through the service, as each query does. */
-const retirement = (store: () => Store, now: () => number): RequestHandler =>
-  handle<JsonReply>("api", WRITE_ROUTES[0], (req) => retire(req, store, now), asJson);
+const retirement = (store: () => Store, now: () => number, trust?: TrustBaggage): RequestHandler =>
+  handle<JsonReply>("api", WRITE_ROUTES[0], (req) => served(WRITE_ROUTES[0], req, () => retire(req, store, now), trust), asJson);
 
 /** This function gives the window of a query from the query string of its target. */
 export const windowOf = (url: string | undefined, nowMs: number): Window => {
@@ -476,24 +479,22 @@ const query = (
   route: (typeof QUERY_ROUTES)[number],
   answer: (window: Window, req: IncomingMessage, nowMs: number) => unknown,
   now: () => number,
-): RequestHandler =>
-  handle<JsonReply>(
-    "api",
-    route,
-    async (req) => {
-      const nowMs = now();
-      const window = windowOf(req.url, nowMs);
-      const problems = problemsOf(route, req.url, window, nowMs);
-      if (problems.length > 0) return { status: 400, body: { problems } };
-      try {
-        return { status: 200, body: await answer(window, req, nowMs) };
-      } catch (error) {
-        if (error instanceof LogqlError || error instanceof PromqlError || error instanceof TraceqlError) return { status: 400, body: { problems: [error.message], position: error.position } };
-        throw error;
-      }
-    },
-    asJson,
-  );
+  trust?: TrustBaggage,
+): RequestHandler => {
+  const reply = async (req: IncomingMessage): Promise<JsonReply> => {
+    const nowMs = now();
+    const window = windowOf(req.url, nowMs);
+    const problems = problemsOf(route, req.url, window, nowMs);
+    if (problems.length > 0) return { status: 400, body: { problems } };
+    try {
+      return { status: 200, body: await answer(window, req, nowMs) };
+    } catch (error) {
+      if (error instanceof LogqlError || error instanceof PromqlError || error instanceof TraceqlError) return { status: 400, body: { problems: [error.message], position: error.position } };
+      throw error;
+    }
+  };
+  return handle<JsonReply>("api", route, (req) => served(route, req, () => reply(req), trust), asJson);
+};
 
 /** The most bytes of the form body of a `POST` of the Prometheus API: 64 KiB */
 const MAX_FORM_BYTES = 64 * 1024;
@@ -523,24 +524,23 @@ const grafanaRouteName = (req: IncomingMessage): string | null => grafanaRouteOf
  * This function gives the handler of the query APIs of Loki, Prometheus and Tempo (`./grafana.ts`). A `POST` of the
  * Prometheus API can give its parameters in a form body, as Grafana sends them. Each query goes through the service.
  */
-export const grafana = (store: () => Store, now: () => number): RequestHandler =>
-  handle<GrafanaReply>(
-    "grafana",
-    grafanaRouteName,
-    async (req) => {
-      const match = grafanaRouteOf(req.method ?? "GET", pathOf(req.url));
-      if (match === null) throw new Error(`no Grafana route for ${req.method ?? "GET"} ${pathOf(req.url)}`);
-      const params = new URL(req.url ?? "/", "http://sink").searchParams;
-      try {
-        for (const [key, value] of await formOf(req)) params.append(key, value);
-      } catch (error) {
-        if (error instanceof TooLargeError) return { status: 413, contentType: "text/plain; charset=utf-8", body: `the form is larger than ${MAX_FORM_BYTES} bytes` };
-        throw error;
-      }
-      return grafanaAnswer(store().db, match.route, { params, path: match.param, accept: String(req.headers["accept"] ?? "") }, now());
-    },
-    { done: (reply) => ({ status: reply.status, headers: { "content-type": reply.contentType }, body: reply.body }) },
-  );
+export const grafana = (store: () => Store, now: () => number, trust?: TrustBaggage): RequestHandler => {
+  const answer = async (req: IncomingMessage): Promise<GrafanaReply> => {
+    const match = grafanaRouteOf(req.method ?? "GET", pathOf(req.url));
+    if (match === null) throw new Error(`no Grafana route for ${req.method ?? "GET"} ${pathOf(req.url)}`);
+    const params = new URL(req.url ?? "/", "http://sink").searchParams;
+    try {
+      for (const [key, value] of await formOf(req)) params.append(key, value);
+    } catch (error) {
+      if (error instanceof TooLargeError) return { status: 413, contentType: "text/plain; charset=utf-8", body: `the form is larger than ${MAX_FORM_BYTES} bytes` };
+      throw error;
+    }
+    return grafanaAnswer(store().db, match.route, { params, path: match.param, accept: String(req.headers["accept"] ?? "") }, now());
+  };
+  return handle<GrafanaReply>("grafana", grafanaRouteName, (req) => served(grafanaRouteName(req) ?? "grafana", req, () => answer(req), trust), {
+    done: (reply) => ({ status: reply.status, headers: { "content-type": reply.contentType }, body: reply.body }),
+  });
+};
 
 /** The most bytes of the JSON body of a note: 64 KiB */
 const MAX_NOTE_BODY_BYTES = 64 * 1024;
@@ -634,8 +634,10 @@ const annotate = async (req: IncomingMessage, store: () => Store, nowMs: number,
  * add, the change and the delete of a note. Each request goes through the service. A refusal is a reply with its status.
  * Each write goes through `writer` first. With no `writer`, the handler refuses each write with 403.
  */
-export const annotationApi = (store: () => Store, now: () => number, writer?: NoteWriter): RequestHandler =>
-  handle<JsonReply>("annotations", (req) => annotationRouteOf(req.method ?? "GET", pathOf(req.url))?.route ?? null, (req) => annotate(req, store, now(), writer), asJson);
+export const annotationApi = (store: () => Store, now: () => number, writer?: NoteWriter, trust?: TrustBaggage): RequestHandler => {
+  const routeOf = (req: IncomingMessage): string | null => annotationRouteOf(req.method ?? "GET", pathOf(req.url))?.route ?? null;
+  return handle<JsonReply>("annotations", routeOf, (req) => served(routeOf(req) ?? "annotations", req, () => annotate(req, store, now(), writer), trust), asJson);
+};
 
 /**
  * This function gives the API to the service of the entry: an HTTP server with the OTLP/HTTP receiver and the
@@ -651,13 +653,14 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
     { listen: { port: options.port } },
   );
   // Each export and each query goes through the service, with its own status. No handler writes a raw response.
+  const trust = options.trustBaggage;
   http.mount(receiver(store));
-  http.mount(query("GET /api/slowest", (window) => slowest(store().db, window), now));
-  http.mount(query("GET /api/errors", (window, req) => errors(store().db, { ...errorWindowOf(req.url, 0), ...window }), now));
-  http.mount(query("GET /api/services", (window) => services(store().db, window), now));
-  http.mount(query("GET /api/trace", (_window, req) => trace(store().db, traceIdOf(req.url)), now));
-  http.mount(query("GET /api/events", (window, req) => events(store().db, { ...eventWindowOf(req.url, 0), ...window }), now));
-  http.mount(query("GET /api/points", (window, req) => points(store().db, { ...pointWindowOf(req.url, 0), ...window }), now));
+  http.mount(query("GET /api/slowest", (window) => slowest(store().db, window), now, trust));
+  http.mount(query("GET /api/errors", (window, req) => errors(store().db, { ...errorWindowOf(req.url, 0), ...window }), now, trust));
+  http.mount(query("GET /api/services", (window) => services(store().db, window), now, trust));
+  http.mount(query("GET /api/trace", (_window, req) => trace(store().db, traceIdOf(req.url)), now, trust));
+  http.mount(query("GET /api/events", (window, req) => events(store().db, { ...eventWindowOf(req.url, 0), ...window }), now, trust));
+  http.mount(query("GET /api/points", (window, req) => points(store().db, { ...pointWindowOf(req.url, 0), ...window }), now, trust));
   http.mount(
     query(
       "GET /api/stats",
@@ -666,59 +669,60 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
         return { sizes: opened.sizes(), fileBytes: opened.fileBytes(), rules: opened.rules };
       },
       now,
+      trust,
     ),
   );
   // The metrics of the sink: a pull reader collects them at each request, with no timer and no export.
   const gate = options.coverage;
   const metrics = sinkMetrics(store, now, options.alerts === undefined ? undefined : () => options.alerts!.counts(), gate === undefined ? undefined : () => gate().last);
-  http.mount(query("GET /api/metrics", () => metrics.readings(now()), now));
+  http.mount(query("GET /api/metrics", () => metrics.readings(now()), now, trust));
   // The error budget of each SLO at the time of the request
   const slos = options.slos ?? [];
-  http.mount(query("GET /api/slo", () => slos.map((slo) => budget(store().db, slo, now())), now));
+  http.mount(query("GET /api/slo", () => slos.map((slo) => budget(store().db, slo, now())), now, trust));
   // The alert rules with the state of each instance, the silences, the contact points and the policy tree
   const alerts = options.alerts;
-  http.mount(query("GET /api/alerts", (_window, _req, nowMs) => alerts?.view(nowMs) ?? { rules: [], silences: [], contactPoints: [], policy: null }, now));
-  http.mount(query("GET /api/logs", (window, req) => logs(store().db, { ...logWindowOf(req.url, 0), ...window }), now));
+  http.mount(query("GET /api/alerts", (_window, _req, nowMs) => alerts?.view(nowMs) ?? { rules: [], silences: [], contactPoints: [], policy: null }, now, trust));
+  http.mount(query("GET /api/logs", (window, req) => logs(store().db, { ...logWindowOf(req.url, 0), ...window }), now, trust));
   // The search of traces by their spans, and the names of each signal for the pickers of a page
-  http.mount(query("GET /api/traces", (window, req) => traceSearch(store().db, { ...traceWindowOf(req.url, 0), ...window }), now));
+  http.mount(query("GET /api/traces", (window, req) => traceSearch(store().db, { ...traceWindowOf(req.url, 0), ...window }), now, trust));
   // A page of the logs and of the trace search, with the count of all the matches and the cursor of the next page
-  http.mount(query("GET /api/logs/page", (window, req) => logPage(store().db, { ...logPageWindowOf(req.url, 0), ...window }), now));
-  http.mount(query("GET /api/traces/page", (window, req) => tracePage(store().db, { ...tracePageWindowOf(req.url, 0), ...window }), now));
-  http.mount(query("GET /api/names", (window, req) => names(store().db, { ...nameWindowOf(req.url, 0), ...window }), now));
+  http.mount(query("GET /api/logs/page", (window, req) => logPage(store().db, { ...logPageWindowOf(req.url, 0), ...window }), now, trust));
+  http.mount(query("GET /api/traces/page", (window, req) => tracePage(store().db, { ...tracePageWindowOf(req.url, 0), ...window }), now, trust));
+  http.mount(query("GET /api/names", (window, req) => names(store().db, { ...nameWindowOf(req.url, 0), ...window }), now, trust));
   // The coverage of the context keys: the share of the records of each service and each signal that carry each key
-  http.mount(query("GET /api/coverage", (window, req) => coverage(store().db, { ...coverageWindowOf(req.url, 0), ...window }), now));
+  http.mount(query("GET /api/coverage", (window, req) => coverage(store().db, { ...coverageWindowOf(req.url, 0), ...window }), now, trust));
   // The floors of the coverage and their newest check. The route reads no record: the worker did the check.
-  http.mount(query("GET /api/coverage/floors", (): CoverageGate => gate?.() ?? { floors: [], last: null }, now));
+  http.mount(query("GET /api/coverage/floors", (): CoverageGate => gate?.() ?? { floors: [], last: null }, now, trust));
   // The shape of the traces of each service: their depth, the orphans, the traces across services, the conventions and the secrets
-  http.mount(query("GET /api/trace-shape", (window) => traceShape(store().db, window), now));
+  http.mount(query("GET /api/trace-shape", (window) => traceShape(store().db, window), now, trust));
   // The ratchet of each measure of the shape over the record of the daily checks, and its losses
-  http.mount(query("GET /api/trace-shape/ratchet", () => shapeRecord(store().db), now));
+  http.mount(query("GET /api/trace-shape/ratchet", () => shapeRecord(store().db), now, trust));
   // The service graph: the calls between the services, with the rate, the errors and the p95 of each edge
-  http.mount(query("GET /api/service-graph", (window, _req, nowMs) => serviceGraph(store().db, window, nowMs), now));
+  http.mount(query("GET /api/service-graph", (window, _req, nowMs) => serviceGraph(store().db, window, nowMs), now, trust));
   // The retired services: each record, and the write of a new one. The ratchet skips the series of a retired service.
-  http.mount(query("GET /api/trace-shape/retired", () => shapeRetirements(store().db), now));
-  http.mount(retirement(store, now));
+  http.mount(query("GET /api/trace-shape/retired", () => shapeRetirements(store().db), now, trust));
+  http.mount(retirement(store, now, trust));
   // A LogQL query: log records, or series on a step. Each query compiles to one SQLite query.
-  http.mount(query("GET /api/logql", (window, req, nowMs) => logql(store().db, { ...logqlWindowOf(req.url, 0), ...window }, nowMs), now));
+  http.mount(query("GET /api/logql", (window, req, nowMs) => logql(store().db, { ...logqlWindowOf(req.url, 0), ...window }, nowMs), now, trust));
   // A PromQL query: series on a step, or one point of each series at a time. Each query compiles to one SQLite query.
-  http.mount(query("GET /api/promql", (window, req, nowMs) => promql(store().db, { ...promqlWindowOf(req.url, 0), ...window }, nowMs), now));
+  http.mount(query("GET /api/promql", (window, req, nowMs) => promql(store().db, { ...promqlWindowOf(req.url, 0), ...window }, nowMs), now, trust));
   // The exemplars of the series of a PromQL query: each one names the trace of a sample measurement, for a mark on a chart.
-  http.mount(query("GET /api/exemplars", (window, req, nowMs) => promqlExemplars(store().db, { ...promqlWindowOf(req.url, 0), ...window }, nowMs), now));
-  http.mount(query("GET /api/traceql", (window, req) => traceql(store().db, { ...traceqlWindowOf(req.url, 0), ...window }), now));
+  http.mount(query("GET /api/exemplars", (window, req, nowMs) => promqlExemplars(store().db, { ...promqlWindowOf(req.url, 0), ...window }, nowMs), now, trust));
+  http.mount(query("GET /api/traceql", (window, req) => traceql(store().db, { ...traceqlWindowOf(req.url, 0), ...window }), now, trust));
   // The profiles of a window, and the flame graph of their samples
-  http.mount(query("GET /api/profiles", (window) => profiles(store().db, window), now));
-  http.mount(query("GET /api/flame", (window, req) => flame(store().db, { ...flameWindowOf(req.url, 0), ...window }), now));
+  http.mount(query("GET /api/profiles", (window) => profiles(store().db, window), now, trust));
+  http.mount(query("GET /api/flame", (window, req) => flame(store().db, { ...flameWindowOf(req.url, 0), ...window }), now, trust));
   // The 12 links between the signals, with the state of each one
-  http.mount(query("GET /api/links", () => LINKS, now));
+  http.mount(query("GET /api/links", () => LINKS, now, trust));
   // The identity of the process: its version, its ID and its start time
   const identity: SinkIdentity = options.identity ?? { version: null, pid: process.pid, startedAt: new Date(now()).toISOString() };
-  http.mount(query("GET /api/health", () => identity, now));
+  http.mount(query("GET /api/health", () => identity, now, trust));
   // The events of the charts: the event records of the logs and the notes of persons, as marks and regions
-  http.mount(query("GET /api/chart-events", (window, req) => annotations(store().db, { ...annotationWindowOf(req.url, 0), ...window }), now));
+  http.mount(query("GET /api/chart-events", (window, req) => annotations(store().db, { ...annotationWindowOf(req.url, 0), ...window }), now, trust));
   // The annotations API of Grafana: the same events, and the add, the change and the delete of a note
-  http.mount(annotationApi(store, now, options.noteWriter));
+  http.mount(annotationApi(store, now, options.noteWriter, trust));
   // The query APIs of Loki, Prometheus and Tempo: a Grafana server reads the sink as three data sources.
-  http.mount(grafana(store, now));
+  http.mount(grafana(store, now, trust));
   const received = svc.controller("receiver").requires("store");
   for (const route of RECEIVER_ROUTES) received.route(route, { idempotent: false });
   const api = svc.controller("api").requires("store");

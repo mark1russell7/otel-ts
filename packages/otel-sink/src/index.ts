@@ -9,6 +9,7 @@ import { type CoverageCheck, coverageCheck } from "./coverage-check.ts";
 import { coverageGateProblems, type CoverageGateConfig } from "./coverage-floor.ts";
 import { DEFAULT_RETENTION, type RetentionRules } from "./retention.ts";
 import { type ShapeCheck, type ShapeCheckOptions, shapeCheck } from "./shape-check.ts";
+import type { TrustBaggage } from "./served.ts";
 import { sloProblems, type Slo } from "./slo.ts";
 import { openStore, type Store } from "./store.ts";
 
@@ -64,6 +65,7 @@ export * from "./traceql.ts";
 export * from "./retention.ts";
 export * from "./slo.ts";
 export * from "./slo-crossing.ts";
+export * from "./served.ts";
 export * from "./shape.ts";
 export * from "./service-graph.ts";
 export * from "./shape-ratchet.ts";
@@ -203,6 +205,11 @@ export interface Options {
   readonly identity?: SinkIdentity | undefined;
   /** This hook gives the principal of a write of a note. With no hook, the sink refuses each write of a note with 403. */
   readonly noteWriter?: NoteWriter | undefined;
+  /**
+   * This function tells if the baggage of a request is trusted, for example after a token check. The default trusts no
+   * request: the span of a request joins the trace of its caller, and the sink drops the baggage.
+   */
+  readonly trustBaggage?: TrustBaggage | undefined;
 }
 
 /**
@@ -362,6 +369,7 @@ export const declare = (options: Options): ServiceBuilder => {
     coverage: gate === undefined ? undefined : () => ({ ...gate, last: lastCoverage }),
     identity: options.identity,
     noteWriter: options.noteWriter,
+    trustBaggage: options.trustBaggage,
   });
   const withAlerts = alerting === undefined ? withApi : withApi.worker("alerting", alerting.knobs, alerting);
   const withCoverage = coverageLoop === undefined ? withAlerts : withAlerts.worker("coverage-check", coverageLoop.knobs, coverageLoop);

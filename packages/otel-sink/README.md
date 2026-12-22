@@ -154,6 +154,16 @@ The search of the traces and the query of the names read the rows of the window 
 
 The attribute `signal` is `spans`, `logs`, `points` or `events`. The events have the attribute `rule` with the pattern of their rule. A failed read of the store adds 1 to `errors` and gives no readings of the store.
 
+## The telemetry of a request
+
+Each query and each write of the API is one SERVER span with the name of its route, for example `GET /api/logs`. The receiver of the exports (`/v1/`) makes no span, because a span for each export of a span has no end.
+
+- **The trace.** The span continues the trace of the `traceparent` header of the caller. Thus the trace of a page also has the queries of the store that the page started.
+- **The baggage.** The sink drops the baggage of a request, because a stranger can write it. The option `trustBaggage` of `declare` gets the request and tells if its baggage is trusted. The context keys of a trusted caller (for example `request.id` and `enduser.id`) then go on each span and each log record of the request.
+- **The attributes.** The span has `http.request.method`, `http.route`, `url.path`, `url.scheme` and `http.response.status_code`. The query text of the URL is not on the span. A failure (a status of 500 or more) also has `error.type` and the status ERROR.
+- **The duration.** The histogram `http.server.request.duration` has the duration of each request in seconds, by route, method and status. It goes to the meter provider of the program.
+- **The gate.** The test `context-gate.test.ts` sends each context key through HTTP to the sink. It fails when a span or a log record loses the key, and when a metric point has it.
+
 ## Events
 
 An event is a log record with an event name (the field `eventName` of OTLP), for example `alerts.uptime.flip`.

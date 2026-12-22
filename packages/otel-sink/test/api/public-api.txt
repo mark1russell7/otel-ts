@@ -203,6 +203,7 @@ Pruned: dist/store.d.ts#Pruned
 QUERY_ROUTES: dist/routes.d.ts#QUERY_ROUTES
 RECEIVER_ROUTES: dist/api.d.ts#RECEIVER_ROUTES
 REDUCERS: dist/alerting.d.ts#REDUCERS
+REQUEST_DURATION_METRIC: dist/served.d.ts#REQUEST_DURATION_METRIC
 RESTORE_PAGE: dist/alerting.d.ts#RESTORE_PAGE
 ROW_OVERHEAD: dist/store.d.ts#ROW_OVERHEAD
 RangeFunction: dist/logql.d.ts#RangeFunction
@@ -310,6 +311,7 @@ TraceqlStatic: dist/traceql.d.ts#TraceqlStatic
 TraceqlTraceView: dist/traceql.d.ts#TraceqlTraceView
 TraceqlWindow: dist/traceql.d.ts#TraceqlWindow
 type TracesExport: @mark1russell7/otel-ts/otlp#TracesExport (external)
+TrustBaggage: dist/served.d.ts#TrustBaggage
 UNKNOWN_SERVICE: dist/otlp.d.ts#UNKNOWN_SERVICE
 type Value: dist/otlp.d.ts#Value
 WORKING_DIRECTORY: dist/profile-otlp.d.ts#WORKING_DIRECTORY
@@ -384,6 +386,7 @@ logs: dist/query.d.ts#logs
 logsSql: dist/logql.d.ts#logsSql
 matchesAll: dist/alerting.d.ts#matchesAll
 measureStates: dist/slo.d.ts#measureStates
+measured: dist/served.d.ts#measured
 nameWindowOf: dist/api.d.ts#nameWindowOf
 nameWindowProblems: dist/query.d.ts#nameWindowProblems
 names: dist/query.d.ts#names
@@ -413,6 +416,7 @@ routesOf: dist/alerting.d.ts#routesOf
 ruleSeries: dist/alerting.d.ts#ruleSeries
 safeUrl: dist/annotations.d.ts#safeUrl
 seriesSql: dist/logql.d.ts#seriesSql
+served: dist/served.d.ts#served
 serviceGraph: dist/service-graph.d.ts#serviceGraph
 serviceGraphQuery: dist/service-graph.d.ts#serviceGraphQuery
 serviceGraphWindowProblems: dist/service-graph.d.ts#serviceGraphWindowProblems
@@ -981,6 +985,7 @@ export interface ApiOptions {
     readonly coverage?: (() => CoverageGate) | undefined;
     readonly identity?: SinkIdentity | undefined;
     readonly noteWriter?: NoteWriter | undefined;
+    readonly trustBaggage?: TrustBaggage | undefined;
 }
 
 ### dist/api.d.ts#MAX_BODY_BYTES
@@ -1003,7 +1008,7 @@ export interface SinkIdentity {
 }
 
 ### dist/api.d.ts#annotationApi
-export declare const annotationApi: (store: () => Store, now: () => number, writer?: NoteWriter) => RequestHandler;
+export declare const annotationApi: (store: () => Store, now: () => number, writer?: NoteWriter, trust?: TrustBaggage) => RequestHandler;
 
 ### dist/api.d.ts#annotationRouteOf
 export declare const annotationRouteOf: (method: string, path: string) => {
@@ -1030,7 +1035,7 @@ export declare const eventWindowOf: (url: string | undefined, nowMs: number) => 
 export declare const flameWindowOf: (url: string | undefined, nowMs: number) => FlameWindow;
 
 ### dist/api.d.ts#grafana
-export declare const grafana: (store: () => Store, now: () => number) => RequestHandler;
+export declare const grafana: (store: () => Store, now: () => number, trust?: TrustBaggage) => RequestHandler;
 
 ### dist/api.d.ts#logqlWindowOf
 export declare const logqlWindowOf: (url: string | undefined, nowMs: number) => LogqlWindow;
@@ -1196,6 +1201,7 @@ export interface Options {
     readonly discovery?: DependencyHandle | undefined;
     readonly identity?: SinkIdentity | undefined;
     readonly noteWriter?: NoteWriter | undefined;
+    readonly trustBaggage?: TrustBaggage | undefined;
 }
 
 ### dist/index.d.ts#PROFILES
@@ -2038,6 +2044,22 @@ export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/error
 
 ### dist/routes.d.ts#WRITE_ROUTES
 export declare const WRITE_ROUTES: readonly ["POST /api/trace-shape/retired"];
+
+### dist/served.d.ts#REQUEST_DURATION_METRIC
+export declare const REQUEST_DURATION_METRIC = "http.server.request.duration";
+
+### dist/served.d.ts#TrustBaggage
+export type TrustBaggage = (req: IncomingMessage) => boolean;
+
+### dist/served.d.ts#measured
+export declare const measured: <Reply extends {
+    readonly status: number;
+}>(route: string, req: IncomingMessage, work: () => Promise<Reply>) => Promise<Reply>;
+
+### dist/served.d.ts#served
+export declare const served: <Reply extends {
+    readonly status: number;
+}>(route: string, req: IncomingMessage, work: () => Promise<Reply>, trust?: TrustBaggage) => Promise<Reply>;
 
 ### dist/service-graph.d.ts#MAX_SERVICE_GRAPH_MS
 export declare const MAX_SERVICE_GRAPH_MS: number;
