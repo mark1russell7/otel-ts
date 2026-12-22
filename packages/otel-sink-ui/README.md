@@ -68,6 +68,10 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   shows the values of the fields of `select`. A press on a matched span opens its trace at that span, and the button
   "Traces" goes back to the same results. The view shows the problem of a refused query, and marks its position in the
   query. The route needs an otel-sink later than 0.4.16.
+- the recent queries of each query box: the last 50 LogQL, PromQL and TraceQL queries together, with the newest first. A
+  press on a query runs it again and moves it to the first place. They stay in the local storage of the browser, under the key
+  `otel-sink-ui.query-history`. When the browser refuses its storage, they stay until the page closes. The first query
+  of a link (`logql`, `promql`, `traceql`) is not in the list.
 - the saved view "Shape" of the traces view: the record of the daily checks of the shape of the traces. It comes from
   the route `trace-shape/ratchet` of a sink with the daily check. Each service shows each measure with its newest value, its level,
   its limit and its state: gain, hold, loss or too few runs. A measure of a service that stopped its traces shows as quiet,

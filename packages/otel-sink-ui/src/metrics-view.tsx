@@ -29,7 +29,8 @@ import {
 } from "./metrics.ts";
 import type { SeriesResult, SeriesRow, SinkQuery, TimeRange } from "./model.ts";
 import { PointsList } from "./points-view.tsx";
-import { QueryBox, QueryButtons, SeriesChart, seriesCountText, useQueryBox } from "./query-parts.tsx";
+import { useQueryBox } from "./query-box.tsx";
+import { QueryBox, QueryButtons, SeriesChart, seriesCountText } from "./query-parts.tsx";
 import { colorsOf, useLoad, useWidth } from "./shared.ts";
 import { seriesLink, seriesService } from "./correlations.ts";
 import type { ViewLink } from "./link.ts";
@@ -57,7 +58,7 @@ const NO_METRICS: readonly MetricName[] = [];
 export const MetricsView = ({ query, range, service, theme, reload, first, onRun, onOpen, onTrace }: MetricsProps): ReactNode => {
   const [ref, width] = useWidth();
   const narrow = width > 0 && width < 640;
-  const box = useQueryBox(first, onRun);
+  const box = useQueryBox({ language: "PromQL", first, onRun });
   const names = useLoad(async () => readMetricNames(await query("names", metricNameParams(range, service))), [query, range.fromMs, range.toMs, service, reload], "metric names");
   const load = useLoad(async (): Promise<SeriesResult | null> => {
     if (box.run.text.trim() === "") return null;
@@ -144,7 +145,6 @@ export const MetricsView = ({ query, range, service, theme, reload, first, onRun
       ) : null}
       <QueryBox
         box={box}
-        language="PromQL"
         placeholder="max by (service) (nodejs_eventloop_delay_max)"
         examples={PROMQL_EXAMPLES}
         failed={load.state === "failed" ? load : undefined}
