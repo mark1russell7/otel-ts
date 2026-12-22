@@ -351,9 +351,13 @@ A service level objective (SLO) is data (`Slo`): an `id`, a `service`, an `objec
 - **A fast burn** (`fastBurn`) is a burn rate of 14.4 or more on the 1 h window and on the 5 min window.
 - **A slow burn** (`slowBurn`) is a burn rate of 6 or more on the 6 h window and on the 30 min window.
 
-`sloCrossings(state, budgets, timeMs)` turns the answers of `GET /api/slo` into crossings, one tick at a time. An alert starts when the burn rates of both of its windows are at the threshold or above. It stops when one of them is below the threshold times `1 - hysteresis` (default 0.1), so a burn rate near the threshold gives no train of crossings. The same answer two times gives no second crossing. Each crossing carries its evidence: the query (the SLO and the alert), the direction, the value, the threshold, the burn rate of each window and the objective. A reader with a loop keeps the `state` between ticks, and writes each crossing as one event. The sink does not run this function. Its own loop is an [alert rule](#alert-rules) with the language `slo`.
+`sloCrossings(state, budgets, timeMs)` turns the answers of `GET /api/slo` into crossings, one tick at a time. An alert starts when the burn rates of both of its windows are at the threshold or above. It stops when one of them is below the threshold times `1 - hysteresis` (default 0.1), so a burn rate near the threshold gives no train of crossings. The same answer two times gives no second crossing. Each crossing carries its evidence: the query (the SLO and the alert), the direction, the value, the threshold, the burn rate of each window and the objective.
 
-A service can also report its own share. Give the SLO the field `reported`: the `event` of the reports, the attributes that select them (`where`) and the attribute of the good `share`. The answer then has `reported`: the newest report in the window, and the share that the sink measures for the window that ends at the time of the report. The field `difference` is the absolute difference of the two shares. A large difference shows an error in one of the two calculations, for example a lost flip. The start of that window is older than the window of the budget. Thus keep the flips longer than the window, by the time between two reports.
+A reader with a loop keeps the `state` between ticks, and writes each crossing as one event. The sink does not run this function. Its own loop is an [alert rule](#alert-rules) with the language `slo`.
+
+A service can also report its own share. Give the SLO the field `reported`: the `event` of the reports, the attributes that select them (`where`) and the attribute of the good `share`. The answer then has `reported`: the newest report in the window, and the share that the sink measures for the window that ends at the time of the report. The field `difference` is the absolute difference of the two shares.
+
+A large difference shows an error in one of the two calculations, for example a lost flip. The start of that window is older than the window of the budget. Thus keep the flips longer than the window, by the time between two reports.
 
 ```json
 "reported": {
