@@ -110,7 +110,7 @@ export interface LogSpec {
   readonly body: string;
   readonly trace?: number;
   readonly eventName?: string;
-  readonly attributes?: { readonly [key: string]: string };
+  readonly attributes?: { readonly [key: string]: string | number | boolean };
 }
 
 /** This function gives an export of logs of one service. The default service is `api`. */
@@ -128,7 +128,7 @@ export const logs = (records: readonly LogSpec[], service = "api"): LogsExport =
             ...(record.eventName === undefined ? {} : { eventName: record.eventName }),
             ...(record.attributes === undefined
               ? {}
-              : { attributes: Object.entries(record.attributes).map(([key, value]) => ({ key, value: { stringValue: value } })) }),
+              : { attributes: Object.entries(record.attributes).map(([key, value]) => ({ key, value: anyValueOf(value) })) }),
           })),
         },
       ],

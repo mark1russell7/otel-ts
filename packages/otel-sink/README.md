@@ -160,6 +160,7 @@ An event is a log record with an event name (the field `eventName` of OTLP), for
 
 - **The name.** The parameter `name` is one event name, or a prefix with a last `*`, for example `alerts.uptime.*`. A query without `name` gets 400.
 - **The last value of each key.** With `distinct=<attribute key>`, the result has only the newest event of each event name and each value of that attribute. For example, `GET /api/events?name=alerts.uptime.flip&distinct=alerts.check` gives the last state of each check.
+- **The largest numbers.** With `order=<attribute key>`, the events with the largest numbers of that attribute come first. For example, `GET /api/events?name=lag.*&order=duration_ms&limit=20` gives the 20 longest tasks. Each event has its number in `rank`, and an event with no number at the key is not in the result. An older sink gives no `rank`: there the order is the order of the time.
 - **In the other queries.** The errors and the logs of a trace include the events. Each log record of a result has its `eventName`, or `null`.
 
 ## Events of the charts

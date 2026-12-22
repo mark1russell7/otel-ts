@@ -301,7 +301,8 @@ export const windowOf = (url: string | undefined, nowMs: number): Window => {
 export const eventWindowOf = (url: string | undefined, nowMs: number): EventWindow => {
   const query = new URL(url ?? "/", "http://sink").searchParams;
   const distinct = query.get("distinct");
-  return { ...windowOf(url, nowMs), name: query.get("name") ?? "", ...(distinct === null ? {} : { distinct }) };
+  const order = query.get("order");
+  return { ...windowOf(url, nowMs), name: query.get("name") ?? "", ...(distinct === null ? {} : { distinct }), ...(order === null ? {} : { order }) };
 };
 
 /** This function gives the texts of a list parameter: each value of the key, with a comma between two texts. */
