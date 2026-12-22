@@ -1,6 +1,6 @@
 /**
- * The sample profiles of the demo: the CPU time of a small Node.js service, in the shape of the answer of the route
- * `flame`. The demo has no sink, so it gives one fixed graph for each time range.
+ * The sample profiles of the demo: the CPU time and the allocations of a small Node.js service, in the shape of the
+ * answer of the route `flame`. The demo has no sink, so it gives fixed graphs for each time range.
  */
 import type { SinkParams } from "./model.ts";
 import type { FlameNode } from "./profiles.ts";
@@ -33,14 +33,23 @@ const ROOT = node("(all)", "", 0, [
   node("(idle)", "", 40),
 ]);
 
-/** This function gives the answer of the route `flame` in the demo: the sample graph for the CPU, else an empty graph. */
+/** The allocations of the sample service: the functions of the program, with no idle time and no garbage collector */
+const ALLOCATIONS = node("(all)", "", 0, ROOT.children.filter((child) => !child.name.startsWith("(")));
+
+/** This function gives the sample graph of the type and the unit of a query, or undefined when the demo has no such profile. */
+const graphOf = (params: SinkParams): FlameNode | undefined => {
+  const kind = `${params["type"] ?? "cpu"} ${params["unit"] ?? "nanoseconds"}`;
+  return kind === "cpu nanoseconds" ? ROOT : kind === "alloc_space bytes" ? ALLOCATIONS : undefined;
+};
+
+/** This function gives the answer of the route `flame` in the demo: a sample graph for the CPU or the allocations, else an empty graph. */
 export const sampleFlame = (params: SinkParams): unknown => {
-  const cpu = (params["type"] ?? "cpu") === "cpu" && (params["unit"] ?? "nanoseconds") === "nanoseconds";
+  const graph = graphOf(params);
   return {
     sampleType: params["type"] ?? "cpu",
     sampleUnit: params["unit"] ?? "nanoseconds",
-    profiles: cpu ? 6 : 0,
-    root: cpu ? ROOT : node("(all)", "", 0),
+    profiles: graph === undefined ? 0 : 6,
+    root: graph ?? node("(all)", "", 0),
   };
 };
 
@@ -56,7 +65,8 @@ const has = (node: FlameNode, name: string): boolean => node.name === name || no
  */
 export const sampleFlameSpans = (params: SinkParams, spans: readonly SpanRow[]): unknown => {
   const until = Number(params["until"]);
-  const found = has(ROOT, String(params["name"]));
+  const graph = graphOf(params);
+  const found = graph !== undefined && has(graph, String(params["name"]));
   const starts = found ? Array.from({ length: 6 }, (_, i) => until - (i + 1) * 60_000) : [];
   const rows = spans
     .filter((span) => params["service"] === undefined || span.service === params["service"])

@@ -3,9 +3,10 @@
  * each record of a store of 2,000 records through pages, with no gap and no repeat, and the total of each page.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { LOG_PAGE_SIZE, logParams, queryLogPage, readLogPage, withCursor, type LogRow, type Page, type SinkParams, type SinkQuery, type SinkRoute } from "../src/model.ts";
+import { LOG_PAGE_SIZE, logParams, queryLogPage, queryLogqlPage, readLogPage, withCursor, type LogRow, type Page, type SinkParams, type SinkQuery, type SinkRoute } from "../src/model.ts";
 import { readTracePage, TRACE_LIMIT, traceParams, type TraceRow } from "../src/traces.ts";
-import { logPageWindowOf, tracePageWindowOf } from "../../otel-sink/src/api.ts";
+import { logPageWindowOf, logqlWindowOf, tracePageWindowOf } from "../../otel-sink/src/api.ts";
+import { logql } from "../../otel-sink/src/logql.ts";
 import { logRows, spanRows, type LogsExport, type TracesExport } from "../../otel-sink/src/otlp.ts";
 import { logPage, tracePage } from "../../otel-sink/src/pages.ts";
 import { openStore, type Store } from "../../otel-sink/src/store.ts";
@@ -64,6 +65,7 @@ const sinkQueryOf = (store: Store): SinkQuery => async (route: SinkRoute, params
   const url = `/api/${route}?${new URLSearchParams(Object.entries(params).map(([key, value]) => [key, String(value)])).toString()}`;
   if (route === "logs/page") return JSON.parse(JSON.stringify(logPage(store.db, logPageWindowOf(url, NOW))));
   if (route === "traces/page") return JSON.parse(JSON.stringify(tracePage(store.db, tracePageWindowOf(url, NOW))));
+  if (route === "logql") return JSON.parse(JSON.stringify(logql(store.db, logqlWindowOf(url, NOW), NOW)));
   throw new Error(`no route ${route}`);
 };
 
@@ -99,6 +101,39 @@ describe("the pages of a sink in the views", () => {
     expect(errors.rows.length).toBe(500);
     expect(errors.rows.every((row) => row.service === "web" && row.severity === 17)).toBe(true);
     expect(new Set(errors.totals)).toEqual(new Set([500]));
+  });
+
+  it("gives each of 2,000 log records once through the pages of a LogQL query", async () => {
+    const store = openStore(":memory:");
+    stores.push(store);
+    store.insert({ logs: logRows(logExport()) });
+    const query = sinkQueryOf(store);
+    const { rows, totals } = await allPages((cursor) => queryLogqlPage(query, { range, query: '{service=~".+"}', limit: 300 }, cursor));
+    // 4 records share each time and a page has 300, and the order of two records with the same time is the order of the rows.
+    expect(rows.length).toBe(2000);
+    expect(new Set(rows.map((row) => row.body)).size).toBe(2000);
+    expect(totals).toEqual(Array.from({ length: 7 }, () => 2000));
+
+    const some = await allPages((cursor) => queryLogqlPage(query, { range, query: '{service="web"} |= "web 1"', limit: 50 }, cursor));
+    // "web 1", "web 10" to "web 19" and "web 100" to "web 199"
+    expect(some.rows.length).toBe(111);
+    expect(new Set(some.totals)).toEqual(new Set([111]));
+  });
+
+  it("gives one last page for a metric query, an empty query and a sink with no pages of LogQL", async () => {
+    const store = openStore(":memory:");
+    stores.push(store);
+    store.insert({ logs: logRows(logExport()) });
+    const query = sinkQueryOf(store);
+    const metric = await queryLogqlPage(query, { range, query: 'sum(count_over_time({service="api"}[1h]))' }, undefined);
+    expect([metric.rows, metric.next, metric.result?.kind]).toEqual([[], null, "series"]);
+    expect(await queryLogqlPage(() => Promise.reject(new Error("no read")), { range, query: " " }, undefined)).toEqual({ rows: [], total: 0, next: null, result: null });
+    const old: SinkQuery = async (route, params) => {
+      const { pages: _pages, ...known } = params;
+      return query(route, known);
+    };
+    const page = await queryLogqlPage(old, { range, query: '{service="api"}', limit: 500 }, undefined);
+    expect([page.rows.length, page.total, page.next]).toEqual([500, undefined, null]);
   });
 
   it("gives each of 700 traces once through the pages of the trace search", async () => {

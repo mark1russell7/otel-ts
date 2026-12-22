@@ -198,6 +198,17 @@ redactErrorRecord: dist/error-record.d.ts#redactErrorRecord
 redactText: dist/error-record.d.ts#redactText
 reportError: dist/error-record.d.ts#reportError
 
+## ./error-kind (dist/error-kind.d.ts): names
+
+CommonErrorKind: dist/error-kind.d.ts#CommonErrorKind
+ERROR_KINDS: dist/error-kind.d.ts#ERROR_KINDS
+ErrorAction: dist/error-kind.d.ts#ErrorAction
+ErrorFault: dist/error-kind.d.ts#ErrorFault
+errorKind: dist/error-kind.d.ts#errorKind
+errorType: dist/error-kind.d.ts#errorType
+failSpan: dist/error-kind.d.ts#failSpan
+withErrorKind: dist/error-kind.d.ts#withErrorKind
+
 ## ./error-view (dist/error-view.d.ts): names
 
 ERROR_VIEW_TAG: dist/error-view.d.ts#ERROR_VIEW_TAG
@@ -629,6 +640,45 @@ export interface CpuProfileOptions {
 ### dist/cpu-profile.d.ts#cpuProfileToOtlp
 export declare function cpuProfileToOtlp(profile: CpuProfile, options: CpuProfileOptions): ProfilesExport;
 
+### dist/error-kind.d.ts#CommonErrorKind
+export type CommonErrorKind = keyof typeof ERROR_KINDS;
+
+### dist/error-kind.d.ts#ERROR_KINDS
+export declare const ERROR_KINDS: {
+    readonly aborted: "stop";
+    readonly busy: "retry";
+    readonly timeout: "retry";
+    readonly unavailable: "retry";
+    readonly refused: "stop";
+    readonly invalid: "stop";
+    readonly "not-found": "stop";
+    readonly conflict: "stop";
+    readonly exhausted: "report";
+    readonly corrupt: "report";
+    readonly bug: "report";
+};
+
+### dist/error-kind.d.ts#ErrorAction
+export type ErrorAction = "retry" | "stop" | "report";
+
+### dist/error-kind.d.ts#ErrorFault
+export interface ErrorFault {
+    readonly kind: string;
+    readonly action: ErrorAction;
+}
+
+### dist/error-kind.d.ts#errorKind
+export declare function errorKind(error: unknown): ErrorFault | undefined;
+
+### dist/error-kind.d.ts#errorType
+export declare function errorType(error: unknown): string;
+
+### dist/error-kind.d.ts#failSpan
+export declare function failSpan(span: Span, error: unknown): void;
+
+### dist/error-kind.d.ts#withErrorKind
+export declare function withErrorKind<E extends object>(error: E, fault: CommonErrorKind | ErrorFault): E;
+
 ### dist/error-record.d.ts#ERROR_RECORD_FORMAT
 export declare const ERROR_RECORD_FORMAT = "otel-ts.error/1";
 
@@ -655,6 +705,8 @@ export interface ErrorRecord {
     readonly name: string;
     readonly message: string;
     readonly code?: string;
+    readonly kind?: string;
+    readonly action?: ErrorAction;
     readonly causes: readonly ErrorCause[];
     readonly traceId?: string;
     readonly spanId?: string;

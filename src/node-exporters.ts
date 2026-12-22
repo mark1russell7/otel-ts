@@ -8,7 +8,11 @@
  * the rule for a caller that is not trusted (node-sampler.ts).
  *
  * An OTLP exporter loads only when the variables name its signal and its protocol (`loadPeer`).
+ *
+ * Each batch processor counts the records that it drops or fails to export, with the metrics of the SDK about itself
+ * (`otel.sdk.processor.span.processed` and `otel.sdk.processor.log.processed`, each with `error.type`).
  */
+import { createNoopMeter, metrics, type Counter, type Meter, type MeterProvider } from "@opentelemetry/api";
 import {
   BatchLogRecordProcessor,
   ConsoleLogRecordExporter,
@@ -128,6 +132,28 @@ function otlpLogExporter(protocol: OtlpProtocol): LogRecordExporter {
 }
 
 /**
+ * The meter provider of the batch processors, for the metrics of the SDK about itself. It passes only the counts of lost
+ * records, thus the points of a counter with `error.type`. It finds the global meter provider at the first loss, because
+ * a program makes the processors before it registers that provider. A program with no loss gets no metric from here: with
+ * one, a program that only traces has an export of metrics at its stop, and waits for the retries of that export.
+ */
+const LOSS_METERS: MeterProvider = {
+  getMeter: (scope, version, options) => {
+    const lossCounter = (name: string, counterOptions?: Parameters<Meter["createCounter"]>[1]): Counter => {
+      let counter: Counter | undefined;
+      return {
+        add: (count, attributes) => {
+          if (attributes?.["error.type"] === undefined) return;
+          (counter ??= metrics.getMeter(scope, version, options).createCounter(name, counterOptions)).add(count, attributes);
+        },
+      };
+    };
+    // The no-op meter is one shared object, so this object only inherits from it.
+    return Object.assign(Object.create(createNoopMeter()) as Meter, { createCounter: lossCounter });
+  },
+};
+
+/**
  * The span processors: the context processor (when `contextAttributes` is
  * true), then a processor for `exporter`, or for each exporter of the
  * variables. No exporter gives no processor.
@@ -135,11 +161,11 @@ function otlpLogExporter(protocol: OtlpProtocol): LogRecordExporter {
  */
 export function nodeSpanProcessors(env: Env, exporter?: SpanExporter, contextAttributes = true): SpanProcessor[] {
   const exporting: SpanProcessor[] = exporter
-    ? [new BatchSpanProcessor({ exporter })]
+    ? [new BatchSpanProcessor({ exporter, selfObsMeterProvider: LOSS_METERS })]
     : exporterNames("traces", env).map((name) =>
         name === "console"
           ? new SimpleSpanProcessor({ exporter: new ConsoleSpanExporter() })
-          : new BatchSpanProcessor({ exporter: otlpTraceExporter(otlpProtocol("traces", env)) }),
+          : new BatchSpanProcessor({ exporter: otlpTraceExporter(otlpProtocol("traces", env)), selfObsMeterProvider: LOSS_METERS }),
       );
   if (exporting.length === 0) return [];
   return contextAttributes ? [createContextSpanProcessor(), ...exporting] : exporting;
@@ -153,11 +179,11 @@ export function nodeSpanProcessors(env: Env, exporter?: SpanExporter, contextAtt
  */
 export function nodeLogRecordProcessors(env: Env, exporter?: LogRecordExporter, contextAttributes = true): LogRecordProcessor[] {
   const exporting: LogRecordProcessor[] = exporter
-    ? [new BatchLogRecordProcessor({ exporter })]
+    ? [new BatchLogRecordProcessor({ exporter, selfObsMeterProvider: LOSS_METERS })]
     : exporterNames("logs", env).map((name) =>
         name === "console"
           ? new SimpleLogRecordProcessor({ exporter: new ConsoleLogRecordExporter() })
-          : new BatchLogRecordProcessor({ exporter: otlpLogExporter(otlpProtocol("logs", env)) }),
+          : new BatchLogRecordProcessor({ exporter: otlpLogExporter(otlpProtocol("logs", env)), selfObsMeterProvider: LOSS_METERS }),
       );
   if (exporting.length === 0) return [];
   return contextAttributes ? [createContextLogRecordProcessor(), ...exporting] : exporting;

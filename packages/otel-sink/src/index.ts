@@ -5,8 +5,11 @@ import { diagnostics } from "@mark1russell7/otel-ts/log";
 import { context, SpanStatusCode, trace, type Context } from "@opentelemetry/api";
 import { alertEngine, type AlertEngine, type AlertEngineOptions, type AlertingConfig, type AlertNotification, type DeliveryContext } from "./alerting.ts";
 import { attachApi, type NoteWriter, type SinkIdentity } from "./api.ts";
+import { type CoverageCheck, coverageCheck } from "./coverage-check.ts";
+import { coverageGateProblems, type CoverageGateConfig } from "./coverage-floor.ts";
 import { DEFAULT_RETENTION, type RetentionRules } from "./retention.ts";
 import { type ShapeCheck, type ShapeCheckOptions, shapeCheck } from "./shape-check.ts";
+import type { TrustBaggage } from "./served.ts";
 import { sloProblems, type Slo } from "./slo.ts";
 import { openStore, type Store } from "./store.ts";
 
@@ -14,6 +17,10 @@ export { annotationApi, annotationRouteOf, annotationWindowOf, attachApi, covera
 export * from "./annotations.ts";
 export * from "./alerting.ts";
 export * from "./coverage.ts";
+export * from "./coverage-floor.ts";
+export * from "./cardinality.ts";
+export * from "./coverage-check.ts";
+export * from "./export-lag.ts";
 export * from "./metrics.ts";
 // The names one by one: `resourceOf` and `scopeOf` of the module are for the converter of profiles only.
 export {
@@ -60,6 +67,7 @@ export * from "./traceql.ts";
 export * from "./retention.ts";
 export * from "./slo.ts";
 export * from "./slo-crossing.ts";
+export * from "./served.ts";
 export * from "./shape.ts";
 export * from "./service-graph.ts";
 export * from "./shape-ratchet.ts";
@@ -182,6 +190,14 @@ export interface Options {
   readonly onShapeCheck?: ((check: ShapeCheck) => void) | undefined;
   /** This function gets each failure of a check of the shape. The default does nothing: the next check tries again after its backoff. */
   readonly onShapeCheckError?: ((error: unknown, failures: number) => void) | undefined;
+  /** These floors of the coverage of the context keys and these budgets of the series give the worker of the check and the answer of `GET /api/coverage/floors`. The default is no floor and no worker. */
+  readonly coverage?: CoverageGateConfig | undefined;
+  /** This time is the sleep of the worker of the check of the coverage between two checks, in seconds. The default is 3600. */
+  readonly coverageCheckEverySeconds?: number | undefined;
+  /** This function gets each check of the coverage, with its breaks. The default does nothing. */
+  readonly onCoverageCheck?: ((check: CoverageCheck) => void) | undefined;
+  /** This function gets each failure of a check of the coverage. The default does nothing: the next check tries again after its backoff. */
+  readonly onCoverageCheckError?: ((error: unknown, failures: number) => void) | undefined;
   /**
    * This handle writes and removes the discovery file (`discoveryHandle`). It is the first dependency: it connects before
    * the store opens, and it closes after the store closes. The default is no discovery file.
@@ -191,6 +207,11 @@ export interface Options {
   readonly identity?: SinkIdentity | undefined;
   /** This hook gives the principal of a write of a note. With no hook, the sink refuses each write of a note with 403. */
   readonly noteWriter?: NoteWriter | undefined;
+  /**
+   * This function tells if the baggage of a request is trusted, for example after a token check. The default trusts no
+   * request: the span of a request joins the trace of its caller, and the sink drops the baggage.
+   */
+  readonly trustBaggage?: TrustBaggage | undefined;
 }
 
 /**
@@ -202,6 +223,9 @@ export const declare = (options: Options): ServiceBuilder => {
   const now = options.now ?? Date.now;
   const problems = sloProblems(options.slos ?? [], options.rules ?? DEFAULT_RETENTION);
   if (problems.length > 0) throw new RangeError(`the SLOs have problems: ${problems.join("; ")}`);
+  const gate = options.coverage;
+  const gateProblems = gate === undefined ? [] : coverageGateProblems(gate);
+  if (gateProblems.length > 0) throw new RangeError(`the gate of the coverage has problems: ${gateProblems.join("; ")}`);
   let opened: Store | undefined;
   const store = (): Store => {
     if (opened === undefined) throw new Error("the store is not open");
@@ -251,6 +275,30 @@ export const declare = (options: Options): ServiceBuilder => {
       onError: options.onShapeCheckError,
     },
   );
+  // The floors of the coverage, on a loop. The newest check stays in memory for the API and for the metrics. A throw is a
+  // failure, and the loop waits its backoff: the age of the newest check then grows.
+  let lastCoverage: CoverageCheck | null = null;
+  const coverageLoop =
+    gate === undefined
+      ? undefined
+      : workerLoop(
+          {
+            worker_sleep: s(options.coverageCheckEverySeconds ?? 3600),
+            unit_processing_time: s(3),
+            retry_base: s(60),
+            retry_cap: s(3600),
+            close_bound: s(0.5),
+            concurrency: count(1),
+          },
+          {
+            iteration: () => {
+              lastCoverage = coverageCheck(store().db, now(), gate);
+              options.onCoverageCheck?.(lastCoverage);
+              return undefined;
+            },
+            onError: options.onCoverageCheckError,
+          },
+        );
   // The alert rules, on a loop. Each iteration evaluates each rule once, writes each change of a state and each notice to
   // the store as events, and gives each notice to `onNotification`. A throw is a failure, and the loop waits its backoff.
   const alerts: AlertEngine | undefined =
@@ -314,10 +362,21 @@ export const declare = (options: Options): ServiceBuilder => {
       },
     },
   );
-  const withApi = attachApi(svc, { port: options.port, store, now, slos: options.slos, alerts, identity: options.identity, noteWriter: options.noteWriter });
+  const withApi = attachApi(svc, {
+    port: options.port,
+    store,
+    now,
+    slos: options.slos,
+    alerts,
+    coverage: gate === undefined ? undefined : () => ({ ...gate, last: lastCoverage }),
+    identity: options.identity,
+    noteWriter: options.noteWriter,
+    trustBaggage: options.trustBaggage,
+  });
   const withAlerts = alerting === undefined ? withApi : withApi.worker("alerting", alerting.knobs, alerting);
+  const withCoverage = coverageLoop === undefined ? withAlerts : withAlerts.worker("coverage-check", coverageLoop.knobs, coverageLoop);
   return (
-    withAlerts
+    withCoverage
       .worker("retention", retention.knobs, retention)
       .worker("shape-check", shape.knobs, shape)
       // The probes have a port of their own. Thus they answer through the whole shutdown.

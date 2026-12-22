@@ -33,7 +33,7 @@ export const CORRELATIONS: readonly Correlation[] = [
   { from: "traces", to: "logs", key: "trace id", state: "works", note: "the Logs button of a trace, and the Logs button of a span: its service, its trace id and its time" },
   { from: "traces", to: "metrics", key: "service and time", state: "works", note: "the Metrics button of a span: the metrics of its service at its time" },
   { from: "metrics", to: "traces", key: "service and time", state: "works", note: "the Traces button of a series: the traces of its service near its largest value" },
-  { from: "metrics", to: "traces", key: "exemplar", state: "missing", note: "missing: the PromQL answer of the sink has no exemplars" },
+  { from: "metrics", to: "traces", key: "exemplar", state: "works", note: "a click on a mark of a chart: the trace and the span of the exemplar" },
   { from: "traces", to: "profiles", key: "service and time", state: "works", note: "the Profiles button of a span: the profiles of its service at its time" },
   { from: "traces", to: "profiles", key: "span id on sample", state: "missing", note: NO_SPAN_ON_SAMPLE },
   { from: "profiles", to: "traces", key: "service and time", state: "works", note: BY_TABS },
