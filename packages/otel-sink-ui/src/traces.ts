@@ -3,6 +3,7 @@
  * It also has the decoders of the answers of the routes `traces` and `trace` of otel-sink.
  */
 import { arrayOf, numberOf, readArray, readText, recordOf, textOf } from "@mark1russell7/optional/read";
+import { formatOnScale, quantity, type Scale } from "@mark1russell7/quantity";
 import type { LogRow, Page, Resource, Scope, SinkParams, SinkQuery, TimeRange } from "./model.ts";
 import { queryPage, readLogs, readPage, readResource, readScope } from "./model.ts";
 
@@ -334,10 +335,18 @@ export const waterfall = (spans: readonly SpanRow[]): Waterfall => {
 /** This function gives a short form of the id of a trace or a span: its first 8 digits and an ellipsis. A short id stays. */
 export const shortId = (id: string): string => (id.length > 10 ? `${id.slice(0, 8)}…` : id);
 
-/** This function gives the text of a duration: microseconds under 1 ms, milliseconds under 1 s, else seconds. */
-export const durationText = (ms: number): string => {
-  if (!Number.isFinite(ms) || ms < 0) return "?";
-  if (ms < 1) return `${Math.round(ms * 1000)} µs`;
-  if (ms < 1000) return `${Number(ms.toFixed(ms < 10 ? 2 : 1))} ms`;
-  return `${Number((ms / 1000).toFixed(2))} s`;
+/** The scale of the duration of a span: whole microseconds, milliseconds with 3 digits, then seconds */
+const SPAN_SCALE: Scale = {
+  steps: [
+    { unit: "us", digits: 0 },
+    { unit: "ms", digits: 2, significant: 3 },
+    { unit: "s", digits: 2 },
+  ],
 };
+
+/**
+ * This function gives the text of a duration: microseconds under 1 ms, milliseconds under 1 s, else seconds. The text
+ * comes from `formatOnScale` of `@mark1russell7/quantity`, so 999.96 ms gives `1 s` and not `1000 ms`.
+ */
+export const durationText = (ms: number): string =>
+  Number.isFinite(ms) && ms >= 0 ? formatOnScale(quantity(ms, "ms"), SPAN_SCALE) : "?";
