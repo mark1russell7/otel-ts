@@ -6,6 +6,7 @@
  */
 import { linkSearch, readLink, withLink, type ViewLink } from "./link.ts";
 import { attributeEntries, RANGE_PRESETS, resourceEntries, type LogRow, type SavedView, type TabId, type TimeRange } from "./model.ts";
+import type { ProfileKindId } from "./profiles.ts";
 import type { SpanRow } from "./traces.ts";
 
 /** The view of the page that an internal link opens. Each text is a template, for example `{trace_id="${__value.raw}"}`. */
@@ -26,6 +27,8 @@ export interface ExploreTemplate {
   readonly trace?: string | undefined;
   /** The span of that trace whose details open: 16 hexadecimal digits after the fill */
   readonly span?: string | undefined;
+  /** The kind of profile of the profiles view. It is not a template. The default is the CPU. */
+  readonly profile?: ProfileKindId | undefined;
 }
 
 /** A link of the page. It has a `url`, or an `explore` view, or both. With both, the internal link wins. */
@@ -223,6 +226,7 @@ export const exploreView = (explore: ExploreTemplate, scope: LinkScope): ViewLin
     traceql: fill(explore.traceql),
     trace: fill(explore.trace),
     span: fill(explore.span),
+    profile: explore.profile,
   };
   return readLink(linkSearch(fields));
 };

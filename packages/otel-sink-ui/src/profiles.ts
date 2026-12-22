@@ -63,6 +63,15 @@ export const PROFILE_KINDS: readonly [ProfileKind, ...ProfileKind[]] = [
   { id: "inuse", label: "Heap in use", type: "inuse_space", unit: "bytes", description: "The bytes that each function allocated and that are alive at the end of the profile" },
 ];
 
+/** The id of a kind of profile. A link of the page and the option `profile` of a flame graph panel hold it. */
+export type ProfileKindId = ProfileKind["id"];
+
+/** The ids of the kinds of profiles, in the order of `PROFILE_KINDS` */
+export const PROFILE_KIND_IDS: readonly ProfileKindId[] = PROFILE_KINDS.map(({ id }) => id);
+
+/** This function gives the kind of profile of an id. An id that is not known, and no id, give the CPU. */
+export const profileKindOf = (id: unknown): ProfileKind => PROFILE_KINDS.find((kind) => kind.id === id) ?? PROFILE_KINDS[0];
+
 /** The deepest stack that the decoder reads. A deeper node is not read, so a bad answer cannot exhaust the stack. */
 export const MAX_FLAME_DEPTH = 1024;
 

@@ -192,6 +192,10 @@ describe("the request of a panel", () => {
       params: { since: 1_000_000, until: 4_600_000, limit: 20, service: "api", minMs: 500, status: 2 },
     });
     expect(panelRequest(panel("flamegraph"), RANGE, {})?.route).toBe("flame");
+    // The option `profile` selects the kind. An unknown kind gives the CPU.
+    for (const [profile, type, unit] of [[undefined, "cpu", "nanoseconds"], ["cpu", "cpu", "nanoseconds"], ["alloc", "alloc_space", "bytes"], ["inuse", "inuse_space", "bytes"], ["nope", "cpu", "nanoseconds"]] as const) {
+      expect(panelRequest(panel("flamegraph", undefined, profile === undefined ? {} : { profile }), RANGE, { service: "api" })?.params).toMatchObject({ service: "api", type, unit });
+    }
     expect(panelRequest(panel("text"), RANGE, {})).toBeUndefined();
     expect(panelRequest(panel("timeseries", { lang: "promql", text: "  " }), RANGE, {})).toBeUndefined();
   });

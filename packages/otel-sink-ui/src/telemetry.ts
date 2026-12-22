@@ -60,6 +60,9 @@ export type LinkFrom = "log" | "span" | "list" | "exemplar" | "profile";
 /** The tab of the views that a user action opens */
 export const ATTR_TAB = "otel_sink_ui.tab";
 
+/** The kind of profile that a person chose: `cpu`, `alloc` or `inuse` */
+export const ATTR_PROFILE_KIND = "otel_sink_ui.profile.kind";
+
 /** The bucket boundaries of the duration histogram, in seconds, from the advice of the database conventions */
 const DURATION_BUCKETS = [0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 5, 10];
 

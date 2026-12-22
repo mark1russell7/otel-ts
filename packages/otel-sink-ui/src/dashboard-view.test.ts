@@ -118,6 +118,27 @@ describe("the sample dashboard", () => {
   });
 });
 
+describe("a flame graph panel of the heap", () => {
+  it("asks for the allocations, and writes the bytes with their unit", async () => {
+    const asked: SinkParams[] = [];
+    const sample = sampleQuery(NOW);
+    const query: DashboardQuery = (route, params) => {
+      asked.push(params);
+      return sample(route, params);
+    };
+    const dashboard: Dashboard = { title: "T", refreshMs: 0, variables: {}, panels: [{ id: "p", type: "flamegraph", title: "Heap", gridPos: { x: 0, y: 0, w: 12, h: 8 }, options: { profile: "alloc" } }] };
+    const remove = render({ query, dashboard, now: () => NOW });
+    try {
+      const frame = await until(() => document.querySelector("[data-frame]"), "the flame graph");
+      expect(asked[0]).toMatchObject({ type: "alloc_space", unit: "bytes" });
+      expect(frame.closest("svg")?.getAttribute("aria-label")).toMatch(/^Flame graph of \d+ profiles, [\d.]+ MiB of alloc_space$/);
+      expect(frame.closest("svg")?.outerHTML).toMatch(/: [\d.]+ MiB \(100 %\), self /);
+    } finally {
+      remove();
+    }
+  });
+});
+
 describe("a failed read", () => {
   it("shows the record of the failure with the trace of the call, and gives it to the page", async () => {
     const traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";

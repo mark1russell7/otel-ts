@@ -4,6 +4,7 @@
  */
 import { isRecord } from "@mark1russell7/optional/read";
 import { RANGE_PRESETS, TAB_IDS, type SavedView, type TabId } from "../model.ts";
+import { PROFILE_KIND_IDS, type ProfileKindId } from "../profiles.ts";
 
 /** The props that each view takes. A prop that a view does not list is not a prop of that view. */
 export interface SinkCommonProps {
@@ -43,8 +44,11 @@ export interface SinkMetricsProps extends SinkCommonProps {
   readonly promql?: string | undefined;
 }
 
-/** The props of the profiles view. It has the common props only. */
-export interface SinkProfilesProps extends SinkCommonProps {}
+/** The props of the profiles view. */
+export interface SinkProfilesProps extends SinkCommonProps {
+  /** The kind of profile that the view opens first: `cpu`, `alloc` or `inuse`. The default is the CPU. */
+  readonly profile?: ProfileKindId | undefined;
+}
 
 /** The props of the alerts view. An alert rule is not of one service, so it has no prop `service`. */
 export interface SinkAlertsProps extends Omit<SinkCommonProps, "service"> {}
@@ -63,7 +67,7 @@ export const SINK_PROP_NAMES: { readonly [V in TabId]: readonly (keyof SinkProps
   logs: ["label", "service", "range", "from", "to", "logql"],
   traces: ["label", "service", "range", "from", "to", "traceql", "saved", "trace", "span"],
   metrics: ["label", "service", "range", "from", "to", "promql"],
-  profiles: ["label", "service", "range", "from", "to"],
+  profiles: ["label", "service", "range", "from", "to", "profile"],
   alerts: ["label", "range", "from", "to"],
 };
 
@@ -79,6 +83,7 @@ export interface SinkStart {
   readonly saved?: SavedView;
   readonly trace?: string;
   readonly span?: string;
+  readonly profile?: ProfileKindId;
 }
 
 /** A prop that the view cannot use: its name and the reason in words. */
@@ -153,6 +158,11 @@ const readStart = (view: TabId, props: unknown): { readonly start: SinkStart; re
       if (SAVED.includes(saved as SavedView)) start.saved = saved as SavedView;
       else problems.push({ prop: "saved", reason: `expected one of ${SAVED.join(", ")}` });
     }
+  }
+  if (view === "profiles" && props["profile"] !== undefined) {
+    const kind = PROFILE_KIND_IDS.find((one) => one === props["profile"]);
+    if (kind !== undefined) start.profile = kind;
+    else problems.push({ prop: "profile", reason: `expected one of ${PROFILE_KIND_IDS.join(", ")}` });
   }
   if (view !== "alerts") text("service");
   const range = props["range"];

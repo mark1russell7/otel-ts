@@ -844,6 +844,7 @@ export interface SinkMetricsProps extends SinkCommonProps {
 
 ### dist/catalog/props.d.ts#SinkProfilesProps
 export interface SinkProfilesProps extends SinkCommonProps {
+    readonly profile?: ProfileKindId | undefined;
 }
 
 ### dist/catalog/props.d.ts#SinkPropProblem
@@ -873,6 +874,7 @@ export interface SinkStart {
     readonly saved?: SavedView;
     readonly trace?: string;
     readonly span?: string;
+    readonly profile?: ProfileKindId;
 }
 
 ### dist/catalog/props.d.ts#SinkTracesProps
@@ -1301,7 +1303,7 @@ export declare const SINK_PROFILES_RECORD: {
     readonly kind: "chart";
     readonly places: readonly ["page"];
     readonly title: "Profiles";
-    readonly hint: "The flame graph of the CPU profiles of one service in a time range. The width of a function is its total time.";
+    readonly hint: "The flame graph of one service in a time range: the CPU, the allocations or the heap in use. The width of a function is its total value.";
     readonly icon: readonly ["M4 19h16", "M5 15h14", "M8 11h8", "M10 7h4"];
     readonly layer: "telemetry";
     readonly order: 330;
@@ -1334,6 +1336,10 @@ export declare const SINK_PROFILES_RECORD: {
                 readonly type: "integer";
                 readonly minimum: 0;
                 readonly description: "The end of an absolute range, in milliseconds since the epoch. It needs `from`.";
+            };
+            readonly profile: {
+                readonly enum: readonly ["cpu", "alloc", "inuse"];
+                readonly description: "The kind of profile that the view opens first: `cpu` for the time on the processor, `alloc` for the allocated bytes, or `inuse` for the bytes alive. The default is cpu.";
             };
         };
         readonly dependentRequired: {
@@ -1376,7 +1382,7 @@ export declare const SINK_PROFILES_RECORD: {
         readonly words: readonly ["profile", "profiles", "flame", "flamegraph", "hot"];
         readonly weight: 3;
     }, {
-        readonly words: readonly ["cpu", "function", "functions", "stack", "sample"];
+        readonly words: readonly ["cpu", "heap", "allocation", "allocations", "function", "functions", "stack", "sample"];
         readonly weight: 2;
     }];
     readonly preview: {
@@ -1394,8 +1400,18 @@ export declare const SINK_PROFILES_RECORD: {
                 readonly service: "api";
                 readonly range: "24h";
             };
+        }, {
+            readonly props: {
+                readonly service: "api";
+                readonly profile: "alloc";
+            };
         }];
         readonly misfit: readonly [{
+            readonly props: {
+                readonly profile: "goroutine";
+            };
+            readonly field: "/props/profile";
+        }, {
             readonly props: {
                 readonly range: "forever";
             };
@@ -2580,6 +2596,7 @@ export interface ExploreTemplate {
     readonly saved?: SavedView | undefined;
     readonly trace?: string | undefined;
     readonly span?: string | undefined;
+    readonly profile?: ProfileKindId | undefined;
 }
 
 ### dist/data-links.d.ts#FillMode
@@ -3011,6 +3028,7 @@ export interface ViewLink {
     readonly traceql?: string | undefined;
     readonly trace?: string | undefined;
     readonly span?: string | undefined;
+    readonly profile?: ProfileKindId | undefined;
     readonly split?: PaneLink | undefined;
 }
 
@@ -3440,6 +3458,7 @@ export interface MountOptions {
     readonly logql?: string | undefined;
     readonly promql?: string | undefined;
     readonly traceql?: string | undefined;
+    readonly profile?: ProfileKindId | undefined;
     readonly service?: string | undefined;
     readonly range?: string | undefined;
     readonly refresh?: string | undefined;

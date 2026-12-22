@@ -38,7 +38,8 @@ import { DEFAULT_LOG_OPTIONS, logEntries, type LogEntry, type LogOptions } from 
 import { LogOptionsBar } from "./log-options-bar.tsx";
 import { Inspector } from "./inspector-view.tsx";
 import { queryLog } from "./inspector.ts";
-import { ATTR_TAB, openTraceAction, tracedQuery, userAction } from "./telemetry.ts";
+import { ATTR_PROFILE_KIND, ATTR_TAB, openTraceAction, tracedQuery, userAction } from "./telemetry.ts";
+import type { ProfileKindId } from "./profiles.ts";
 import { ProfilesView } from "./profiles-view.tsx";
 import { AlertsView } from "./alerts-view.tsx";
 import { MetricsView } from "./metrics-view.tsx";
@@ -84,6 +85,8 @@ export interface AppProps {
   readonly promql?: string | undefined;
   /** The TraceQL query that the traces view runs first. When it is given, the traces view opens the saved view "TraceQL", unless `saved` names another one. */
   readonly traceql?: string | undefined;
+  /** The kind of profile that the profiles view opens first: `cpu`, `alloc` or `inuse`. When it is given and no other option selects a tab, the page opens the profiles. The default is the CPU. */
+  readonly profile?: ProfileKindId | undefined;
   /** The first service filter. The default is all services. */
   readonly service?: string | undefined;
   /** The id of the first time range preset, for example `6h`. Or the id of a calendar range: `today`, `yesterday`, `day-before`, `week` or `last-week`. The default is `1h`. */
@@ -553,6 +556,7 @@ const paneOfView = (pane: PaneState, view: ViewLink): Partial<Omit<PaneState, "i
     service: view.service ?? "",
     ...(tab === "logs" ? { logql: view.logql } : {}),
     ...(tab === "metrics" ? { promql: view.promql } : {}),
+    ...(tab === "profiles" ? { profile: view.profile ?? "cpu" } : {}),
     ...(tab === "traces" ? { traceql: view.traceql, saved: firstSaved({ saved: view.saved, traceql: view.traceql }), trace: view.trace, span: view.trace === undefined ? undefined : view.span } : {}),
   };
 };
@@ -608,6 +612,13 @@ const Pane = ({ pane, query, range, theme, reload, now, fixed, setPanes, links, 
   const onLogql = useCallback((logql: string | undefined) => change({ logql }), [change]);
   const onPromql = useCallback((promql: string) => change({ promql }), [change]);
   const onTraceql = useCallback((traceql: string) => change({ traceql }), [change]);
+  const onProfile = useCallback(
+    (profile: ProfileKindId) => {
+      userAction("change profile kind", { [ATTR_PROFILE_KIND]: profile });
+      change({ profile });
+    },
+    [change],
+  );
   const onSaved = useCallback((saved: SavedView) => change({ saved }), [change]);
   // A link of a log record or of a span changes the open trace and the span whose details open first.
   const showTrace = useCallback(
@@ -700,7 +711,7 @@ const Pane = ({ pane, query, range, theme, reload, now, fixed, setPanes, links, 
         />
       ) : null}
       {tab === "metrics" ? <MetricsView key={jump} query={query} range={range} service={service} theme={theme} reload={reload} first={pane.promql} onRun={onPromql} onOpen={paneLinks.open} onTrace={openExemplar} /> : null}
-      {tab === "profiles" ? <ProfilesView query={query} range={range} service={service} theme={theme} reload={reload} onTrace={openProfileSpan} /> : null}
+      {tab === "profiles" ? <ProfilesView query={query} range={range} service={service} theme={theme} reload={reload} kind={pane.profile} onKind={onProfile} onTrace={openProfileSpan} /> : null}
       {tab === "alerts" ? <AlertsView query={query} range={range} theme={theme} reload={reload} now={now} /> : null}
     </ChartEventsContext.Provider>
     </LinksContext.Provider>

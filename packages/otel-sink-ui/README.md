@@ -92,7 +92,8 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   come from the route `points`. A point opens its details: its value, its buckets when it is a histogram, its scope, its
   attributes and its resource.
 - the profiles view: the flame graph of the profiles of the time range and the service, from the route `flame`. A switch
-  selects the kind: CPU, Allocations (`alloc_space`) or Heap in use (`inuse_space`), with bytes as `1.50 MiB`. The
+  selects the kind: CPU, Allocations (`alloc_space`) or Heap in use (`inuse_space`), with bytes as `1.50 MiB`. The link
+  of the page keeps the kind. The
   root is at the top, and the width of each function is in proportion to its total. A click, Enter or Space on a
   function fills the width with it, and "Show all" goes back. The tooltip shows its file and its total and self values.
   Below the graph, the view lists the spans that ran during the profiles of that function, from the route
@@ -229,7 +230,8 @@ shows the views on sample data: `?mode=light`, `?tab=traces` and `?now=<ms>` cha
 trace, and `?span=<span id>` opens the details of one of its spans. `?logql=<query>` sends one LogQL query from the logs
 view. `?promql=<query>` opens the metrics view and sends one PromQL query. `?saved=shape` opens the saved view "Shape"
 of the traces, `?saved=service-graph` opens the saved view "Service graph", and `?saved=traceql` opens the saved view "TraceQL". `?traceql=<query>` opens the saved view "TraceQL" and
-sends one TraceQL query. The options `trace`, `span`, `logql`, `promql`, `traceql` and `saved` of `mount` do the same.
+sends one TraceQL query. `?profile=alloc` opens the profiles view with the allocations, and `?profile=inuse` with the heap
+in use. The options `trace`, `span`, `logql`, `promql`, `traceql`, `saved` and `profile` of `mount` do the same.
 With `promql` and no `tab`, the page opens the Metrics tab. With `saved` or `traceql` and no `tab`, the page opens the
 Traces tab.
 
@@ -264,8 +266,9 @@ The panel types have the ids of the panel types of Grafana:
   BarGauge and `table` with Table.
 - @grafana/ui has no component for `gauge`, `piechart`, `state-timeline`, `status-history`, `heatmap`, `histogram`,
   `xychart` and `nodeGraph`. These types draw SVG with the colors of the Grafana theme.
-- `logs` shows the records of a LogQL log query, `traces` the traces of a search, and `flamegraph` the CPU profiles of
-  the time range. `text` shows a small part of Markdown as text, never as HTML. A link goes only to an `http`, `https`,
+- `logs` shows the records of a LogQL log query, `traces` the traces of a search, and `flamegraph` the profiles of
+  the time range. Its option `profile` selects the kind: `cpu` (the default), `alloc` or `inuse`. In a Grafana file the
+  kind is the profile type of the query. `text` shows a small part of Markdown as text, never as HTML. A link goes only to an `http`, `https`,
   `/` or `#` address.
 
 The root entry has the catalog of the panel types (`PANEL_TYPES`). Each record has a name, the data that it reads, the
@@ -484,7 +487,7 @@ mounted.destroy();
 | `sink.logs` | `label`, `service`, `range`, `from` and `to`, `logql` |
 | `sink.traces` | `label`, `service`, `range`, `from` and `to`, `traceql`, `saved`, `trace`, `span` |
 | `sink.metrics` | `label`, `service`, `range`, `from` and `to`, `promql` |
-| `sink.profiles` | `label`, `service`, `range`, `from` and `to` |
+| `sink.profiles` | `label`, `service`, `range`, `from` and `to`, `profile` |
 | `sink.alerts` | `label`, `range`, `from` and `to` |
 
 - The props: `range` is a preset (`5m` to `30d`). `from` and `to` are an absolute range in milliseconds, and each needs the

@@ -56,7 +56,8 @@ import {
   type ValueState,
 } from "./panel-data.ts";
 import type { Level } from "./panel-types.ts";
-import { flameLayout, flameValueText, frameHue, shareText } from "./profiles.ts";
+import { flameLayout, frameHue, shareText } from "./profiles.ts";
+import { profileValueText } from "./units.ts";
 import { colorOf, seriesFrames } from "./query-parts.tsx";
 import { colorsOf, useTimeText } from "./shared.ts";
 import { durationText, type TraceRow } from "./traces.ts";
@@ -848,13 +849,13 @@ const FlamePanel = ({ answer, theme, width }: { readonly answer: Extract<PanelAn
   const depth = Math.max(0, ...rects.map((r) => r.depth)) + 1;
   const dark = theme.isDark;
   return (
-    <svg role="img" aria-label={`Flame graph of ${graph.profiles} profiles`} width={width} height={depth * row}>
+    <svg role="img" aria-label={`Flame graph of ${graph.profiles} profiles, ${profileValueText(graph.root.total, graph.sampleUnit)} of ${graph.sampleType || "values"}`} width={width} height={depth * row}>
       {rects.map((rect) => {
         const w = rect.width * width;
         return (
           <g key={rect.path.join(".")} data-frame={rect.node.name}>
             <rect x={rect.x * width} y={rect.depth * row} width={Math.max(1, w - 1)} height={row - 1} fill={`hsl(${frameHue(rect.node.name)} ${dark ? "60%" : "80%"} ${dark ? "40%" : "62%"})`}>
-              <title>{`${rect.node.name}: ${flameValueText(rect.node.total, graph.sampleUnit)} (${shareText(rect.node.total, graph.root.total)}), self ${flameValueText(rect.node.self, graph.sampleUnit)}`}</title>
+              <title>{`${rect.node.name}: ${profileValueText(rect.node.total, graph.sampleUnit)} (${shareText(rect.node.total, graph.root.total)}), self ${profileValueText(rect.node.self, graph.sampleUnit)}`}</title>
             </rect>
             {w > 40 ? (
               <text x={rect.x * width + 3} y={rect.depth * row + row / 2} dominantBaseline="middle" fontSize={11} fill={dark ? "#fff" : "#111"} pointerEvents="none">

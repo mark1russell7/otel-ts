@@ -4,6 +4,8 @@
  * records in a picker, and a catalog of components can point at them. The catalog has no React.
  */
 
+import { PROFILE_KIND_IDS } from "./profiles.ts";
+
 /** The JSON Schema of a value, as plain data */
 export type JsonSchema = Readonly<Record<string, unknown>>;
 
@@ -238,10 +240,10 @@ export const PANEL_TYPES: readonly PanelType[] = [
   {
     id: "flamegraph",
     name: "Flame graph",
-    hint: "The CPU profiles of the time range, as a flame graph",
+    hint: "The profiles of the time range, as a flame graph: the CPU, the allocations or the heap in use",
     data: "flame",
-    options: optionsSchema({}),
-    defaults: {},
+    options: optionsSchema({ profile: { enum: PROFILE_KIND_IDS, description: "The kind of profile: cpu for the time on the processor, alloc for the allocated bytes, or inuse for the bytes alive at the end of a profile" } }),
+    defaults: { profile: "cpu" },
   },
   {
     id: "text",

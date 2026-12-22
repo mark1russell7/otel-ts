@@ -12,7 +12,7 @@ import { promqlParams, readPromql } from "./metrics.ts";
 import { logqlParams, positionOf, problemOf, readLogql, type LogRow, type SeriesResult, type SinkParams, type SinkRoute, type TimeRange } from "./model.ts";
 import { isPanelType, optionNames, panelType, type PanelTypeId } from "./panel-types.ts";
 import type { QueryLang } from "./panel-query.ts";
-import { flameParams, readFlame, type FlameGraph } from "./profiles.ts";
+import { flameParams, profileKindOf, readFlame, type FlameGraph } from "./profiles.ts";
 import { readTraceql, traceqlParams } from "./traceql.ts";
 import { readTraces, traceParams, type TraceRow } from "./traces.ts";
 import { framesToSeries, readTransformations, seriesToFrames, transformFrames, type PanelFrame, type Transformation } from "./transformations.ts";
@@ -409,7 +409,7 @@ export const panelRequest = (panel: DashboardPanel, range: TimeRange, values: Fi
       }),
     };
   }
-  if (data === "flame") return { route: "flame", params: flameParams(range, service) };
+  if (data === "flame") return { route: "flame", params: flameParams(range, service, profileKindOf(optionText(panel, "profile"))) };
   if (data === "none" || panel.query === undefined || panel.query.lang === "traceql" || panel.query.text.trim() === "") return undefined;
   const query = applyFilters(withVariables(panel.query.text, variables), filters);
   if (panel.query.lang === "promql") return { route: "promql", params: promqlParams({ range, query }) };

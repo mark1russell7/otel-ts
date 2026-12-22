@@ -73,6 +73,34 @@ describe("the export and the import of a dashboard", () => {
   });
 });
 
+describe("the kind of profile of a flame graph panel", () => {
+  const flame = (options: Record<string, unknown>): Dashboard => ({ title: "T", refreshMs: 0, variables: {}, panels: [{ id: "1", type: "flamegraph", title: "F", gridPos: { x: 0, y: 0, w: 12, h: 8 }, options }] });
+  const targetsOf = (model: Record<string, unknown>): Record<string, unknown>[] => (model["panels"] as { targets: Record<string, unknown>[] }[])[0]?.targets ?? [];
+
+  it("is the profile type of the query in Grafana, and comes back", () => {
+    for (const [profile, typeId] of [["cpu", "process_cpu:cpu:nanoseconds:cpu:nanoseconds"], ["alloc", "memory:alloc_space:bytes:space:bytes"], ["inuse", "memory:inuse_space:bytes:space:bytes"]] as const) {
+      const model = json(toGrafana(flame({ profile })));
+      expect(targetsOf(model)[0]).toMatchObject({ profileTypeId: typeId });
+      expect(allPanels(imported(model).dashboard)[0]?.options).toEqual({ profile });
+    }
+    expect(allPanels(imported(json(toGrafana(flame({})))).dashboard)[0]?.options).toEqual({});
+  });
+
+  it("follows the query that a person changed in Grafana, and tells a type that the panel does not have", () => {
+    const changed = (typeId: string): GrafanaImport => {
+      const model = json(toGrafana(flame({ profile: "alloc" })));
+      const target = targetsOf(model)[0];
+      if (target !== undefined) target["profileTypeId"] = typeId;
+      return imported(model);
+    };
+    expect(allPanels(changed("memory:inuse_space:bytes:space:bytes").dashboard)[0]?.options).toEqual({ profile: "inuse" });
+    expect(allPanels(changed("process_cpu:cpu:nanoseconds:cpu:nanoseconds").dashboard)[0]?.options).toEqual({ profile: "cpu" });
+    const unknown = changed("goroutine:goroutine:count:goroutine:count");
+    expect(unknown.report.join("\n")).toContain('has the profile type "goroutine:goroutine:count:goroutine:count". It shows the CPU profiles.');
+    expect(allPanels(unknown.dashboard)[0]?.options).toEqual({ profile: "cpu" });
+  });
+});
+
 describe("the import of a Grafana file", () => {
   const read = imported(GRAFANA_FILE);
   const panels = allPanels(read.dashboard);

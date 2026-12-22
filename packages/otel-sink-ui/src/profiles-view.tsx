@@ -15,7 +15,6 @@ import {
   flameParams,
   flameSpansParams,
   flameSpansText,
-  flameValueText,
   frameHue,
   functionAt,
   readFlame,
@@ -26,11 +25,13 @@ import {
   type FlameNode,
   type FlameRect,
   type FlameSpans,
+  profileKindOf,
   type ProfileKind,
+  type ProfileKindId,
 } from "./profiles.ts";
 import { colorsOf, useLoad, useTimeText, useWidth } from "./shared.ts";
 import { durationText } from "./traces.ts";
-import { unitValueText } from "./units.ts";
+import { profileValueText } from "./units.ts";
 
 interface ProfilesProps {
   readonly query: SinkQuery;
@@ -105,9 +106,6 @@ const ROW = 22;
 /** The choices of the kind of profile, for the switch of the view */
 const KIND_OPTIONS = PROFILE_KINDS.map(({ id, label, description }) => ({ value: id, label, description }));
 
-/** This function gives the text of a value of a profile. A count of bytes gets the binary units, for example `1.50 MiB`. */
-const amountText = (value: number, unit: string): string => (unit === "bytes" ? unitValueText(value, "By") : flameValueText(value, unit));
-
 /** This function gives the text of the tooltip of a rectangle: the function, its file, and its self and total values. */
 const tipOf = (rect: FlameRect, graph: FlameGraph): string => {
   const { node } = rect;
@@ -115,17 +113,23 @@ const tipOf = (rect: FlameRect, graph: FlameGraph): string => {
   return [
     node.name,
     ...(node.file === "" ? [] : [node.file]),
-    `total: ${amountText(node.total, unit)} (${shareText(node.total, graph.root.total)})`,
-    `self: ${amountText(node.self, unit)} (${shareText(node.self, graph.root.total)})`,
+    `total: ${profileValueText(node.total, unit)} (${shareText(node.total, graph.root.total)})`,
+    `self: ${profileValueText(node.self, unit)} (${shareText(node.self, graph.root.total)})`,
   ].join("\n");
 };
 
+/** The properties of the profiles view: the page holds the kind of profile, so its link has it. */
+interface ProfilesViewProps extends ProfilesProps {
+  readonly kind: ProfileKindId;
+  /** This function gets the kind of profile that a person chose */
+  readonly onKind: (kind: ProfileKindId) => void;
+}
+
 /** The profiles view: the count of the profiles, the total, the flame graph, and the spans of the function in focus */
-export const ProfilesView = ({ query, range, service, theme, reload, onTrace }: ProfilesProps): ReactNode => {
+export const ProfilesView = ({ query, range, service, theme, reload, kind: kindId, onKind, onTrace }: ProfilesViewProps): ReactNode => {
   const [ref, width] = useWidth();
   const [focus, setFocus] = useState<readonly number[]>([]);
-  const [kindId, setKindId] = useState<ProfileKind["id"]>("cpu");
-  const kind = PROFILE_KINDS.find((one) => one.id === kindId) ?? PROFILE_KINDS[0];
+  const kind = profileKindOf(kindId);
   const load = useLoad(async (): Promise<FlameGraph> => {
     const graph = readFlame(await query("flame", flameParams(range, service, kind)));
     if (graph === undefined) throw new Error("The answer of the sink is not a flame graph.");
@@ -149,12 +153,12 @@ export const ProfilesView = ({ query, range, service, theme, reload, onTrace }: 
   return (
     <div ref={ref} style={{ marginTop: 12 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 32, color: c.muted, fontSize: 13 }}>
-        <RadioButtonGroup aria-label="Kind of profile" options={KIND_OPTIONS} value={kindId} onChange={setKindId} size="sm" />
+        <RadioButtonGroup aria-label="Kind of profile" options={KIND_OPTIONS} value={kindId} onChange={onKind} size="sm" />
         <span aria-live="polite">
           {load.state === "loading"
             ? "Loading…"
             : graph !== null
-              ? `${graph.profiles} ${graph.profiles === 1 ? "profile" : "profiles"} · ${amountText(graph.root.total, graph.sampleUnit)} of ${graph.sampleType || "values"}`
+              ? `${graph.profiles} ${graph.profiles === 1 ? "profile" : "profiles"} · ${profileValueText(graph.root.total, graph.sampleUnit)} of ${graph.sampleType || "values"}`
               : ""}
         </span>
         {focus.length > 0 ? (
