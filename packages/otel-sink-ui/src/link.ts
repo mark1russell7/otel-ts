@@ -3,7 +3,7 @@
  * trace and the right pane of a split view as the search part of a URL. The page writes its view into the link, and
  * opens the same view from it. It has no React and no browser API, so the tests run it in Node.js.
  */
-import { RANGE_PRESETS, type SavedView, type TabId } from "./model.ts";
+import { RANGE_PRESETS, TAB_IDS, type SavedView, type TabId } from "./model.ts";
 import { CALENDAR_RANGES, MIN_RANGE_MS } from "./range.ts";
 import { REFRESH_INTERVALS } from "./refresh.ts";
 import { BROWSER_ZONE, isZoneChoice } from "./time-zone.ts";
@@ -45,7 +45,6 @@ export type PaneLink = Omit<ViewLink, "range" | "from" | "to" | "refresh" | "zon
 /** The keys of a link in the search part of a URL, in the order of a written link */
 export const LINK_KEYS: readonly (keyof ViewLink)[] = ["tab", "service", "range", "from", "to", "refresh", "zone", "saved", "logql", "promql", "traceql", "trace", "span", "split"];
 
-const TABS: readonly TabId[] = ["logs", "traces", "metrics", "profiles", "alerts"];
 const SAVED_VIEWS: readonly SavedView[] = ["search", "traceql", "shape", "service-graph"];
 const TRACE_ID = /^[0-9a-f]{32}$/i;
 const SPAN_ID = /^[0-9a-f]{16}$/i;
@@ -76,7 +75,7 @@ const readPane = (params: URLSearchParams): PaneLink => {
   const hasTrace = trace !== null && TRACE_ID.test(trace);
   const service = text("service");
   return given<PaneLink>({
-    tab: oneOf(TABS, params.get("tab")),
+    tab: oneOf<TabId>(TAB_IDS, params.get("tab")),
     service: service === "" ? undefined : service,
     saved: oneOf(SAVED_VIEWS, params.get("saved")),
     logql: text("logql"),

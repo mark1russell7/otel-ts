@@ -468,6 +468,9 @@ importers:
       '@mark1russell7/rigor-testkit':
         specifier: ^0.2.7
         version: 0.2.7(@mark1russell7/rigor-generators@0.2.10)(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.2(@opentelemetry/api@1.10.0))(fast-check@4.11.0)
+      '@mark1russell7/splay':
+        specifier: ^0.2.10
+        version: 0.2.10
       '@opentelemetry/context-async-hooks':
         specifier: ^3.1.1
         version: 3.1.2(@opentelemetry/api@1.10.0)
@@ -1354,6 +1357,10 @@ packages:
     resolution: {integrity: sha512-HA4K5DP6Tbdgkz5yNl4aYnLSE5HwLwS1W5u9KV9vo6mzNF570pSs5jf/BaVq4uUl9aPcnzCjB4WKXjJgAjPuGQ==}
     engines: {node: '>=22.12'}
 
+  '@mark1russell7/optional@1.8.0':
+    resolution: {integrity: sha512-0Da4pHtDY0l48eC9C8vUMd4ZSEqL7bCmpsIhu1SDLDInuKulgKor8AvsoJUwsF/zd7ccXZeIBHtB8lLNBp82IQ==}
+    engines: {node: '>=22.12'}
+
   '@mark1russell7/quantity@0.4.8':
     resolution: {integrity: sha512-E0R4RoDMdNN+oqSCGsWXVIUo/RCGJozvumrBSoBlWcooJ7ALgW3+OxJ3B2PyrMkvBDNSBBEL7jTZ5I53xkaOrQ==}
     engines: {node: '>=22.19'}
@@ -1483,6 +1490,10 @@ packages:
         optional: true
       react:
         optional: true
+
+  '@mark1russell7/splay@0.2.10':
+    resolution: {integrity: sha512-2Arx6SW1HI3ezMX+9tmhNzhm8jy21TvMAR08kSfvyTzNz500UWd2tOVAqpM375k7mcjOhLqMxaEfs9CCFd83zw==}
+    engines: {node: '>=22'}
 
   '@mark1russell7/sqlite@0.9.0':
     resolution: {integrity: sha512-8Y1b4v6iBu5RoxJmGlsFljKJbHXLeeE+idpFSjBlBphQulOBJJgskXpZrYy3KeY1hxmGwdq1DAQphnqmqmQGxw==}
@@ -5085,6 +5096,8 @@ snapshots:
 
   '@mark1russell7/optional@1.7.0': {}
 
+  '@mark1russell7/optional@1.8.0': {}
+
   '@mark1russell7/quantity@0.4.8(zod@4.6.7)':
     dependencies:
       '@mark1russell7/rational': 0.1.3
@@ -5151,6 +5164,10 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.3.3
       react: 19.3.1
+
+  '@mark1russell7/splay@0.2.10':
+    dependencies:
+      '@mark1russell7/optional': 1.8.0
 
   '@mark1russell7/sqlite@0.9.0(@opentelemetry/api@1.10.0)':
     optionalDependencies:

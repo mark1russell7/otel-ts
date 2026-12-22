@@ -19,6 +19,8 @@
     ".": "./src/index.ts",
     "./mount": "./src/mount.tsx",
     "./dashboards": "./src/dashboards.tsx",
+    "./catalog": "./src/catalog/index.ts",
+    "./catalog/mount": "./src/catalog/mount.tsx",
     "./package.json": "./package.json"
   },
   "files": [
@@ -48,6 +50,14 @@
       "./dashboards": {
         "types": "./dist/dashboards.d.ts",
         "default": "./dist/bundle/dashboards.js"
+      },
+      "./catalog": {
+        "types": "./dist/catalog/index.d.ts",
+        "default": "./dist/catalog/index.js"
+      },
+      "./catalog/mount": {
+        "types": "./dist/catalog/mount.d.ts",
+        "default": "./dist/bundle/otel-sink-ui.js"
       },
       "./bundle": "./dist/bundle/otel-sink-ui.js",
       "./package.json": "./package.json"
@@ -89,6 +99,7 @@
     "@mark1russell7/cue": "^2.0.0",
     "@mark1russell7/rigor-generators": "^0.2.10",
     "@mark1russell7/rigor-testkit": "^0.2.7",
+    "@mark1russell7/splay": "^0.2.10",
     "@opentelemetry/context-async-hooks": "^3.1.1",
     "@opentelemetry/sdk-trace": "^3.1.1",
     "@types/react": "^19.2.0",

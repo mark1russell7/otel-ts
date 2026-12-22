@@ -436,6 +436,70 @@ in the link, so a wider screen shows both panes.
 The option `split` of `mount` opens the right pane: `{ tab: "metrics", promql: "up" }`. The other options are the left
 pane.
 
+## Catalog components
+
+Each view is a component of the catalog of [splay](https://www.npmjs.com/package/@mark1russell7/splay), so a page document can
+show the telemetry of one service with no new code. There are two entries:
+
+- `./catalog` has the records, as plain data: `SINK_LOGS_RECORD`, `SINK_TRACES_RECORD`, `SINK_METRICS_RECORD`,
+  `SINK_PROFILES_RECORD` and `SINK_ALERTS_RECORD`, and `SINK_RECORDS` with all of them. It also has the names of the
+  telemetry, `startOf` (the props of a view as its first state) and `dataText` (the data of a view as text). It has no
+  import of React or of the Grafana packages: a page that lists the components loads only this entry.
+- `./catalog/mount` has `mountSinkLogs`, `mountSinkTraces`, `mountSinkMetrics`, `mountSinkProfiles` and
+  `mountSinkAlerts`. The field `module` of each record names one of them. The bundle exports the same functions. A host serves the file
+  `dist/bundle/otel-sink-ui.js` at `/shared/otel-sink-ui/otel-sink-ui.js`, or it changes `module.href`.
+
+A record takes no rows. The data of a view comes through the query function of the host, which the host adds to the input
+of the mount contract:
+
+```ts
+const mounted = mountSinkTraces(element, {
+  props: { service: "checkout", range: "6h" },
+  emit: (event, payload) => console.log(event, payload),
+  theme: "dark",
+  query, // the query function of the host, as for `mount`
+  telemetry: { tracer, meter }, // optional
+  logger, // optional
+});
+mounted.update(undefined, { service: "checkout", trace: "0af7651916cd43dd8448eb211c80319c" });
+mounted.destroy();
+```
+
+| Record | Props (all optional) |
+| --- | --- |
+| `sink.logs` | `label`, `service`, `range`, `from` and `to`, `logql` |
+| `sink.traces` | `label`, `service`, `range`, `from` and `to`, `traceql`, `saved`, `trace`, `span` |
+| `sink.metrics` | `label`, `service`, `range`, `from` and `to`, `promql` |
+| `sink.profiles` | `label`, `service`, `range`, `from` and `to` |
+| `sink.alerts` | `label`, `range`, `from` and `to` |
+
+- The props: `range` is a preset (`5m` to `30d`). `from` and `to` are an absolute range in milliseconds, and each needs the
+  other. `label` is the title and the name of the region for a person who does not see the view. A view that gets new props
+  from `update` starts again at them, and a prop that the new props do not have gets its default.
+- The event `pick`: the payload is `{ traceId, spanId, from, to }`, and each field not picked is `null`. A person who
+  opens a trace or a span gives the ids. A person who picks a preset, drags over a chart, or moves or zooms the range
+  gives `from` and `to`. The event comes after a choice of a person, and never at the start. A host sets the props `trace`,
+  `span`, `from` and `to` of another block from a pick, so one block drives another. A view has no tab bar and no
+  split view. A link to another view thus gives only its pick, and the view that gave it stays.
+- The telemetry: each render (the mount, new props and a new color scheme) has one span `otel_sink_ui.view.render`, one
+  count `otel_sink_ui.view.renders` and one time `otel_sink_ui.view.render.duration` in seconds. The attributes are the
+  view, the cause and the state (`ready` or `fault`). The host gives this tracer and this meter, and an OpenTelemetry
+  tracer and meter fit. The spans of the queries and of the actions of a person come from the page of the views, as in the
+  part Telemetry.
+- The logs: a prop that the view cannot use, rows of an answer that the view cannot read, a failed query, an event handler
+  of the host that throws, and a render that throws each give one warning to the logger. The view goes on, and it shows the
+  other rows or the problem in words.
+- The color scheme: the view starts with `theme`. Then it follows the property `color-scheme` of its element, and the
+  scheme of the system. It has no theme button.
+- The data as text: below each view, the part "The data as text" lists the newest answer in words. The logs give their
+  records, and the traces give the traces, the spans of one trace or the edges of the service graph. The metrics give the
+  series, the profiles give the main functions, and the alerts give the rules. The part is a `details` element, so a
+  keyboard opens it. Its lines wrap, so they fit a narrow screen.
+
+The contract test `src/catalog/catalog.contract.test.ts` goes over all records. It fails when a view of the page (a value of
+`TAB_IDS`) has no record, when a record fails `validate` of splay, when a fit fixture fails, when a misfit fixture does not
+name its field, when the export of a module is missing, and when a mount leaves a node or a listener after `destroy`.
+
 ## Shareable link
 
 The URL of the demo is a shareable link of the view. `?service=<name>` and `?range=5m|15m|30m|1h|3h|6h|12h|24h|2d|7d|30d` set the service and

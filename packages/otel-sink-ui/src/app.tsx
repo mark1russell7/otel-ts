@@ -120,6 +120,30 @@ export interface AppProps {
   readonly writeNote?: NoteWrite | undefined;
   /** The patterns of the event names that the charts show: a name, or a prefix with a last `*`. The default is each name. */
   readonly eventNames?: readonly string[] | undefined;
+  /**
+   * The page shows only the view of `tab`: it has no tab bar and no theme button, and it keeps `mode` as it is. A link
+   * to a trace then does not change the tab. It only gives the pick.
+   */
+  readonly only?: boolean | undefined;
+  /** The title in the header. The default is "Observability". */
+  readonly title?: string | undefined;
+  /** This function gets each pick of a person: a trace, a span of it or a time range. It gets no first state. */
+  readonly onPick?: ((pick: ViewPick) => void) | undefined;
+  /** The part of the page below the view, for example the text of its data */
+  readonly children?: ReactNode | undefined;
+}
+
+/**
+ * A pick of a person in a view. A pick of a trace has the trace id and maybe the span id. A pick of a time range has
+ * `from` and `to`. The other fields are null.
+ */
+export interface ViewPick {
+  readonly traceId: string | null;
+  readonly spanId: string | null;
+  /** The start of the range, in milliseconds since the epoch */
+  readonly from: number | null;
+  /** The end of the range, in milliseconds since the epoch */
+  readonly to: number | null;
 }
 
 const TABS: readonly { readonly id: TabId; readonly label: string }[] = [
@@ -656,8 +680,12 @@ interface PaneProps {
   readonly links: LinkOptions | undefined;
   /** The links of the page with the time range and the variables of the page. Each pane adds its service, tab and open function. */
   readonly page: Omit<PageLinks, "open">;
-  /** This function sets the time range of the page to the range of an internal link. */
-  readonly openRange: (view: ViewLink) => void;
+  /** This function opens an internal link in a pane, with its time range. It gives false when the pane stays as it is. */
+  readonly openView: (pane: PaneState, view: ViewLink) => boolean;
+  /** This function gives the trace that a person opened to the host of the page */
+  readonly pickTrace: (trace: string, span?: string) => void;
+  /** The page shows only the view of this pane. The pane has no tab bar, and a link to a trace does not change its tab. */
+  readonly only: boolean;
   /** The derived fields of the log records */
   readonly derivedFields: readonly DerivedField[];
   /** The patterns of the event names that the charts show, joined by commas, or undefined for each name */
@@ -667,7 +695,7 @@ interface PaneProps {
 }
 
 /** One pane: its tabs and the selected view, with its own service and queries */
-const Pane = ({ pane, query, range, theme, reload, now, fixed, setPanes, links, page, openRange, derivedFields, eventNames, writeNote }: PaneProps): ReactNode => {
+const Pane = ({ pane, query, range, theme, reload, now, fixed, setPanes, links, page, openView, pickTrace, only, derivedFields, eventNames, writeNote }: PaneProps): ReactNode => {
   const { id, tab, service } = pane;
   // The display options of the logs view of this pane stay when the tab changes.
   const [logOptions, setLogOptions] = useState(DEFAULT_LOG_OPTIONS);
@@ -679,26 +707,31 @@ const Pane = ({ pane, query, range, theme, reload, now, fixed, setPanes, links, 
   const onTraceql = useCallback((traceql: string) => change({ traceql }), [change]);
   const onSaved = useCallback((saved: SavedView) => change({ saved }), [change]);
   // A link of a log record or of a span changes the open trace and the span whose details open first.
+  const showTrace = useCallback(
+    (trace: string, span?: string): void => {
+      change(only ? { trace, span } : { trace, span, tab: "traces" });
+      pickTrace(trace, span);
+    },
+    [change, only, pickTrace],
+  );
   const openTrace = (trace: string, span?: string): void => {
     openTraceAction("log", trace, span);
-    change({ trace, span, tab: "traces" });
+    showTrace(trace, span);
   };
   // The mark of an exemplar on the metrics chart opens its trace and its span.
   const openExemplar = (trace: string, span?: string): void => {
     openTraceAction("exemplar", trace, span);
-    change({ trace, span, tab: "traces" });
+    showTrace(trace, span);
   };
   // Each internal link increments it: the views of this pane start again with the queries of the link.
   const [jump, setJump] = useState(0);
   // The links of this pane: an internal link and a link between the signals open their view in this pane, and the other pane stays.
   const paneLinks = useMemo((): PageLinks => {
     const open = (view: ViewLink): void => {
-      change(paneOfView(pane, view));
-      openRange(view);
-      setJump((n) => n + 1);
+      if (openView(pane, view)) setJump((n) => n + 1);
     };
     return { ...page, scope: { ...page.scope, variables: { ...page.scope.variables, service, tab } }, open };
-  }, [page, service, tab, change, openRange, pane]);
+  }, [page, service, tab, openView, pane]);
   const panelLinks = panelLinksOf(links, tab);
   // The events of the charts of this pane read the range of each chart, with the service of the pane and the reload of the page.
   const chartEvents = useMemo<ChartEventSettings>(
@@ -708,26 +741,28 @@ const Pane = ({ pane, query, range, theme, reload, now, fixed, setPanes, links, 
       reload,
       names: eventNames === undefined ? undefined : eventNames.split(","),
       write: writeNote,
-      onTrace: (trace: string) => change({ trace, span: undefined, tab: "traces" }),
+      onTrace: (trace: string) => showTrace(trace),
     }),
-    [query, service, reload, eventNames, writeNote, change],
+    [query, service, reload, eventNames, writeNote, showTrace],
   );
   return (
     <LinksContext.Provider value={paneLinks}>
     <ChartEventsContext.Provider value={chartEvents}>
-      <TabsBar>
-        {TABS.map((t) => (
-          <Tab
-            key={t.id}
-            label={t.label}
-            active={tab === t.id}
-            onChangeTab={() => {
-              userAction("change tab", { [ATTR_TAB]: t.id });
-              change({ tab: t.id });
-            }}
-          />
-        ))}
-      </TabsBar>
+      {only ? null : (
+        <TabsBar>
+          {TABS.map((t) => (
+            <Tab
+              key={t.id}
+              label={t.label}
+              active={tab === t.id}
+              onChangeTab={() => {
+                userAction("change tab", { [ATTR_TAB]: t.id });
+                change({ tab: t.id });
+              }}
+            />
+          ))}
+        </TabsBar>
+      )}
       {panelLinks.length > 0 ? (
         <div style={{ marginTop: 8 }}>
           <LinkBar links={panelLinks} label={`Links of the ${tab} view`} theme={theme} />
@@ -749,7 +784,10 @@ const Pane = ({ pane, query, range, theme, reload, now, fixed, setPanes, links, 
           onTraceql={onTraceql}
           traceId={pane.trace}
           span={pane.span}
-          onTrace={(trace, span) => change({ trace, span })}
+          onTrace={(trace, span) => {
+            change({ trace, span });
+            if (trace !== undefined) pickTrace(trace, span);
+          }}
           onOpen={paneLinks.open}
         />
       ) : null}
@@ -766,13 +804,15 @@ const Pane = ({ pane, query, range, theme, reload, now, fixed, setPanes, links, 
  * range. A narrower page, for example on a phone, shows only the left pane, and keeps the right pane in its link.
  */
 export const App = (props: AppProps): ReactNode => {
-  const { query: pageQuery, mode: initialMode = "dark", now = Date.now, onLink, links, variables, derivedFields = DEFAULT_DERIVED_FIELDS } = props;
+  const { query: pageQuery, mode: initialMode = "dark", now = Date.now, onLink, links, variables, derivedFields = DEFAULT_DERIVED_FIELDS, only = false, onPick } = props;
   // Each view reads through this log, so the inspector has the queries from before it opens. The panel alone reads the
   // records: a new record does not draw the page again. Each query has its span, and the query of the page runs in it.
   const log = useMemo(() => queryLog(tracedQuery(pageQuery)), [pageQuery]);
   const query = log.query;
   const [inspect, setInspect] = useState(false);
-  const [mode, setMode] = useState<ThemeMode>(initialMode);
+  const [chosenMode, setMode] = useState<ThemeMode>(initialMode);
+  // A page with one view follows its host: only the host changes the theme.
+  const mode = only ? initialMode : chosenMode;
   const theme = useMemo(() => createTheme({ colors: { mode } }), [mode]);
   const [panes, setPanes] = useState<Panes>(() => firstPanes(props, props.split));
   const [preset, setPreset] = useState(() => RANGE_PRESETS.find((p) => p.id === props.range)?.id ?? "1h");
@@ -817,26 +857,32 @@ export const App = (props: AppProps): ReactNode => {
   const fixed = absolute !== undefined || (calendar !== undefined && !OPEN_CALENDAR.includes(calendar));
   // The time of the last load of the views. It changes at each reload and each range change.
   const loadedAt = useMemo(() => now(), [reload, range, now]);
+  const pickTrace = useCallback((traceId: string, spanId?: string): void => onPick?.({ traceId, spanId: spanId ?? null, from: null, to: null }), [onPick]);
+  const pickRange = useCallback((next: TimeRange): void => onPick?.({ traceId: null, spanId: null, from: next.fromMs, to: next.toMs }), [onPick]);
   const quickPick = (id: string): void => {
     if (RANGE_PRESETS.some((p) => p.id === id)) {
       pickPreset(id);
       return;
     }
-    if (calendarRange(id, now(), zone) !== null) {
+    const day = calendarRange(id, now(), zone);
+    if (day !== null) {
       setCalendar(id);
       setAbsolute(undefined);
+      pickRange(day);
     }
   };
   const pickPreset = (id: string): void => {
     setPreset(id);
     setCalendar(undefined);
     setAbsolute(undefined);
+    pickRange(rangeOf(id, now()));
   };
   // A zoom, a shift, a drag or a typed range makes a range with fixed times.
   const pickAbsolute = useCallback((next: TimeRange): void => {
     setCalendar(undefined);
     setAbsolute(next);
-  }, []);
+    pickRange(next);
+  }, [pickRange]);
   const onChartRange = useCallback(
     (fromMs: number, toMs: number): void => {
       const dragged = dragRange(fromMs, toMs, now());
@@ -848,7 +894,8 @@ export const App = (props: AppProps): ReactNode => {
   const serviceOptions = [{ label: "All services", value: "" }, ...(services.state === "done" ? services.data.map((s) => ({ label: s.service, value: s.service })) : [])];
   const [left, right] = panes;
   const wide = width >= SPLIT_MIN_WIDTH;
-  const split = wide && right !== undefined;
+  // A page with one view has no split view. Its link keeps the right pane, as on a narrow page.
+  const split = !only && wide && right !== undefined;
   const link: ViewLink = {
     ...paneLink(left),
     range: absolute === undefined ? (calendar ?? preset) : undefined,
@@ -870,22 +917,36 @@ export const App = (props: AppProps): ReactNode => {
     (): Omit<PageLinks, "open"> => ({ options: links, scope: { range, preset: linkPreset, variables: { ...variables } }, search: globalThis.location?.search ?? "" }),
     [links, range, linkPreset, variables],
   );
-  /** This function sets the time range of an internal link: its absolute range, or its preset. */
-  const openRange = useCallback((view: ViewLink): void => {
-    if (view.from !== undefined && view.to !== undefined) {
-      setCalendar(undefined);
-      setAbsolute({ fromMs: view.from, toMs: view.to });
-    } else if (view.range !== undefined) {
-      const day = CALENDAR_RANGES.find((c) => c.id === view.range)?.id;
-      if (day === undefined) setPreset(view.range);
-      setCalendar(day);
-      setAbsolute(undefined);
-    }
-  }, []);
+  /**
+   * This function opens an internal link in a pane, with its time range: its absolute range, or its preset. The host gets
+   * the trace and the range of the link as picks. A page with one view does not change the view: a link to another view
+   * only gives its picks. The result tells if the pane opened the link.
+   */
+  const openView = useCallback(
+    (pane: PaneState, view: ViewLink): boolean => {
+      const opens = !only || view.tab === undefined || view.tab === pane.tab;
+      if (opens) setPanes((all) => changePane(all, pane.id, paneOfView(pane, view)));
+      if (view.trace !== undefined) pickTrace(view.trace, view.span);
+      if (view.from !== undefined && view.to !== undefined) {
+        const next = { fromMs: view.from, toMs: view.to };
+        if (opens) pickAbsolute(next);
+        else pickRange(next);
+      } else if (view.range !== undefined) {
+        const day = CALENDAR_RANGES.find((c) => c.id === view.range)?.id;
+        if (opens) {
+          if (day === undefined) setPreset(view.range);
+          setCalendar(day);
+          setAbsolute(undefined);
+        }
+        pickRange((day === undefined ? null : calendarRange(day, now(), zone)) ?? rangeOf(view.range, now()));
+      }
+      return opens;
+    },
+    [only, now, zone, pickTrace, pickRange, pickAbsolute],
+  );
   // The links in the header of the page open in the left pane.
   const leftOpen = (view: ViewLink): void => {
-    setPanes((all) => changePane(all, left.id, paneOfView(left, view)));
-    openRange(view);
+    openView(left, view);
   };
   const headerLinks: PageLinks = { ...pageLinks, scope: { ...pageLinks.scope, variables: { ...pageLinks.scope.variables, service: left.service, tab: left.tab } }, open: leftOpen };
   const serviceMenu = (pane: PaneState, label: string): ReactNode => (
@@ -921,7 +982,7 @@ export const App = (props: AppProps): ReactNode => {
         }}
       >
         <header style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 8 }}>
-          <h1 style={{ fontSize: theme.typography.h3.fontSize, margin: 0 }}>Observability</h1>
+          <h1 style={{ fontSize: theme.typography.h3.fontSize, margin: 0 }}>{props.title ?? "Observability"}</h1>
           <div style={{ marginRight: "auto" }}>
             <LinkBar links={links?.page ?? []} label="Links of the page" theme={theme} />
           </div>
@@ -963,19 +1024,21 @@ export const App = (props: AppProps): ReactNode => {
           <Button size="sm" variant={inspect ? "primary" : "secondary"} aria-pressed={inspect} onClick={() => setInspect(!inspect)}>
             Inspector
           </Button>
-          {wide && !split ? (
+          {wide && !split && !only ? (
             <Button size="sm" variant="secondary" icon="columns" onClick={() => setPanes(splitPanes)}>
               Split
             </Button>
           ) : null}
-          <Button
-            size="sm"
-            variant="secondary"
-            aria-label={mode === "dark" ? "Light theme" : "Dark theme"}
-            onClick={() => setMode(mode === "dark" ? "light" : "dark")}
-          >
-            {mode === "dark" ? "Light" : "Dark"}
-          </Button>
+          {only ? null : (
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-label={mode === "dark" ? "Light theme" : "Dark theme"}
+              onClick={() => setMode(mode === "dark" ? "light" : "dark")}
+            >
+              {mode === "dark" ? "Light" : "Dark"}
+            </Button>
+          )}
         </header>
         {inspect ? <Inspector log={log} theme={theme} /> : null}
         <ChartRangeContext.Provider value={onChartRange}>
@@ -991,11 +1054,12 @@ export const App = (props: AppProps): ReactNode => {
                   </Button>
                 </div>
               ) : null}
-              <Pane pane={pane} query={query} range={range} theme={theme} reload={reload} now={now} fixed={fixed} setPanes={setPanes} links={links} page={pageLinks} openRange={openRange} derivedFields={derivedFields} eventNames={eventNames} writeNote={writeNote} />
+              <Pane pane={pane} query={query} range={range} theme={theme} reload={reload} now={now} fixed={fixed} setPanes={setPanes} links={links} page={pageLinks} openView={openView} pickTrace={pickTrace} only={only} derivedFields={derivedFields} eventNames={eventNames} writeNote={writeNote} />
             </section>
           ))}
         </div>
         </ChartRangeContext.Provider>
+        {props.children}
       </div>
       </LinksContext.Provider>
       </LoadGateContext.Provider>

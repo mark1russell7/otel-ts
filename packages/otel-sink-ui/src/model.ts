@@ -4,8 +4,11 @@
  */
 import { arrayOf, fieldOf, isRecord, numberOf, readArray, readText, recordOf, textOf } from "@mark1russell7/optional/read";
 
+/** The tabs of the page, in the order of the tab bar. Each tab is a view, and each view has a component record in the entry `./catalog`. */
+export const TAB_IDS = ["logs", "traces", "metrics", "profiles", "alerts"] as const;
+
 /** The tabs of the page */
-export type TabId = "logs" | "traces" | "metrics" | "profiles" | "alerts";
+export type TabId = (typeof TAB_IDS)[number];
 
 /**
  * The saved views of the traces tab: the search of the traces, the traces of a TraceQL query, the record of the daily
