@@ -29,6 +29,26 @@ const byOrder = (dashboard: Dashboard): DashboardItem[] => {
   return dashboard.panels.map((item) => (isRow(item) ? { ...item, id: String(n++), panels: item.panels.map(panel) } : panel(item)));
 };
 
+describe("the list panels of Grafana", () => {
+  it("writes the options of the alert list and of the dashboard list with the names of Grafana", () => {
+    const { dashboard } = readDashboard({
+      panels: [
+        { id: 1, type: "alertlist", options: { limit: 5, show: "active", order: "newest", name: "queue" } },
+        { id: 2, type: "dashlist", options: { limit: 7, search: "node", starred: true, tags: ["db"], folder: "ops" } },
+      ],
+    });
+    const panels = toGrafana(dashboard)["panels"] as Record<string, unknown>[];
+    expect(panels[0]).toMatchObject({ type: "alertlist", options: { maxItems: 5, alertName: "queue", sortOrder: 5, stateFilter: { firing: true, error: true, noData: true, pending: true, normal: false } } });
+    expect(panels[1]).toMatchObject({ type: "dashlist", options: { maxItems: 7, query: "node", showStarred: true, showSearch: false, tags: ["db"], folderUID: "ops" } });
+    for (const panel of panels) expect(panel).not.toHaveProperty("targets");
+  });
+
+  it("reads the alert list of a Grafana file", () => {
+    const read = imported({ title: "T", panels: [{ id: 4, type: "alertlist", title: "A", gridPos: { x: 0, y: 0, w: 8, h: 8 }, options: { maxItems: 20, sortOrder: 1, stateFilter: { firing: true, pending: false, normal: false }, viewMode: "list" } }] });
+    expect(allPanels(read.dashboard)).toMatchObject([{ type: "alertlist", options: { limit: 20, order: "name", show: "firing" } }]);
+  });
+});
+
 describe("the export and the import of a dashboard", () => {
   it("gives the same dashboard: export, then import, of each dashboard", () => {
     fc.assert(

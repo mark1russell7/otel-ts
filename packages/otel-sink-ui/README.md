@@ -133,6 +133,11 @@ The details show the full record of otel-sink 0.4.10 and later:
 A record from a sink before 0.4.10 has no resource, no scope, no events and no links. The views do not show these
 parts for such a record.
 
+A sink can be older than a route. The query function then gives an error with the code `SINK_TOO_OLD`, as the
+procedures of the sink do. The tab shows a plain state in place of the problem: its name, the version of the sink
+that it needs, and the two commands of the upgrade. The version comes from the field `needs` of the error, from its
+attribute `sink.version.needed`, or from its message.
+
 ## Links between the signals
 
 One click goes from a record of one signal to the records of another signal. The page then shows the tab, the
@@ -267,6 +272,11 @@ The panel types have the ids of the panel types of Grafana:
 - `logs` shows the records of a LogQL log query, `traces` the traces of a search, and `flamegraph` the CPU profiles of
   the time range. `text` shows a small part of Markdown as text, never as HTML. A link goes only to an `http`, `https`,
   `/` or `#` address.
+- `alertlist` shows the alerts of the sink (the route `alerts`) with the word of each state. The option `show` keeps
+  the firing ones, the active ones (firing and pending) or all of them.
+- `dashlist` shows the dashboards of the page. A sink has no dashboards, so the page gives them in the option
+  `dashboards` of `mount`: `{ list(call), folders(call), open(uid) }`. The manager gives its store. With no list, the
+  panel tells that the page gives none.
 
 The root entry has the catalog of the panel types (`PANEL_TYPES`). Each record has a name, the data that it reads, the
 JSON Schema of its options and its default options. A color of a status level always shows with its word: OK, Warning

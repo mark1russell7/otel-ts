@@ -7,7 +7,7 @@
  * the saved view "Shape" shows the daily checks of the shape, and the saved view "Service graph" shows the calls between the services.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
-import { Alert, Badge, type BadgeColor, Button, Combobox, EmptyState, Input, RadioButtonGroup, Tooltip } from "@grafana/ui";
+import { Badge, type BadgeColor, Button, Combobox, EmptyState, Input, RadioButtonGroup, Tooltip } from "@grafana/ui";
 import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   durationText,
@@ -45,6 +45,7 @@ import type { ViewLink } from "./link.ts";
 import { VirtualList } from "./virtual-list.tsx";
 import { ShapeView } from "./shape-view.tsx";
 import { TraceqlView } from "./traceql-view.tsx";
+import { LoadProblem } from "./too-old-view.tsx";
 
 /** The status filters of the search */
 const STATUS_FILTERS = [
@@ -184,7 +185,7 @@ const TraceList = ({ query, range, service, theme, reload, onTrace, narrow }: Tr
           {load.state === "loading" ? "Loading…" : load.state === "done" ? countText(rows.length, pages.total, "traces", TRACE_LIMIT) : ""}
         </span>
       </form>
-      {load.state === "failed" ? <Alert severity="error" title="The trace search failed">{load.problem}</Alert> : null}
+      {load.state === "failed" ? <LoadProblem tab="Traces" title="The trace search failed" load={load} theme={theme} /> : null}
       {load.state === "done" && rows.length === 0 ? (
         <EmptyState variant="not-found" message="No traces in this range" hideImage={narrow}>
           Pick a longer range, another service or fewer filters.
@@ -362,7 +363,7 @@ const TraceDetailView = ({ query, theme, reload, traceId, onTrace, span: firstSp
         ) : null}
       </div>
       {load.state === "loading" ? <span style={{ color: c.muted }}>Loading…</span> : null}
-      {load.state === "failed" ? <Alert severity="error" title="The trace query failed">{load.problem}</Alert> : null}
+      {load.state === "failed" ? <LoadProblem tab="Trace" title="The trace query failed" load={load} theme={theme} /> : null}
       {load.state === "done" && spans.length === 0 ? (
         <EmptyState variant="not-found" message="The store has no spans of this trace" hideImage={narrow}>
           Its spans can be older than the retention of the store, or not yet exported.

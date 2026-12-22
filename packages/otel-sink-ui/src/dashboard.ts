@@ -7,7 +7,9 @@
  */
 import type { Cancel, Clock } from "@mark1russell7/algebra/clock";
 import { booleanOf, fieldOf, isRecord, numberOf, readArray, recordOf, textOf } from "@mark1russell7/optional/read";
+import { readAlerts, type AlertRuleRow } from "./alerts.ts";
 import { fieldConfigOf, type FieldConfig } from "./field-options.ts";
+import type { DashboardCards } from "./list-panels.ts";
 import { promqlParams, readPromql } from "./metrics.ts";
 import { logqlParams, positionOf, problemOf, readLogql, type LogRow, type SeriesResult, type SinkParams, type SinkRoute, type TimeRange } from "./model.ts";
 import { isPanelType, optionNames, panelType, type PanelTypeId } from "./panel-types.ts";
@@ -50,7 +52,7 @@ export interface DashboardPanel {
   readonly title: string;
   readonly description?: string | undefined;
   readonly gridPos: GridPos;
-  /** The query of the panel. A text, traces or flame graph panel has none. */
+  /** The query of the panel. A text, traces, flame graph, alert list or dashboard list panel has none. */
   readonly query?: PanelQuery | undefined;
   /** The options of the panel. The JSON Schema of each panel type tells its options. */
   readonly options: Readonly<Record<string, unknown>>;
@@ -381,7 +383,7 @@ const optionNumber = (panel: DashboardPanel, name: string): number | undefined =
 const optionText = (panel: DashboardPanel, name: string): string | undefined => textOf(panel.options, name);
 
 /**
- * This function gives the request of a panel, or undefined for a panel with no data to read. The variable `service`
+ * This function gives the request of a panel, or undefined for a panel with no data to read from the sink. The variable `service`
  * is the service of the traces and of the flame graph. A series panel needs a query. The query gets the values of the
  * variables, the built-in values of the time range (`$__range`, `$__interval` and the rest), the values of the repeat
  * of a copy, and the ad hoc filters.
@@ -410,7 +412,8 @@ export const panelRequest = (panel: DashboardPanel, range: TimeRange, values: Fi
     };
   }
   if (data === "flame") return { route: "flame", params: flameParams(range, service) };
-  if (data === "none" || panel.query === undefined || panel.query.lang === "traceql" || panel.query.text.trim() === "") return undefined;
+  if (data === "alerts") return { route: "alerts", params: {} };
+  if (data === "none" || data === "dashboards" || panel.query === undefined || panel.query.lang === "traceql" || panel.query.text.trim() === "") return undefined;
   const query = applyFilters(withVariables(panel.query.text, variables), filters);
   if (panel.query.lang === "promql") return { route: "promql", params: promqlParams({ range, query }) };
   return { route: "logql", params: logqlParams({ range, query, limit: data === "logs" ? (optionNumber(panel, "limit") ?? 100) : undefined }) };
@@ -422,6 +425,8 @@ export type PanelAnswer =
   | { readonly kind: "logs"; readonly rows: readonly LogRow[] }
   | { readonly kind: "traces"; readonly rows: readonly TraceRow[] }
   | { readonly kind: "flame"; readonly graph: FlameGraph | undefined }
+  | { readonly kind: "alerts"; readonly rules: readonly AlertRuleRow[] }
+  | { readonly kind: "dashboards"; readonly dashboards: DashboardCards }
   | { readonly kind: "none" };
 
 /**
@@ -438,6 +443,7 @@ export const panelAnswer = (type: PanelTypeId, request: PanelRequest | undefined
   }
   if (data === "traces") return { kind: "traces", rows: readTraces(answer) };
   if (data === "flame") return { kind: "flame", graph: readFlame(answer) };
+  if (data === "alerts") return { kind: "alerts", rules: readAlerts(answer).rules };
   if (request.route === "promql") {
     const result = readPromql(answer);
     if (result === undefined) throw new Error("The answer of the sink is not a PromQL answer.");

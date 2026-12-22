@@ -20,6 +20,7 @@ import {
 } from "@mark1russell7/otel-ts/semconv";
 import { traceIdsOf } from "./dashboard.ts";
 import type { SinkQuery } from "./model.ts";
+import { SINK_TOO_OLD, tooOldOf } from "./too-old.ts";
 
 /** The name of the scope of the spans, the metric and the log records of the views */
 export const TELEMETRY_SCOPE = "@mark1russell7/otel-sink-ui";
@@ -86,7 +87,7 @@ const durationHistogram = (): Histogram => {
 };
 
 /** This function gives the `error.type` of a thrown value: the name of an error, else `_OTHER`. */
-export const errorTypeOf = (error: unknown): string => (error instanceof Error && error.name !== "" ? error.name : ERROR_TYPE_VALUE_OTHER);
+export const errorTypeOf = (error: unknown): string => (tooOldOf(error) !== undefined ? SINK_TOO_OLD : error instanceof Error && error.name !== "" ? error.name : ERROR_TYPE_VALUE_OTHER);
 
 /** The errors that have an error record. A failed query and the failed draw of its panel give one record, not two. */
 const reported = new WeakSet<object>();

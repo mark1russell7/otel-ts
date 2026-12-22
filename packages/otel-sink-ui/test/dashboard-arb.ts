@@ -4,7 +4,7 @@
  */
 import fc from "fast-check";
 import { readDashboard, type Dashboard } from "../src/dashboard.ts";
-import { LEVELS, PANEL_TYPE_IDS, REDUCERS, type PanelTypeId } from "../src/panel-types.ts";
+import { ALERT_ORDERS, ALERT_SHOWS, LEVELS, PANEL_TYPE_IDS, REDUCERS, type PanelTypeId } from "../src/panel-types.ts";
 
 const UNITS = ["s", "ms", "bytes", "percentunit", "reqps"] as const;
 const num = fc.integer({ min: -100_000, max: 100_000 }).map((n) => n / 100);
@@ -32,11 +32,14 @@ const OPTIONS: Readonly<Record<PanelTypeId, Readonly<Record<string, fc.Arbitrary
   logs: { limit: fc.integer({ min: 1, max: 1000 }), wrap: fc.boolean(), time: fc.boolean() },
   traces: { limit: fc.integer({ min: 1, max: 1000 }), name: fc.stringMatching(/^[a-z][a-z /]{0,10}\*?$/), minMs: fc.integer({ min: 0, max: 60_000 }), failed: fc.boolean() },
   flamegraph: {},
+  alertlist: { limit: fc.integer({ min: 1, max: 1000 }), show: fc.constantFrom(...ALERT_SHOWS), order: fc.constantFrom(...ALERT_ORDERS), name: fc.string({ maxLength: 8 }) },
+  // A switch that is off is the same as no switch, so the import gives no `starred: false`.
+  dashlist: { limit: fc.integer({ min: 1, max: 1000 }), starred: fc.constant(true), search: fc.string({ maxLength: 8 }), tags: fc.array(fc.stringMatching(/^[a-z]{1,6}$/), { maxLength: 3 }), folder: fc.stringMatching(/^[a-z]{0,6}$/) },
   text: { content: fc.string({ maxLength: 40 }), mode: fc.constantFrom("markdown", "plain") },
 };
 
 const DATA: Readonly<Partial<Record<PanelTypeId, "series" | "logs">>> = Object.fromEntries(
-  PANEL_TYPE_IDS.filter((id) => !["logs", "traces", "flamegraph", "text"].includes(id)).map((id) => [id, "series" as const]),
+  PANEL_TYPE_IDS.filter((id) => !["logs", "traces", "flamegraph", "alertlist", "dashlist", "text"].includes(id)).map((id) => [id, "series" as const]),
 );
 
 /**

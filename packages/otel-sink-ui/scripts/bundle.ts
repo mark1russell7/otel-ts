@@ -106,7 +106,7 @@ mount(document.getElementById("root"), { query: sampleQuery(now), mode: p.get("m
 
 // The entry `./dashboards` of the package: the mount of a dashboard from the one bundle, so a page loads React and
 // @grafana/ui only one time.
-writeFileSync(join(out, "dashboards.js"), 'export { mountDashboard as mount, DashboardPage, sampleDashboard, sampleQuery } from "./otel-sink-ui.js";\n');
+writeFileSync(join(out, "dashboards.js"), 'export { mountDashboard as mount, DashboardPage, sampleDashboard, sampleDashboards, sampleQuery } from "./otel-sink-ui.js";\n');
 
 // The demo of a dashboard: the sample dashboard, with one panel of each panel type, on the sample data. ?mode=light|dark,
 // ?now=<ms> for a fixed clock, ?range=15m|1h|6h|24h|7d, ?edit=1 to open the edit mode.
@@ -124,10 +124,10 @@ writeFileSync(
 <body>
 <div id="root"></div>
 <script type="module">
-import { mountDashboard, sampleDashboard, sampleQuery } from "./otel-sink-ui.js";
+import { mountDashboard, sampleDashboard, sampleDashboards, sampleQuery } from "./otel-sink-ui.js";
 const p = new URLSearchParams(location.search);
 const now = Number(p.get("now")) || Date.now();
-mountDashboard(document.getElementById("root"), { query: sampleQuery(now), dashboard: sampleDashboard(), mode: p.get("mode") === "light" ? "light" : "dark", now: () => now, range: p.get("range") || "1h", editing: p.get("edit") === "1" });
+mountDashboard(document.getElementById("root"), { query: sampleQuery(now), dashboard: sampleDashboard(), mode: p.get("mode") === "light" ? "light" : "dark", now: () => now, range: p.get("range") || "1h", editing: p.get("edit") === "1", dashboards: sampleDashboards() });
 </script>
 </body>
 </html>
