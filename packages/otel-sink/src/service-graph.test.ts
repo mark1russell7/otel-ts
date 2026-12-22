@@ -1,8 +1,12 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { startNodeContext } from "@mark1russell7/otel-ts/node/context";
+import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
 import { embeddedProcess, localDev } from "@mark1russell7/service";
 import { migrate, openDatabase } from "@mark1russell7/sqlite";
+import { SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
+import { SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
 import type { DatabaseSync } from "node:sqlite";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { freePort, traces, type SpanSpec } from "./fixtures.test-util.ts";
@@ -166,6 +170,39 @@ describe("the statement of the service graph", () => {
     // Only the first edge has a sample: web calls api 3 times in the window.
     expect(of("sample")).toEqual(["web>api", "web>api", "web>api"]);
     expect(new Set(of("node"))).toEqual(new Set(["web>null", "api>null", "payments>null"]));
+  });
+});
+
+describe("the telemetry of the service graph", () => {
+  it("gives each read of the store a CLIENT span in the trace of the request", async () => {
+    const capture = captureTelemetry({ sdk: "external" });
+    const telemetry = startNodeContext({ serviceName: "otel-sink", spanProcessors: [new SimpleSpanProcessor({ exporter: capture.spanExporter })], env: {} });
+    const store = seeded();
+    const request = <T>(name: string, work: () => T): T =>
+      trace.getTracer("test").startActiveSpan(name, (span) => {
+        try {
+          return work();
+        } finally {
+          span.end();
+        }
+      });
+    try {
+      request("good", () => serviceGraph(store.db, WINDOW, NOW));
+      const spans = await capture.spans();
+      const childrenOf = (name: string) => {
+        const parent = spans.find((span) => span.name === name)!.spanContext();
+        return spans.filter((span) => span.spanContext().traceId === parent.traceId && span.spanContext().spanId !== parent.spanId);
+      };
+      const good = childrenOf("good");
+      for (const span of good) {
+        expect(span.kind).toBe(SpanKind.CLIENT);
+        expect(span.attributes).toMatchObject({ "db.system.name": "sqlite", "db.namespace": "otel-sink" });
+        expect(span.status.code).toBe(SpanStatusCode.UNSET);
+      }
+      expect(good.map((span) => span.attributes["db.operation.name"])).toEqual(["SELECT"]);
+    } finally {
+      await telemetry.shutdown();
+    }
   });
 });
 
