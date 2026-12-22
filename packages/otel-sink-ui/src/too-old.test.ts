@@ -136,6 +136,9 @@ describe("each tab on a sink that is too old", { timeout: 20_000 }, () => {
       const failed = (await capture.spans()).filter((span) => span.attributes["error.type"] !== undefined);
       expect(new Set(failed.map((span) => span.name))).toEqual(new Set(["draw flame graph", "sink flame"]));
       expect(new Set(failed.map((span) => span.attributes["error.type"]))).toEqual(new Set([SINK_TOO_OLD]));
+      expect(new Set((await capture.logRecords()).map((record) => record.attributes["error.type"]))).toEqual(new Set([SINK_TOO_OLD]));
+      const points = (await capture.metricPoints()).filter((point) => point.attributes["error.type"] !== undefined);
+      expect(new Set(points.map((point) => point.attributes["error.type"]))).toEqual(new Set([SINK_TOO_OLD]));
     } finally {
       unregister();
       await capture.shutdown();

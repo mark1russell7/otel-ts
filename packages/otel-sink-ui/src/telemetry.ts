@@ -10,13 +10,13 @@ import { context, isSpanContextValid, metrics, SpanKind, SpanStatusCode, trace, 
 import { realClock, type Clock } from "@mark1russell7/algebra/clock";
 import { callTrace, type CallTrace } from "@mark1russell7/otel-ts/call-trace";
 import { redactText, reportError } from "@mark1russell7/otel-ts/error";
+import { errorType } from "@mark1russell7/otel-ts/error-kind";
 import {
   ATTR_DB_OPERATION_NAME,
   ATTR_DB_QUERY_SUMMARY,
   ATTR_DB_QUERY_TEXT,
   ATTR_DB_SYSTEM_NAME,
   ATTR_ERROR_TYPE,
-  ERROR_TYPE_VALUE_OTHER,
 } from "@mark1russell7/otel-ts/semconv";
 import { traceIdsOf } from "./dashboard.ts";
 import type { SinkQuery } from "./model.ts";
@@ -86,25 +86,28 @@ const durationHistogram = (): Histogram => {
   return histogram;
 };
 
-/** This function gives the `error.type` of a thrown value: the name of an error, else `_OTHER`. */
-export const errorTypeOf = (error: unknown): string => (tooOldOf(error) !== undefined ? SINK_TOO_OLD : error instanceof Error && error.name !== "" ? error.name : ERROR_TYPE_VALUE_OTHER);
+/** This function gives the `error.type` of a thrown value: `SINK_TOO_OLD` for a sink that is too old, else its kind, else the name of its class, else `_OTHER`. */
+export const errorTypeOf = (error: unknown): string => (tooOldOf(error) === undefined ? errorType(error) : SINK_TOO_OLD);
 
 /** The errors that have an error record. A failed query and the failed draw of its panel give one record, not two. */
 const reported = new WeakSet<object>();
 
 /**
  * This function marks `span` as failed with `error`. The first time for each error object, it also makes the error
- * record and emits its log record in the context of the span.
+ * record and emits its log record in the context of the span. The span, the log record and the metric have one `error.type`.
  */
 const fail = (span: Span, from: Context, error: unknown, attributes: Readonly<Record<string, string>>): void => {
-  span.setAttribute(ATTR_ERROR_TYPE, errorTypeOf(error));
+  const type = errorTypeOf(error);
+  span.setAttribute(ATTR_ERROR_TYPE, type);
   const object = typeof error === "object" && error !== null ? error : undefined;
   if (object !== undefined && reported.has(object)) {
     span.setStatus({ code: SpanStatusCode.ERROR, message: error instanceof Error ? redactText(error.message) : "" });
     return;
   }
   if (object !== undefined) reported.add(object);
-  reportError(error, { logger: TELEMETRY_SCOPE, from, attributes });
+  reportError(error, { logger: TELEMETRY_SCOPE, from, attributes: { ...attributes, [ATTR_ERROR_TYPE]: type } });
+  // `reportError` sets the type that it knows, and it does not know a sink that is too old.
+  span.setAttribute(ATTR_ERROR_TYPE, type);
 };
 
 /** The options of `tracedQuery` */
