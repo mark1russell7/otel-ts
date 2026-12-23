@@ -1,0 +1,157 @@
+# The timed gates and the readings of a pull request. Each one has its own workflow file, which a person can also start.
+# This workflow finds the ones that a pull request needs, and it calls them.
+#
+# A draft starts no timed gate, thus it takes no runner here. The gates start when the pull request is ready for review,
+# and on each later push.
+#
+# The job changes starts a gate when the pull request changes an input of the gate. bench/gate-plan.ts reads the inputs
+# from the imports of the programs of the gate, thus this file has no list of paths. A path that the plan does not know
+# starts each gate. A gate that does not start takes no runner, and its check is skipped.
+#
+# The ruleset of main requires "Measure memory OK". That job waits for each other gate, thus no pull request merges
+# before its gates end. It fails for the plan and for the memory gate. Each other gate has its own check.
+name: Gates
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  # A newer head of a pull request cancels the run of the older head, with each gate that it called.
+  group: gates-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  changes:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      gates: ${{ steps.plan.outputs.gates }}
+    steps:
+      # HEAD is the merge commit of the pull request, and its first parent is the base.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      # The plan needs no installed package. Only a change of the lock file needs its reader. With no reader, each gate
+      # that has a package starts.
+      - name: Get the reader of the lock file
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- pnpm-lock.yaml; then exit 0; fi
+          npm install --prefix "$RUNNER_TEMP/lock" --no-save --no-audit --no-fund --ignore-scripts @mark1russell7/package-id@0.1.4 || echo "::warning::The job could not install the reader of the lock file."
+          echo "LOCK_READER=$RUNNER_TEMP/lock/node_modules/@mark1russell7/package-id/build/lockfile.js" >> "$GITHUB_ENV"
+      - name: Find the gates with a changed input
+        id: plan
+        run: node bench/gate-plan.ts
+
+  cpu:
+    needs: changes
+    if: contains(needs.changes.outputs.gates, 'cpu')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/measure-cpu.yml
+
+  memory:
+    needs: changes
+    if: contains(needs.changes.outputs.gates, 'memory')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/measure-memory.yml
+
+  prune:
+    needs: changes
+    if: contains(needs.changes.outputs.gates, 'prune')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/measure-prune.yml
+
+  queries:
+    needs: changes
+    if: contains(needs.changes.outputs.gates, 'queries')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/measure-queries.yml
+
+  heap-probe:
+    needs: changes
+    if: contains(needs.changes.outputs.gates, 'heap-probe')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/measure-heap-probe.yml
+
+  profiles:
+    needs: changes
+    if: contains(needs.changes.outputs.gates, 'profiles')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/measure-profiles.yml
+
+  cpu-ok:
+    name: Measure CPU OK
+    if: ${{ !cancelled() && contains(needs.changes.outputs.gates, 'cpu') }}
+    needs: [changes, cpu]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: mark1russell7/template/.github/actions/gate-summary@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
+        with:
+          gate: speed
+          needs: '{"cpu": ${{ toJSON(needs.cpu) }}}'
+
+  prune-ok:
+    name: Measure Prune OK
+    if: ${{ !cancelled() && contains(needs.changes.outputs.gates, 'prune') }}
+    needs: [changes, prune]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: mark1russell7/template/.github/actions/gate-summary@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
+        with:
+          gate: speed
+          needs: '{"prune": ${{ toJSON(needs.prune) }}}'
+
+  queries-ok:
+    name: Measure Queries OK
+    if: ${{ !cancelled() && contains(needs.changes.outputs.gates, 'queries') }}
+    needs: [changes, queries]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: mark1russell7/template/.github/actions/gate-summary@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
+        with:
+          gate: speed
+          needs: '{"queries": ${{ toJSON(needs.queries) }}}'
+
+  # The required check. On a draft it has another name, thus a draft has no "Measure memory OK" that a merge can take for
+  # a pass of the gates. GitHub gives a job its name from an expression only when the job runs, thus this job also runs
+  # when no gate starts.
+  memory-ok:
+    name: ${{ github.event.pull_request.draft && 'The gates wait for ready' || 'Measure memory OK' }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
+    needs: [changes, memory, cpu-ok, prune-ok, queries-ok, heap-probe, profiles]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: mark1russell7/template/.github/actions/gate-summary@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
+        with:
+          # The kind of the gate for the readers of the gates: a limit of the memory of rigor-bench is a speed gate.
+          gate: speed
+          needs: >-
+            {"changes": {"result": "${{ needs.changes.result }}", "outputs":
+            {"match": "${{ contains(needs.changes.outputs.gates, 'memory') }}"}},
+            "memory": ${{ toJSON(needs.memory) }}}
