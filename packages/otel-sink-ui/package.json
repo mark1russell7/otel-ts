@@ -19,6 +19,7 @@
     ".": "./src/index.ts",
     "./mount": "./src/mount.tsx",
     "./dashboards": "./src/dashboards.tsx",
+    "./query-check": "./src/query-check.ts",
     "./catalog": "./src/catalog/index.ts",
     "./catalog/mount": "./src/catalog/mount.tsx",
     "./package.json": "./package.json"
@@ -50,6 +51,10 @@
       "./dashboards": {
         "types": "./dist/dashboards.d.ts",
         "default": "./dist/bundle/dashboards.js"
+      },
+      "./query-check": {
+        "types": "./dist/query-check.d.ts",
+        "default": "./dist/query-check.js"
       },
       "./catalog": {
         "types": "./dist/catalog/index.d.ts",

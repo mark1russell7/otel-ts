@@ -29,13 +29,14 @@ const entries = Object.entries(manifest.publishConfig.exports).flatMap(([name, t
 });
 
 describe("the entries with no bundle", () => {
-  it("are the root and the catalog", () => {
-    expect(entries.map((each) => each.name)).toEqual([".", "./catalog"]);
+  it("are the root, the checks of a query and the catalog", () => {
+    expect(entries.map((each) => each.name)).toEqual([".", "./query-check", "./catalog"]);
   });
 
   it.each(entries)("$name imports only the dependencies of the manifest", async ({ source }) => {
     const imported = await packagesOf(source);
-    expect(imported.length).toBeGreaterThan(0);
+    // The checks of a query have no import. Each other entry has some, so an empty list there is an error of this test.
+    expect(imported.length > 0).toBe(source !== "src/query-check.ts");
     expect(imported.filter((name) => !(name in manifest.dependencies))).toEqual([]);
   });
 });

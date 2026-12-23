@@ -492,6 +492,23 @@ in the link, so a wider screen shows both panes.
 The option `split` of `mount` opens the right pane: `{ tab: "metrics", promql: "up" }`. The other options are the left
 pane.
 
+## Checks of a query
+
+The entry `./query-check` has the checks of a query as plain functions. It has no import, so a page or a server loads only
+these checks and none of the views.
+
+- `checkQuery(lang, text)` gives the problems of a PromQL, LogQL or TraceQL query, each with its position.
+- `traceFilter(text)` reads a TraceQL query as the filter of a list of traces. It takes one span set with the service, the
+  span name, a least duration and `status = error`, joined by `&&`. Each other condition gives a problem, so a host does
+  not run a query that it reads in part.
+
+```ts
+import { checkQuery, traceFilter } from "@mark1russell7/otel-sink-ui/query-check";
+
+checkQuery("promql", "sum(rate(x[5m])"); // [{ at: 3, message: "The bracket ( at 4 does not close." }]
+traceFilter('{ resource.service.name = "api" && duration > 500ms }'); // { filter: { service: "api", minMs: 500 } }
+```
+
 ## Catalog components
 
 Each view is a component of the catalog of [splay](https://www.npmjs.com/package/@mark1russell7/splay), so a page document can
