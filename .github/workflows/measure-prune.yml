@@ -1,8 +1,8 @@
 # The prune gate of the store of otel-sink. Each run builds a fixture of 120k spans, of which 100k are past their age.
 # Then it starts one fresh Node process for each arm in each round, with freshRun of rigor-bench in the order arms, on a
 # fresh copy of the fixture of the arm. The base arm bare has no delete trigger and only the index on the time. Each
-# other arm takes away one part of the delete of a span row, or keeps all of them. The A/A pair is (bare, bare). Time on
-# a shared computer tells nothing, thus the measure runs in CI only.
+# other arm takes away one part of the delete of a span row, or keeps all of them. The arm blob-ids has the
+# ids as bytes. The A/A pair is (bare, bare). Time on a shared computer tells nothing, thus the measure runs in CI only.
 #
 # The read gives the cost of each part of the delete of one span row: the triggers of the size, the links and the
 # references, the indexes of the spans and the page cache. The gate: no prune of the arm budget (the loop of the
@@ -14,12 +14,12 @@ name: Measure Prune
 on:
   # gates.yml calls this workflow on a pull request that changes an input of the measure.
   workflow_call:
-  # A person starts a run with more rounds: gh workflow run measure-prune.yml -f rounds=48
+  # A person starts a run with more rounds: gh workflow run measure-prune.yml -f rounds=56
   workflow_dispatch:
     inputs:
       rounds:
-        description: The count of rounds of each run, a multiple of 24. Each round starts 12 processes.
-        default: "24"
+        description: The count of rounds of each run, a multiple of 28. Each round starts 14 processes.
+        default: "28"
 
 permissions:
   contents: read
@@ -59,7 +59,7 @@ jobs:
         working-directory: packages/otel-sink
         env:
           RUN: ${{ matrix.run }}
-          ROUNDS: ${{ inputs.rounds || '24' }}
+          ROUNDS: ${{ inputs.rounds || '28' }}
         run: |
           mkdir -p "$GITHUB_WORKSPACE/prune"
           node bench/prune.ts measure "$RUN" "$ROUNDS" | tee "$GITHUB_WORKSPACE/prune/records.jsonl"
