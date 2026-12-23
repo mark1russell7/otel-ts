@@ -2788,7 +2788,7 @@ export declare const exemplarMarks: (chart: readonly SeriesRow[], result: Exempl
 export declare const exemplarParams: (filter: PromqlFilter) => SinkParams;
 
 ### dist/exemplars.d.ts#exemplarText
-export declare const exemplarText: (mark: ExemplarMark, unit: string | undefined, seriesName: string | undefined, zone?: ZoneChoice) => string;
+export declare const exemplarText: (mark: ExemplarMark, unit: string | undefined, seriesName: string | undefined, zone?: ZoneChoice, unitText?: (value: number, unit: string | undefined) => string) => string;
 
 ### dist/exemplars.d.ts#markPlace
 export declare const markPlace: (x: number, y: number, width: number, height: number) => {

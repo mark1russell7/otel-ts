@@ -545,6 +545,14 @@ valueOf: dist/otlp.d.ts#valueOf
 windowOf: dist/api.d.ts#windowOf
 windowProblems: dist/query.d.ts#windowProblems
 
+## ./routes (dist/routes.d.ts): names
+
+ANNOTATION_ROUTES: dist/routes.d.ts#ANNOTATION_ROUTES
+GRAFANA_ROUTES: dist/routes.d.ts#GRAFANA_ROUTES
+QUERY_ROUTES: dist/routes.d.ts#QUERY_ROUTES
+SILENCE_ROUTES: dist/routes.d.ts#SILENCE_ROUTES
+WRITE_ROUTES: dist/routes.d.ts#WRITE_ROUTES
+
 ## bin: 1 commands
 
 otel-sink: ./dist/main.js
