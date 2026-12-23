@@ -8,7 +8,6 @@ import { declare } from "./index.ts";
 import { spanRows } from "./otlp.ts";
 import {
   CONVENTION_NAMESPACES,
-  SECRET_ANCHORS,
   TRACE_SHAPE_MEASURES,
   traceShape,
   traceShapeReadings,
@@ -195,6 +194,19 @@ describe("traceShape", () => {
     }
   });
 
+  it("keeps in SQLite only the spans with an anchor of a shape, and reads the anchors from the shape", () => {
+    const store = seeded();
+    try {
+      const secrets = (anchors: readonly string[]) =>
+        traceShape(store.db, ALL, { shapes: [{ id: "with-anchors", label: "a test shape", pattern: /short/, anchors }] }).services.map((view) => view.secrets);
+      expect(secrets(["SHORT"])).toEqual([1, 0, 0]);
+      expect(secrets(["a text of no span"])).toEqual([0, 0, 0]);
+      expect(secrets([])).toEqual([1, 0, 0]);
+    } finally {
+      store.close();
+    }
+  });
+
   it("reads the spans through an index, with no scan of all the spans", () => {
     const store = seeded();
     try {
@@ -233,31 +245,12 @@ describe("traceShape", () => {
   });
 });
 
-describe("SECRET_ANCHORS", () => {
-  // The filter in SQLite keeps only the spans with an anchor. A shape whose matches do not all hold an anchor of the
-  // shape would make the count miss a token. This gate fails when the catalog of shapes changes, so a person reads
-  // the anchors again.
-  it("has the anchors of each shape of the catalog, and each anchor is in the pattern of its shape", () => {
-    expect(Object.keys(SECRET_ANCHORS).toSorted()).toEqual(SECRET_SHAPES.map((shape) => shape.id).toSorted());
-    for (const shape of SECRET_SHAPES) {
-      const anchors = SECRET_ANCHORS[shape.id] ?? [];
-      expect(anchors.length, shape.id).toBeGreaterThan(0);
-      for (const anchor of anchors) expect(shape.pattern.source.toLowerCase(), `${shape.id}: ${anchor}`).toContain(anchor.toLowerCase());
-    }
-    expect(SECRET_SHAPES.map((shape) => [shape.id, shape.pattern.source.replace(/^\(\?<!\[A-Za-z0-9\]\)/, "")])).toEqual([
-      ["github-fine-grained", "github_pat_[A-Za-z0-9_]{82,}"],
-      ["github-classic", "ghp_[A-Za-z0-9]{36,}"],
-      ["github-oauth", "gho_[A-Za-z0-9]{36,}"],
-      ["github-app-user", "ghu_[A-Za-z0-9]{36,}"],
-      ["github-app-installation", "ghs_[A-Za-z0-9]{36,}"],
-      ["github-app-refresh", "ghr_[A-Za-z0-9]{36,}"],
-      ["npm", "npm_[A-Za-z0-9]{36,}"],
-      ["anthropic", "sk-ant-[A-Za-z0-9_-]{32,}"],
-      ["aws-access-key", "(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Za-z0-9])"],
-      ["slack", "xox[abposr]-[A-Za-z0-9-]{10,}"],
-      ["bearer", "Bearer[ \\t]+[A-Za-z0-9_.~+/-]{20,}=*"],
-      ["private-key", "-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----[\\s\\S]*?(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|$)"],
-    ]);
+describe("the anchors of the catalog of shapes", () => {
+  // One shape with no anchor turns the filter in SQLite off, and then the shapes examine each span of the window. The
+  // home of the shapes tests that each match holds an anchor.
+  it("has an anchor for each shape, so the filter stays on", () => {
+    expect(SECRET_SHAPES.length).toBeGreaterThan(0);
+    expect(SECRET_SHAPES.filter((shape) => (shape.anchors ?? []).length === 0).map((shape) => shape.id)).toEqual([]);
   });
 });
 

@@ -63,30 +63,18 @@ export const CONVENTION_NAMESPACES: readonly string[] = [ATTR_HTTP_REQUEST_METHO
 );
 
 /**
- * The texts that each match of a token shape of `SECRET_SHAPES` contains, by the id of the shape. SQLite keeps only
- * the spans whose attributes contain one of these texts, and then the shapes examine each string of those spans. LIKE
- * ignores the case of A to Z, so the filter keeps more spans and misses none. A shape with no entry here turns the
- * filter off, so the count stays correct when the catalog gets a new shape.
+ * The anchors of a list of shapes, or null when a shape has no anchor. An anchor is a text that each match of the
+ * shape contains (`anchors` of `SecretShape`). SQLite keeps only the spans whose attributes contain an anchor, and
+ * then the shapes examine each string of those spans. LIKE ignores the case of A to Z, so the filter keeps more spans
+ * and misses none. A shape with no anchor turns the filter off, so the count stays correct for each shape.
  */
-export const SECRET_ANCHORS: Readonly<Record<string, readonly string[]>> = {
-  "github-fine-grained": ["github_pat_"],
-  "github-classic": ["ghp_"],
-  "github-oauth": ["gho_"],
-  "github-app-user": ["ghu_"],
-  "github-app-installation": ["ghs_"],
-  "github-app-refresh": ["ghr_"],
-  npm: ["npm_"],
-  anthropic: ["sk-ant-"],
-  "aws-access-key": ["AKIA", "ASIA"],
-  slack: ["xox"],
-  bearer: ["bearer"],
-  "private-key": ["PRIVATE KEY"],
-};
-
-/** The anchors of a list of shapes, or null when a shape has no anchor and the filter must keep each span */
 const anchorsOf = (shapes: readonly SecretShape[]): string[] | null => {
-  const anchors = shapes.map((shape) => SECRET_ANCHORS[shape.id]);
-  return anchors.some((list) => list === undefined || list.length === 0) ? null : [...new Set(anchors.flat() as string[])];
+  const anchors = new Set<string>();
+  for (const shape of shapes) {
+    if (shape.anchors === undefined || shape.anchors.length === 0) return null;
+    for (const anchor of shape.anchors) anchors.add(anchor);
+  }
+  return [...anchors];
 };
 
 /**
