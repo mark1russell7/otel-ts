@@ -324,7 +324,7 @@ importers:
         version: 1.0.3(@lezer/lr@1.4.10)
       '@mark1russell7/optional':
         specifier: ^1.7.0
-        version: 1.9.0
+        version: 1.10.1
       '@mark1russell7/otel-ts':
         specifier: workspace:^
         version: link:../..
@@ -397,7 +397,7 @@ importers:
     devDependencies:
       '@mark1russell7/cue':
         specifier: ^2.0.0
-        version: 2.1.6
+        version: 2.1.8
       '@mark1russell7/netdiag':
         specifier: ^0.13.6
         version: 0.13.6(zod@4.6.7)
@@ -436,7 +436,7 @@ importers:
         version: 0.0.13
       '@mark1russell7/optional':
         specifier: ^1.6.0
-        version: 1.9.0
+        version: 1.10.1
       '@mark1russell7/otel-ts':
         specifier: workspace:^
         version: link:../..
@@ -467,7 +467,7 @@ importers:
         version: 13.4.0(@babel/runtime@8.1.8)(@codemirror/lint@6.9.8)(@codemirror/theme-one-dark@6.1.3)(@types/react@19.3.4)(codemirror@6.0.2)(eslint@10.17.0)(js-cookie@3.0.8)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.1.2)
       '@mark1russell7/cue':
         specifier: ^2.0.0
-        version: 2.1.6
+        version: 2.1.8
       '@mark1russell7/rigor-generators':
         specifier: ^0.2.10
         version: 0.2.10
@@ -479,7 +479,7 @@ importers:
         version: 0.9.9(@types/react@19.3.4)(react@19.3.1)
       '@mark1russell7/splay':
         specifier: ^0.2.10
-        version: 0.2.14
+        version: 0.2.18
       '@opentelemetry/context-async-hooks':
         specifier: ^3.1.1
         version: 3.2.0(@opentelemetry/api@1.10.0)
@@ -531,7 +531,7 @@ importers:
     devDependencies:
       '@mark1russell7/cue':
         specifier: ^2.0.0
-        version: 2.1.6
+        version: 2.1.8
       '@types/node':
         specifier: ^26.6.5
         version: 26.6.12
@@ -1326,8 +1326,8 @@ packages:
     engines: {node: '>=22'}
     hasBin: true
 
-  '@mark1russell7/cue@2.1.6':
-    resolution: {integrity: sha512-msYQ8yMDaI0Q0sRPPpy+uzvZvXNaBbddbvkKtfTCFcklVdfgDFzjuIynbI0OQpJwZrmrnNT/vm20mYnf0bOCPg==}
+  '@mark1russell7/cue@2.1.8':
+    resolution: {integrity: sha512-faMot0gtHuIiAF8oAOlb9zGN2Aggks3oyqqu5zWZ4UycMoXAr5xElol8S7TH1fgSYImP+PyZND/6G+jrU3p6iQ==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -1362,8 +1362,8 @@ packages:
     resolution: {integrity: sha512-nea+lIWdKpgZ2HQgNrv1lmVzI3avmQB7v3XDQi4IKICzf9iXY4T90P5FcyJgseiWTTW4IZWBitRZ+4VTu2Hh3Q==}
     engines: {node: '>=22.12'}
 
-  '@mark1russell7/optional@1.9.0':
-    resolution: {integrity: sha512-TdL32y996/LVHhfW0tYeKSnxlIde/441yUrAZrILlhtcr3TkZLWbjaKjaQexgqbw2PRofz56lTcinG/SlWWKNg==}
+  '@mark1russell7/optional@1.10.1':
+    resolution: {integrity: sha512-APKLnMtuxmr/7anhUdYN/U0PPQWR7HvLkwQJwg+aZllNJzRKe7O+QMOFKv0jxOx39SPJQtPnf9N3X0nhX2qrGw==}
     engines: {node: '>=22.12'}
 
   '@mark1russell7/quantity@0.4.8':
@@ -1496,8 +1496,8 @@ packages:
       react:
         optional: true
 
-  '@mark1russell7/splay@0.2.14':
-    resolution: {integrity: sha512-6Svdqs4uLCX+fMSjkGXnt4AZezcPJCQAaS8bsxQ+CTonyaanNFHJKcCQVJgzNBQUqHfu/pt0AeiI1pA4C4+waw==}
+  '@mark1russell7/splay@0.2.18':
+    resolution: {integrity: sha512-SzUEGZ+qeQRQYQizeraoR7KUIqJSZTqxb41DNpl2I/q+W5GyG1QYOZNu/KB7ZhRamyi7gZApzFAQ2l8+6/2AUw==}
     engines: {node: '>=22'}
 
   '@mark1russell7/sqlite@0.9.0':
@@ -5072,7 +5072,7 @@ snapshots:
   '@mark1russell7/collections@0.11.6(zod@4.6.7)':
     dependencies:
       '@mark1russell7/algebra': 0.8.10(zod@4.6.7)
-      '@mark1russell7/optional': 1.9.0
+      '@mark1russell7/optional': 1.10.1
       '@mark1russell7/rigor-statistics': 0.2.45
     transitivePeerDependencies:
       - zod
@@ -5084,7 +5084,7 @@ snapshots:
       acorn: 8.19.2
       yaml: 2.9.1
 
-  '@mark1russell7/cue@2.1.6': {}
+  '@mark1russell7/cue@2.1.8': {}
 
   '@mark1russell7/files@0.0.13': {}
 
@@ -5104,14 +5104,14 @@ snapshots:
   '@mark1russell7/netdiag@0.13.6(zod@4.6.7)':
     dependencies:
       '@mark1russell7/algebra': 0.8.10(zod@4.6.7)
-      '@mark1russell7/optional': 1.9.0
+      '@mark1russell7/optional': 1.10.1
       '@mark1russell7/rigor-statistics': 0.2.45
       '@mark1russell7/text': 0.0.6
       '@opentelemetry/api': 1.10.0
     transitivePeerDependencies:
       - zod
 
-  '@mark1russell7/optional@1.9.0': {}
+  '@mark1russell7/optional@1.10.1': {}
 
   '@mark1russell7/quantity@0.4.8(zod@4.6.7)':
     dependencies:
@@ -5191,16 +5191,16 @@ snapshots:
   '@mark1russell7/site-pages@0.9.9(@types/react@19.3.4)(react@19.3.1)':
     dependencies:
       '@mark1russell7/files': 0.0.13
-      '@mark1russell7/optional': 1.9.0
+      '@mark1russell7/optional': 1.10.1
       '@mark1russell7/rigor-statistics': 0.2.45
       '@mark1russell7/text': 0.0.40
     optionalDependencies:
       '@types/react': 19.3.4
       react: 19.3.1
 
-  '@mark1russell7/splay@0.2.14':
+  '@mark1russell7/splay@0.2.18':
     dependencies:
-      '@mark1russell7/optional': 1.9.0
+      '@mark1russell7/optional': 1.10.1
 
   '@mark1russell7/sqlite@0.9.0(@opentelemetry/api@1.10.0)':
     optionalDependencies:
