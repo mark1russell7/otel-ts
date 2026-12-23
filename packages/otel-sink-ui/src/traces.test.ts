@@ -268,6 +268,11 @@ describe("the text of a duration", () => {
     expect(durationText(3.456)).toBe("3.46 ms");
     expect(durationText(87.25)).toBe("87.3 ms");
     expect(durationText(1534)).toBe("1.53 s");
+    // A value that rounds to the next unit shows in that unit.
+    expect(durationText(0.9996)).toBe("1 ms");
+    expect(durationText(999.96)).toBe("1 s");
+    expect(durationText(0)).toBe("0 µs");
+    expect(durationText(Number.NaN)).toBe("?");
     expect(durationText(-1)).toBe("?");
   });
 });

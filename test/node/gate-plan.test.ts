@@ -20,12 +20,21 @@ describe("the gates that a change starts", () => {
   it.each([
     ["cpu", ["bench/cpu.ts", "bench/cpu-child.ts", "src/node-profile.ts", "src/profile-dictionary.ts", "tsconfig.json"]],
     ["memory", ["bench/memory.ts", "bench/memory-child.ts", "src/node-context.ts", "src/node-exporters.ts", "tsconfig.json"]],
-    ["prune", ["packages/otel-sink/bench/prune.ts", "packages/otel-sink/bench/prune-child.ts", "packages/otel-sink/src/store.ts", "packages/otel-sink/src/retention.ts"]],
+    ["prune", ["packages/otel-sink/bench/prune.ts", "packages/otel-sink/bench/prune-child.ts", "packages/otel-sink/src/store.ts", "packages/otel-sink/src/log-start.ts", "packages/otel-sink/src/retention.ts"]],
     ["queries", ["packages/otel-sink/bench/queries-child.ts", "packages/otel-sink/src/query.ts", "packages/otel-sink/src/logql.ts"]],
     ["heap-probe", ["bench/heap-probe.ts", "bench/heap-probe-child.ts", "bench/heap-probe-read.ts"]],
     ["profiles", ["bench/profiles-size.ts"]],
   ])("start %s for its workflow, its programs and their imports", (id, files) => {
     for (const file of [`.github/workflows/measure-${id}.yml`, ...files]) expect(started([file]), file).toContain(id);
+  });
+
+  it("hold the gate of each input file, for each gate", () => {
+    const missed = TABLE.gates.flatMap(({ id }, at) => {
+      const found = inputs[at];
+      if (found === undefined || typeof found === "string") return [`${id}: ${found ?? "no inputs"}`];
+      return found.files.filter((file) => !started([file]).includes(id)).map((file) => `${id}: ${file}`);
+    });
+    expect(missed).toEqual([]);
   });
 
   it("are none for a file that no gate loads", () => {

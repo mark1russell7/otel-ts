@@ -8,7 +8,7 @@
  * click on a mark opens its trace.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
-import { Alert, Button, Combobox, InlineSwitch } from "@grafana/ui";
+import { Button, Combobox, InlineSwitch } from "@grafana/ui";
 import { useMemo, useState, type ReactNode } from "react";
 import { exemplarCountText, exemplarMarks, exemplarParams, readExemplars, thinMarks, type ExemplarResult } from "./exemplars.ts";
 import {
@@ -34,6 +34,7 @@ import { QueryBox, QueryButtons, SeriesChart, seriesCountText } from "./query-pa
 import { colorsOf, useLoad, useWidth } from "./shared.ts";
 import { seriesLink, seriesService } from "./correlations.ts";
 import type { ViewLink } from "./link.ts";
+import { LoadProblem } from "./too-old-view.tsx";
 
 interface MetricsProps {
   readonly query: SinkQuery;
@@ -132,22 +133,21 @@ export const MetricsView = ({ query, range, service, theme, reload, first, onRun
                 : exemplars.state === "loading"
                   ? "Exemplars…"
                   : exemplars.state === "failed"
-                    ? `No exemplars: ${exemplars.problem}`
+                    ? `No exemplars: ${exemplars.tooOld?.needs === undefined ? exemplars.problem : `the sink needs version ${exemplars.tooOld.needs}`}`
                     : `${exemplarCountText(all.length, found?.truncated === true)}${marks.length < all.length ? `, ${marks.length} marks` : ""}`}
             </span>
           </span>
         )}
       </div>
       {names.state === "failed" ? (
-        <Alert severity="warning" title="The sink gave no metric names">
-          {names.problem}
-        </Alert>
+        <LoadProblem tab="The list of metric names" title="The sink gave no metric names" severity="warning" load={names} theme={theme} />
       ) : null}
       <QueryBox
         box={box}
         placeholder="max by (service) (nodejs_eventloop_delay_max)"
         examples={PROMQL_EXAMPLES}
         failed={load.state === "failed" ? load : undefined}
+        tab="Metrics"
         problemTestId="promql-problem"
         theme={theme}
       />

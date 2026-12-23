@@ -8,7 +8,8 @@
  *   rows of each store and the plan of the statement of each case. A last line gives the computer and the skips. The
  *   scale (1 by default) multiplies the rows of the fixture. A smaller scale only checks the code: its times tell nothing.
  * - `node bench/queries.ts verdict <folder>` reads each `records.jsonl` in the folder. The budget, the answer and the
- *   growth against `GROWTH_MARGIN` decide the check.
+ *   growth against `GROWTH_MARGIN` decide the check. `GATE_RECORD_DIR` is the folder of the gate record. Without it, the
+ *   read writes no record.
  * - `node bench/queries.ts margin <folder>` prints the growth margin of many runs. Each folder in the folder has the
  *   records of one run: `gh run download <run> -D <folder>/<run>`. Do not include a run with slower statements.
  * - `node bench/queries.ts week <folder> <rows>` tells if the logs of a sink need an index for the text search. The rows are
@@ -19,7 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { DatabaseSync } from "node:sqlite";
-import { balancedRounds, gateLine, isBlock, isNoRead, writeGateLine, writeGateVerdict } from "@mark1russell7/rigor-bench";
+import { balancedRounds, gateLine, gateRecord, gateRunPlace, isBlock, isNoRead, writeGateLine, writeGateRecord, writeGateVerdict } from "@mark1russell7/rigor-bench";
 import { freshRun } from "@mark1russell7/rigor-bench/fresh";
 import { createPrinter } from "@mark1russell7/text/print";
 import { openStore } from "../src/store.ts";
@@ -34,6 +35,7 @@ import {
   isChildRecord,
   LARGE_ARM,
   QUERY_CASES,
+  queriesCases,
   queriesRead,
   smallRows,
   type ChildRecord,
@@ -228,9 +230,8 @@ function verdict(folder: string): void {
     out.line(`${item.case} in job ${item.job}: large / small = ${item.ratio.toFixed(3)} (A/A ${item.aaRatio?.toFixed(3) ?? "no read"}).`);
   }
 
-  const cases: { case: string; outcome: string }[] = [
-    { case: "budget", outcome: read.budget },
-    { case: "same answer", outcome: read.answer },
+  const cases = [
+    ...queriesCases(read),
     // The rungs only report: a slow rung is the trigger of an index, not a fault of the pull request. A lost rung is no read.
     { case: "text rungs", outcome: printText(texts).some((item) => item.outcome === "no read") ? "no read" : "within" },
   ];
@@ -239,11 +240,11 @@ function verdict(folder: string): void {
   const growth = read.gate?.outcome ?? "no read";
   const worstRatio = read.ratios.length === 0 ? "no read" : Math.max(...read.ratios.map((item) => item.ratio)).toFixed(4);
   out.line(`growth: ${growth}. ${read.gate?.reason ?? "No job has a pair of the two arms."} The worst ratio of a job is ${worstRatio}, and the margin is ${GROWTH_MARGIN}.`);
-  cases.push({ case: "growth", outcome: growth === "pass" ? "within" : growth === "block" ? "beyond" : "cannot decide" });
   const timed = read.budgets.filter((item) => item.ms !== undefined);
   const worst = timed.length === 0 ? undefined : Math.max(...timed.map((item) => item.ms ?? 0));
   const reason = `the slowest median of the large store (${QUERY_CASES.length} cases) is ${worst === undefined ? "no read" : `${worst.toFixed(2)} ms`}, and the budget is ${BUDGET_MS} ms, over ${jobs} jobs`;
   writeGateLine(gateLine(cases, { title: "otel-sink queries", enforced: true, reason }));
+  writeGateRecord(gateRecord({ gate: "otel-sink-queries", title: "otel-sink queries", enforced: true, at: new Date(), ...gateRunPlace(process.env), cases }));
   const blocked = cases.some((item) => isBlock(item.outcome));
   const noRead = cases.some((item) => isNoRead(item.outcome));
   const outcome = blocked ? "block" : noRead ? "no read" : "pass";

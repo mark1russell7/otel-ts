@@ -12,7 +12,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DashboardStore, StoreCall, StoreFailure } from "./dashboard-store.ts";
 import { traceIdsOf, type DashboardQuery, type PanelFailure, type QueryCall, type VariableFailure } from "./dashboard.ts";
-import { DashboardManagerPage, DashboardPage } from "./dashboards.tsx";
+import { DashboardManagerPage, DashboardPage, type DashboardSource } from "./dashboards.tsx";
 import { sampleQuery } from "./sample.ts";
 import { stubLayout } from "../test/dom-stubs.ts";
 
@@ -137,6 +137,41 @@ describe("the telemetry of a dashboard", () => {
     expect(records).toHaveLength(1);
     expect(records[0]?.spanContext?.spanId).toBe(read?.spanContext().spanId);
     expect(failures).toEqual([expect.objectContaining({ kind: "panel-failure", traceId: read?.spanContext().traceId, spanId: read?.spanContext().spanId })]);
+  });
+
+  it("gives the read of a dashboard list panel a span of the store under its draw, and its failure one error record", async () => {
+    const { query } = recorded();
+    const calls: QueryCall[] = [];
+    const failures: (PanelFailure | VariableFailure)[] = [];
+    const dashboard = { title: "T", panels: [{ id: "list", type: "dashlist", title: "List", gridPos: at(0) }] };
+    const dashboards: DashboardSource = {
+      list: async (call) => {
+        calls.push(call);
+        return [];
+      },
+      folders: async (call) => {
+        calls.push(call);
+        throw new RangeError("the store is down");
+      },
+    };
+    const remove = render(createElement(DashboardPage, { query, dashboard, dashboards, traceparent: () => PAGE, onFailure: (failure) => failures.push(failure), now: () => NOW }));
+    try {
+      await until(() => document.querySelector('[data-testid="panel-failure"]'), "the failure");
+    } finally {
+      remove();
+    }
+    const spans = await capture.spans();
+    const [draw] = spans.filter((s) => s.name === "draw dashboard panel");
+    const reads = spans.filter((s) => s.name === "dashboard-store dashboards");
+    expect(reads).toHaveLength(1);
+    const read = reads[0]?.spanContext();
+    expect(draw?.spanContext().traceId).toBe(PAGE_TRACE);
+    expect(reads[0]?.parentSpanContext?.spanId).toBe(draw?.spanContext().spanId);
+    expect(reads[0]?.attributes).toMatchObject({ "db.system.name": "dashboard-store", "error.type": "RangeError" });
+    // The two calls of the read have the trace of its span.
+    expect(calls.map((call) => traceIdsOf(call.traceparent))).toEqual([read, read].map((ids) => ({ traceId: PAGE_TRACE, spanId: ids?.spanId })));
+    expect(failures).toEqual([expect.objectContaining({ kind: "panel-failure", type: "dashlist", traceId: PAGE_TRACE, spanId: read?.spanId })]);
+    expect((await capture.logRecords()).map((record) => record.spanContext?.spanId)).toEqual([read?.spanId]);
   });
 
   it("gives a draw that throws an error record on its draw, also for a panel with no query", async () => {

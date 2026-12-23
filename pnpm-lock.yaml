@@ -215,8 +215,8 @@ importers:
         specifier: ^0.5.0
         version: 0.5.4(@opentelemetry/api@1.10.0)(async-browser-context@0.4.1(@opentelemetry/api@1.10.0)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)))
       '@mark1russell7/rigor-bench':
-        specifier: ^0.3.2
-        version: 0.3.23(esbuild@0.28.2)
+        specifier: ^0.3.34
+        version: 0.3.38(esbuild@0.28.2)
       '@mark1russell7/rigor-generators':
         specifier: ^0.2.10
         version: 0.2.10
@@ -399,8 +399,8 @@ importers:
         specifier: ^2.0.0
         version: 2.1.5
       '@mark1russell7/rigor-bench':
-        specifier: ^0.3.2
-        version: 0.3.23(esbuild@0.28.2)
+        specifier: ^0.3.34
+        version: 0.3.38(esbuild@0.28.2)
       '@mark1russell7/rigor-testkit':
         specifier: ^0.2.7
         version: 0.2.17(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.2(@opentelemetry/api@1.10.0))(fast-check@4.11.1)(vitest@5.1.2)
@@ -449,6 +449,9 @@ importers:
       '@opentelemetry/api':
         specifier: ^1.10.0
         version: 1.10.0
+      ireko:
+        specifier: ^0.2.11
+        version: 0.2.11(react@19.3.1)
     devDependencies:
       '@grafana/data':
         specifier: 13.4.0
@@ -468,6 +471,9 @@ importers:
       '@mark1russell7/rigor-testkit':
         specifier: ^0.2.7
         version: 0.2.17(@opentelemetry/api-logs@0.223.2)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.2(@opentelemetry/api@1.10.0))(fast-check@4.11.1)(vitest@5.1.2)
+      '@mark1russell7/site-pages':
+        specifier: ^0.9.8
+        version: 0.9.9(@types/react@19.3.4)(react@19.3.1)
       '@mark1russell7/splay':
         specifier: ^0.2.10
         version: 0.2.12
@@ -1375,8 +1381,8 @@ packages:
     resolution: {integrity: sha512-xdwXp7y5ZNnBVr2aIMWVgbFCoZo9NS+G3uOEAdZczyYmHk8dVVX8If9Jd1x5sfgr08tMqLWIWOyUUUN/26JiVg==}
     engines: {node: '>=22'}
 
-  '@mark1russell7/rigor-bench@0.3.23':
-    resolution: {integrity: sha512-u6ktS2bYNz+tnV6zf50DnxJ4ewndz66H0bjyXHsCN3K4KkmXSp8W5E6G/LMu/LGySecNBFzB7NVfSwbZdAjSPQ==}
+  '@mark1russell7/rigor-bench@0.3.38':
+    resolution: {integrity: sha512-7M1kI0NAVXRaWTKIykzqiqRKRpShr+BhNKKo56xOWoDO1RhgU72lfqGO/4OhHEeR/DQIFfZkzYcVu4Xr9mgcZw==}
     engines: {node: '>=22'}
     hasBin: true
     peerDependencies:
@@ -1495,10 +1501,6 @@ packages:
     peerDependenciesMeta:
       '@opentelemetry/api':
         optional: true
-
-  '@mark1russell7/text@0.0.28':
-    resolution: {integrity: sha512-U8yHa7xHpvb//aLjTyowHF4hksms/VKGyDKsyj+2sQcmFZWEUfluUilbhVsj7TxruMb/yv8tp65TtU8ZFAWgbw==}
-    engines: {node: '>=22.12'}
 
   '@mark1russell7/text@0.0.30':
     resolution: {integrity: sha512-QGryxFTutzBexpnOS/rZFs0fDpTH3XB+Vv+DbN6p87ftvnfNU4NZ/SPY0FXKUYRnoXtvq1mxgYiaCZ7faQaJgA==}
@@ -2937,6 +2939,18 @@ packages:
 
   invariant@2.2.4:
     resolution: {integrity: sha512-phJfQVBuaJM5raOpJjSfkiD6BpbCE4Ns//LaXl6wGYtUBY83nWS6Rf9tXm2e8VaK60JEjYldbPif/A2B1C2gNA==}
+
+  ireko@0.2.11:
+    resolution: {integrity: sha512-hNk8zUB0myS5UKXi9Pdg7TcPfpflBnKjde6BhOxdScF/f388cmBFWzwJ6g1IJnVTZ0s5rlHuy27eQeWI4r/V2g==}
+    engines: {node: '>=22.12'}
+    peerDependencies:
+      '@xyflow/react': ^12.0.0
+      react: '>=18'
+    peerDependenciesMeta:
+      '@xyflow/react':
+        optional: true
+      react:
+        optional: true
 
   is-arrayish@0.2.1:
     resolution: {integrity: sha512-zz06S8t0ozoDXMG+ube26zeCTNXcKIPJZJi8hBrF4idCLms4CG9QtK7qBl1boi5ODzFpjswb5JPmHCbMpjaYzg==}
@@ -5126,11 +5140,11 @@ snapshots:
     dependencies:
       '@mark1russell7/integer': 0.1.2
 
-  '@mark1russell7/rigor-bench@0.3.23(esbuild@0.28.2)':
+  '@mark1russell7/rigor-bench@0.3.38(esbuild@0.28.2)':
     dependencies:
       '@mark1russell7/rigor-generators': 0.2.10
       '@mark1russell7/rigor-statistics': 0.2.45
-      '@mark1russell7/text': 0.0.28
+      '@mark1russell7/text': 0.0.40
     optionalDependencies:
       esbuild: 0.28.2
 
@@ -5189,8 +5203,6 @@ snapshots:
   '@mark1russell7/sqlite@0.9.0(@opentelemetry/api@1.10.0)':
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
-
-  '@mark1russell7/text@0.0.28': {}
 
   '@mark1russell7/text@0.0.30': {}
 
@@ -6602,6 +6614,10 @@ snapshots:
   invariant@2.2.4:
     dependencies:
       loose-envify: 1.4.0
+
+  ireko@0.2.11(react@19.3.1):
+    optionalDependencies:
+      react: 19.3.1
 
   is-arrayish@0.2.1: {}
 

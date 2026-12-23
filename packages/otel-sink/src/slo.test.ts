@@ -186,6 +186,75 @@ describe("the error budget of the spans of a service", () => {
   });
 });
 
+describe("the share that the service reports", () => {
+  const WINDOW = "alerts.uptime.window";
+  const REPORTED: Slo = {
+    ...JOINT,
+    reported: { event: WINDOW, where: [{ key: "alerts.check", value: "joint" }, { key: WINDOW, value: "7d" }], share: "alerts.uptime.share" },
+  };
+  const report = (timeMs: number, share: number, window = "7d", check = "joint"): LogSpec => ({
+    timeMs,
+    severity: 9,
+    body: `${check} ${window}`,
+    eventName: WINDOW,
+    attributes: { "alerts.check": check, [WINDOW]: window },
+    values: { "alerts.uptime.share": share },
+  });
+  /** 6 minutes of down time in the 7 days up to the report of 1 hour ago, then 30 minutes of down time after it */
+  const down = [flip(NOW - 8 * DAY, "up"), flip(NOW - 2 * DAY, "down"), flip(NOW - 2 * DAY + 6 * MINUTE, "up"), flip(NOW - 40 * MINUTE, "down"), flip(NOW - 10 * MINUTE, "up")];
+  const own = 1 - (6 * MINUTE) / (7 * DAY);
+
+  it("compares the newest report with the measure of the window that ends at the report", () => {
+    const store = storeWith([...down, report(NOW - 3 * HOUR, 0.5), report(NOW - HOUR, own - 0.0002), report(NOW - MINUTE, 0.9, "24h"), report(NOW - MINUTE, 0.9, "7d", "home")]);
+    try {
+      const view = budget(store.db, REPORTED, NOW);
+      expect(view.reported).toMatchObject({ timeMs: NOW - HOUR, share: own - 0.0002 });
+      expect(view.reported?.good).toBeCloseTo(own, 12);
+      expect(view.reported?.difference).toBeCloseTo(0.0002, 12);
+      // The budget itself is of the window up to now, so it has the down time after the report.
+      expect(view.bad).toBe(36 * MINUTE);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("gives null with no report in the window, and a report with no measure has no difference", () => {
+    const store = storeWith([report(NOW - 8 * DAY, 0.9), report(NOW + HOUR, 0.9)]);
+    try {
+      expect(budget(store.db, REPORTED, NOW).reported).toBeNull();
+      store.insert({ logs: logRows(logs([report(NOW - HOUR, 1)])) });
+      expect(budget(store.db, REPORTED, NOW).reported).toEqual({ timeMs: NOW - HOUR, share: 1, good: null, difference: null });
+      expect(budget(store.db, JOINT, NOW)).not.toHaveProperty("reported");
+    } finally {
+      store.close();
+    }
+  });
+
+  it("compares the share of the good spans up to the report", () => {
+    const store = openStore(":memory:");
+    try {
+      const spans = Array.from({ length: 100 }, (_, i) => ({ trace: i + 1, span: 1, startMs: NOW - 2 * HOUR + i * MINUTE, durationMs: 5, error: i % 10 === 0 }));
+      store.insert({ spans: spanRows(traces(spans)), logs: logRows(logs([report(NOW - 2 * HOUR + 50 * MINUTE, 0.9), { ...report(NOW - 1, 0.5), values: {} }])) });
+      const slo: Slo = { id: "api-spans", service: "api", objective: 0.8, windowMs: DAY, indicator: { kind: "spans" }, reported: REPORTED.reported };
+      const view = budget(store.db, slo, NOW).reported;
+      expect([view?.good, view?.share]).toEqual([0.9, 0.9]);
+      expect(view?.difference).toBe(0);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("refuses a report with a bad event, share or list of attributes", () => {
+    const bad = { ...JOINT, reported: { event: "alerts.*", share: 'a"b', where: [{ key: "k" }] } } as unknown as Slo;
+    expect(sloProblems([bad], KEEP_FLIPS)).toEqual([
+      "slo 0 (alerts-joint): reported.event must be one event name, with no *",
+      "slo 0 (alerts-joint): reported.share must be a key with no double quote",
+      "slo 0 (alerts-joint): reported.where must be a list of keys with no double quote and values",
+    ]);
+    expect(sloProblems([REPORTED], KEEP_FLIPS)).toEqual([]);
+  });
+});
+
 describe("the problems of a list of SLOs", () => {
   it("accepts the alerts SLO when an event rule keeps the flips for the window", () => {
     expect(sloProblems([JOINT], KEEP_FLIPS)).toEqual([]);

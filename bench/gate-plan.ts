@@ -43,12 +43,16 @@ export const TABLE: Table = {
     /^(?:pnpm-lock\.yaml|pnpm-workspace\.yaml|renovate\.json|ste\.config\.json|capacity-app\.json|\.gitignore)$/,
   ],
   // Each of these files loads a file or a package by a constant. The walk reads the strings of the constants.
+  // The thread of `log-start.ts` is a text in the file, and it loads only the package of SQLite.
   opaque: {
     "bench/cpu-child.ts": 1,
     "bench/memory-child.ts": 2,
     "bench/heap-probe-child.ts": 3,
     "bench/profiles-size.ts": 2,
     "src/node-peer.ts": 2,
+    "packages/otel-sink/src/log-start.ts": 3,
+    // The variable `SINK_ALERT_DELIVERY` names the module that this file loads. No gate sets the variable.
+    "packages/otel-sink/src/alert-delivery.ts": 1,
   },
 };
 

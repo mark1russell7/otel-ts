@@ -5,6 +5,7 @@
  */
 import { formattedValueToString, getValueFormat } from "@grafana/data";
 import { valueText } from "./model.ts";
+import { flameValueText } from "./profiles.ts";
 
 /** The unit of Grafana for each unit of UCUM that OpenTelemetry uses often */
 const GRAFANA_UNITS: ReadonlyMap<string, string> = new Map([
@@ -43,3 +44,6 @@ export const grafanaUnit = (ucum: string): string => GRAFANA_UNITS.get(ucum) ?? 
  */
 export const unitValueText = (value: number, ucum: string | undefined): string =>
   ucum === undefined ? valueText(value) : formattedValueToString(getValueFormat(grafanaUnit(ucum))(value)).trim();
+
+/** This function gives the text of a value of a profile. A count of bytes gets the binary units, for example `1.50 MiB`. */
+export const profileValueText = (value: number, unit: string): string => (unit === "bytes" ? unitValueText(value, "By") : flameValueText(value, unit));

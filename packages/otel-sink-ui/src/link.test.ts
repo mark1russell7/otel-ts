@@ -3,6 +3,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { linkSearch, readLink, withLink, type PaneLink, type ViewLink } from "./link.ts";
 import { RANGE_PRESETS } from "./model.ts";
+import { PROFILE_KIND_IDS } from "./profiles.ts";
 import { REFRESH_INTERVALS } from "./refresh.ts";
 import { firstSaved, firstTab } from "./start.ts";
 
@@ -16,13 +17,14 @@ const anyPane: fc.Arbitrary<PaneLink> = fc
     {
       tab: fc.constantFrom("logs", "traces", "metrics", "profiles"),
       service: fc.string({ minLength: 1 }),
-      saved: fc.constantFrom("search", "traceql", "shape", "service-graph"),
+      saved: fc.constantFrom("search", "traceql", "shape", "coverage", "service-graph"),
       // A query text can hold each sign of a URL: & = ? # % + and spaces.
       logql: fc.string({ unit: fc.oneof(fc.constantFrom(..."&=?#%+ {}|\"'~"), fc.string({ unit: "grapheme", minLength: 1, maxLength: 1 })) }),
       promql: fc.string(),
       traceql: fc.string({ unit: "grapheme" }),
       trace: hex(32),
       span: hex(16),
+      profile: fc.constantFrom(...PROFILE_KIND_IDS),
     },
     { requiredKeys: [] },
   )
@@ -55,6 +57,13 @@ const anyLink: fc.Arbitrary<ViewLink> = fc
   );
 
 describe("the shareable link", () => {
+  it("has the kind of profile, opens the profiles for it, and drops a kind that is not known", () => {
+    const link = linkSearch({ profile: "alloc", service: "api" });
+    expect(link).toBe("service=api&profile=alloc");
+    expect(firstTab(readLink(link))).toBe("profiles");
+    expect(readLink("profile=goroutine")).toEqual({});
+  });
+
   it("gives the same view back from the link of each view", () => {
     fc.assert(
       fc.property(anyLink, (link) => {

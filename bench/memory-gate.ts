@@ -15,7 +15,7 @@
  * limit over the worst job. A margin below one heap mode gives a warning, before a job crosses the limit.
  */
 import { createHash } from "node:crypto";
-import { budgetVerdict, gateOf, runLimit, type BudgetRound, type CaseBudget, type Gate, type GateCaseOutcome, type RunLimit } from "@mark1russell7/rigor-bench";
+import { budgetVerdict, gateOf, runLimit, type BudgetRound, type CaseBudget, type Gate, type GateCaseOutcome, type GateRecordCase, type RunLimit } from "@mark1russell7/rigor-bench";
 import type { EngineClosure } from "@mark1russell7/rigor-bench/code-stamp";
 
 /** A measure of a child: the resident set or the live heap after a full GC, in bytes. */
@@ -253,6 +253,28 @@ function limitMargins(reads: readonly JobRead[], limits: MemoryLimits): LimitMar
       margin(`MEMORY_${upper}_AA`, limits[measure].maxDifference, of.map((item) => item.difference ?? Number.NaN)),
     ];
   });
+}
+
+/**
+ * This function gives the cases of the gate record. Each context case has the median and the interval of its worst job, and
+ * its limit in bytes. The case `node rss` has its value only: it must be beyond the limit, so a limit gives a false margin.
+ * Fewer than 5 jobs, and jobs on more than one version of Node.js (`mixed`), give a case with no read.
+ */
+export function memoryRecordCases(read: Pick<MemoryRead, "reads">, limits: MemoryLimits, mixed: boolean): GateRecordCase[] {
+  const enough = read.reads.length >= MIN_JOBS;
+  const cases = CASES.flatMap((item): GateRecordCase[] => {
+    const jobs = read.reads.flatMap((job) => job.cases.filter((found) => found.case === item.case));
+    const [first, ...others] = jobs;
+    if (first === undefined) return [];
+    const worst = others.reduce((a, b) => (b.high > a.high ? b : a), first);
+    const value = { value: worst.median, low: worst.low, high: worst.high, unit: "bytes" };
+    if (item.case === "node rss") return [{ case: item.case, outcome: jobs.every((job) => job.outcome === "beyond") ? "within" : "cannot decide", ...value }];
+    const outcome = !enough ? "cannot decide" : (["beyond", "cannot decide"].find((name) => jobs.some((job) => job.outcome === name)) ?? "within");
+    return [{ case: item.case, outcome, ...value, limit: limits[item.measure].limit }];
+  });
+  if (!enough) cases.push({ case: `${MIN_JOBS} jobs or more`, outcome: "cannot decide" });
+  if (mixed) cases.push({ case: "one version of Node.js", outcome: "no read" });
+  return cases;
 }
 
 /** This function gives the words of a warning for each limit whose margin is less than one heap mode. */

@@ -4,7 +4,7 @@ import { probeServer } from "@mark1russell7/service/http";
 import { diagnostics } from "@mark1russell7/otel-ts/log";
 import { context, SpanStatusCode, trace, type Context } from "@opentelemetry/api";
 import { alertEngine, type AlertEngine, type AlertEngineOptions, type AlertingConfig, type AlertNotification, type DeliveryContext } from "./alerting.ts";
-import { attachApi, type NoteWriter, type SinkIdentity } from "./api.ts";
+import { attachApi, type NoteWriter, type SilenceWriter, type SinkIdentity } from "./api.ts";
 import { type CoverageCheck, coverageCheck } from "./coverage-check.ts";
 import { coverageGateProblems, type CoverageGateConfig } from "./coverage-floor.ts";
 import { DEFAULT_RETENTION, type RetentionRules } from "./retention.ts";
@@ -13,14 +13,21 @@ import type { TrustBaggage } from "./served.ts";
 import { sloProblems, type Slo } from "./slo.ts";
 import { openStore, type Store } from "./store.ts";
 
-export { annotationApi, annotationRouteOf, annotationWindowOf, attachApi, coverageWindowOf, errorWindowOf, eventWindowOf, flameSpansWindowOf, flameWindowOf, grafana, logqlWindowOf, nameWindowOf, pointWindowOf, promqlWindowOf, receiver, traceqlWindowOf, traceWindowOf, windowOf, ANNOTATION_ROUTES, GRAFANA_ROUTES, MAX_BODY_BYTES, QUERY_ROUTES, RECEIVER_ROUTES, WRITE_ROUTES, type ApiOptions, type NoteAction, type NoteWriter, type SinkIdentity } from "./api.ts";
+export { annotationApi, annotationRouteOf, annotationWindowOf, attachApi, coverageWindowOf, errorWindowOf, eventWindowOf, flameSpansWindowOf, flameWindowOf, grafana, logqlWindowOf, nameWindowOf, pointWindowOf, promqlWindowOf, receiver, silenceApi, silenceRouteOf, stitchWindowOf, traceqlWindowOf, traceWindowOf, windowOf, ANNOTATION_ROUTES, GRAFANA_ROUTES, MAX_BODY_BYTES, QUERY_ROUTES, RECEIVER_ROUTES, SILENCE_ROUTES, WRITE_ROUTES, type ApiOptions, type NoteAction, type NoteWriter, type SilenceAction, type SilenceWriter, type SinkIdentity } from "./api.ts";
 export * from "./annotations.ts";
+export * from "./note-writers.ts";
+export * from "./silence-writers.ts";
+export { type TokenWriterEntry, type TokenWritersConfig } from "./token-writers.ts";
 export * from "./alerting.ts";
+export * from "./alert-delivery.ts";
+export { matchesAll, type LabelMatcher } from "./matchers.ts";
+export * from "./silences.ts";
 export * from "./coverage.ts";
 export * from "./coverage-floor.ts";
 export * from "./cardinality.ts";
 export * from "./coverage-check.ts";
 export * from "./export-lag.ts";
+export * from "./intake.ts";
 export * from "./metrics.ts";
 // The names one by one: `resourceOf` and `scopeOf` of the module are for the converter of profiles only.
 export {
@@ -70,6 +77,7 @@ export * from "./slo-crossing.ts";
 export * from "./served.ts";
 export * from "./shape.ts";
 export * from "./service-graph.ts";
+export * from "./junctions.ts";
 export * from "./shape-ratchet.ts";
 export * from "./shape-check.ts";
 // Not `newestRetirements`: it is a helper of the check.
@@ -207,6 +215,8 @@ export interface Options {
   readonly identity?: SinkIdentity | undefined;
   /** This hook gives the principal of a write of a note. With no hook, the sink refuses each write of a note with 403. */
   readonly noteWriter?: NoteWriter | undefined;
+  /** This hook gives the principal of a write of a silence. With no hook, the sink refuses each write of a silence with 403. */
+  readonly silenceWriter?: SilenceWriter | undefined;
   /**
    * This function tells if the baggage of a request is trusted, for example after a token check. The default trusts no
    * request: the span of a request joins the trace of its caller, and the sink drops the baggage.
@@ -302,7 +312,7 @@ export const declare = (options: Options): ServiceBuilder => {
   // The alert rules, on a loop. Each iteration evaluates each rule once, writes each change of a state and each notice to
   // the store as events, and gives each notice to `onNotification`. A throw is a failure, and the loop waits its backoff.
   const alerts: AlertEngine | undefined =
-    options.alerting === undefined ? undefined : alertEngine(options.alerting, store, { ...options.alertLimits, onNotification: options.onNotification });
+    options.alerting === undefined ? undefined : alertEngine(options.alerting, store, { ...options.alertLimits, onNotification: options.onNotification, slos: options.slos });
   // The context of the span of each failed tick, by its error. Thus the error log of the failure has the trace of the tick.
   const failedIn = new WeakMap<object, Context>();
   const onAlertError = options.onAlertError ?? defaultAlertError;
@@ -371,6 +381,7 @@ export const declare = (options: Options): ServiceBuilder => {
     coverage: gate === undefined ? undefined : () => ({ ...gate, last: lastCoverage }),
     identity: options.identity,
     noteWriter: options.noteWriter,
+    silenceWriter: options.silenceWriter,
     trustBaggage: options.trustBaggage,
   });
   const withAlerts = alerting === undefined ? withApi : withApi.worker("alerting", alerting.knobs, alerting);

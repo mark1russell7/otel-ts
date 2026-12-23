@@ -1,9 +1,10 @@
 /**
  * The shareable link of the page: the tab, the service, the time range, the saved view, the query texts, the open
- * trace and the right pane of a split view as the search part of a URL. The page writes its view into the link, and
+ * trace, the kind of profile and the right pane of a split view as the search part of a URL. The page writes its view into the link, and
  * opens the same view from it. It has no React and no browser API, so the tests run it in Node.js.
  */
 import { RANGE_PRESETS, TAB_IDS, type SavedView, type TabId } from "./model.ts";
+import { PROFILE_KIND_IDS, type ProfileKindId } from "./profiles.ts";
 import { CALENDAR_RANGES, MIN_RANGE_MS } from "./range.ts";
 import { REFRESH_INTERVALS } from "./refresh.ts";
 import { BROWSER_ZONE, isZoneChoice } from "./time-zone.ts";
@@ -35,6 +36,8 @@ export interface ViewLink {
   readonly trace?: string | undefined;
   /** The span of the open trace whose details are open: 16 hexadecimal digits. A span with no trace is not a part of a link. */
   readonly span?: string | undefined;
+  /** The kind of profile of the profiles view: `cpu`, `alloc` or `inuse`. An absent kind means the CPU. */
+  readonly profile?: ProfileKindId | undefined;
   /** The right pane of a split view. When it is given, the page opens two panes, and the other fields are the left pane. */
   readonly split?: PaneLink | undefined;
 }
@@ -43,9 +46,9 @@ export interface ViewLink {
 export type PaneLink = Omit<ViewLink, "range" | "from" | "to" | "refresh" | "zone" | "split">;
 
 /** The keys of a link in the search part of a URL, in the order of a written link */
-export const LINK_KEYS: readonly (keyof ViewLink)[] = ["tab", "service", "range", "from", "to", "refresh", "zone", "saved", "logql", "promql", "traceql", "trace", "span", "split"];
+export const LINK_KEYS: readonly (keyof ViewLink)[] = ["tab", "service", "range", "from", "to", "refresh", "zone", "saved", "logql", "promql", "traceql", "trace", "span", "profile", "split"];
 
-const SAVED_VIEWS: readonly SavedView[] = ["search", "traceql", "shape", "service-graph"];
+const SAVED_VIEWS: readonly SavedView[] = ["search", "traceql", "shape", "coverage", "service-graph"];
 const TRACE_ID = /^[0-9a-f]{32}$/i;
 const SPAN_ID = /^[0-9a-f]{16}$/i;
 
@@ -83,12 +86,13 @@ const readPane = (params: URLSearchParams): PaneLink => {
     traceql: text("traceql"),
     trace: hasTrace ? trace : undefined,
     span: hasTrace && span !== null && SPAN_ID.test(span) ? span : undefined,
+    profile: oneOf<ProfileKindId>(PROFILE_KIND_IDS, params.get("profile")),
   });
 };
 
 /**
  * This function reads a link from the search part of a URL, with or without its `?`. It keeps only the valid fields:
- * a known tab, saved view and range preset or calendar range, a non-empty service, trace ids of 32 and span ids of 16
+ * a known tab, saved view, kind of profile and range preset or calendar range, a non-empty service, trace ids of 32 and span ids of 16
  * hexadecimal digits. It keeps `from` and `to` only as a pair of times in milliseconds with `from` before `to`, and then
  * it drops `range`. The key `split` holds the search of the right pane, with the same rules and no time range, refresh
  * or zone. It ignores the other keys of the search.

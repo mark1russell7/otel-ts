@@ -77,7 +77,7 @@ const untilFilter = (window: Window, column: string): string => (window.untilMs 
 const untilParam = (window: Window): bigint[] => (window.untilMs === undefined ? [] : [nanosOf(window.untilMs)]);
 
 /** The filter of a service: the calls to and from that service */
-const serviceFilter = (window: Window): string => (window.service === undefined ? "" : " AND (p.service = ? OR win.service = ?)");
+const serviceFilter = (window: Window): string => (window.service === undefined ? "" : " AND (client = ? OR service = ?)");
 const serviceParams = (window: Window): string[] => (window.service === undefined ? [] : [window.service, window.service]);
 
 /**
@@ -90,18 +90,29 @@ const serviceParams = (window: Window): string[] => (window.service === undefine
  * - `sample`: the duration `ms` of one of the newest `SERVICE_GRAPH_SAMPLE` calls of one of the first `limit` edges.
  *
  * The table `win` holds the spans that start in the window, from the index on the start. A call is a span of `win`
- * whose parent span has another service. The index on the trace and the span id finds each parent in one step. SQLite
- * counts the calls and ranks the calls of each edge, so the answer holds at most `SERVICE_GRAPH_SAMPLE` rows of each edge.
+ * whose parent span has another service. The table `kids` finds each parent in `win` first, with an index that SQLite
+ * makes for the statement. Only a parent that does not start in the window comes from the table of the spans, in one step
+ * of the index on the trace and the span id. Thus the cost of the statement comes from the window. It does not grow with
+ * the store: a step in the index of a larger store reads more pages from the disk. SQLite counts the calls and ranks the calls of each edge, so the answer holds at most `SERVICE_GRAPH_SAMPLE` rows of each edge.
  */
 export const serviceGraphQuery = (window: Window): SqlPart => ({
   sql: `WITH win AS MATERIALIZED (
-         SELECT trace_id, parent_id, service, status, start_ns, end_ns FROM spans WHERE start_ns >= ?${untilFilter(window, "start_ns")}
+         SELECT trace_id, span_id, parent_id, service, status, start_ns, end_ns FROM spans WHERE start_ns >= ?${untilFilter(window, "start_ns")}
+       ),
+       kids AS MATERIALIZED (
+         SELECT win.trace_id, win.parent_id, win.service, win.status, win.start_ns, win.end_ns, parent.service AS client, parent.status AS client_status
+         FROM win LEFT JOIN win parent ON parent.trace_id = win.trace_id AND parent.span_id = win.parent_id
+         WHERE win.parent_id IS NOT NULL
+       ),
+       pairs AS (
+         SELECT client, client_status, service, status, start_ns, end_ns FROM kids WHERE client IS NOT NULL
+         UNION ALL
+         SELECT p.service, p.status, kids.service, kids.status, kids.start_ns, kids.end_ns
+         FROM kids CROSS JOIN spans p ON p.trace_id = kids.trace_id AND p.span_id = kids.parent_id WHERE kids.client IS NULL
        ),
        calls AS MATERIALIZED (
-         SELECT p.service AS client, win.service AS server, win.start_ns AS start_ns, (win.end_ns - win.start_ns) / 1e6 AS ms,
-           (win.status = 2 OR p.status = 2) AS failed
-         FROM win CROSS JOIN spans p ON p.trace_id = win.trace_id AND p.span_id = win.parent_id
-         WHERE win.parent_id IS NOT NULL AND p.service <> win.service${serviceFilter(window)}
+         SELECT client, service AS server, start_ns, (end_ns - start_ns) / 1e6 AS ms, (status = 2 OR client_status = 2) AS failed
+         FROM pairs WHERE client <> service${serviceFilter(window)}
        ),
        edges AS MATERIALIZED (
          SELECT client, server, COUNT(*) AS calls, SUM(failed) AS errors FROM calls

@@ -1,10 +1,12 @@
 import { createServer, type IncomingMessage } from "node:http";
 import { gunzip } from "node:zlib";
 import { promisify } from "node:util";
+import { trace as tracing } from "@opentelemetry/api";
 import type { Principal, ServiceBuilder } from "@mark1russell7/service";
 import { handle, httpTransport, pathOf, type RequestHandler } from "@mark1russell7/service/http";
 import { logRows, OtlpShapeError, pointRows, spanRows, type LogsExport, type MetricsExport, type TracesExport } from "./otlp.ts";
 import { PROTOBUF_TYPE, protobufBody, takesProtobuf } from "./otlp-protobuf.ts";
+import { createIntake, type Intake, type IntakeSignal } from "./intake.ts";
 import { sinkMetrics } from "./metrics.ts";
 import { cardinality } from "./cardinality.ts";
 import { coverage, coverageWindowProblems, type CoverageWindow } from "./coverage.ts";
@@ -45,7 +47,7 @@ import { promql, PromqlError, promqlExemplars, promqlWindowProblems, type Promql
 import { traceql, TraceqlError, traceqlWindowProblems, type TraceqlWindow } from "./traceql.ts";
 import { profileRows, type ProfilesExport } from "./profile-otlp.ts";
 import { flame, flameSpans, flameSpansWindowProblems, flameWindowProblems, profiles, type FlameSpansWindow, type FlameWindow } from "./profiles.ts";
-import { ANNOTATION_ROUTES, GRAFANA_ROUTES, QUERY_ROUTES, WRITE_ROUTES } from "./routes.ts";
+import { ANNOTATION_ROUTES, GRAFANA_ROUTES, QUERY_ROUTES, SILENCE_ROUTES, WRITE_ROUTES } from "./routes.ts";
 import {
   addNote,
   annotations,
@@ -60,7 +62,9 @@ import {
   type NoteInput,
 } from "./annotations.ts";
 import { grafanaAnswer, grafanaRouteOf, type GrafanaReply } from "./grafana.ts";
+import { addSilence, endSilence, readSilence, SilencesFullError } from "./silences.ts";
 import { serviceGraph, serviceGraphWindowProblems } from "./service-graph.ts";
+import { stitchedTrace, stitchWindowProblems, type StitchWindow } from "./junctions.ts";
 import { traceShape } from "./shape.ts";
 import { shapeRecord } from "./shape-check.ts";
 import { retireShapeService, shapeRetirementProblems, shapeRetirements, type ShapeRetirementInput } from "./shape-retire.ts";
@@ -87,6 +91,8 @@ export interface ApiOptions {
   readonly identity?: SinkIdentity | undefined;
   /** This hook gives the principal of a write of a note. With no hook, the sink refuses each write of a note with 403. */
   readonly noteWriter?: NoteWriter | undefined;
+  /** This hook gives the principal of a write of a silence. With no hook, the sink refuses each write of a silence with 403. */
+  readonly silenceWriter?: SilenceWriter | undefined;
   /** This function tells if the baggage of a request is trusted. The default trusts no request. */
   readonly trustBaggage?: TrustBaggage | undefined;
 }
@@ -100,6 +106,15 @@ export type NoteAction = "add" | "change" | "delete";
  * principal, not a field of the body. The sink gives the hook no body, so the hook reads only the headers.
  */
 export type NoteWriter = (req: IncomingMessage, action: NoteAction) => Principal | null | Promise<Principal | null>;
+
+/** The change of a silence that a write request asks for */
+export type SilenceAction = "add" | "end";
+
+/**
+ * The request hook of the writes of silences. It works as `NoteWriter` does: it reads only the headers, and it gives the
+ * principal, or null to refuse the write with 403. The author of a silence is the id of the principal.
+ */
+export type SilenceWriter = (req: IncomingMessage, action: SilenceAction) => Principal | null | Promise<Principal | null>;
 
 /**
  * The identity of the process of the sink: the answer of `GET /api/health`. The command `otel-sink service restart`
@@ -117,13 +132,19 @@ export interface SinkIdentity {
 /** The most bytes of the body of one export, after gzip: 8 MiB */
 export const MAX_BODY_BYTES: number = 8 * 1024 * 1024;
 
-/** The paths of the OTLP/HTTP receiver, and the rows of each body */
-const RECEIVERS: Readonly<Record<string, (body: unknown) => Rows>> = {
-  "/v1/traces": (body) => ({ spans: spanRows(body as TracesExport) }),
-  "/v1/logs": (body) => ({ logs: logRows(body as LogsExport) }),
-  "/v1/metrics": (body) => ({ points: pointRows(body as MetricsExport) }),
+/** A receiver of one path has the signal of its counts and the rows of a body. */
+interface Receiver {
+  readonly signal: IntakeSignal;
+  readonly rows: (body: unknown) => Rows;
+}
+
+/** The paths of the OTLP/HTTP receiver, each with its signal and the rows of a body */
+const RECEIVERS: Readonly<Record<string, Receiver>> = {
+  "/v1/traces": { signal: "spans", rows: (body) => ({ spans: spanRows(body as TracesExport) }) },
+  "/v1/logs": { signal: "logs", rows: (body) => ({ logs: logRows(body as LogsExport) }) },
+  "/v1/metrics": { signal: "points", rows: (body) => ({ points: pointRows(body as MetricsExport) }) },
   // The profiles signal of OTLP is in development: its path has the version of the format.
-  "/v1development/profiles": (body) => ({ profiles: profileRows(body as ProfilesExport) }),
+  "/v1development/profiles": { signal: "profiles", rows: (body) => ({ profiles: profileRows(body as ProfilesExport) }) },
 };
 
 /** The window of a query without `since`: the last hour */
@@ -131,7 +152,7 @@ export const DEFAULT_WINDOW_MS: number = 60 * 60 * 1000;
 /** The most rows of a query without `limit` */
 export const DEFAULT_LIMIT = 50;
 
-export { ANNOTATION_ROUTES, GRAFANA_ROUTES, QUERY_ROUTES, WRITE_ROUTES };
+export { ANNOTATION_ROUTES, GRAFANA_ROUTES, QUERY_ROUTES, SILENCE_ROUTES, WRITE_ROUTES };
 
 const s = (value: number) => ({ value, unit: "s" });
 
@@ -177,20 +198,20 @@ const discard = (req: IncomingMessage, already = 0): Promise<void> =>
     req.once("error", () => resolve());
   });
 
-/** This function reads a body up to `MAX_BODY_BYTES`. Past that size, it drops the rest and rejects with a `TooLargeError`. */
-const readBody = (req: IncomingMessage): Promise<Buffer> =>
+/** This function reads a body up to `limit` bytes. Past that size, it drops the rest and rejects with a `TooLargeError`. */
+const readBody = (req: IncomingMessage, limit = MAX_BODY_BYTES): Promise<Buffer> =>
   new Promise((resolve, reject) => {
     const declared = Number(req.headers["content-length"] ?? 0);
     if (declared > MAX_DISCARD_BYTES) {
       req.destroy();
       return reject(new TooLargeError());
     }
-    if (declared > MAX_BODY_BYTES) return void discard(req).then(() => reject(new TooLargeError()));
+    if (declared > limit) return void discard(req).then(() => reject(new TooLargeError()));
     const parts: Buffer[] = [];
     let size = 0;
     const onData = (part: Buffer): void => {
       size += part.length;
-      if (size <= MAX_BODY_BYTES) return void parts.push(part);
+      if (size <= limit) return void parts.push(part);
       req.off("end", onEnd);
       void discard(req, size).then(() => reject(new TooLargeError()));
     };
@@ -213,12 +234,17 @@ const receiverRouteOf = (req: IncomingMessage): string | null => {
 
 /**
  * This function reads one export and stores its rows. A refusal is a reply with its status, not a failure of the
- * work. A 4xx is an error of the client, thus the request tracking records it as done.
+ * work. A 4xx is an error of the client, thus the request tracking records it as done. `stored` gets the bytes of the
+ * body after the store has the rows.
  */
-const receive = async (req: IncomingMessage, store: () => Store, onStored?: (rows: Rows) => void): Promise<JsonReply> => {
-  const path = pathOf(req.url);
-  const toRows = RECEIVERS[path];
-  if (toRows === undefined) throw new Error(`no receiver for ${path}`);
+const receive = async (
+  req: IncomingMessage,
+  store: () => Store,
+  path: string,
+  toRows: Receiver["rows"],
+  stored: (bytes: number) => void,
+  onStored?: (rows: Rows) => void,
+): Promise<JsonReply> => {
   const type = String(req.headers["content-type"] ?? "").split(";")[0]?.trim().toLowerCase();
   const protobuf = type === PROTOBUF_TYPE && takesProtobuf(path);
   if (type !== "application/json" && !protobuf) {
@@ -236,8 +262,10 @@ const receive = async (req: IncomingMessage, store: () => Store, onStored?: (row
     return refusal(415, `the sink takes no content encoding ${encoding}: only gzip or none`);
   }
   let rows: Rows;
+  let bytes: number;
   try {
     const raw = await readBody(req);
+    bytes = raw.length;
     const data = encoding === "gzip" ? await unzip(raw, { maxOutputLength: MAX_BODY_BYTES }) : raw;
     rows = toRows(protobuf ? protobufBody(path, data) : (JSON.parse(data.toString("utf8")) as unknown));
   } catch (error) {
@@ -248,9 +276,25 @@ const receive = async (req: IncomingMessage, store: () => Store, onStored?: (row
     throw error;
   }
   store().insert(rows);
+  stored(bytes);
   onStored?.(rows);
   // The success of OTLP/HTTP: an empty response message in the format of the request, thus no partial success
   return { status: 200, body: {}, ...(protobuf ? { protobuf } : {}) };
+};
+
+/** This function receives one export, and it counts the export by its signal and its outcome. */
+const counted = async (req: IncomingMessage, store: () => Store, intake: Intake, onStored?: (rows: Rows) => void): Promise<JsonReply> => {
+  const path = pathOf(req.url);
+  const to = RECEIVERS[path];
+  if (to === undefined) throw new Error(`no receiver for ${path}`);
+  try {
+    const reply = await receive(req, store, path, to.rows, (bytes) => intake.stored(to.signal, bytes), onStored);
+    if (reply.status >= 400) intake.lost(to.signal, "refused");
+    return reply;
+  } catch (error) {
+    intake.lost(to.signal, "failed");
+    throw error;
+  }
 };
 
 /**
@@ -258,10 +302,10 @@ const receive = async (req: IncomingMessage, store: () => Store, onStored?: (row
  * body of OTLP JSON or OTLP protobuf, with gzip or without it. `POST /v1development/profiles` takes only OTLP JSON.
  * The handler answers 415 to another type, 413 to a large body and 400 to a body that it cannot decode. Each export
  * goes through the service, as each query does. Thus the drain waits for it. The function `onStored` gets the rows of
- * each export that the store keeps.
+ * each export that the store keeps. `intake` counts each export one time, by its signal and its outcome.
  */
-export const receiver = (store: () => Store, onStored?: (rows: Rows) => void): RequestHandler =>
-  handle<JsonReply>("receiver", receiverRouteOf, (req) => measured(receiverRouteOf(req) ?? "receiver", req, () => receive(req, store, onStored)), asJson);
+export const receiver = (store: () => Store, onStored?: (rows: Rows) => void, intake: Intake = createIntake()): RequestHandler =>
+  handle<JsonReply>("receiver", receiverRouteOf, (req) => measured(receiverRouteOf(req) ?? "receiver", req, () => counted(req, store, intake, onStored)), asJson);
 
 /**
  * This function reads the input of one retire and stores its record with the time of the sink. It takes only the content
@@ -310,7 +354,8 @@ export const windowOf = (url: string | undefined, nowMs: number): Window => {
 export const eventWindowOf = (url: string | undefined, nowMs: number): EventWindow => {
   const query = new URL(url ?? "/", "http://sink").searchParams;
   const distinct = query.get("distinct");
-  return { ...windowOf(url, nowMs), name: query.get("name") ?? "", ...(distinct === null ? {} : { distinct }) };
+  const order = query.get("order");
+  return { ...windowOf(url, nowMs), name: query.get("name") ?? "", ...(distinct === null ? {} : { distinct }), ...(order === null ? {} : { order }) };
 };
 
 /** This function gives the texts of a list parameter: each value of the key, with a comma between two texts. */
@@ -416,6 +461,18 @@ export const promqlWindowOf = (url: string | undefined, nowMs: number): PromqlWi
   };
 };
 
+/** This function gives the list `hidden` of a query string: services with a comma between two services, one time or more. */
+const hiddenOf = (query: URLSearchParams): string[] => query.getAll("hidden").flatMap((list) => list.split(","));
+
+/**
+ * This function gives the query of a stitched trace: `id` and `hidden` of the query string. `hidden` has the same form
+ * as in `traceqlWindowOf`.
+ */
+export const stitchWindowOf = (url: string | undefined): StitchWindow => {
+  const hidden = hiddenOf(new URL(url ?? "/", "http://sink").searchParams);
+  return { traceId: traceIdOf(url), ...(hidden.length === 0 ? {} : { hidden }) };
+};
+
 /**
  * This function gives the window of a TraceQL query: the window, `query`, `spans` and `hidden` of the query string.
  * `hidden` is a list of services with a comma between two services. A query string can also give `hidden` more than one
@@ -424,7 +481,7 @@ export const promqlWindowOf = (url: string | undefined, nowMs: number): PromqlWi
 export const traceqlWindowOf = (url: string | undefined, nowMs: number): TraceqlWindow => {
   const query = new URL(url ?? "/", "http://sink").searchParams;
   const spans = query.get("spans");
-  const hidden = query.getAll("hidden").flatMap((list) => list.split(","));
+  const hidden = hiddenOf(query);
   return {
     ...windowOf(url, nowMs),
     query: query.get("query") ?? "",
@@ -433,12 +490,20 @@ export const traceqlWindowOf = (url: string | undefined, nowMs: number): Traceql
   };
 };
 
-/** This function gives the window of a flame graph: the window, `type` and `unit` of the query string. */
+/** This function gives the window of a flame graph: the window, `type`, `unit`, `trace` and `span` of the query string. */
 export const flameWindowOf = (url: string | undefined, nowMs: number): FlameWindow => {
   const query = new URL(url ?? "/", "http://sink").searchParams;
   const type = query.get("type");
   const unit = query.get("unit");
-  return { ...windowOf(url, nowMs), ...(type === null ? {} : { type }), ...(unit === null ? {} : { unit }) };
+  const trace = query.get("trace");
+  const span = query.get("span");
+  return {
+    ...windowOf(url, nowMs),
+    ...(type === null ? {} : { type }),
+    ...(unit === null ? {} : { unit }),
+    ...(trace === null ? {} : { trace: trace.toLowerCase() }),
+    ...(span === null ? {} : { span: span.toLowerCase() }),
+  };
 };
 
 /** This function gives the window of the spans of a function: the window of a flame graph, `name` and `file` of the query string. */
@@ -467,6 +532,7 @@ export const coverageWindowOf = (url: string | undefined, nowMs: number): Covera
 /** This function gives the problems of the parameters of a query route. */
 const problemsOf = (route: (typeof QUERY_ROUTES)[number], url: string | undefined, window: Window, nowMs: number): string[] => {
   if (route === "GET /api/trace") return TRACE_ID.test(traceIdOf(url)) ? [] : ["id must be a trace id of 32 hex digits"];
+  if (route === "GET /api/trace/stitched") return stitchWindowProblems(stitchWindowOf(url));
   if (route === "GET /api/errors") return errorWindowProblems(errorWindowOf(url, nowMs));
   if (route === "GET /api/events") return eventWindowProblems(eventWindowOf(url, nowMs));
   if (route === "GET /api/points") return pointWindowProblems(pointWindowOf(url, nowMs));
@@ -560,8 +626,8 @@ export const grafana = (store: () => Store, now: () => number, trust?: TrustBagg
   });
 };
 
-/** The most bytes of the JSON body of a note: 64 KiB */
-const MAX_NOTE_BODY_BYTES = 64 * 1024;
+/** The most bytes of the JSON body of a note or of a silence: 64 KiB */
+const MAX_WRITE_BODY_BYTES = 64 * 1024;
 
 /** The route of the annotations API of a method and a path, and the id of its path, or null for a request of another handler */
 export const annotationRouteOf = (method: string, path: string): { readonly route: (typeof ANNOTATION_ROUTES)[number]; readonly id: string } | null => {
@@ -573,28 +639,19 @@ export const annotationRouteOf = (method: string, path: string): { readonly rout
 };
 
 /**
- * This function reads the JSON body of a write of a note, up to `MAX_NOTE_BODY_BYTES`. A body of another type gets 415.
- * Thus a page of another origin cannot write a note without the preflight of CORS, and the sink answers no preflight.
+ * This function reads the JSON body of a write of a person, up to `MAX_WRITE_BODY_BYTES`. A body of another type gets 415.
+ * Thus a page of another origin cannot write a record without the preflight of CORS, and the sink answers no preflight.
  */
-const noteBodyOf = async (req: IncomingMessage): Promise<{ readonly json: unknown } | JsonReply> => {
+const writeBodyOf = async (req: IncomingMessage, record: string): Promise<{ readonly json: unknown } | JsonReply> => {
   const type = String(req.headers["content-type"] ?? "").split(";")[0]?.trim().toLowerCase();
   if (type !== "application/json") {
     await discard(req);
-    return refusal(415, "a note must be a JSON body with the type application/json");
-  }
-  const parts: Buffer[] = [];
-  let size = 0;
-  for await (const part of req as AsyncIterable<Buffer>) {
-    size += part.length;
-    if (size > MAX_NOTE_BODY_BYTES) {
-      await discard(req, size);
-      return refusal(413, `the body is larger than ${MAX_NOTE_BODY_BYTES} bytes`);
-    }
-    parts.push(part);
+    return refusal(415, `${record} must be a JSON body with the type application/json`);
   }
   try {
-    return { json: JSON.parse(Buffer.concat(parts).toString("utf8")) as unknown };
+    return { json: JSON.parse((await readBody(req, MAX_WRITE_BODY_BYTES)).toString("utf8")) as unknown };
   } catch (error) {
+    if (error instanceof TooLargeError) return refusal(413, `the body is larger than ${MAX_WRITE_BODY_BYTES} bytes`);
     return refusal(400, error instanceof Error ? error.message : String(error));
   }
 };
@@ -624,13 +681,15 @@ const annotate = async (req: IncomingMessage, store: () => Store, nowMs: number,
     return { status: 404, body: { message: "Annotation not found: only a note has an id" } };
   }
   // The hook decides before the sink reads the body. The login of a note is the id of its principal.
-  const principal = writer === undefined ? null : await writer(req, NOTE_ACTIONS[match.route]);
+  const action = NOTE_ACTIONS[match.route];
+  const principal = writer === undefined ? null : await writer(req, action);
+  tracing.getActiveSpan()?.setAttributes({ "otel_sink.annotation.action": action, ...(principal === null ? {} : { "enduser.id": principal.id }) });
   if (principal === null) {
     await discard(req);
-    return { status: 403, body: { message: writer === undefined ? "This sink takes no write of a note: it has no request hook for notes" : "The request has no right to this change of a note" } };
+    return { status: 403, body: { message: writer === undefined ? "This sink takes no write of a note: it has no request hook for notes. The command otel-sink reads its writers from the file of SINK_NOTES" : "The request has no right to this change of a note" } };
   }
   if (match.route === "DELETE /api/annotations/{id}") return deleteNote(db, id) ? { status: 200, body: { message: "Annotation deleted" } } : { status: 404, body: { message: "Annotation not found" } };
-  const read = await noteBodyOf(req);
+  const read = await writeBodyOf(req, "a note");
   if (!("json" in read)) return read;
   const note = readNote(read.json, match.route === "PATCH /api/annotations/{id}");
   if ("problems" in note) return { status: 400, body: { message: note.problems.join("; ") } };
@@ -657,6 +716,53 @@ export const annotationApi = (store: () => Store, now: () => number, writer?: No
   return handle<JsonReply>("annotations", routeOf, (req) => served(routeOf(req) ?? "annotations", req, () => annotate(req, store, now(), writer), trust), asJson);
 };
 
+/** The route of a write of a silence for a method and a path, and the id of its path, or null for a request of another handler */
+export const silenceRouteOf = (method: string, path: string): { readonly route: (typeof SILENCE_ROUTES)[number]; readonly id: string } | null => {
+  if (path === "/api/alerts/silences") return method === "POST" ? { route: "POST /api/alerts/silences", id: "" } : null;
+  const id = /^\/api\/alerts\/silences\/([^/]+)$/.exec(path)?.[1];
+  return id === undefined || method !== "DELETE" ? null : { route: "DELETE /api/alerts/silences/{id}", id };
+};
+
+/** This function answers one write of a silence. */
+const silence = async (req: IncomingMessage, store: () => Store, now: () => number, alerts: AlertEngine | undefined, writer: SilenceWriter | undefined): Promise<JsonReply> => {
+  const match = silenceRouteOf(req.method ?? "GET", pathOf(req.url));
+  if (match === null) throw new Error(`no route of a silence for ${req.method ?? "GET"} ${pathOf(req.url)}`);
+  // The hook decides before the sink reads the body.
+  const action: SilenceAction = match.route === "POST /api/alerts/silences" ? "add" : "end";
+  const principal = writer === undefined ? null : await writer(req, action);
+  tracing.getActiveSpan()?.setAttributes({ "otel_sink.silence.action": action, ...(principal === null ? {} : { "enduser.id": principal.id }) });
+  if (principal === null) {
+    await discard(req);
+    return refusal(403, writer === undefined ? "this sink takes no write of a silence: it has no request hook for silences. The command otel-sink reads its writers from the file of SINK_SILENCES" : "the request has no right to this change of a silence");
+  }
+  if (action === "end")
+    return endSilence(store().db, match.id, now()) ? { status: 200, body: { id: match.id } } : refusal(404, "the store has no silence with this id. A silence of the config ends by a change of the config");
+  if (alerts === undefined) {
+    await discard(req);
+    return refusal(409, "this sink has no alert rule, so a silence has no effect");
+  }
+  const read = await writeBodyOf(req, "a silence");
+  if (!("json" in read)) return read;
+  const nowMs = now();
+  const input = readSilence(read.json, nowMs);
+  if ("problems" in input) return { status: 400, body: { problems: input.problems } };
+  try {
+    return { status: 200, body: addSilence(store().db, input.silence, principal.id, nowMs) };
+  } catch (error) {
+    if (error instanceof SilencesFullError) return refusal(409, error.message);
+    throw error;
+  }
+};
+
+/**
+ * This function gives the handler of the writes of the silences: the add and the end. Each request goes through the
+ * service. Each write goes through `writer` first. With no `writer`, the handler refuses each write with 403.
+ */
+export const silenceApi = (store: () => Store, now: () => number, alerts?: AlertEngine, writer?: SilenceWriter, trust?: TrustBaggage): RequestHandler => {
+  const routeOf = (req: IncomingMessage): string | null => silenceRouteOf(req.method ?? "GET", pathOf(req.url))?.route ?? null;
+  return handle<JsonReply>("silences", routeOf, (req) => served(routeOf(req) ?? "silences", req, () => silence(req, store, now, alerts, writer), trust), asJson);
+};
+
 /**
  * This function gives the API to the service of the entry: an HTTP server with the OTLP/HTTP receiver and the
  * queries. The API is a component. It does not start the server, and it does not use `run()`.
@@ -673,11 +779,14 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   // Each export and each query goes through the service, with its own status. No handler writes a raw response.
   const trust = options.trustBaggage;
   const lag = exportLag();
-  http.mount(receiver(store, (rows) => lag.note(rows, now())));
+  const intake = createIntake();
+  http.mount(receiver(store, (rows) => lag.note(rows, now()), intake));
   http.mount(query("GET /api/slowest", (window) => slowest(store().db, window), now, trust));
   http.mount(query("GET /api/errors", (window, req) => errors(store().db, { ...errorWindowOf(req.url, 0), ...window }), now, trust));
   http.mount(query("GET /api/services", (window) => services(store().db, window), now, trust));
   http.mount(query("GET /api/trace", (_window, req) => trace(store().db, traceIdOf(req.url)), now, trust));
+  // A trace with each trace that continues its work: the stubs, the roots and the links between them
+  http.mount(query("GET /api/trace/stitched", (_window, req) => stitchedTrace(store().db, stitchWindowOf(req.url)), now, trust));
   http.mount(query("GET /api/events", (window, req) => events(store().db, { ...eventWindowOf(req.url, 0), ...window }), now, trust));
   http.mount(query("GET /api/points", (window, req) => points(store().db, { ...pointWindowOf(req.url, 0), ...window }), now, trust));
   http.mount(
@@ -693,7 +802,7 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   );
   // The metrics of the sink: a pull reader collects them at each request, with no timer and no export.
   const gate = options.coverage;
-  const metrics = sinkMetrics(store, now, options.alerts === undefined ? undefined : () => options.alerts!.counts(), gate === undefined ? undefined : () => gate().last, lag.readings);
+  const metrics = sinkMetrics(store, now, options.alerts === undefined ? undefined : () => options.alerts!.counts(), gate === undefined ? undefined : () => gate().last, lag.readings, () => intake.counts());
   http.mount(query("GET /api/metrics", () => metrics.readings(now()), now, trust));
   // The error budget of each SLO at the time of the request
   const slos = options.slos ?? [];
@@ -701,6 +810,8 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   // The alert rules with the state of each instance, the silences, the contact points and the policy tree
   const alerts = options.alerts;
   http.mount(query("GET /api/alerts", (_window, _req, nowMs) => alerts?.view(nowMs) ?? { rules: [], silences: [], contactPoints: [], policy: null }, now, trust));
+  // The add and the end of a silence at run time
+  http.mount(silenceApi(store, now, alerts, options.silenceWriter, trust));
   http.mount(query("GET /api/logs", (window, req) => logs(store().db, { ...logWindowOf(req.url, 0), ...window }), now, trust));
   // The search of traces by their spans, and the names of each signal for the pickers of a page
   http.mount(query("GET /api/traces", (window, req) => traceSearch(store().db, { ...traceWindowOf(req.url, 0), ...window }), now, trust));
@@ -733,7 +844,7 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   // The profiles of a window, and the flame graph of their samples
   http.mount(query("GET /api/profiles", (window) => profiles(store().db, window), now, trust));
   http.mount(query("GET /api/flame", (window, req) => flame(store().db, { ...flameWindowOf(req.url, 0), ...window }), now, trust));
-  // The spans of a function of the flame graph, by time window: the samples have no span id
+  // The spans of a function of the flame graph: by the span ids of the samples, else by time window
   http.mount(query("GET /api/flame/spans", (window, req) => flameSpans(store().db, { ...flameSpansWindowOf(req.url, 0), ...window }), now, trust));
   // The 12 links between the signals, with the state of each one
   http.mount(query("GET /api/links", () => LINKS, now, trust));
@@ -755,6 +866,9 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   // A new note is not idempotent: a retry adds a second note.
   const annotationApis = svc.controller("annotations").requires("store");
   for (const route of ANNOTATION_ROUTES) annotationApis.route(route, { idempotent: !route.startsWith("POST ") });
+  // A second end changes nothing. A retry of an add adds a second silence.
+  const silenceApis = svc.controller("silences").requires("store");
+  for (const route of SILENCE_ROUTES) silenceApis.route(route, { idempotent: !route.startsWith("POST ") });
   for (const route of WRITE_ROUTES) api.route(route, { idempotent: false });
   return svc.server("http", http.knobs, http);
 };

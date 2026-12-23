@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./app.tsx";
 import type { SinkParams, SinkQuery, SinkRoute } from "./model.ts";
 import { sampleQuery } from "./sample.ts";
-import { ATTR_PANEL, ATTR_TAB, METRIC_DB_CLIENT_OPERATION_DURATION, TELEMETRY_SCOPE } from "./telemetry.ts";
+import { ATTR_PANEL, ATTR_PROFILE_KIND, ATTR_TAB, METRIC_DB_CLIENT_OPERATION_DURATION, TELEMETRY_SCOPE } from "./telemetry.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 // happy-dom has no canvas. Grafana measures text on a canvas, so the test gives it a context that measures each character as 7 px.
@@ -115,6 +115,15 @@ describe("the telemetry of the views", () => {
     expect(records).toHaveLength(1);
     expect(records[0]?.spanContext?.spanId).toBe(draw?.spanContext().spanId);
     expect(records[0]?.attributes).toMatchObject({ [ATTR_PANEL]: "flame graph", "exception.message": "The answer of the sink is not a flame graph." });
+  });
+
+  it("gives a change of the kind of profile a span with the kind", async () => {
+    mount(sampleQuery(NOW));
+    await spansWith("draw flame graph");
+    const input = [...document.querySelectorAll<HTMLInputElement>('input[type="radio"]')].find((one) => document.querySelector(`label[for="${one.id}"]`)?.textContent === "Allocations");
+    await act(async () => input?.click());
+    const spans = await spansWith("change profile kind");
+    expect(spans.find((s) => s.name === "change profile kind")?.attributes[ATTR_PROFILE_KIND]).toBe("alloc");
   });
 
   it("gives a tab change and a reload their spans", async () => {

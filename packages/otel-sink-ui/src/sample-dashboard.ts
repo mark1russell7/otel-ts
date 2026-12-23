@@ -4,6 +4,21 @@
  * table and a tooltip of all series, and the table has transformations and an override.
  */
 
+import type { DashboardSource } from "./list-panels.ts";
+
+/** This function gives the sample dashboards of a page, for the dashboard list panel. */
+export const sampleDashboards = (): DashboardSource => ({
+  list: async () => [
+    { uid: "runtime", title: "Node.js runtime", tags: ["nodejs", "runtime"], folder: "ops", starred: true },
+    { uid: "postgres", title: "Postgres", tags: ["db"], folder: "ops-db", starred: false },
+    { uid: "checkout", title: "Checkout", tags: ["shop"], starred: false },
+  ],
+  folders: async () => [
+    { uid: "ops", title: "Operations" },
+    { uid: "ops-db", title: "Databases", parent: "ops" },
+  ],
+});
+
 /** This function gives one panel of the sample dashboard. */
 const panel = (id: string, type: string, title: string, gridPos: { x: number; y: number; w: number; h: number }, query?: string, options: Record<string, unknown> = {}, lang = "promql"): Record<string, unknown> => ({
   id,
@@ -79,13 +94,15 @@ export const sampleDashboard = (): Record<string, unknown> => ({
     panel("traces", "traces", "Slowest traces", { x: 12, y: 37, w: 12, h: 8 }, undefined, { limit: 10 }),
     panel("flame", "flamegraph", "CPU profiles", { x: 0, y: 45, w: 12, h: 8 }),
     panel("xy", "xychart", "Utilization against the first service", { x: 12, y: 45, w: 12, h: 8 }, UTILIZATION, { unit: "percentunit", xUnit: "percentunit" }),
+    panel("alerts", "alertlist", "Alerts", { x: 0, y: 53, w: 12, h: 6 }, undefined, { show: "all", order: "severity", limit: 10 }),
+    panel("boards", "dashlist", "Dashboards", { x: 12, y: 53, w: 12, h: 6 }, undefined, { limit: 10 }),
     {
       type: "row",
       id: "folded",
       title: "Folded row",
-      y: 53,
+      y: 59,
       collapsed: true,
-      panels: [panel("folded-delay", "timeseries", "Delay, in a folded row", { x: 0, y: 54, w: 24, h: 8 }, DELAY, { unit: "s" })],
+      panels: [panel("folded-delay", "timeseries", "Delay, in a folded row", { x: 0, y: 60, w: 24, h: 8 }, DELAY, { unit: "s" })],
     },
   ],
 });

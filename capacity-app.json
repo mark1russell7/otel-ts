@@ -18,7 +18,7 @@
       "title": "The bytes of the OTLP body of one export",
       "kind": "request",
       "unit": "B",
-      "min": 200,
+      "min": 1000,
       "max": 8388608,
       "scale": "log"
     }
@@ -29,21 +29,57 @@
       "title": "An export of spans",
       "rate": { "unit": "{request}/s", "min": 0, "max": 1000, "scale": "linear" },
       "request": ["body"],
-      "entry": { "kind": "http", "method": "POST", "path": "/v1/traces", "body": "body" }
+      "entry": {
+        "kind": "http",
+        "method": "POST",
+        "path": "/v1/traces",
+        "body": "body",
+        "content": {
+          "type": "application/json",
+          "open": "{\"resourceSpans\":[{\"resource\":{\"attributes\":[{\"key\":\"service.name\",\"value\":{\"stringValue\":\"lab\"}}]},\"scopeSpans\":[{\"scope\":{\"name\":\"lab\"},\"spans\":[",
+          "item": "{\"traceId\":\"{request.id}\",\"spanId\":\"{item.id}\",\"name\":\"GET /items/:id\",\"kind\":2,\"startTimeUnixNano\":\"{time.ns}\",\"endTimeUnixNano\":\"{time.ns}\",\"attributes\":[{\"key\":\"http.request.method\",\"value\":{\"stringValue\":\"GET\"}},{\"key\":\"http.route\",\"value\":{\"stringValue\":\"/items/:id\"}},{\"key\":\"http.response.status_code\",\"value\":{\"intValue\":\"200\"}}],\"status\":{\"code\":0}}",
+          "between": ",",
+          "close": "]}]}]}"
+        }
+      }
     },
     {
       "id": "logs",
       "title": "An export of log records",
       "rate": { "unit": "{request}/s", "min": 0, "max": 1000, "scale": "linear" },
       "request": ["body"],
-      "entry": { "kind": "http", "method": "POST", "path": "/v1/logs", "body": "body" }
+      "entry": {
+        "kind": "http",
+        "method": "POST",
+        "path": "/v1/logs",
+        "body": "body",
+        "content": {
+          "type": "application/json",
+          "open": "{\"resourceLogs\":[{\"resource\":{\"attributes\":[{\"key\":\"service.name\",\"value\":{\"stringValue\":\"lab\"}}]},\"scopeLogs\":[{\"scope\":{\"name\":\"lab\"},\"logRecords\":[",
+          "item": "{\"timeUnixNano\":\"{time.ns}\",\"severityNumber\":9,\"severityText\":\"INFO\",\"body\":{\"stringValue\":\"The request {item.id} is done\"},\"attributes\":[{\"key\":\"http.route\",\"value\":{\"stringValue\":\"/items/:id\"}}],\"traceId\":\"{request.id}\",\"spanId\":\"{item.id}\"}",
+          "between": ",",
+          "close": "]}]}]}"
+        }
+      }
     },
     {
       "id": "metrics",
       "title": "An export of metric points",
       "rate": { "unit": "{request}/s", "min": 0, "max": 1000, "scale": "linear" },
       "request": ["body"],
-      "entry": { "kind": "http", "method": "POST", "path": "/v1/metrics", "body": "body" }
+      "entry": {
+        "kind": "http",
+        "method": "POST",
+        "path": "/v1/metrics",
+        "body": "body",
+        "content": {
+          "type": "application/json",
+          "open": "{\"resourceMetrics\":[{\"resource\":{\"attributes\":[{\"key\":\"service.name\",\"value\":{\"stringValue\":\"lab\"}}]},\"scopeMetrics\":[{\"scope\":{\"name\":\"lab\"},\"metrics\":[{\"name\":\"lab.requests\",\"unit\":\"1\",\"sum\":{\"aggregationTemporality\":2,\"isMonotonic\":true,\"dataPoints\":[",
+          "item": "{\"startTimeUnixNano\":\"{time.ns}\",\"timeUnixNano\":\"{time.ns}\",\"asInt\":\"1\",\"attributes\":[{\"key\":\"http.route\",\"value\":{\"stringValue\":\"/items/:id\"}},{\"key\":\"lab.item\",\"value\":{\"stringValue\":\"{item.id}\"}}]}",
+          "between": ",",
+          "close": "]}}]}]}]}"
+        }
+      }
     }
   ],
   "start": {
@@ -52,10 +88,47 @@
     "run": {
       "argv": ["node", "src/main.ts"],
       "cwd": "packages/otel-sink",
-      "env": { "PORT": "{port}", "PROBE_PORT": "0", "SINK_DB": "{store}/sink.db" },
+      "env": { "PORT": "{port}", "PROBE_PORT": "0", "SINK_DB": "{store}/sink.db", "HOME": "{store}" },
       "ready": { "kind": "http", "path": "/api/health" }
     }
   },
   "services": [],
-  "metrics": []
+  "metrics": [
+    {
+      "id": "otel_sink.intake.exports{otel_sink.intake.outcome=\"stored\",otel_sink.signal=\"spans\"}",
+      "kind": "counter",
+      "unit": "{request}",
+      "of": { "rate": "traces" }
+    },
+    {
+      "id": "otel_sink.intake.body.size{otel_sink.signal=\"spans\"}",
+      "kind": "counter",
+      "unit": "B",
+      "of": { "total": "body", "class": "traces" }
+    },
+    {
+      "id": "otel_sink.intake.exports{otel_sink.intake.outcome=\"stored\",otel_sink.signal=\"logs\"}",
+      "kind": "counter",
+      "unit": "{request}",
+      "of": { "rate": "logs" }
+    },
+    {
+      "id": "otel_sink.intake.body.size{otel_sink.signal=\"logs\"}",
+      "kind": "counter",
+      "unit": "B",
+      "of": { "total": "body", "class": "logs" }
+    },
+    {
+      "id": "otel_sink.intake.exports{otel_sink.intake.outcome=\"stored\",otel_sink.signal=\"points\"}",
+      "kind": "counter",
+      "unit": "{request}",
+      "of": { "rate": "metrics" }
+    },
+    {
+      "id": "otel_sink.intake.body.size{otel_sink.signal=\"points\"}",
+      "kind": "counter",
+      "unit": "B",
+      "of": { "total": "body", "class": "metrics" }
+    }
+  ]
 }

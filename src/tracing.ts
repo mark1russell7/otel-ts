@@ -1,6 +1,6 @@
 import type { Resource } from "@opentelemetry/resources";
 import { BatchSpanProcessor, RandomIdGenerator, TracerProvider } from "@opentelemetry/sdk-trace";
-import { context, propagation, trace, type ContextManager } from "@opentelemetry/api";
+import { context, propagation, trace, type ContextManager, type MeterProvider } from "@opentelemetry/api";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
 import { getWebAutoInstrumentations } from "@opentelemetry/auto-instrumentations-web";
 import { LongTaskInstrumentation } from "@opentelemetry/instrumentation-long-task";
@@ -19,6 +19,8 @@ export function setupTracing(
   config: ResolvedConfig,
   getSessionId: SessionIdReader,
   contextManager: ContextManager,
+  /** The meter provider that counts the lost spans */
+  selfObsMeterProvider: MeterProvider,
   /** The URL of the Faro collector, when Faro starts */
   faroUrl?: string,
 ): TracerProvider {
@@ -39,7 +41,7 @@ export function setupTracing(
       config.contextAttributes
         ? createSessionContextSpanProcessor(getSessionId)
         : createSessionSpanProcessor(getSessionId),
-      new BatchSpanProcessor({ exporter }),
+      new BatchSpanProcessor({ exporter, selfObsMeterProvider }),
     ],
   });
 
