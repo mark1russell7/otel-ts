@@ -44,11 +44,14 @@ interface Ended {
   readonly err: string;
 }
 
-/** This function starts the command `otel-sink` with its files in `folder`, and waits for its end. */
+/**
+ * This function starts the command `otel-sink` with its files in `folder`, and waits for its end. Node.js 22 writes a
+ * warning about SQLite to the standard error. `NODE_NO_WARNINGS` stops it, so the test sees only the text of the command.
+ */
 const endOf = (folder: string, env: Readonly<Record<string, string>>): Promise<Ended> =>
   new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [fileURLToPath(new URL("./main.ts", import.meta.url))], {
-      env: { PATH: process.env["PATH"] ?? "", HOME: folder, USERPROFILE: folder, XDG_STATE_HOME: folder, SINK_DB: join(folder, "sink.db"), PORT: "0", PROBE_PORT: "0", ...env },
+      env: { PATH: process.env["PATH"] ?? "", HOME: folder, USERPROFILE: folder, XDG_STATE_HOME: folder, SINK_DB: join(folder, "sink.db"), PORT: "0", PROBE_PORT: "0", NODE_NO_WARNINGS: "1", ...env },
       stdio: ["ignore", "pipe", "pipe"],
     });
     undo.push(() => void child.kill("SIGKILL"));
