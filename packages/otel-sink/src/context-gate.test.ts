@@ -6,17 +6,22 @@
  * request. The gate then reads the records of the call: the SERVER span, the span and the log record of the handler
  * have the id and the trace of the caller, and no metric point has the id. The gate also runs a broken copy of the
  * transport, which drops the context. That copy must fail.
+ *
+ * The report of each key goes to the summary of the CI job (`GITHUB_STEP_SUMMARY`), also when the gate fails.
  */
+import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { COMMON_CONTEXT_KEYS, contextValue, withContext, withInternalCall } from "@mark1russell7/otel-ts/context";
 import { startNodeContext, type NodeLoggerProvider, type NodeMeterProvider } from "@mark1russell7/otel-ts/node/context";
 import { exportLoggerProvider, exportMeterProvider } from "@mark1russell7/otel-ts/node/export";
 import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
-import { formatPropagationReport, propagationGate, type PropagationCapture, type PropagationTransport } from "@mark1russell7/rigor-testkit/propagation";
+import { formatPropagationReport, propagationGate, type PropagationCapture, type PropagationReport, type PropagationTransport } from "@mark1russell7/rigor-testkit/propagation";
 import { embeddedProcess, localDev } from "@mark1russell7/service";
 import { context, propagation, SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
 import { AggregationTemporality, InMemoryMetricExporter } from "@opentelemetry/sdk-metrics";
 import { SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { freePort } from "./fixtures.test-util.ts";
 import { declare } from "./index.ts";
 import { REQUEST_DURATION_METRIC } from "./served.ts";
@@ -121,9 +126,16 @@ const http = (key: string, extra: Record<string, string>): PropagationTransport 
 const gate = (key: string, extra: Record<string, string>) =>
   propagationGate({ key, transports: [http(key, extra)], capture: records, withValue: (name, value, fn) => withContext({ [name]: value }, fn), readValue: (name) => contextValue(name) });
 
+/** This function adds the report of one key to the summary of the CI job. With no summary file it does nothing. */
+const summarize = (report: PropagationReport): void => {
+  const file = process.env["GITHUB_STEP_SUMMARY"];
+  if (file) appendFileSync(file, `${formatPropagationReport(report)}\n\n`);
+};
+
 describe("the context gate of the sink", () => {
   it.each(KEYS)("carries %s of a trusted caller to the spans and the logs of a request, and to no metric point", async (key) => {
     const report = await gate(key, TRUSTED);
+    summarize(report);
     expect(report.ok, formatPropagationReport(report)).toBe(true);
     expect(report.lines.map((line) => line.verdict)).toEqual(["pass"]);
   });
@@ -131,6 +143,23 @@ describe("the context gate of the sink", () => {
   it("fails for a caller that the sink does not trust: its baggage does not go in", async () => {
     const report = await gate("enduser.id", {});
     expect(report.lines.map((line) => line.verdict)).toEqual(["fail"]);
+  });
+
+  it("writes the report of a key to the summary of the CI job, with the faults of a gate that fails", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "context-gate-"));
+    const file = join(folder, "summary.md");
+    vi.stubEnv("GITHUB_STEP_SUMMARY", file);
+    try {
+      const passed = await gate("client.address", TRUSTED);
+      const failed = await gate("request.id", {});
+      summarize(passed);
+      summarize(failed);
+      expect(readFileSync(file, "utf8")).toBe(`${formatPropagationReport(passed)}\n\n${formatPropagationReport(failed)}\n\n`);
+      expect(readFileSync(file, "utf8")).toMatch(/client\.address[^]*pass[^]*request\.id[^]*fail/);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 });
 

@@ -132,7 +132,7 @@ the queries of its `_count` and `_bucket` series.
 
 The details show the full record of otel-sink 0.4.10 and later:
 
-- the context keys: `enduser.id`, `session.id`, `request.id`, `record.id`, `workspace` and `client.address`, in a part
+- the context keys: `enduser.id`, `session.id`, `request.id`, `record.id`, `otel_ts.workspace.id` and `client.address`, in a part
   of their own before the other attributes. A key that the record does not have does not show.
 - the resource: `service.version`, `service.instance.id`, `host.name`, `process.pid` and `deployment.environment.name`
   first, then the other keys by name. The details show 8 keys, and a button shows the others.

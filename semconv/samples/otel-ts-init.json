@@ -7,7 +7,15 @@
       "body": "x",
       "attributes": [
         {
+          "name": "client.address",
+          "value": "x"
+        },
+        {
           "name": "enduser.id",
+          "value": "x"
+        },
+        {
+          "name": "otel_ts.workspace.id",
           "value": "x"
         },
         {
@@ -32,6 +40,10 @@
       "severity_text": "ERROR",
       "body": "x",
       "attributes": [
+        {
+          "name": "client.address",
+          "value": "x"
+        },
         {
           "name": "enduser.id",
           "value": "x"
@@ -60,6 +72,10 @@
         },
         {
           "name": "otel_ts.error.record.id",
+          "value": "x"
+        },
+        {
+          "name": "otel_ts.workspace.id",
           "value": "x"
         },
         {
@@ -943,7 +959,15 @@
       "kind": "internal",
       "attributes": [
         {
+          "name": "client.address",
+          "value": "x"
+        },
+        {
           "name": "enduser.id",
+          "value": "x"
+        },
+        {
+          "name": "otel_ts.workspace.id",
           "value": "x"
         },
         {

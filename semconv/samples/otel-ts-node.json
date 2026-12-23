@@ -7,7 +7,15 @@
       "body": "x",
       "attributes": [
         {
+          "name": "client.address",
+          "value": "x"
+        },
+        {
           "name": "enduser.id",
+          "value": "x"
+        },
+        {
+          "name": "otel_ts.workspace.id",
           "value": "x"
         },
         {
@@ -33,6 +41,10 @@
       "body": "x",
       "attributes": [
         {
+          "name": "client.address",
+          "value": "x"
+        },
+        {
           "name": "enduser.id",
           "value": "x"
         },
@@ -50,6 +62,10 @@
         },
         {
           "name": "otel_ts.error.record.id",
+          "value": "x"
+        },
+        {
+          "name": "otel_ts.workspace.id",
           "value": "x"
         },
         {
@@ -566,6 +582,10 @@
       "kind": "client",
       "attributes": [
         {
+          "name": "client.address",
+          "value": "x"
+        },
+        {
           "name": "enduser.id",
           "value": "x"
         },
@@ -576,6 +596,10 @@
         {
           "name": "http.response.status_code",
           "value": 0
+        },
+        {
+          "name": "otel_ts.workspace.id",
+          "value": "x"
         },
         {
           "name": "record.id",
@@ -610,6 +634,10 @@
       "kind": "client",
       "attributes": [
         {
+          "name": "client.address",
+          "value": "x"
+        },
+        {
           "name": "enduser.id",
           "value": "x"
         },
@@ -623,6 +651,10 @@
         },
         {
           "name": "http.request.method_original",
+          "value": "x"
+        },
+        {
+          "name": "otel_ts.workspace.id",
           "value": "x"
         },
         {
@@ -658,11 +690,19 @@
       "kind": "internal",
       "attributes": [
         {
+          "name": "client.address",
+          "value": "x"
+        },
+        {
           "name": "enduser.id",
           "value": "x"
         },
         {
           "name": "error.type",
+          "value": "x"
+        },
+        {
+          "name": "otel_ts.workspace.id",
           "value": "x"
         },
         {
