@@ -5,6 +5,7 @@ import { exemplarCountText, exemplarMarks, exemplarParams, exemplarText, markPla
 import { rangeOf } from "./model.ts";
 import { sampleQuery } from "./sample.ts";
 import { readTrace } from "./traces.ts";
+import { unitValueText } from "./units.ts";
 
 const NOW = Date.UTC(2026, 11, 21, 12);
 const T1 = "0af7651916cd43dd8448eb211c80319c";
@@ -75,7 +76,8 @@ describe("the exemplars of a chart", () => {
 
   it("tells a mark and the count in words", () => {
     const mark: ExemplarMark = { timeMs: NOW, value: 0.25, traceId: T1, spanId: "00f067aa0ba902b7", series: 0, labels: {} };
-    expect(exemplarText(mark, "s", '{service="api"}')).toMatch(new RegExp(`^Exemplar at \\d\\d:\\d\\d:\\d\\d\\.000: 250 ms\\. series \\{service="api"\\}\\. trace ${T1}, span 00f067aa0ba902b7\\. Click to open the trace\\.$`));
+    expect(exemplarText(mark, "s", undefined)).toMatch(/^Exemplar at [\d:.]+: 0\.25 s\. trace /);
+    expect(exemplarText(mark, "s", '{service="api"}', undefined, unitValueText)).toMatch(new RegExp(`^Exemplar at \\d\\d:\\d\\d:\\d\\d\\.000: 250 ms\\. series \\{service="api"\\}\\. trace ${T1}, span 00f067aa0ba902b7\\. Click to open the trace\\.$`));
     expect(exemplarText({ ...mark, spanId: undefined as never, series: -1 }, undefined, undefined)).toMatch(/: 0\.25\. trace [0-9a-f]{32}\. Click/);
     expect([exemplarCountText(1, false), exemplarCountText(3, true)]).toEqual(["1 exemplar", "3 exemplars (the sink cut the list)"]);
   });

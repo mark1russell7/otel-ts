@@ -813,3 +813,5 @@ import { declare, PROFILES } from "@mark1russell7/otel-sink";
 
 const life = await declare({ port: 4318, probePort: 9090, profile: PROFILES["local"]!, path: "sink.db" }).run();
 ```
+
+The entry `@mark1russell7/otel-sink/routes` gives only the lists of the routes: `QUERY_ROUTES`, `GRAFANA_ROUTES`, `ANNOTATION_ROUTES`, `SILENCE_ROUTES` and `WRITE_ROUTES`. It has no imports. A proxy before the sink reads its allow list from it, and it loads no store.
