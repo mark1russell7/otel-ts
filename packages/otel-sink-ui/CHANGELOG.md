@@ -1,5 +1,57 @@
 # @mark1russell7/otel-sink-ui
 
+## 0.1.14
+
+### Patch Changes
+
+- bd606d1: The dashboards give their own telemetry, as the other views do. Each load of a panel is the span `draw dashboard panel` with its query under it. The load of the options of a variable and each call of the store have a span and a point of `db.client.operation.duration`. A failed read, a failed call of the store and a draw that throws give one error record in the trace that the page shows. The option `traceparent` gives the parent of each call: with an SDK, the call sends the context of its own span.
+- bd606d1: A LogQL log query has pages. `GET /api/logql` takes `pages=true` and `cursor`, and its answer then has the count of all the matches (`total`) and the cursor of the next page (`next`). The LogQL mode of the logs view shows that count and loads the older records, as its filter mode does. With an older sink, it shows the newest records as before. These are new features with no change to the old answer, so before 1.0.0 they are patches.
+- 58547d9: The profiles view shows the exact spans of a function when the samples of the sink have span ids, with the time of the function in each span. A sink with no span ids gives the list by time window as before. The new fields of `FlameSpans` are optional, so before 1.0.0 it is a patch.
+- 58547d9: The link of the page keeps the kind of profile: `?profile=alloc` and `?profile=inuse` open the profiles view with it. `mount`, the internal data links and the component `sink.profiles` take the option `profile`. The `flamegraph` panel of a dashboard has the option `profile`, and it writes bytes in binary units. The export to Grafana and the import keep the kind as the profile type of the query. These are new options with a default that keeps the CPU, so before 1.0.0 they are a patch.
+- bd606d1: The Profiles view has a switch of the kind of profile: CPU, Allocations or Heap in use. It shows the heap profiles of `startNodeProfiles`, with the bytes in binary units. `PROFILE_KINDS` of the model has the kinds as data.
+- bd606d1: All 12 links between the signals are live. The six links of the profiles go by the service and the time: `linkTarget` takes a `ProfileView`, and it gives `/api/profiles` as a target. A link has the new optional field `exact` for a better key that it waits on. The map `CORRELATIONS` of the views now tells that the exemplars of a chart open their traces, which already works. These are new features with no change to a call, so before 1.0.0 they are patches.
+- a47e0aa: A click on a function of the flame graph lists the spans that ran during the profiles of that function.
+  
+  - `GET /api/flame/spans?name=<function>&file=<path>` gives the spans of the same service that overlap a profile with the function, the longest overlap first. The function `flameSpans(db, window)` gives the same answer.
+  - The precision is a window: a sample has no span id. `windowMs` gives the length of the longest profile, and the view shows it above the list.
+  - A click on a span opens its trace with that span.
+- 58547d9: The traces tab has the saved view "Coverage". It shows the newest check of the context keys and of the budgets of the series, with the broken floors first. It reads the route `coverage/floors` of the sink.
+- 58547d9: The text of a duration and of an error share comes from `@mark1russell7/quantity`. A duration that rounds to the next unit shows in that unit: 999.96 ms gives `1 s`, not `1000 ms`. A duration from 100 ms shows whole milliseconds. PATCH: a fix before 1.0.0.
+- 58547d9: A failed query gives one `error.type` to its span, its log record and its point of `db.client.operation.duration`: `SINK_TOO_OLD` for a sink that is too old, else the kind of the error (the entry `/error-kind` of `@mark1russell7/otel-ts`), else the name of its class. The read of a dashboard list panel is a span under the draw of its panel.
+- a47e0aa: The views use @grafana/ui 13.4.0. Its new editors on CodeMirror stay out of the bundle, because no view uses one.
+- 58547d9: The service graph takes the places of its boxes from the strategy `layers` of ireko, a new dependency. The boxes in a column now have an order with few crossings of the calls. The text of a call takes a free place on its line, so it is on no box when the call passes one. The new function `edgeLabels` gives these places.
+- a47e0aa: The install has one version of i18next, 27. The views do not change.
+- 58547d9: A dashboard has two more panel types of Grafana: the alert list (`alertlist`) and the dashboard list (`dashlist`).
+  
+  - The alert list reads the route `alerts` of the sink. Its options keep the firing, the active or all alerts, by the worst state, by name or by time.
+  - The dashboard list shows the dashboards of the page. `mount` of the entry `./dashboards` takes them in the new option `dashboards`, and the manager gives its store. A click opens a dashboard.
+  - The import and the export of Grafana JSON keep the options of the two types.
+- a47e0aa: The query boxes of the logs view, the metrics view and the saved view "TraceQL" keep the last 50 queries of the reader in the browser. "Recent queries" lists them with the newest first, and a press on a query runs it again.
+- a47e0aa: The views show the full record of each span, log record and metric point.
+  
+  - The metrics view lists the newest 20 points of each metric that the query reads. A point opens its value, its buckets, its scope, its attributes and its resource. The points come from the route `points` of the sink, so the query function of a page must answer that route. If it does not, the list shows the problem and the other parts of the view stay.
+  - A log record in the details of a span opens its full record.
+  - The context keys (`enduser.id`, `session.id`, `request.id`, `record.id`, `workspace`, `client.address`) show in a part of their own, before the other attributes.
+  - `service.instance.id` is in the first keys of a resource, so the fold does not hide it.
+  
+  PATCH: new features and new exports with no break, before 1.0.0.
+- 58547d9: The alerts tab shows the person who added a silence at run time.
+- 58547d9: A span that another trace continues expands in place. The switch "Stitched" expands each such span, and "Split" shows only the open trace. A trace that the reader does not see shows as a closed call. The button "Caller" goes from a trace to the span that started it. The view reads the new route `trace/stitched` of the sink.
+- 58547d9: Each tab shows a plain state when the sink is too old for it. The query function gives an error with the code `SINK_TOO_OLD`. The tab then shows its name, the version of the sink that it needs and the two commands of the upgrade. Each other problem keeps its alert. The spans of the refused query and draw have the `error.type` `SINK_TOO_OLD`.
+- Updated dependencies [58547d9]
+- Updated dependencies [3d9b1a5]
+- Updated dependencies [bd606d1]
+- Updated dependencies [bd606d1]
+- Updated dependencies [58547d9]
+- Updated dependencies [58547d9]
+- Updated dependencies [a47e0aa]
+- Updated dependencies [bd606d1]
+- Updated dependencies [58547d9]
+- Updated dependencies [a47e0aa]
+- Updated dependencies [a47e0aa]
+- Updated dependencies [58547d9]
+  - @mark1russell7/otel-ts@0.20.0
+
 ## 0.1.13
 
 ### Patch Changes

@@ -1,5 +1,62 @@
 # Changelog
 
+## 0.6.0
+
+### Minor Changes
+
+- a47e0aa: BREAKING: our own telemetry names are in our own namespaces, so a later version of the semantic conventions cannot take them.
+  
+  - The attributes `page.*` of page health are `otel_ts.page.*`, for example `otel_ts.page.load.id`.
+  - The events `browser.page.*` are `otel_ts.page.*`, for example `otel_ts.page.crash`. The values of `PAGE_HEALTH_EVENTS` change with them.
+  - The attributes `error.record.id`, `error.code`, `error.causes`, `error.procedure` and `error.input_digest` are `otel_ts.error.*`. The attributes `exception.type` and `exception.message` do not change.
+  - The attributes of the store metrics of the sink are `otel_sink.signal`, `otel_sink.retention.rule` and `otel_sink.prune.reason` (before: `signal`, `rule` and `reason`).
+  
+  Records in a store keep the names that they came with. A query over an old window asks for the two names, for example `GET /api/events?name=browser.page.*` and `GET /api/events?name=otel_ts.page.*`. A retention rule for `browser.page.*` needs a second rule for `otel_ts.page.*`.
+
+### Patch Changes
+
+- bd606d1: The sink checks the coverage of the context keys against floors. A floor is data: a service, a signal, a key and the least share of the records that carry the key. The sink adds the variable `SINK_COVERAGE`, the option `coverage` of `declare`, the worker `coverage-check`, `GET /api/coverage/floors`, three metrics and the functions `coverageCheck`, `coverageFloorReadings`, `coverageGateOf` and `coverageGateProblems`. This is a new feature with no change to the old API, so before 1.0.0 it is a patch.
+- bd606d1: The sink measures the lag of the exports of each service: the time from the end of the newest record of an export to its arrival. `GET /api/metrics` gives `otel_sink.receive.lag` and `otel_sink.receive.longest`, and the function `exportLag` is the tally. This is a new feature with no change to the old API, so before 1.0.0 it is a patch.
+- 3d9b1a5: The package uses version 0.303 of the OTLP exporters of OpenTelemetry. The API is the same.
+- 58547d9: The prune of the retention worker no longer stops the event loop for the sync of the write-ahead log. A thread of its own does the write that starts the log before each prune (`Store.pruneStep()`). On a slow disk that sync stopped the intake for up to 214 ms.
+- bd606d1: A LogQL log query has pages. `GET /api/logql` takes `pages=true` and `cursor`, and its answer then has the count of all the matches (`total`) and the cursor of the next page (`next`). The LogQL mode of the logs view shows that count and loads the older records, as its filter mode does. With an older sink, it shows the newest records as before. These are new features with no change to the old answer, so before 1.0.0 they are patches.
+- a47e0aa: The Loki API gives the labels `trace_id` and `span_id` on the stream of a log record with these ids, as Loki does. Thus a derived field of the Grafana data source on the label `trace_id` links each log record to its trace. Before, only a trace id in the text of the line gave a link.
+- bd606d1: All 12 links between the signals are live. The six links of the profiles go by the service and the time: `linkTarget` takes a `ProfileView`, and it gives `/api/profiles` as a target. A link has the new optional field `exact` for a better key that it waits on. The map `CORRELATIONS` of the views now tells that the exemplars of a chart open their traces, which already works. These are new features with no change to a call, so before 1.0.0 they are patches.
+- bd606d1: `GET /api/cardinality` gives the count of the series of each metric of each service. The gate of `SINK_COVERAGE` takes budgets: the most series of a metric. Each check of the coverage gives the metrics that overrun their budget, with one WARN log record for each one and the metric `otel_sink.cardinality.overruns`. The new functions are `cardinality`, `seriesOverruns` and `seriesBudgetProblems`. This is a new feature, so before 1.0.0 it is a patch.
+- 58547d9: The time of `GET /api/service-graph` no longer grows with the size of the store. The statement finds the parent of each call in the spans of the window first. It reads the table of the spans only for a parent that starts outside the window.
+- 58547d9: `GET /api/events` takes `order`, an attribute key. The events with the largest numbers of that attribute come first, each with its number in `rank`. One read then gives the longest tasks of a window.
+- a47e0aa: A click on a function of the flame graph lists the spans that ran during the profiles of that function.
+  
+  - `GET /api/flame/spans?name=<function>&file=<path>` gives the spans of the same service that overlap a profile with the function, the longest overlap first. The function `flameSpans(db, window)` gives the same answer.
+  - The precision is a window: a sample has no span id. `windowMs` gives the length of the longest profile, and the view shows it above the list.
+  - A click on a span opens its trace with that span.
+- 58547d9: The metrics of the sink count the exports of its receiver. `otel_sink.intake.exports` gives the exports by signal and by outcome (`stored`, `refused` or `failed`). `otel_sink.intake.body.size` gives the bytes of the stored exports. The start contract of the repository has the body of each class of exports, these counters and a home folder that the sink can write.
+- 58547d9: `GET /api/services` gives `newestMs` for each service: the time of its newest record of each signal. A service that sends only logs or metrics after its last span is thus not stale. The store keeps this time in one small table, which the first start of this version makes.
+- a47e0aa: The sink uses the PromQL grammar 0.317. The OTLP JSON exporters of OpenTelemetry 0.303 write a number that is not finite as a string (`"NaN"`, `"Infinity"`). The sink now keeps such a number as null, as it does for older exporters.
+- 58547d9: The command `otel-sink` can take the writes of notes. Before, the command had no request hook for notes, so it refused each write with 403. The new variable `SINK_NOTES` gives the path of a JSON file with the writers: the id of each principal, the SHA-256 of its token and its actions. A request gives its token in the header `authorization: Bearer <token>`. The root entry has the new exports `noteWritersOf`, `noteWritersProblems`, `tokenNoteWriter`, `NOTE_WRITE_ACTIONS`, `NOTE_REFUSAL_ATTRIBUTE` and the types `NoteWriterEntry` and `NoteWritersConfig`. The span of a write has the action, the principal and the cause of a refusal. This is a new feature with no change to the old API, so before 1.0.0 it is a patch.
+- 58547d9: The default rule of the profiles is 192 MiB, not 64 MiB. The old size held 2 days of one busy service, and the rule has an age of 7 days. The size is still less when the other rules leave less space under the hard limit.
+- 58547d9: The README tells about the quiet measures of the shape gate: `quiet`, `silentRuns` and `longestGap`. The metric `otel_sink.shape.losses` counts them too.
+- bd606d1: Each query and each write of the API is one SERVER span in the trace of its caller, and the histogram `http.server.request.duration` has its duration. Before, a request started no span and did not join the trace. The new option `trustBaggage` of `declare` tells which requests can also give their baggage. The default drops it. This is a new feature with no change to the old API, so before 1.0.0 it is a patch.
+- 58547d9: The sink keeps the span of each profile sample that has a link to a span. `GET /api/flame/spans` then gives the exact spans of a function, with `precision`, `linked` and the `total` of each span. `GET /api/flame` takes `trace` and `span`, and gives the flame graph of that trace or span only. Samples with no link give the same list by time as before. The columns `trace_id` and `span_id` of the table `samples` come from a new migration step. These are new fields and new options, so before 1.0.0 they are a patch.
+- a47e0aa: The user service survives a switch of the Node version. The task and the unit start a launcher in `~/.otel-sink`, not the entry in the folder of one Node version. When the installed entry is gone, the launcher starts the entry of the global folder of the Node program. `otel-sink service status` shows the entry, and it gives the exit code 1 with the missing files when the service cannot start. Do `otel-sink service install` one time to get the launcher.
+- 58547d9: A person adds and ends a silence at run time: `POST /api/alerts/silences` and `DELETE /api/alerts/silences/<id>`. The request hook `silenceWriter` gives the principal of each write, and the command reads its writers from the file of `SINK_SILENCES`. The context of a delivery has the contact point with its settings. The command loads the delivery function from the module of `SINK_ALERT_DELIVERY`. A notice of a sink with no delivery function has the result `none`, not `sent`.
+- 58547d9: The route `GET /api/trace/stitched` gives a trace with each trace that continues its work. It follows the links of the junctions in both directions, so one side of a junction is sufficient. A trace that the reader does not see is a closed junction, not an absent one. `stitchedTrace` is the same read as a function.
+- a47e0aa: The query gate measures the text search of logs (`GET /api/logs?text=`) at 10^4, 10^5 and 10^6 log records in a window of one week. The README tells when a sink needs an index for this search. The sink does not change.
+- 58547d9: An alert rule can read the error budgets: the query language `slo` with the measures `burn.fast`, `burn.slow`, `spent` and `difference`. An SLO can also name the share that its service reports (`reported`). `GET /api/slo` then gives the difference between that share and the measure of the sink.
+- Updated dependencies [58547d9]
+- Updated dependencies [3d9b1a5]
+- Updated dependencies [bd606d1]
+- Updated dependencies [bd606d1]
+- Updated dependencies [58547d9]
+- Updated dependencies [58547d9]
+- Updated dependencies [a47e0aa]
+- Updated dependencies [bd606d1]
+- Updated dependencies [58547d9]
+- Updated dependencies [a47e0aa]
+- Updated dependencies [a47e0aa]
+- Updated dependencies [58547d9]
+  - @mark1russell7/otel-ts@0.20.0
+
 ## 0.5.0
 
 ### Minor Changes
