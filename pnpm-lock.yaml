@@ -398,6 +398,9 @@ importers:
       '@mark1russell7/cue':
         specifier: ^2.0.0
         version: 2.1.6
+      '@mark1russell7/netdiag':
+        specifier: ^0.13.6
+        version: 0.13.6(zod@4.6.7)
       '@mark1russell7/rigor-bench':
         specifier: ^0.3.34
         version: 0.3.38(esbuild@0.28.2)
@@ -1354,6 +1357,10 @@ packages:
         optional: true
       async-browser-context:
         optional: true
+
+  '@mark1russell7/netdiag@0.13.6':
+    resolution: {integrity: sha512-nea+lIWdKpgZ2HQgNrv1lmVzI3avmQB7v3XDQi4IKICzf9iXY4T90P5FcyJgseiWTTW4IZWBitRZ+4VTu2Hh3Q==}
+    engines: {node: '>=22.12'}
 
   '@mark1russell7/optional@1.9.0':
     resolution: {integrity: sha512-TdL32y996/LVHhfW0tYeKSnxlIde/441yUrAZrILlhtcr3TkZLWbjaKjaQexgqbw2PRofz56lTcinG/SlWWKNg==}
@@ -5093,6 +5100,16 @@ snapshots:
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
       async-browser-context: 0.4.1(@opentelemetry/api@1.10.0)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
+
+  '@mark1russell7/netdiag@0.13.6(zod@4.6.7)':
+    dependencies:
+      '@mark1russell7/algebra': 0.8.10(zod@4.6.7)
+      '@mark1russell7/optional': 1.9.0
+      '@mark1russell7/rigor-statistics': 0.2.45
+      '@mark1russell7/text': 0.0.6
+      '@opentelemetry/api': 1.10.0
+    transitivePeerDependencies:
+      - zod
 
   '@mark1russell7/optional@1.9.0': {}
 

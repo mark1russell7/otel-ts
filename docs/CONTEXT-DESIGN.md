@@ -54,6 +54,8 @@ The common keys are always defined, in `COMMON_CONTEXT_KEYS` of this entry. Each
 | `session.id` | The session. The name of the semantic conventions (`ATTR_SESSION_ID`). | high | internal |
 | `request.id` | One call of a procedure. | high | internal |
 | `record.id` | The record or the node that the signal is about. | high | internal |
+| `otel_ts.workspace.id` | The workspace of the person. The count of the workspaces has no limit, so the key has high cardinality. | high | internal |
+| `client.address` | The network address of the first caller. The name of the semantic conventions (`ATTR_CLIENT_ADDRESS`). The edge sets it. | high | internal |
 
 ```ts
 import { COMMON_CONTEXT_KEYS, extendContextKeys, withContext, contextValue } from "@mark1russell7/otel-ts/context";

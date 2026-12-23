@@ -254,6 +254,8 @@ The common keys are always defined. `COMMON_CONTEXT_KEYS` holds them, and each p
 | `session.id` | The session (`ATTR_SESSION_ID` of the semantic conventions). |
 | `request.id` | One call of a procedure. |
 | `record.id` | The record or the node that the signal is about. |
+| `otel_ts.workspace.id` | The workspace of the person. |
+| `client.address` | The network address of the first caller (`ATTR_CLIENT_ADDRESS` of the semantic conventions). The edge sets it. |
 
 Each common key has `cardinality: "high"` and `propagate: "internal"`. Thus a span and a log record get it, a metric does not, and only an internal call sends it.
 

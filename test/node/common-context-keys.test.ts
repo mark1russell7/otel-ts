@@ -1,6 +1,6 @@
 /**
- * The common context keys (docs/CONTEXT-DESIGN.md, sections 3 and 4): `enduser.id`, `session.id`, `request.id` and
- * `record.id` are always defined, and the starts of the entries `/node` and `/node/context` copy them to each span and
+ * The common context keys (docs/CONTEXT-DESIGN.md, sections 3 and 4): `enduser.id`, `session.id`, `request.id`,
+ * `record.id`, `otel_ts.workspace.id` and `client.address` are always defined, and the starts of the entries `/node` and `/node/context` copy them to each span and
  * each log record. A metric gets none of them.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -9,6 +9,7 @@ import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-ho
 import { InMemoryLogRecordExporter, LoggerProvider, SimpleLogRecordProcessor, type ReadableLogRecord } from "@opentelemetry/sdk-logs";
 import { AggregationTemporality, InMemoryMetricExporter } from "@opentelemetry/sdk-metrics";
 import { InMemorySpanExporter, SimpleSpanProcessor, type ReadableSpan, type SpanProcessor } from "@opentelemetry/sdk-trace";
+import { ATTR_CLIENT_ADDRESS } from "@opentelemetry/semantic-conventions";
 import { ATTR_ENDUSER_ID, ATTR_SESSION_ID } from "@opentelemetry/semantic-conventions/incubating";
 import {
   COMMON_CONTEXT_KEY_SPECS,
@@ -26,7 +27,7 @@ import { exportMeterProvider } from "../../src/node-export.js";
 import { startNodeTelemetry } from "../../src/node.js";
 
 /** The value of each common key in the tests */
-const IDS = { "enduser.id": "u-1", "session.id": "s-1", "request.id": "r-1", "record.id": "n-1" } as const;
+const IDS = { "enduser.id": "u-1", "session.id": "s-1", "request.id": "r-1", "record.id": "n-1", "otel_ts.workspace.id": "w-1", "client.address": "192.0.2.1" } as const;
 
 /** These exporters keep their records at the stop: the in-memory exporters of the SDK clear them */
 class KeptSpanExporter extends InMemorySpanExporter {
@@ -86,10 +87,11 @@ async function emitInside(): Promise<Span> {
 describe("COMMON_CONTEXT_KEYS", () => {
   withContextManager();
 
-  it("names the four common keys, each of high cardinality and on internal calls only, with the names of the semantic conventions", () => {
-    expect([...COMMON_CONTEXT_KEYS.rules.keys()]).toEqual(["enduser.id", "session.id", "request.id", "record.id"]);
+  it("names the six common keys, each of high cardinality and on internal calls only, with the names of the semantic conventions", () => {
+    expect([...COMMON_CONTEXT_KEYS.rules.keys()]).toEqual(["enduser.id", "session.id", "request.id", "record.id", "otel_ts.workspace.id", "client.address"]);
     expect(COMMON_CONTEXT_KEYS.rules.has(ATTR_ENDUSER_ID)).toBe(true);
     expect(COMMON_CONTEXT_KEYS.rules.has(ATTR_SESSION_ID)).toBe(true);
+    expect(COMMON_CONTEXT_KEYS.rules.has(ATTR_CLIENT_ADDRESS)).toBe(true);
     for (const rule of COMMON_CONTEXT_KEYS.rules.values()) {
       expect(rule).toEqual({ key: rule.key, cardinality: "high", propagate: "internal", maxLength: 256 });
       // always defined: no call of defineContextKeys
@@ -114,7 +116,7 @@ describe("extendContextKeys", () => {
 
   it("adds the keys of a program part to the common keys, with typed calls", () => {
     const keys = extendContextKeys(COMMON_CONTEXT_KEYS, { "x1.tenant.id": { cardinality: "low", propagate: "internal" } });
-    expect([...keys.rules.keys()]).toEqual(["enduser.id", "session.id", "request.id", "record.id", "x1.tenant.id"]);
+    expect([...keys.rules.keys()]).toEqual(["enduser.id", "session.id", "request.id", "record.id", "otel_ts.workspace.id", "client.address", "x1.tenant.id"]);
     expect(keys.with({ "enduser.id": "u-3", "x1.tenant.id": "acme" }, () => [keys.get("enduser.id"), keys.get("x1.tenant.id")])).toEqual(["u-3", "acme"]);
   });
 

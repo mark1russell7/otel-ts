@@ -234,6 +234,22 @@ export const sampleTraces = (nowMs: number): TraceRow[] =>
 /** This function gives the span counts of the sample services. */
 export const sampleServices = (): ServiceRow[] => SERVICES.map((service, i) => ({ service, spans: 1200 - i * 300, failed: 12 + i * 9 }));
 
+/** The bytes of one row of the sample data in the answer of `sampleStats` */
+const SAMPLE_ROW_BYTES = 200;
+
+/** This function gives a sample answer of the route `stats`: the size of each signal of the sample data. The sizes do not change. */
+export const sampleStats = (nowMs: number): { readonly sizes: Readonly<Record<string, unknown>>; readonly fileBytes: number } => {
+  const size = (rows: number): { rows: number; bytes: number } => ({ rows, bytes: rows * SAMPLE_ROW_BYTES });
+  const sizes = {
+    spans: size(SERVICES.length * 1200),
+    logs: size(sampleLogs(nowMs).length),
+    points: size(sampleSeries(nowMs).length),
+    profiles: size(1),
+    events: {},
+  };
+  return { sizes, fileBytes: 1_000_000 };
+};
+
 const SHAPE_LAG_MS = 5 * 60 * 1000;
 
 /**
@@ -319,6 +335,7 @@ export const sampleServiceGraph = (params: SinkParams = {}): unknown => {
  * demo has no sink. The route `names` answers the names of the sample metrics, and with `of=labels` the attribute keys
  * and the values of the sample log records. The route `points` answers the points of the sample metrics. The route
  * `flame` answers one fixed flame graph.
+ * The route `stats` answers sizes that do not change, so the live mode of a dashboard reads each panel one time.
  * The route `trace-shape/ratchet` answers a record of daily checks with one loss and one quiet measure.
  * The route `service-graph` answers a graph of five services with errors on one edge.
  * The route `exemplars` answers exemplars of the sample metrics, and each one names the root span of a sample trace.
@@ -336,6 +353,7 @@ export const sampleQuery = (nowMs: number): SinkQuery => {
     if (route === "exemplars") return sampleExemplars(nowMs, metrics, params, (timeMs) => sampleRequestAt(nowMs, timeMs));
     if (route === "points") return samplePoints(nowMs, metrics, params).map((p) => ({ ...p, resource: nowMs - p.timeMs >= OLD_MS ? null : sampleResource(p.service), scope: nowMs - p.timeMs >= OLD_MS ? null : METRIC_SCOPE }));
     if (route === "services") return sampleServices();
+    if (route === "stats") return sampleStats(nowMs);
     if (route === "traces") return searchTraces(nowMs, traces, params).slice(0, numberParam(params, "limit") ?? 100);
     if (route === "traces/page") return samplePage(searchTraces(nowMs, traces, params), "traces", params);
     if (route === "logs/page") return samplePage(filterLogs(nowMs, logs, params), "logs", params);

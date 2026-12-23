@@ -530,6 +530,14 @@ export declare const COMMON_CONTEXT_KEY_SPECS: {
         readonly cardinality: "high";
         readonly propagate: "internal";
     };
+    readonly "otel_ts.workspace.id": {
+        readonly cardinality: "high";
+        readonly propagate: "internal";
+    };
+    readonly "client.address": {
+        readonly cardinality: "high";
+        readonly propagate: "internal";
+    };
 };
 
 ### dist/context-keys.d.ts#CommonContextKey

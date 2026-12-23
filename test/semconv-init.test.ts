@@ -160,7 +160,7 @@ async function capturePage(): Promise<WeaverSample[]> {
   await vi.waitFor(() => expect(FakePerformanceObserver.observed()).toContain("long-animation-frame"), { timeout: 10_000 });
 
   // A span, a log record and an error record of the app, with each common context key
-  withContext({ "enduser.id": "u", "request.id": "r", "record.id": "n" }, () => {
+  withContext({ "enduser.id": "u", "request.id": "r", "record.id": "n", "otel_ts.workspace.id": "w", "client.address": "192.0.2.1" }, () => {
     trace.getTracer("app").startSpan("work").end();
     otel!.getLogger("app").emit({ body: "hi" });
     reportError(Object.assign(new Error("boom", { cause: new Error("cause") }), { code: "E_BOOM" }));

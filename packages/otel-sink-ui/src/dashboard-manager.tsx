@@ -7,7 +7,7 @@
 import type { GrafanaTheme2 } from "@grafana/data";
 import { Alert, Button, EmptyState, IconButton, Input, TextArea } from "@grafana/ui";
 import { realClock, type Clock } from "@mark1russell7/algebra/clock";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { readDashboard, traceIdsOf, type Dashboard, type DashboardQuery, type PanelFailure, type QueryCall, type VariableFailure } from "./dashboard.ts";
 import { fromGrafana, toGrafana, type GrafanaImport } from "./dashboard-grafana.ts";
 import {
@@ -515,6 +515,9 @@ const OpenScreen = (props: ScreenProps & { readonly uid: string }): ReactNode =>
     };
   }, [store, run, uid, reload]);
   const recorder = useMemo(() => recordAnswers(props.query), [props.query]);
+  // The kiosk mode mounts the view again, so the live mode is kept here. A snapshot takes the range of the last arrival.
+  const liveMode = useRef(false);
+  const liveRange = useRef(props.range);
   const dashboards = useMemo(() => sourceOf(store, go), [store, go]);
   useEffect(() => {
     if (!kiosk) return undefined;
@@ -551,6 +554,9 @@ const OpenScreen = (props: ScreenProps & { readonly uid: string }): ReactNode =>
       onChange={(dashboard) => setState((now) => (now === undefined ? now : { ...now, dashboard }))}
       clock={props.clock}
       now={props.now}
+      live={liveMode.current}
+      onLive={(on) => (liveMode.current = on)}
+      onRange={(range) => (liveRange.current = range)}
       kiosk={kiosk}
       dashboards={dashboards}
     />
@@ -617,7 +623,7 @@ const OpenScreen = (props: ScreenProps & { readonly uid: string }): ReactNode =>
       )}
       {tool === "export" ? <ExportTool {...props} state={state} tags={"problem" in tagRead ? [] : tagRead.tags} /> : null}
       {tool === "versions" ? <VersionsTool {...props} state={state} onRestore={(dashboard, version) => void save(dashboard, { restored: version, message: `Restore of version ${version}` })} /> : null}
-      {tool === "snapshot" ? <SnapshotTool {...props} state={state} answers={recorder.answers} /> : null}
+      {tool === "snapshot" ? <SnapshotTool {...props} state={state} answers={recorder.answers} rangeNow={() => liveRange.current} /> : null}
       {view}
     </div>
   );
@@ -709,8 +715,8 @@ const VersionsTool = (props: ScreenProps & { readonly uid: string; readonly stat
 };
 
 /** The snapshot of a dashboard: the panels with the data that they show at this time, kept by the store, with a link */
-const SnapshotTool = (props: ScreenProps & { readonly state: OpenState; readonly answers: () => Readonly<Record<string, SnapshotAnswer>> }): ReactNode => {
-  const { store, run, state, range } = props;
+const SnapshotTool = (props: ScreenProps & { readonly state: OpenState; readonly answers: () => Readonly<Record<string, SnapshotAnswer>>; readonly rangeNow: () => TimeRange }): ReactNode => {
+  const { store, run, state } = props;
   const [life, setLife] = useState(SNAPSHOT_LIVES[2]?.ms ?? 0);
   const [result, setResult] = useState<{ readonly url: string } | { readonly problem: string } | undefined>(undefined);
   const theme = props.theme;
@@ -718,7 +724,7 @@ const SnapshotTool = (props: ScreenProps & { readonly state: OpenState; readonly
   const take = async (): Promise<void> => {
     if (store.saveSnapshot === undefined) return;
     const write = store.saveSnapshot;
-    const snapshot = makeSnapshot({ dashboard: state.dashboard, range, answers: props.answers(), atMs: (props.now ?? Date.now)(), lifeMs: life });
+    const snapshot = makeSnapshot({ dashboard: state.dashboard, range: props.rangeNow(), answers: props.answers(), atMs: (props.now ?? Date.now)(), lifeMs: life });
     if ("problem" in snapshot) {
       setResult(snapshot);
       return;

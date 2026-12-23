@@ -132,6 +132,9 @@ LIMIT_MAX: dist/transformations.d.ts#LIMIT_MAX
 LINK_CHECKS: dist/traces.d.ts#LINK_CHECKS
 LINK_KEYS: dist/link.d.ts#LINK_KEYS
 LINK_PREFIX: dist/variables.d.ts#LINK_PREFIX
+LIVE_CALL: dist/live-panels.d.ts#LIVE_CALL
+LIVE_POLL_MS: dist/live-panels.d.ts#LIVE_POLL_MS
+LIVE_SIGNALS: dist/live-panels.d.ts#LIVE_SIGNALS
 LOGQL_EXAMPLES: dist/model.d.ts#LOGQL_EXAMPLES
 LOGQL_FUNCTIONS: dist/panel-query.d.ts#LOGQL_FUNCTIONS
 LOG_LIMIT: dist/model.d.ts#LOG_LIMIT
@@ -149,6 +152,11 @@ LinkTemplate: dist/data-links.d.ts#LinkTemplate
 LinkedBy: dist/traces.d.ts#LinkedBy
 LinkedEvent: dist/event-links.d.ts#LinkedEvent
 ListRows: dist/list-panels.d.ts#ListRows
+LiveArrivals: dist/live-panels.d.ts#LiveArrivals
+LivePanels: dist/live-panels.d.ts#LivePanels
+LivePanelsOptions: dist/live-panels.d.ts#LivePanelsOptions
+LiveSignal: dist/live-panels.d.ts#LiveSignal
+LiveSizes: dist/live-panels.d.ts#LiveSizes
 LogFilter: dist/model.d.ts#LogFilter
 LogRow: dist/model.d.ts#LogRow
 LogqlExample: dist/model.d.ts#LogqlExample
@@ -365,6 +373,7 @@ cellsOf: dist/panel-data.d.ts#cellsOf
 changeStep: dist/panel-edit.d.ts#changeStep
 changeText: dist/dashboard-versions.d.ts#changeText
 changeType: dist/dashboard.d.ts#changeType
+changedSignals: dist/live-panels.d.ts#changedSignals
 chartEventParams: dist/chart-events.d.ts#chartEventParams
 checkAge: dist/shape.d.ts#checkAge
 checkQuery: dist/panel-query.d.ts#checkQuery
@@ -451,6 +460,7 @@ linkSearch: dist/link.d.ts#linkSearch
 linkTarget: dist/traces.d.ts#linkTarget
 linkText: dist/data-links.d.ts#linkText
 linkedTraces: dist/traces.d.ts#linkedTraces
+liveRange: dist/live-panels.d.ts#liveRange
 loadOrder: dist/variables.d.ts#loadOrder
 logFields: dist/data-links.d.ts#logFields
 logParams: dist/model.d.ts#logParams
@@ -489,6 +499,7 @@ panelFailure: dist/dashboard.d.ts#panelFailure
 panelLinksOf: dist/data-links.d.ts#panelLinksOf
 panelRequest: dist/dashboard.d.ts#panelRequest
 panelSeriesName: dist/panel-data.d.ts#panelSeriesName
+panelSignals: dist/live-panels.d.ts#panelSignals
 panelType: dist/panel-types.d.ts#panelType
 panelUnit: dist/field-options.d.ts#panelUnit
 paramsOfValue: dist/variables.d.ts#paramsOfValue
@@ -523,6 +534,7 @@ readFieldOptions: dist/field-options.d.ts#readFieldOptions
 readFolder: dist/dashboard-manage.d.ts#readFolder
 readLabelRows: dist/labels.d.ts#readLabelRows
 readLink: dist/link.d.ts#readLink
+readLiveSizes: dist/live-panels.d.ts#readLiveSizes
 readLogPage: dist/model.d.ts#readLogPage
 readLogql: dist/model.d.ts#readLogql
 readLogqlLogs: dist/model.d.ts#readLogqlLogs
@@ -581,6 +593,7 @@ sampleServiceGraph: dist/sample.d.ts#sampleServiceGraph
 sampleServices: dist/sample.d.ts#sampleServices
 sampleShapeRecord: dist/sample.d.ts#sampleShapeRecord
 sampleSpans: dist/sample.d.ts#sampleSpans
+sampleStats: dist/sample.d.ts#sampleStats
 sampleTraces: dist/sample.d.ts#sampleTraces
 scaleShare: dist/panel-data.d.ts#scaleShare
 scopeText: dist/model.d.ts#scopeText
@@ -618,6 +631,7 @@ spanPerson: dist/traces.d.ts#spanPerson
 spanSetText: dist/traceql.d.ts#spanSetText
 spanSignalLink: dist/correlations.d.ts#spanSignalLink
 startDashboardRefresh: dist/dashboard.d.ts#startDashboardRefresh
+startLivePanels: dist/live-panels.d.ts#startLivePanels
 startRefresh: dist/refresh.d.ts#startRefresh
 startTail: dist/tail.d.ts#startTail
 stateOf: dist/panel-data.d.ts#stateOf
@@ -2588,6 +2602,9 @@ export interface DashboardMountOptions {
     readonly editing?: boolean | undefined;
     readonly kiosk?: boolean | undefined;
     readonly dashboards?: DashboardSource | undefined;
+    readonly live?: boolean | undefined;
+    readonly onLive?: ((live: boolean) => void) | undefined;
+    readonly clock?: Clock | undefined;
 }
 
 ### dist/dashboards.d.ts#DashboardPage
@@ -3112,6 +3129,56 @@ export declare const dashboardRows: ({ cards, folders }: DashboardCards, options
 
 ### dist/list-panels.d.ts#readDashboards
 export declare const readDashboards: (source: DashboardSource, call: QueryCall) => Promise<DashboardCards>;
+
+### dist/live-panels.d.ts#LIVE_CALL
+export declare const LIVE_CALL = "$live";
+
+### dist/live-panels.d.ts#LIVE_POLL_MS
+export declare const LIVE_POLL_MS = 2000;
+
+### dist/live-panels.d.ts#LIVE_SIGNALS
+export declare const LIVE_SIGNALS: readonly LiveSignal[];
+
+### dist/live-panels.d.ts#LiveArrivals
+export type LiveArrivals = Readonly<Partial<Record<LiveSignal, number>>>;
+
+### dist/live-panels.d.ts#LivePanels
+export interface LivePanels {
+    readonly shown: () => void;
+    readonly stop: () => void;
+}
+
+### dist/live-panels.d.ts#LivePanelsOptions
+export interface LivePanelsOptions {
+    readonly clock: Clock;
+    readonly read: () => Promise<unknown>;
+    readonly onArrive: (signals: readonly LiveSignal[]) => void;
+    readonly onProblem: (error: unknown) => void;
+    readonly busy: () => boolean;
+    readonly hidden: () => boolean;
+    readonly everyMs?: number | undefined;
+}
+
+### dist/live-panels.d.ts#LiveSignal
+export type LiveSignal = "spans" | "logs" | "points" | "profiles" | "events";
+
+### dist/live-panels.d.ts#LiveSizes
+export type LiveSizes = Readonly<Partial<Record<LiveSignal, string>>>;
+
+### dist/live-panels.d.ts#changedSignals
+export declare const changedSignals: (before: LiveSizes | undefined, after: LiveSizes) => readonly LiveSignal[];
+
+### dist/live-panels.d.ts#liveRange
+export declare const liveRange: (range: TimeRange, arrivals: LiveArrivals, panel: Pick<DashboardPanel, "type" | "query">) => TimeRange;
+
+### dist/live-panels.d.ts#panelSignals
+export declare const panelSignals: (panel: Pick<DashboardPanel, "type" | "query">) => readonly LiveSignal[];
+
+### dist/live-panels.d.ts#readLiveSizes
+export declare const readLiveSizes: (answer: unknown) => LiveSizes;
+
+### dist/live-panels.d.ts#startLivePanels
+export declare const startLivePanels: (options: LivePanelsOptions) => LivePanels;
 
 ### dist/metrics.d.ts#METRIC_NAME_LIMIT
 export declare const METRIC_NAME_LIMIT = 1000;
@@ -3989,6 +4056,12 @@ export declare const sampleShapeRecord: (nowMs: number) => unknown;
 
 ### dist/sample.d.ts#sampleSpans
 export declare const sampleSpans: (nowMs: number, k: number) => SpanRow[];
+
+### dist/sample.d.ts#sampleStats
+export declare const sampleStats: (nowMs: number) => {
+    readonly sizes: Readonly<Record<string, unknown>>;
+    readonly fileBytes: number;
+};
 
 ### dist/sample.d.ts#sampleTraces
 export declare const sampleTraces: (nowMs: number) => TraceRow[];

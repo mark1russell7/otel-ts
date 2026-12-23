@@ -35,7 +35,7 @@ function seeded(): Store {
       traces([
         { trace: 1, span: 1, startMs: T0, durationMs: 900, attributes: { "enduser.id": "u1", "session.id": "s1", "request.id": "r1" } },
         { trace: 1, span: 2, parent: 1, startMs: T0 + 100, durationMs: 50, attributes: { "request.id": "r1" } },
-        { trace: 1, span: 3, parent: 1, startMs: T0 + 200, durationMs: 700, service: "payments", attributes: { "request.id": "r1", "record.id": "order-7" } },
+        { trace: 1, span: 3, parent: 1, startMs: T0 + 200, durationMs: 700, service: "payments", attributes: { "request.id": "r1", "record.id": "order-7", "otel_ts.workspace.id": "w1", "client.address": "192.0.2.7" } },
         { trace: 2, span: 4, startMs: T0 + 2000, durationMs: 40 },
         { trace: 3, span: 5, startMs: T0 + 3000, durationMs: 1, attributes: { "enduser.id": "u2" } },
       ]),
@@ -68,36 +68,36 @@ describe("coverage", () => {
           service: "api",
           signal: "spans",
           records: 4,
-          keys: { "enduser.id": carried(2, 4), "session.id": carried(1, 4), "request.id": carried(2, 4), "record.id": carried(0, 4), trace_id: carried(4, 4) },
+          keys: { "enduser.id": carried(2, 4), "session.id": carried(1, 4), "request.id": carried(2, 4), "record.id": carried(0, 4), "otel_ts.workspace.id": carried(0, 4), "client.address": carried(0, 4), trace_id: carried(4, 4) },
         },
         {
           service: "api",
           signal: "logs",
           records: 4,
-          keys: { "enduser.id": carried(2, 4), "session.id": carried(1, 4), "request.id": carried(1, 4), "record.id": carried(0, 4), trace_id: carried(2, 4) },
+          keys: { "enduser.id": carried(2, 4), "session.id": carried(1, 4), "request.id": carried(1, 4), "record.id": carried(0, 4), "otel_ts.workspace.id": carried(0, 4), "client.address": carried(0, 4), trace_id: carried(2, 4) },
         },
         // A metric point has no trace id in the store, thus the row has no entry for trace_id.
         {
           service: "api",
           signal: "metrics",
           records: 2,
-          keys: { "enduser.id": carried(0, 2), "session.id": carried(0, 2), "request.id": carried(0, 2), "record.id": carried(0, 2) },
+          keys: { "enduser.id": carried(0, 2), "session.id": carried(0, 2), "request.id": carried(0, 2), "record.id": carried(0, 2), "otel_ts.workspace.id": carried(0, 2), "client.address": carried(0, 2) },
         },
         {
           service: "payments",
           signal: "spans",
           records: 1,
-          keys: { "enduser.id": carried(0, 1), "session.id": carried(0, 1), "request.id": carried(1, 1), "record.id": carried(1, 1), trace_id: carried(1, 1) },
+          keys: { "enduser.id": carried(0, 1), "session.id": carried(0, 1), "request.id": carried(1, 1), "record.id": carried(1, 1), "otel_ts.workspace.id": carried(1, 1), "client.address": carried(1, 1), trace_id: carried(1, 1) },
         },
         {
           service: "web",
           signal: "logs",
           records: 1,
-          keys: { "enduser.id": carried(0, 1), "session.id": carried(0, 1), "request.id": carried(0, 1), "record.id": carried(0, 1), trace_id: carried(1, 1) },
+          keys: { "enduser.id": carried(0, 1), "session.id": carried(0, 1), "request.id": carried(0, 1), "record.id": carried(0, 1), "otel_ts.workspace.id": carried(0, 1), "client.address": carried(0, 1), trace_id: carried(1, 1) },
         },
       ]);
       // The default keys are the common context keys of otel-ts and the trace id, in this order.
-      expect(DEFAULT_COVERAGE_KEYS).toEqual(["enduser.id", "session.id", "request.id", "record.id", "trace_id"]);
+      expect(DEFAULT_COVERAGE_KEYS).toEqual(["enduser.id", "session.id", "request.id", "record.id", "otel_ts.workspace.id", "client.address", "trace_id"]);
       expect(Object.keys(rows[0]?.keys ?? {})).toEqual(DEFAULT_COVERAGE_KEYS);
     } finally {
       store.close();
@@ -276,9 +276,9 @@ describe("GET /api/coverage", () => {
       ["api", "logs", 2],
       ["api", "metrics", 2],
     ]);
-    expect(rows[0]?.keys).toEqual({ "enduser.id": carried(1, 2), "session.id": carried(0, 2), "request.id": carried(0, 2), "record.id": carried(0, 2), trace_id: carried(2, 2) });
+    expect(rows[0]?.keys).toEqual({ "enduser.id": carried(1, 2), "session.id": carried(0, 2), "request.id": carried(0, 2), "record.id": carried(0, 2), "otel_ts.workspace.id": carried(0, 2), "client.address": carried(0, 2), trace_id: carried(2, 2) });
     expect(rows[1]?.keys["trace_id"]).toEqual(carried(1, 2));
-    expect(Object.keys(rows[2]?.keys ?? {})).toEqual(["enduser.id", "session.id", "request.id", "record.id"]);
+    expect(Object.keys(rows[2]?.keys ?? {})).toEqual(["enduser.id", "session.id", "request.id", "record.id", "otel_ts.workspace.id", "client.address"]);
   });
 
   it("takes the window, the service and the keys of the query string", async () => {

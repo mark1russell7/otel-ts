@@ -67,7 +67,7 @@ describe("readContext", () => {
     expect(byKey["inspector.test.page"]).toMatchObject({ state: "set", value: "p-9", source: CONTEXT_SOURCE, propagate: "none" });
     expect(byKey["route"]).toMatchObject({ state: "set", value: "/orders/", source: "router" });
     expect(byKey["request.id"]?.state).toBe("absent");
-    expect(view.missing).toEqual(["enduser.id"]);
+    expect(view.missing).toEqual(["enduser.id", "otel_ts.workspace.id", "client.address"]);
     expect(view.baggage).toEqual([{ key: "session.id", value: "s-9", defined: true }]);
     expect(keys.rules.has("inspector.test.page")).toBe(true);
   });
@@ -75,7 +75,7 @@ describe("readContext", () => {
   it("gives no trace and each common key as missing in the root context", () => {
     const view = readContext({ from: ROOT_CONTEXT });
     expect(view.trace).toBeUndefined();
-    expect(view.missing).toEqual(expect.arrayContaining(["enduser.id", "session.id", "request.id", "record.id"]));
+    expect(view.missing).toEqual(expect.arrayContaining(["enduser.id", "session.id", "request.id", "record.id", "otel_ts.workspace.id", "client.address"]));
   });
 });
 

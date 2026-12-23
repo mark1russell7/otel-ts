@@ -119,13 +119,14 @@ describe("the resource and the attributes of a record", () => {
   });
 
   it("puts the context keys of a record first, in one fixed order, and the other attributes after them by name", () => {
-    const attributes = { "url.path": "/a", "client.address": "192.0.2.1", "enduser.id": "u1", "http.route": "/a", workspace: "w1", "request.id": "r1", "session.id": "s1", "record.id": "n1" };
+    const attributes = { "url.path": "/a", "client.address": "192.0.2.1", "enduser.id": "u1", "http.route": "/a", workspace: "w1", "request.id": "r1", "session.id": "s1", "record.id": "n1", "otel_ts.workspace.id": "w2" };
     expect(recordEntries(attributes)).toEqual({
       context: [
         ["enduser.id", "u1"],
         ["session.id", "s1"],
         ["request.id", "r1"],
         ["record.id", "n1"],
+        ["otel_ts.workspace.id", "w2"],
         ["workspace", "w1"],
         ["client.address", "192.0.2.1"],
       ],

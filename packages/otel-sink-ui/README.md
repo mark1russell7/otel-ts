@@ -132,7 +132,7 @@ the queries of its `_count` and `_bucket` series.
 
 The details show the full record of otel-sink 0.4.10 and later:
 
-- the context keys: `enduser.id`, `session.id`, `request.id`, `record.id`, `workspace` and `client.address`, in a part
+- the context keys: `enduser.id`, `session.id`, `request.id`, `record.id`, `otel_ts.workspace.id` and `client.address`, in a part
   of their own before the other attributes. A key that the record does not have does not show.
 - the resource: `service.version`, `service.instance.id`, `host.name`, `process.pid` and `deployment.environment.name`
   first, then the other keys by name. The details show 8 keys, and a button shows the others.
@@ -358,6 +358,25 @@ of its own span (the part "Telemetry"). A failed read shows as a record with the
 
 The auto refresh (`refreshMs`) does not refresh while a panel loads. It pauses while the page is hidden, and it
 refreshes at once when the page shows again.
+
+### Live panels
+
+The button Live of the title bar starts the live mode. The option `live: true` starts a dashboard in it. In the live mode, a
+panel reads its data again when its records arrive:
+
+- **The poll.** The view calls the query function with the route `stats` each 2 s. The sink answers it from one row for
+  each signal, so the poll is cheap while no record arrives.
+- **Only the panels with new records.** A panel with a PromQL query reads again after new metric points. A panel with a
+  LogQL query reads again after new log records or events. A panel of traces waits for spans, and a flame graph waits
+  for profiles. An alert list reads again after each new record.
+- **The range.** A panel keeps the width of the time range, and its range ends at the time of the last arrival. After
+  "Stop live" the panels hold still. A new `range` option takes the place of the live range.
+- **The draw.** A panel keeps its draw while the next answer loads.
+- **The limits.** No read starts while a panel loads or while the page is hidden. A failed read shows in the title
+  bar, and the next read comes after 2 s.
+
+The option `onLive` gets the mode after each click, for example to write it into the link. The page function must answer
+the route `stats`. The root entry has the model with no React: `startLivePanels`, `panelSignals` and `liveRange`.
 
 ### Variables
 
