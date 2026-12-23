@@ -7,7 +7,7 @@
 import { fakeClock } from "@mark1russell7/algebra/clock";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { readDashboard, traceIdsOf, type DashboardQuery } from "./dashboard.ts";
 import { fromGrafana } from "./dashboard-grafana.ts";
 import type { DashboardFolder, LibraryPanel, Snapshot } from "./dashboard-manage.ts";
@@ -16,7 +16,7 @@ import { DashboardManagerPage, type ManagerMountOptions } from "./dashboards.tsx
 import type { SinkParams, SinkRoute } from "./model.ts";
 import { sampleDashboard } from "./sample-dashboard.ts";
 import { sampleQuery } from "./sample.ts";
-import { stubLayout } from "../test/dom-stubs.ts";
+import { restoreLayout, stubLayout } from "../test/dom-stubs.ts";
 import { GRAFANA_FILE } from "../test/grafana-file.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -24,10 +24,7 @@ import { GRAFANA_FILE } from "../test/grafana-file.ts";
 const NOW = Date.UTC(2026, 11, 5, 15, 0, 0);
 
 beforeAll(() => stubLayout(1280));
-afterAll(() => {
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
+afterAll(restoreLayout);
 
 /** One dashboard of the store in memory, with each version */
 interface Kept {

@@ -14,7 +14,7 @@ import type { DashboardStore, StoreCall, StoreFailure } from "./dashboard-store.
 import { traceIdsOf, type DashboardQuery, type PanelFailure, type QueryCall, type VariableFailure } from "./dashboard.ts";
 import { DashboardManagerPage, DashboardPage, type DashboardSource } from "./dashboards.tsx";
 import { sampleQuery } from "./sample.ts";
-import { stubLayout } from "../test/dom-stubs.ts";
+import { restoreLayout, stubLayout } from "../test/dom-stubs.ts";
 
 vi.mock("./panels.tsx", async (load) => {
   const real = await load<typeof import("./panels.tsx")>();
@@ -41,10 +41,7 @@ let unregister: () => void;
 let manager: AsyncLocalStorageContextManager;
 
 beforeAll(() => stubLayout(1280));
-afterAll(() => {
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
+afterAll(restoreLayout);
 beforeEach(() => {
   manager = new AsyncLocalStorageContextManager().enable();
   context.setGlobalContextManager(manager);
