@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.3
+
+### Patch Changes
+
+- e2865ca: The retention rules take rules for metrics. The field `metrics` of `RetentionRules` and of the file of `SINK_RETENTION` is a list of rules, each with a pattern of metric names, a maximum age and a maximum size. Thus the points of some metrics can stay for longer than the other points. The new exports are `MetricRule`, `metricRuleOf` and `metricSizeKey`. The answers of `Store.sizes()`, `deleted()`, `prune()` and `pruneStats()` have the new field `metrics`. This is a new feature with no change to the old rules, so before 1.0.0 it is a patch.
+- 2d2bd81: The command `otel-sink` tells why its service failed. Before, a start on a port that another server holds ended with the exit code 1 and no text. Each error of the service gives one line on the standard error, for example `FAIL otel-sink: the startup failed: listen EADDRINUSE: address already in use :::4318`. It also gives one log record in the trace of a failed span `otel_sink.service.error`. The same is true for `otel-sink supervise`. The texts have no secret and no full path. PATCH: a bug fix, with no change to the API.
+
 ## 0.7.2
 
 ### Patch Changes
