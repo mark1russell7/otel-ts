@@ -4,10 +4,9 @@
  * mark opens its trace. This module draws nothing and has no browser API, so the tests run it in Node.js.
  */
 import { arrayOf, fieldOf, numberOf, recordOf, textOf } from "@mark1russell7/optional/read";
-import { logqlParams, type SeriesRow, type SinkParams } from "./model.ts";
+import { logqlParams, valueText, type SeriesRow, type SinkParams } from "./model.ts";
 import type { PromqlFilter } from "./metrics.ts";
 import { BROWSER_ZONE, zonedClock, type ZoneChoice } from "./time-zone.ts";
-import { unitValueText } from "./units.ts";
 
 /** The most series of exemplars that the metrics view asks for */
 export const EXEMPLAR_SERIES_LIMIT = 100;
@@ -119,13 +118,24 @@ export const thinMarks = (marks: readonly ExemplarMark[], max: number = MAX_MARK
   return marks.filter((_, i) => keep.has(i));
 };
 
+/** This function gives the text of a value and its unit of UCUM, for example `0.25 s`. */
+const plainUnitText = (value: number, unit: string | undefined): string => (unit === undefined ? valueText(value) : `${valueText(value)} ${unit.replaceAll(/[{}]/g, "")}`);
+
 /**
  * This function gives the text of a mark for its button and its tooltip: the time in the zone of the page, the value,
- * the series and the trace. The default zone is the zone of the browser.
+ * the series and the trace. The default zone is the zone of the browser. `unitText` writes the value with its unit. The
+ * views give the unit formats of Grafana (`unitValueText` of `./units.ts`). The default writes the unit after the value,
+ * so this module needs no package of Grafana and loads in Node.js.
  */
-export const exemplarText = (mark: ExemplarMark, unit: string | undefined, seriesName: string | undefined, zone: ZoneChoice = BROWSER_ZONE): string =>
+export const exemplarText = (
+  mark: ExemplarMark,
+  unit: string | undefined,
+  seriesName: string | undefined,
+  zone: ZoneChoice = BROWSER_ZONE,
+  unitText: (value: number, unit: string | undefined) => string = plainUnitText,
+): string =>
   [
-    `Exemplar at ${zonedClock(mark.timeMs, zone)}: ${unitValueText(mark.value, unit)}`,
+    `Exemplar at ${zonedClock(mark.timeMs, zone)}: ${unitText(mark.value, unit)}`,
     ...(seriesName === undefined ? [] : [`series ${seriesName}`]),
     `trace ${mark.traceId}${mark.spanId === undefined ? "" : `, span ${mark.spanId}`}`,
     "Click to open the trace.",

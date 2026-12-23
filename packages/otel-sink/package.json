@@ -17,6 +17,7 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./routes": "./src/routes.ts",
     "./package.json": "./package.json"
   },
   "bin": {
@@ -41,6 +42,10 @@
       ".": {
         "types": "./dist/index.d.ts",
         "default": "./dist/index.js"
+      },
+      "./routes": {
+        "types": "./dist/routes.d.ts",
+        "default": "./dist/routes.js"
       },
       "./package.json": "./package.json"
     },
