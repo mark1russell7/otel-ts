@@ -251,7 +251,9 @@ describe("the records of the live mark", () => {
 
   it("have no id for a text of the storage that is not an id", () => {
     for (const bad of [null, "text", {}, { traceId: 7 }, { traceId: "0".repeat(32) }, { traceId: TRACE.toUpperCase() }, { traceId: `${TRACE}0`, spanId: SPAN }]) {
-      const record = staleMarkRecord({ verdict: "crash", basis: "same-tab", probe: "lock", mark: Object.assign(liveMark("a"), { trace: bad }), age: 1 }, T0);
+      // The mark comes from the storage, so its trace can break the type of the package.
+      const mark = { ...liveMark("a"), trace: bad } as ReturnType<typeof liveMark>;
+      const record = staleMarkRecord({ verdict: "crash", basis: "same-tab", probe: "lock", mark, age: 1 }, T0);
       expect(record).not.toHaveProperty("traceId");
       expect(record).not.toHaveProperty("spanId");
     }
