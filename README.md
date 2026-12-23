@@ -1011,3 +1011,5 @@ pnpm test
 - `node`: The tests in `test/node/`. Node.js gives async-browser-context the native `AsyncLocalStorage`.
 
 `pnpm run build` writes `dist/`. Git ignores `dist/`: the release workflow builds it from `src/` for each npm version (`RELEASING.md`).
+
+The build has two steps for the root package. `tsc -b` writes the declarations with their doc comments. `tsc -p tsconfig.js.json` then writes the JavaScript with no comments, because Node.js keeps the source text of each loaded module on the heap.
