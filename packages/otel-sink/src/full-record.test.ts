@@ -2,15 +2,16 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migrate, openDatabase } from "@mark1russell7/sqlite";
-import { embeddedProcess, localDev } from "@mark1russell7/service";
+import { localDev } from "@mark1russell7/service";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { freePort, nanos, spanId, traceId, traces } from "./fixtures.test-util.ts";
+import { nanos, spanId, traceId, traces } from "./fixtures.test-util.ts";
 import { declare } from "./index.ts";
 import type { LogqlLogs } from "./logql.ts";
 import { logRows, pointRows, spanRows, type KeyValue, type LogsExport, type MetricsExport, type TracesExport } from "./otlp.ts";
 import { logs as readLogs, points, slowest, trace, type LogView, type PointView, type SpanView, type TraceDetail } from "./query.ts";
 import { DEFAULT_RETENTION } from "./retention.ts";
 import { MIGRATIONS, openStore, type Store } from "./store.ts";
+import { startSink } from "../test/sink.test-util.ts";
 
 const NOW = Date.UTC(2026, 11, 6, 12);
 const DAY = 24 * 60 * 60 * 1000;
@@ -144,8 +145,7 @@ describe("the full record through the receiver and the read routes", () => {
   };
 
   beforeAll(async () => {
-    port = await freePort();
-    life = await declare({ port, probePort: await freePort(), profile: localDev, path: ":memory:", now: () => NOW }).run({ process: embeddedProcess() });
+    ({ life, port } = await startSink({ profile: localDev, path: ":memory:", now: () => NOW }));
     for (const [path, body] of [
       ["/v1/traces", fullTraces],
       ["/v1/logs", fullLogs],

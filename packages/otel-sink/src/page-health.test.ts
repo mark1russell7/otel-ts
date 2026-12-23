@@ -1,21 +1,8 @@
-import { createServer } from "node:net";
-import type { AddressInfo } from "node:net";
-import { embeddedProcess, localDev } from "@mark1russell7/service";
+import { localDev } from "@mark1russell7/service";
 import { revivedRecord, staleMarkRecord, toOtlpLogs, type PageHealthRecord } from "@mark1russell7/otel-ts/page-health";
 import { describe, expect, it } from "vitest";
-import { declare } from "./index.ts";
 import type { LogView } from "./query.ts";
-
-/** This function gives a free TCP port of the loopback interface. */
-const freePort = (): Promise<number> =>
-  new Promise((resolve, reject) => {
-    const probe = createServer();
-    probe.once("error", reject);
-    probe.listen(0, "127.0.0.1", () => {
-      const { port } = probe.address() as AddressInfo;
-      probe.close(() => resolve(port));
-    });
-  });
+import { startSink } from "../test/sink.test-util.ts";
 
 const NOW = Date.UTC(2026, 11, 2, 9);
 const TRACE = "0af7651916cd43dd8448eb211c80319c";
@@ -66,9 +53,7 @@ const records = (): PageHealthRecord[] => [
 
 describe("the records of @mark1russell7/otel-ts/page-health in the sink", () => {
   it("go in through POST /v1/logs and come out of GET /api/events?name=otel_ts.page.*", async () => {
-    const port = await freePort();
-    const probePort = await freePort();
-    const life = await declare({ port, probePort, profile: localDev, path: ":memory:", now: () => NOW }).run({ process: embeddedProcess() });
+    const { life, port } = await startSink({ profile: localDev, path: ":memory:", now: () => NOW });
     const url = (path: string) => `http://127.0.0.1:${port}${path}`;
     try {
       const body = toOtlpLogs(records(), { "service.name": "web" });

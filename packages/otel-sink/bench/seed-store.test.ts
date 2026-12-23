@@ -1,11 +1,11 @@
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
-import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { startProgram, stopCommand } from "../test/sink.test-util.ts";
 
 /**
  * The contract tells a lab how to seed and start the sink. These tests do its commands as the lab does: with no shell, and
@@ -49,13 +49,6 @@ const bodyOf = ({ open, item, between, close }: Content, items: number): string 
   const texts = Array.from({ length: items }, (_, index) => fill(item, { ...values, "item.id": String(index + 1).padStart(16, "0") }));
   return fill(open, values) + texts.join(between) + close;
 };
-const freePort = (): Promise<number> =>
-  new Promise((resolve) => {
-    const server = createServer().listen(0, "127.0.0.1", () => {
-      const { port } = server.address() as AddressInfo;
-      server.close(() => resolve(port));
-    });
-  });
 
 let amounts: Readonly<Record<string, number>> = {};
 const size = contract.variables.find((each) => each.id === "store")!.min;
@@ -75,14 +68,13 @@ describe("the start contract of the sink", () => {
   });
 
   it("starts the sink on the seeded store, and the metrics of the contract count the exports of each class", async () => {
-    const port = await freePort();
-    const { program, args, options } = filled(contract.start.run, { store: folder, port: String(port) });
-    const child = spawn(program, args, { ...options, stdio: "ignore" });
-    const exit = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+    // The lab gives a port of its own container. Here the sink gets the port 0, and reports the port that it got.
+    const { args, options } = filled(contract.start.run, { store: folder, port: "0" });
+    const server = await startProgram({ args, ...options });
     try {
-      const url = `http://127.0.0.1:${port}`;
+      const url = `http://127.0.0.1:${server.port}`;
       let ready = false;
-      for (let wait = 0; wait < 150 && !ready && child.exitCode === null; wait++) {
+      for (let wait = 0; wait < 150 && !ready && server.child.exitCode === null; wait++) {
         ready = await fetch(`${url}${contract.start.run.ready.path}`).then((answer) => answer.status === 200, () => false);
         if (!ready) await sleep(200);
       }
@@ -110,8 +102,7 @@ describe("the start contract of the sink", () => {
         expect(after.get(id), id).toBe(of.rate === undefined ? sent.get(of.class!) : 1);
       }
     } finally {
-      child.kill();
-      await exit;
+      await stopCommand(server);
     }
   }, 60_000);
 

@@ -2,15 +2,15 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
-import { embeddedProcess, localDev } from "@mark1russell7/service";
+import { localDev } from "@mark1russell7/service";
 import { openDatabase } from "@mark1russell7/sqlite";
 import { describe, expect, it } from "vitest";
-import { freePort, traces } from "./fixtures.test-util.ts";
-import { declare } from "./index.ts";
+import { traces } from "./fixtures.test-util.ts";
 import { createIntake } from "./intake.ts";
 import { SINK_METRICS, sinkMetrics } from "./metrics.ts";
 import { DEFAULT_RETENTION } from "./retention.ts";
 import { openStore } from "./store.ts";
+import { startSink } from "../test/sink.test-util.ts";
 
 const T0 = Date.UTC(2026, 11, 1, 12);
 
@@ -18,8 +18,7 @@ describe("the counts of the intake", () => {
   it("counts each export of the receiver one time by its outcome, and the received bytes of the stored exports only", async () => {
     const folder = mkdtempSync(join(tmpdir(), "sink-intake-"));
     const path = join(folder, "sink.db");
-    const [port, probePort] = [await freePort(), await freePort()];
-    const life = await declare({ port, probePort, profile: localDev, path }).run({ process: embeddedProcess() });
+    const { life, port } = await startSink({ profile: localDev, path });
     const url = `http://127.0.0.1:${port}`;
     const post = async (route: string, body: string | Uint8Array, headers: Record<string, string> = {}): Promise<number> => {
       const answer = await fetch(`${url}${route}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body });

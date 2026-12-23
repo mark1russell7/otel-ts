@@ -1,19 +1,19 @@
 // The writers of the notes of the command otel-sink: the file of SINK_NOTES, the check of the bearer token, the span of
 // a refusal, and the command itself as a process.
-import type { ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startNodeContext } from "@mark1russell7/otel-ts/node/context";
 import { sha256Hex } from "@mark1russell7/rigor-generators";
+import type { ChildServer } from "@mark1russell7/rigor-testkit/child";
 import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
-import { embeddedProcess, localDev } from "@mark1russell7/service";
+import { localDev } from "@mark1russell7/service";
 import { SpanKind } from "@opentelemetry/api";
 import { SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
 import { describe, expect, it } from "vitest";
-import { freePort, startCommand, stopCommand } from "./fixtures.test-util.ts";
-import { declare, NOTE_REFUSAL_ATTRIBUTE, noteWritersOf, noteWritersProblems, tokenNoteWriter, type NoteWritersConfig } from "./index.ts";
+import { NOTE_REFUSAL_ATTRIBUTE, noteWritersOf, noteWritersProblems, tokenNoteWriter, type NoteWritersConfig } from "./index.ts";
+import { startCommand, startSink, stopCommand } from "../test/sink.test-util.ts";
 
 const ANA = "ana-token-of-the-test";
 const BOT = "bot-token-of-the-test";
@@ -68,8 +68,7 @@ describe("the telemetry of a write of a note", () => {
   it("puts the action, the principal and the cause of a refusal on the span of the request, and no token", async () => {
     const capture = captureTelemetry({ sdk: "external" });
     const telemetry = startNodeContext({ serviceName: "otel-sink", env: {}, spanProcessors: [new SimpleSpanProcessor({ exporter: capture.spanExporter })] });
-    const port = await freePort();
-    const life = await declare({ port, probePort: await freePort(), profile: localDev, path: ":memory:", now: () => NOW, noteWriter: tokenNoteWriter(CONFIG) }).run({ process: embeddedProcess() });
+    const { life, port } = await startSink({ profile: localDev, path: ":memory:", now: () => NOW, noteWriter: tokenNoteWriter(CONFIG) });
     try {
       const send = async (method: string, id: string, token?: string): Promise<number> => {
         const answer = await fetch(`http://127.0.0.1:${String(port)}/api/annotations${id}`, {
@@ -104,11 +103,10 @@ describe("the command otel-sink with SINK_NOTES", () => {
     const folder = mkdtempSync(join(tmpdir(), "otel-sink-notes-"));
     const file = join(folder, "notes.json");
     writeFileSync(file, JSON.stringify(CONFIG));
-    const port = await freePort();
-    const base = `http://127.0.0.1:${String(port)}/api/annotations`;
-    let child: ChildProcess | undefined;
+    let server: ChildServer | undefined;
     try {
-      child = await startCommand(folder, port, { SINK_NOTES: file });
+      server = await startCommand(folder, { SINK_NOTES: file });
+      const base = `http://127.0.0.1:${String(server.port)}/api/annotations`;
       const add = (headers: Readonly<Record<string, string>>): Promise<Response> =>
         fetch(base, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ time: NOW, text: "a deploy", login: "mallory" }) });
       expect((await add({})).status).toBe(403);
@@ -116,7 +114,7 @@ describe("the command otel-sink with SINK_NOTES", () => {
       const notes = (await (await fetch(`${base}?from=${String(NOW - 1000)}&to=${String(NOW + 1000)}`)).json()) as { text: string; login: string }[];
       expect(notes.map(({ text, login }) => [text, login])).toEqual([["a deploy", "ana"]]);
     } finally {
-      if (child !== undefined) await stopCommand(child);
+      if (server !== undefined) await stopCommand(server);
       rmSync(folder, { recursive: true, force: true });
     }
   });
@@ -126,11 +124,11 @@ describe("the command otel-sink with SINK_NOTES", () => {
     const file = join(folder, "notes.json");
     writeFileSync(file, JSON.stringify({ writers: [{ id: "ana", tokenSha256: "short" }] }));
     // A sink that starts by mistake stops with the test.
-    const started = startCommand(folder, await freePort(), { SINK_NOTES: file });
+    const started = startCommand(folder, { SINK_NOTES: file });
     try {
       await expect(started).rejects.toThrow(/the writers of the notes have problems/);
     } finally {
-      await started.then((child) => child.kill("SIGKILL")).catch(() => false);
+      await started.then((server) => server.stop()).catch(() => false);
       rmSync(folder, { recursive: true, force: true });
     }
   });

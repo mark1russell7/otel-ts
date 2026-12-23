@@ -1,9 +1,10 @@
 import { gzipSync } from "node:zlib";
-import { embeddedProcess, lint, localDev } from "@mark1russell7/service";
+import { lint, localDev } from "@mark1russell7/service";
 import type { Rule, Scenario } from "@mark1russell7/service";
 import { describe, expect, it } from "vitest";
-import { freePort, logs, metrics, traceId, traces } from "./fixtures.test-util.ts";
+import { logs, metrics, traceId, traces } from "./fixtures.test-util.ts";
 import { DEFAULT_RETENTION, MAX_BODY_BYTES, PROFILES, PRUNE_BUDGET_MS, declare } from "./index.ts";
+import { startSink } from "../test/sink.test-util.ts";
 
 const s = (value: number) => ({ value, unit: "s" });
 
@@ -86,10 +87,7 @@ describe("the time budget of a prune", () => {
 
 describe("the lifecycle of the service", () => {
   it("takes OTLP JSON, answers the queries and the probes, and exits 0 after the shutdown", async () => {
-    const port = await freePort();
-    const probePort = await freePort();
     const now = Date.UTC(2026, 10, 26, 12);
-    // embeddedProcess() adds no signal handler and does not end the process of the test
     const rules = { ...DEFAULT_RETENTION, events: [{ pattern: "alerts.uptime.*", maxAgeMs: 30 * 24 * 3_600_000, maxBytes: 1_000_000 }] };
     const slos = [
       {
@@ -101,7 +99,7 @@ describe("the lifecycle of the service", () => {
       },
     ];
     const identity = { version: "9.9.9", pid: 4242, startedAt: "2026-12-06T20:09:01.211Z" };
-    const life = await declare({ port, probePort, profile: localDev, path: ":memory:", rules, slos, now: () => now, identity }).run({ process: embeddedProcess() });
+    const { life, port, probePort } = await startSink({ profile: localDev, path: ":memory:", rules, slos, now: () => now, identity });
     const url = (path: string) => `http://127.0.0.1:${port}${path}`;
     const post = (path: string, body: string | Uint8Array, headers: Record<string, string> = { "content-type": "application/json" }) =>
       fetch(url(path), { method: "POST", headers, body });
@@ -227,9 +225,7 @@ describe("the lifecycle of the service", () => {
     // A bug class: run() resolves when the startup ends. otel-sink 0.3.0 removed its discovery file after run(), thus at once.
     const events: string[] = [];
     const discovery = { connect: () => void events.push("connect"), close: () => void events.push("close") };
-    const life = await declare({ port: await freePort(), probePort: await freePort(), profile: localDev, path: ":memory:", discovery }).run({
-      process: embeddedProcess(),
-    });
+    const { life } = await startSink({ profile: localDev, path: ":memory:", discovery });
     expect([life.state, events]).toEqual(["running", ["connect"]]);
     await life.shutdown("the test ended");
     expect(await life.done).toBe(0);

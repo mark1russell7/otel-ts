@@ -1,9 +1,8 @@
 import { cpuProfileToOtlp } from "@mark1russell7/otel-ts/node/profile";
-import { embeddedProcess, localDev } from "@mark1russell7/service";
+import { localDev } from "@mark1russell7/service";
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
-import { freePort, nanos, spanId, traces } from "./fixtures.test-util.ts";
-import { declare } from "./index.ts";
+import { nanos, spanId, traces } from "./fixtures.test-util.ts";
 import { OtlpShapeError, spanRows } from "./otlp.ts";
 import { mergeRanges, overlapOf, type TimeSpan } from "./overlap.ts";
 import { framePath, profileRows, WORKING_DIRECTORY, type Frame, type ProfilesExport } from "./profile-otlp.ts";
@@ -21,6 +20,7 @@ import {
 } from "./profiles.ts";
 import { DEFAULT_PROFILE_RULE, DEFAULT_RETENTION, HARD_LIMIT_BYTES, profileRuleOf, retentionOf, retentionProblems, type RetentionRules } from "./retention.ts";
 import { openStore, type Store } from "./store.ts";
+import { startSink } from "../test/sink.test-util.ts";
 
 const T0 = Date.UTC(2026, 11, 7, 12);
 const HOUR = 3_600_000;
@@ -475,8 +475,7 @@ describe("the spans of a function", () => {
 
 describe("the receiver of the profiles", () => {
   it("stores an export of profiles, refuses a bad index, and answers the queries of the profiles", async () => {
-    const port = await freePort();
-    const life = await declare({ port, probePort: await freePort(), profile: localDev, path: ":memory:", now: () => T0 + 1000 }).run({ process: embeddedProcess() });
+    const { life, port } = await startSink({ profile: localDev, path: ":memory:", now: () => T0 + 1000 });
     const url = (path: string) => `http://127.0.0.1:${port}${path}`;
     const post = (body: unknown) => fetch(url("/v1development/profiles"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     try {

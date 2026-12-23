@@ -17,15 +17,15 @@
  *
  * The sink in this process registers no SDK, so it adds no span of its own to the store.
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
-import { embeddedProcess, localDev } from "@mark1russell7/service";
+import { ChildServerError, childServerGroup } from "@mark1russell7/rigor-testkit/child";
+import { localDev } from "@mark1russell7/service";
 import { afterEach, describe, expect, it } from "vitest";
-import { freePort } from "./fixtures.test-util.ts";
-import { declare } from "./index.ts";
 import type { TraceShape } from "./shape.ts";
 import { traceShapeBreaks, traceShapeGains, type TraceShapeFloors } from "./shape-floor.ts";
+import { startSink } from "../test/sink.test-util.ts";
 
 /** The count of the requests to `front` in each case */
 const REQUESTS = 4;
@@ -121,7 +121,7 @@ const server = createServer((req, res) => {
     res.end(body);
   }, { tracer, attributes }).catch((error) => { res.statusCode = 500; res.end(String(error)); });
 });
-server.listen(Number(PORT), "127.0.0.1", () => process.stdout.write("ready\\n"));
+server.listen(Number(PORT), "127.0.0.1", () => process.stdout.write(server.address().port + "\\n"));
 process.on("SIGTERM", () => {
   server.close();
   Promise.allSettled([...jobs])
@@ -138,23 +138,24 @@ interface Service {
   readonly child: ChildProcess;
 }
 
-const children: ChildProcess[] = [];
+const services = childServerGroup();
 const stops: (() => Promise<void>)[] = [];
 
 afterEach(async () => {
-  for (const child of children.splice(0)) if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+  await services.stopAll();
   for (const stop of stops.splice(0).reverse()) await stop();
 });
 
 /** This function starts one service in its own process, and gives its URL when it listens. */
 async function startService(service: string, endpoint: string, env: Record<string, string> = {}): Promise<Service> {
-  const port = await freePort();
-  const child = spawn(process.execPath, ["--input-type=module", "-e", SERVICE_PROGRAM], {
+  const server = await services.start({
+    command: process.execPath,
+    args: ["--input-type=module", "-e", SERVICE_PROGRAM],
     cwd: PACKAGE_DIR,
     env: {
       ...process.env,
       SERVICE: service,
-      PORT: String(port),
+      PORT: "0",
       OTEL_EXPORTER_OTLP_ENDPOINT: endpoint,
       OTEL_EXPORTER_OTLP_PROTOCOL: "http/json",
       OTEL_TRACES_EXPORTER: "otlp",
@@ -164,17 +165,12 @@ async function startService(service: string, endpoint: string, env: Record<strin
       NODE_NO_WARNINGS: "1",
       ...env,
     },
-    stdio: ["ignore", "pipe", "pipe"],
+    timeoutMs: 30_000,
+  }).catch((error: unknown) => {
+    const output = error instanceof ChildServerError ? error.output : "";
+    throw new Error(`The service ${service} did not listen: ${output}`, { cause: error });
   });
-  children.push(child);
-  let errors = "";
-  child.stderr?.on("data", (chunk: Buffer) => (errors += chunk.toString()));
-  const exit = once(child, "exit").then(() => {
-    throw new Error(`The service ${service} stopped before it listened: ${errors}`);
-  });
-  await Promise.race([once(child.stdout as NodeJS.ReadableStream, "data"), exit]);
-  exit.catch(() => undefined);
-  return { url: `http://127.0.0.1:${port}`, child };
+  return { url: `http://127.0.0.1:${server.port}`, child: server.child };
 }
 
 /** This function stops a service with SIGTERM: the service flushes its spans to the sink before it exits. */
@@ -190,8 +186,7 @@ async function stopService(service: Service): Promise<void> {
  * the services, and gives the shape of the store of the sink.
  */
 async function shapeOf(mode: CallMode): Promise<TraceShape> {
-  const port = await freePort();
-  const life = await declare({ port, probePort: await freePort(), profile: localDev, path: ":memory:" }).run({ process: embeddedProcess() });
+  const { life, port } = await startSink({ profile: localDev, path: ":memory:" });
   stops.push(async () => {
     await life.shutdown("the test ended");
   });

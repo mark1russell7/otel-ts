@@ -17,14 +17,14 @@ import { startNodeContext, type NodeLoggerProvider, type NodeMeterProvider } fro
 import { exportLoggerProvider, exportMeterProvider } from "@mark1russell7/otel-ts/node/export";
 import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
 import { formatPropagationReport, propagationGate, type PropagationCapture, type PropagationReport, type PropagationTransport } from "@mark1russell7/rigor-testkit/propagation";
-import { embeddedProcess, localDev } from "@mark1russell7/service";
+import { localDev } from "@mark1russell7/service";
 import { context, propagation, SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
 import { AggregationTemporality, InMemoryMetricExporter } from "@opentelemetry/sdk-metrics";
 import { SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { freePort } from "./fixtures.test-util.ts";
 import { declare } from "./index.ts";
 import { REQUEST_DURATION_METRIC } from "./served.ts";
+import { startSink } from "../test/sink.test-util.ts";
 
 /** The header of a trusted caller. The sink reads the baggage of a request only with it. */
 const TRUSTED = { "x-test-caller": "trusted" };
@@ -72,11 +72,7 @@ beforeAll(async () => {
     ...(loggerFactory === undefined ? {} : { loggerProvider: (resource) => (loggers = loggerFactory(resource)) }),
     ...(meterFactory === undefined ? {} : { meterProvider: (resource) => (meters = meterFactory(resource)) }),
   });
-  const port = await freePort();
-  base = `http://127.0.0.1:${String(port)}`;
-  life = await declare({
-    port,
-    probePort: await freePort(),
+  const sink = await startSink({
     profile: localDev,
     path: ":memory:",
     trustBaggage: (req) => req.headers["x-test-caller"] === "trusted",
@@ -84,7 +80,9 @@ beforeAll(async () => {
       await handler?.();
       return null;
     },
-  }).run({ process: embeddedProcess() });
+  });
+  life = sink.life;
+  base = `http://127.0.0.1:${String(sink.port)}`;
 });
 
 afterAll(async () => {

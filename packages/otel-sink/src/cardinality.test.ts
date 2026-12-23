@@ -1,5 +1,5 @@
 import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
-import { embeddedProcess, localDev } from "@mark1russell7/service";
+import { localDev } from "@mark1russell7/service";
 import { context, SeverityNumber } from "@opentelemetry/api";
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import fc from "fast-check";
@@ -7,11 +7,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cardinality, type CardinalityView, type SeriesBudget, seriesBudgetProblems, seriesOverruns } from "./cardinality.ts";
 import { COVERAGE_CHECK_ATTRIBUTES, COVERAGE_CHECK_SPAN, type CoverageCheck, coverageCheck } from "./coverage-check.ts";
 import { coverageGateOf, coverageGateProblems } from "./coverage-floor.ts";
-import { freePort } from "./fixtures.test-util.ts";
-import { declare } from "./index.ts";
 import { SINK_METRICS, sinkMetrics } from "./metrics.ts";
 import type { PointRow } from "./otlp.ts";
 import { openStore, type Store } from "./store.ts";
+import { startSink } from "../test/sink.test-util.ts";
 
 const NOW = Date.UTC(2026, 11, 6, 12);
 
@@ -126,9 +125,8 @@ describe("the check of the budgets", () => {
   });
 
   it("runs in the worker, and the routes give the overruns and the series of each metric", async () => {
-    const port = await freePort();
     const onCoverageCheck = vi.fn<(check: CoverageCheck) => void>();
-    const life = await declare({ port, probePort: await freePort(), profile: localDev, path: ":memory:", now: () => NOW, coverage: { floors: [], budgets: [{ series: 0 }] }, coverageCheckEverySeconds: 0.05, onCoverageCheck }).run({ process: embeddedProcess() });
+    const { life, port } = await startSink({ profile: localDev, path: ":memory:", now: () => NOW, coverage: { floors: [], budgets: [{ series: 0 }] }, coverageCheckEverySeconds: 0.05, onCoverageCheck });
     undo.push(async () => {
       await life.shutdown("the test ended");
     });
