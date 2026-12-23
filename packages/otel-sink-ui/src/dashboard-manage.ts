@@ -12,6 +12,7 @@
  *   draws with no sink.
  */
 import { fieldOf, isRecord, numberOf, readArray, recordOf, textOf } from "@mark1russell7/optional/read";
+import { LIVE_CALL } from "./live-panels.ts";
 import { allPanels, isRow, readDashboard, type Dashboard, type DashboardItem, type DashboardPanel, type DashboardQuery } from "./dashboard.ts";
 import type { SinkParams, SinkRoute } from "./model.ts";
 import { intervalMs } from "./variables.ts";
@@ -412,10 +413,14 @@ export const readSnapshot = (value: unknown): Snapshot | undefined => {
 /** This function tells if a snapshot is past its end. */
 export const snapshotExpired = (snapshot: Pick<Snapshot, "expiresMs">, nowMs: number): boolean => snapshot.expiresMs !== undefined && snapshot.expiresMs <= nowMs;
 
-/** This function gives the query function of a snapshot. It gives the kept answer of each panel. A panel with no answer fails. */
+/**
+ * This function gives the query function of a snapshot. It gives the kept answer of each panel. A panel with no answer
+ * fails. No record arrives in a snapshot, so the sizes for the live mode are empty.
+ */
 export const snapshotQuery =
   (snapshot: Snapshot): DashboardQuery =>
-  async (_route, _params, call) => {
+  async (route, _params, call) => {
+    if (route === "stats" && call.panel === LIVE_CALL) return { sizes: {} };
     const kept = snapshot.answers[call.panel];
     if (kept === undefined) throw new Error("The snapshot has no data for this panel.");
     return kept.answer;

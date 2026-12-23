@@ -480,6 +480,13 @@ groups:
         stability: development
         brief: The id of the record or the node that the signal is about.
         examples: ["node-1"]
+      - id: otel_ts.workspace.id
+        type: string
+        stability: development
+        brief: The id of the workspace of the person.
+        examples: ["workspace-1"]
+      # The address of the first caller, not of the edge: the edge sets it, and the baggage of a trusted call carries it
+      - ref: client.address
 
   - id: registry.otel_ts.user_interaction
     type: attribute_group

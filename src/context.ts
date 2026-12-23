@@ -10,7 +10,8 @@
  * - The keys are data: `defineContextKeys` names each key, its cardinality and
  *   where it may go. A key that no call defined is refused.
  * - The common keys (`COMMON_CONTEXT_KEYS`: `enduser.id`, `session.id`,
- *   `request.id`, `record.id`) are always defined. `extendContextKeys` adds
+ *   `request.id`, `record.id`, `otel_ts.workspace.id`, `client.address`) are
+ *   always defined. `extendContextKeys` adds
  *   the keys of a program part to them.
  * - A key with `propagate: "internal"` goes in the W3C baggage, so the
  *   propagator of otel-ts can send it on an internal call.

@@ -46,7 +46,7 @@ afterAll(async () => {
 
 /** This function does one of each kind of work of a service: a span, a log record, an error record and a fetch. */
 async function work(): Promise<void> {
-  await withContext({ "enduser.id": "u", "session.id": "s", "request.id": "r", "record.id": "n" }, async () => {
+  await withContext({ "enduser.id": "u", "session.id": "s", "request.id": "r", "record.id": "n", "otel_ts.workspace.id": "w", "client.address": "192.0.2.1" }, async () => {
     await trace.getTracer("app").startActiveSpan("work", async (span) => {
       logs.getLogger("app").emit({ body: "hi" });
       reportError(new Error("boom"));

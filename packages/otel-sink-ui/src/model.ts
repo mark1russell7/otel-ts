@@ -170,9 +170,9 @@ export const RESOURCE_FIRST: readonly string[] = ["service.version", "service.in
 /**
  * The attributes that tell whose request a record belongs to. The details show them first, in this order and in a part
  * of their own. The list has each common context key of `@mark1russell7/otel-ts/context`, and a test of the repository
- * holds that. It also has `workspace` and `client.address`, which a host can set.
+ * holds that. It also has `workspace`, the older name that a host can set.
  */
-export const CONTEXT_FIRST: readonly string[] = ["enduser.id", "session.id", "request.id", "record.id", "workspace", "client.address"];
+export const CONTEXT_FIRST: readonly string[] = ["enduser.id", "session.id", "request.id", "record.id", "otel_ts.workspace.id", "workspace", "client.address"];
 
 /** The count of the resource attributes that the details show before a "show more" button */
 export const RESOURCE_FOLD = 8;

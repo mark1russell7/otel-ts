@@ -91,6 +91,10 @@ const KEY_PATTERN = /^[A-Za-z0-9!#$%&'*+\-.^_`|~]+$/;
  * - `session.id`: the session. The name is `ATTR_SESSION_ID` of the semantic conventions of OpenTelemetry.
  * - `request.id`: one call of a procedure.
  * - `record.id`: the record or the node that the signal is about.
+ * - `otel_ts.workspace.id`: the workspace of the person. The count of the workspaces has no limit, so no metric gets it.
+ * - `client.address`: the network address of the first caller. The name is `ATTR_CLIENT_ADDRESS` of the semantic
+ *   conventions of OpenTelemetry. The edge of a program sets it. A server further on reads it from the baggage of a
+ *   trusted caller, because its own connection shows only the address of the edge.
  *
  * This entry depends on `@opentelemetry/api` only, so the names are text here. A test holds them equal to the
  * constants of `@opentelemetry/semantic-conventions/incubating`.
@@ -100,6 +104,8 @@ export const COMMON_CONTEXT_KEY_SPECS = {
   "session.id": { cardinality: "high", propagate: "internal" },
   "request.id": { cardinality: "high", propagate: "internal" },
   "record.id": { cardinality: "high", propagate: "internal" },
+  "otel_ts.workspace.id": { cardinality: "high", propagate: "internal" },
+  "client.address": { cardinality: "high", propagate: "internal" },
 } as const satisfies Readonly<Record<string, ContextKeySpec>>;
 
 /** A name of a common context key */
