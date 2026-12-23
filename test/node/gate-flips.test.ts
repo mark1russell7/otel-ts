@@ -6,7 +6,7 @@
  */
 import { firstArm } from "@mark1russell7/rigor-bench";
 import { describe, it } from "vitest";
-import { CPU_CASES } from "../../bench/cpu-gate.ts";
+import { CPU_ARMS } from "../../bench/cpu-gate.ts";
 import { expectFlip, JOBS, noiseOf, verdict, type Line, type Started } from "../../packages/otel-sink/bench/gate-flip.ts";
 
 const MIB = 1024 * 1024;
@@ -14,22 +14,35 @@ const CPU = new URL("../../bench/cpu.ts", import.meta.url);
 const MEMORY = new URL("../../bench/memory.ts", import.meta.url);
 
 describe("the flip tests of the measure gates", { timeout: 120_000 }, () => {
-  it("the CPU gate: a capture that is 1.2 times slower, and a run with no job", () => {
-    const records = (factor: number): Line[] =>
-      JOBS.flatMap((job, jobIndex) =>
-        CPU_CASES.flatMap((name, caseIndex) =>
-          Array.from({ length: 48 }, (_, round) => {
-            const a = 1000 * noiseOf(round, jobIndex * 3 + caseIndex);
-            const line = { record: "pair", job, case: name, round, first: firstArm(round, caseIndex), a };
-            return [
-              { ...line, pair: "profile", b: a * factor * noiseOf(round, 1) },
-              { ...line, pair: "plain~aa", b: a * noiseOf(round, 2) },
-            ];
-          }).flat(),
-        ),
-      );
+  it("the CPU gate: a capture of each arm that is 1.2 times slower, a run with no heap arm, and a run with no job", () => {
+    const records = (factors: Readonly<Record<string, number>>): Line[] =>
+      CPU_ARMS.flatMap((arm) => {
+        const factor = factors[arm.id];
+        if (factor === undefined) return [];
+        return JOBS.flatMap((job, jobIndex) =>
+          arm.cases.flatMap((name, caseIndex) =>
+            Array.from({ length: 48 }, (_, round) => {
+              const a = 1000 * noiseOf(round, jobIndex * 3 + caseIndex);
+              const line = { record: "pair", job, arm: arm.id, case: name, round, first: firstArm(round, caseIndex), a };
+              return [
+                { ...line, pair: arm.id, b: a * factor * noiseOf(round, 1) },
+                { ...line, pair: "plain~aa", b: a * noiseOf(round, 2) },
+              ];
+            }).flat(),
+          ),
+        );
+      });
     const gate = (lines: readonly Line[]): Started => verdict(CPU, lines, { CPU_MARGIN: "1.05", CPU_ENGINES_STAMP: "a test" });
-    expectFlip(gate(records(1.02)), { slower: [gate(records(1.2)), /^gate: block\./m], lost: [gate([]), /^gate: no read\./m] });
+    expectFlip(
+      gate(records({ profile: 1.02, heap: 1.02 })),
+      {
+        profile: [gate(records({ profile: 1.2, heap: 1.02 })), /^gate profile: block\./m],
+        heap: [gate(records({ profile: 1.02, heap: 1.2 })), /^gate heap: block\./m],
+        noHeap: [gate(records({ profile: 1.02 })), /^gate heap: no read\./m],
+        lost: [gate([]), /^gate profile: no read\./m],
+      },
+      [/^gate profile: pass\./m, /^gate heap: pass\./m],
+    );
   });
 
   it("the memory gate: 4 MiB more resident memory, 1 MiB more heap, and two versions of Node.js", () => {

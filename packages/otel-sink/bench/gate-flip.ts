@@ -39,9 +39,12 @@ export function verdict(script: URL, lines: readonly Line[], env: Readonly<Recor
   }
 }
 
-/** This function checks a flip: the clean copy is green, and each fault is red with its own reason. */
-export function expectFlip(clean: Started, faults: Readonly<Record<string, readonly [Started, RegExp]>>): void {
-  expect(clean.text).toMatch(/^gate: pass\./m);
+/**
+ * This function checks a flip: the clean copy is green, and each fault is red with its own reason. `passes` has the line of
+ * each gate that the clean copy must pass.
+ */
+export function expectFlip(clean: Started, faults: Readonly<Record<string, readonly [Started, RegExp]>>, passes: readonly RegExp[] = [/^gate: pass\./m]): void {
+  for (const pass of passes) expect(clean.text).toMatch(pass);
   expect(clean.code).toBe(0);
   for (const [name, [read, reason]] of Object.entries(faults)) {
     expect(read.text, name).toMatch(reason);
