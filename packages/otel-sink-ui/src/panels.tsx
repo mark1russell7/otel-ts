@@ -20,8 +20,10 @@ import {
   type GrafanaTheme2,
 } from "@grafana/data";
 import { BarGaugeDisplayMode, GraphDrawStyle, GraphThresholdsStyleMode, LegendDisplayMode, StackingMode, VisibilityMode } from "@grafana/schema";
-import { BarGauge, BigValue, BigValueColorMode, BigValueGraphMode, Table, TimeSeries, TooltipPlugin2 } from "@grafana/ui";
-import { useMemo, type ComponentProps, type CSSProperties, type ReactNode } from "react";
+import { Badge, BarGauge, BigValue, BigValueColorMode, BigValueGraphMode, Table, TimeSeries, TooltipPlugin2 } from "@grafana/ui";
+import { useContext, useMemo, type ComponentProps, type CSSProperties, type ReactNode } from "react";
+import { BADGE, STATE_BADGE } from "./alert-state.ts";
+import { labelsText, type AlertRuleRow } from "./alerts.ts";
 import { transformAnswer, type DashboardPanel, type PanelAnswer } from "./dashboard.ts";
 import {
   displayValue,
@@ -37,6 +39,7 @@ import {
   type Thresholds,
   type ValueDisplay,
 } from "./field-options.ts";
+import { alertRows, dashboardRows, type DashboardCards } from "./list-panels.ts";
 import { severityName, type LogRow, type SeriesRow, type TimeRange } from "./model.ts";
 import {
   binsOf,
@@ -56,9 +59,11 @@ import {
   type ValueState,
 } from "./panel-data.ts";
 import type { Level } from "./panel-types.ts";
-import { flameLayout, flameValueText, frameHue, shareText } from "./profiles.ts";
+import { flameLayout, frameHue, shareText } from "./profiles.ts";
+import { profileValueText } from "./units.ts";
 import { colorOf, seriesFrames } from "./query-parts.tsx";
-import { colorsOf, useTimeText } from "./shared.ts";
+import { colorsOf, useTimeText, ZoneContext } from "./shared.ts";
+import { zonedText } from "./time-zone.ts";
 import { durationText, type TraceRow } from "./traces.ts";
 import type { PanelFrame } from "./transformations.ts";
 
@@ -72,6 +77,8 @@ export interface PanelDrawProps {
   readonly width: number;
   /** The height of the inside of the panel, in pixels */
   readonly height: number;
+  /** This function opens a dashboard of a dashboard list. With none, the titles of the list are only text. */
+  readonly onOpenDashboard?: ((uid: string) => void) | undefined;
 }
 
 /** This function writes a number with a unit of Grafana that is not in `PANEL_UNITS`, for example `12 req/s` for the unit `reqps`. */
@@ -848,13 +855,13 @@ const FlamePanel = ({ answer, theme, width }: { readonly answer: Extract<PanelAn
   const depth = Math.max(0, ...rects.map((r) => r.depth)) + 1;
   const dark = theme.isDark;
   return (
-    <svg role="img" aria-label={`Flame graph of ${graph.profiles} profiles`} width={width} height={depth * row}>
+    <svg role="img" aria-label={`Flame graph of ${graph.profiles} profiles, ${profileValueText(graph.root.total, graph.sampleUnit)} of ${graph.sampleType || "values"}`} width={width} height={depth * row}>
       {rects.map((rect) => {
         const w = rect.width * width;
         return (
           <g key={rect.path.join(".")} data-frame={rect.node.name}>
             <rect x={rect.x * width} y={rect.depth * row} width={Math.max(1, w - 1)} height={row - 1} fill={`hsl(${frameHue(rect.node.name)} ${dark ? "60%" : "80%"} ${dark ? "40%" : "62%"})`}>
-              <title>{`${rect.node.name}: ${flameValueText(rect.node.total, graph.sampleUnit)} (${shareText(rect.node.total, graph.root.total)}), self ${flameValueText(rect.node.self, graph.sampleUnit)}`}</title>
+              <title>{`${rect.node.name}: ${profileValueText(rect.node.total, graph.sampleUnit)} (${shareText(rect.node.total, graph.root.total)}), self ${profileValueText(rect.node.self, graph.sampleUnit)}`}</title>
             </rect>
             {w > 40 ? (
               <text x={rect.x * width + 3} y={rect.depth * row + row / 2} dominantBaseline="middle" fontSize={11} fill={dark ? "#fff" : "#111"} pointerEvents="none">
@@ -865,6 +872,67 @@ const FlamePanel = ({ answer, theme, width }: { readonly answer: Extract<PanelAn
         );
       })}
     </svg>
+  );
+};
+
+/** The last line of a list that has more rows than its limit */
+const MoreRows = ({ more, theme }: { readonly more: number; readonly theme: GrafanaTheme2 }): ReactNode => (more === 0 ? null : <p style={{ margin: "4px 0 0", color: colorsOf(theme).muted }}>{`${more} more`}</p>);
+
+/** An alert list panel: each alert with the word of its state, its rule, its labels and the start of the state */
+const AlertListPanel = ({ panel, rules, theme }: { readonly panel: DashboardPanel; readonly rules: readonly AlertRuleRow[]; readonly theme: GrafanaTheme2 }): ReactNode => {
+  const zone = useContext(ZoneContext);
+  const { rows, more } = useMemo(() => alertRows(rules, panel.options), [rules, panel.options]);
+  if (rules.length === 0) return <Empty theme={theme}>The sink has no alert rules.</Empty>;
+  if (rows.length === 0) return <Empty theme={theme}>No alert has a state of this list.</Empty>;
+  const c = colorsOf(theme);
+  return (
+    <div style={{ fontSize: theme.typography.bodySmall.fontSize }}>
+      <ol aria-label="Alerts" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+        {rows.map(({ rule, instance }) => {
+          const labels = labelsText(instance.labels);
+          return (
+            <li key={`${rule.id} ${instance.instance}`} data-alert={instance.state} style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: "2px 8px", alignItems: "center", padding: "4px 0", borderBottom: `1px solid ${c.border}` }}>
+              <Badge color={STATE_BADGE[instance.state].color} text={STATE_BADGE[instance.state].text} style={BADGE} />
+              <strong style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{rule.title}</strong>
+              <span style={{ gridColumn: "1 / span 2", color: c.muted, overflowWrap: "anywhere" }}>
+                {labels === "" ? "" : `${labels} · `}
+                {`since ${zonedText(instance.sinceMs, zone).slice(0, 16)}`}
+                {instance.silencedBy.length > 0 ? " · silenced" : ""}
+                {instance.error === null ? "" : ` · ${instance.error}`}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      <MoreRows more={more} theme={theme} />
+    </div>
+  );
+};
+
+/** A dashboard list panel: each dashboard with its star and its tags. A click on a title opens the dashboard. */
+const DashboardListPanel = ({ panel, dashboards, theme, onOpen }: { readonly panel: DashboardPanel; readonly dashboards: DashboardCards; readonly theme: GrafanaTheme2; readonly onOpen: ((uid: string) => void) | undefined }): ReactNode => {
+  const { rows, more } = useMemo(() => dashboardRows(dashboards, panel.options), [dashboards, panel.options]);
+  if (rows.length === 0) return <Empty theme={theme}>No dashboard agrees with this list.</Empty>;
+  const c = colorsOf(theme);
+  return (
+    <div style={{ fontSize: theme.typography.bodySmall.fontSize }}>
+      <ul aria-label="Dashboards" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+        {rows.map((card) => (
+          <li key={card.uid} data-dashboard={card.uid} style={{ display: "flex", flexWrap: "wrap", gap: "2px 8px", alignItems: "center", padding: "4px 0", borderBottom: `1px solid ${c.border}` }}>
+            {onOpen === undefined ? (
+              <span>{card.title}</span>
+            ) : (
+              <button type="button" onClick={() => onOpen(card.uid)} style={{ padding: 0, border: 0, background: "none", color: c.link, cursor: "pointer", textAlign: "left" }}>
+                {card.title}
+              </button>
+            )}
+            {card.starred ? <span style={{ color: c.muted }}>starred</span> : null}
+            {card.tags.length === 0 ? null : <span style={{ color: c.muted, overflowWrap: "anywhere" }}>{card.tags.join(", ")}</span>}
+          </li>
+        ))}
+      </ul>
+      <MoreRows more={more} theme={theme} />
+    </div>
   );
 };
 
@@ -937,12 +1005,15 @@ const TextPanel = ({ panel, theme }: { readonly panel: DashboardPanel; readonly 
 };
 
 /** The draw of a panel by its type */
-export const PanelDraw = ({ panel, answer, range, theme, width, height }: PanelDrawProps): ReactNode => {
+export const PanelDraw = ({ panel, answer, range, theme, width, height, onOpenDashboard }: PanelDrawProps): ReactNode => {
   if (width <= 0 || height <= 0) return null;
   if (panel.type === "text") return <TextPanel panel={panel} theme={theme} />;
   if (answer.kind === "logs") return <LogsPanel panel={panel} rows={answer.rows} theme={theme} />;
   if (answer.kind === "traces") return <TracesPanel rows={answer.rows} theme={theme} />;
   if (answer.kind === "flame") return <FlamePanel answer={answer} theme={theme} width={width} />;
+  if (answer.kind === "alerts") return <AlertListPanel panel={panel} rules={answer.rules} theme={theme} />;
+  if (answer.kind === "dashboards") return <DashboardListPanel panel={panel} dashboards={answer.dashboards} theme={theme} onOpen={onOpenDashboard} />;
+  if (panel.type === "dashlist") return <Empty theme={theme}>This page gives no list of dashboards.</Empty>;
   if (answer.kind === "none") return <Empty theme={theme}>The panel has no query.</Empty>;
   const transformed = transformAnswer(panel, answer);
   const series = transformed.answer.kind === "series" ? transformed.answer.result.series : [];

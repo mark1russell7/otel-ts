@@ -49,6 +49,8 @@ export interface SilenceRow {
   readonly startsMs: number;
   readonly endsMs: number;
   readonly active: boolean;
+  /** The person who added the silence at run time, or undefined for a silence of the config */
+  readonly createdBy: string | undefined;
 }
 
 /** The answer of the route `alerts` */
@@ -146,6 +148,7 @@ const readSilence = (value: unknown): SilenceRow | undefined => {
     startsMs,
     endsMs,
     active: booleanOf(value, "active") ?? false,
+    createdBy: textOf(value, "createdBy"),
   };
 };
 

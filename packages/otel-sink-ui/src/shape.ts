@@ -109,23 +109,26 @@ const fails = (verdict: ShapeVerdict): boolean => verdict.state === "loss" || ve
 /** The losses of a record: the verdicts with the state `loss`, and the quiet verdicts */
 export const shapeLosses = (record: ShapeRecord): readonly ShapeVerdict[] => record.verdicts.filter(fails);
 
-/** The age of the record at the time `nowMs` */
+/** The age of a record of checks at the time `nowMs` */
 export interface ShapeAge {
   /** The age in milliseconds, or null when the record has no run */
   readonly ms: number | null;
   /** The age as a short text, for example `3 h ago`, or `no check yet` */
   readonly text: string;
-  /** True when the record has no run or when its age is `SHAPE_STALE_MS` or more */
+  /** True when the record has no run or when its age is the stale limit or more */
   readonly stale: boolean;
 }
 
-/** This function gives the age of the record at the time `nowMs`. */
-export const shapeAge = (record: ShapeRecord, nowMs: number): ShapeAge => {
-  if (record.lastMs === null) return { ms: null, text: "no check yet", stale: true };
-  const ms = Math.max(0, nowMs - record.lastMs);
+/** This function gives the age of the record of the shape at the time `nowMs`. The stale limit is `SHAPE_STALE_MS`. */
+export const shapeAge = (record: ShapeRecord, nowMs: number): ShapeAge => checkAge(record.lastMs, nowMs, SHAPE_STALE_MS);
+
+/** This function gives the age of a check of the time `lastMs` at the time `nowMs`. Null is a record with no check. */
+export const checkAge = (lastMs: number | null, nowMs: number, staleMs: number): ShapeAge => {
+  if (lastMs === null) return { ms: null, text: "no check yet", stale: true };
+  const ms = Math.max(0, nowMs - lastMs);
   const minutes = Math.floor(ms / 60_000);
   const text = minutes < 60 ? `${minutes} min ago` : minutes < 48 * 60 ? `${Math.floor(minutes / 60)} h ago` : `${Math.floor(minutes / (24 * 60))} d ago`;
-  return { ms, text, stale: ms >= SHAPE_STALE_MS };
+  return { ms, text, stale: ms >= staleMs };
 };
 
 /** This function gives the text of a value of a measure: a share as a percent, and other units as a number. */

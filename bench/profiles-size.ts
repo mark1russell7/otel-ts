@@ -14,7 +14,7 @@
  * - `bytesPerDay`: `bytesPerProfile` times 1440, the profiles of one service in one day.
  * - `newStacksPerProfile`: the mean count of new stacks of one profile, in the first and in the second half of the run.
  *   A smaller count in the second half is the gain of the dedup of the stacks.
- * - `daysInRule`: the days of profiles of one service that the default rule of 64 MiB holds.
+ * - `daysInRule`: the days of profiles of one service that the default rule of 192 MiB holds.
  *
  * Usage: `node bench/profiles-size.ts [minutes]` (default 60)
  */
@@ -52,8 +52,8 @@ const { startNodeProfiles } = (await import(NODE_PROFILE)) as {
 };
 const { openStore, profileRows } = (await import(SINK)) as { openStore(path: string): SinkStore; profileRows(body: unknown): readonly SinkProfileRow[] };
 
-/** The default rule of the profiles, in bytes: 64 MiB */
-const RULE_BYTES = 64 * 1024 * 1024;
+/** The default rule of the profiles, in bytes: 192 MiB */
+const RULE_BYTES = 192 * 1024 * 1024;
 
 /** The count of the clients that ask the server at the same time */
 const CLIENTS = 4;

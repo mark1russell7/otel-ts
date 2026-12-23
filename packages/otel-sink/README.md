@@ -20,6 +20,10 @@ The environment gives these values. The value in parentheses is the value withou
 - `SINK_RETENTION` (the default rules): the path of a JSON file with the retention rules. Refer to [Retention](#retention).
 - `SINK_SLO` (no SLO): the path of a JSON file with a list of SLOs. Refer to [SLOs and error budgets](#slos-and-error-budgets).
 - `SINK_COVERAGE` (no floor): the path of a JSON file with the floors of the coverage of the context keys and the budgets of the series of the metrics. Refer to [The floors of the coverage](#the-floors-of-the-coverage).
+- `SINK_NOTES` (no writer): the path of a JSON file with the writers of the notes. Refer to [The writers of the notes](#the-writers-of-the-notes).
+- `SINK_ALERTS` (no alert rule): the path of a JSON file with the alert rules, the contact points, the policy tree and the silences. Refer to [Alert rules](#alert-rules).
+- `SINK_ALERT_DELIVERY` (no delivery): the module that delivers each notice. Refer to [The delivery of the notices](#the-delivery-of-the-notices).
+- `SINK_SILENCES` (no writer): the path of a JSON file with the writers of the silences. Refer to [Silences at run time](#silences-at-run-time).
 - `OTEL_EXPORTER_OTLP_ENDPOINT`: the endpoint of the telemetry of the sink itself. The sink refuses to start when it is its own receiver, because each export then makes a new export.
 
 Point a sender at the sink:
@@ -62,7 +66,10 @@ The file `capacity-app.json` at the root of the repository is the start contract
 
 - **The seed.** `node bench/seed-store.ts <folder> <bytes>` writes `sink.db` with seeded spans and metric points until the file has the bytes. The range is 2 MB to 400 MB. The rows are less than 12 hours old, thus the retention drops none of them.
 - **The ready signal.** The sink is ready when `GET /api/health` gives 200.
+- **The home folder.** The contract sets `HOME` to the folder of the store, because the sink writes its discovery file there.
 - **The load.** The classes are the exports of `/v1/traces`, `/v1/logs` and `/v1/metrics`, with the bytes of the body as the load variable.
+- **The bodies.** Each class has the parts of its OTLP JSON body. The lab joins as many items as the bytes hold, and it writes the times and the ids.
+- **The counters.** For each class, the metrics of the contract count the stored exports and their bytes. Two readings give the rate and the mean size of a body.
 
 ## The receiver
 
@@ -83,7 +90,8 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/slowest` | The slowest spans of the window, the slowest first |
 | `GET /api/errors` | The spans with the status error and the logs from the severity ERROR (17), the newest first. With `enduser=<person>`, only the records of that person. Refer to [The person of a record](#the-person-of-a-record). |
 | `GET /api/trace?id=<trace id>` | The spans and the logs of one trace, in the order of their times, and `linkedBy`: the spans of other traces with a link into this trace |
-| `GET /api/services` | For each service: the count of spans, the count of failed spans, the error rate, the slowest span and the end of the newest span (`lastMs`) |
+| `GET /api/trace/stitched?id=<trace id>` | One trace with each trace that continues its work: `{ traces, junctions, callers, truncated }`. Refer to [The stitched trace](#the-stitched-trace). |
+| `GET /api/services` | For each service: the count of spans, the count of failed spans, the error rate, the slowest span and the end of the newest span (`lastMs`). `newestMs` is the time of the newest record of the service of each signal: a span, a log record, an event, a metric point or a profile. It does not depend on the window. |
 | `GET /api/events?name=<name>` | The log records with that event name, the newest first. Refer to [Events](#events). |
 | `GET /api/points?name=<name>` | The metric points with that metric name, the newest first. The name can be a prefix with a last `*`, for example `netdiag.*`. A point of a sum or a gauge has its `value`. A point of a histogram has its sum as `value`, and its `histogram` with the count and the buckets. A point with exemplars also has `exemplars`. |
 | `GET /api/stats` | The rows and the bytes of each signal, the size of the file, and the retention rules |
@@ -105,8 +113,8 @@ Each query takes `since` (a time in milliseconds since the epoch, the last hour 
 | `GET /api/exemplars?query=<PromQL>` | The exemplars of the series that a PromQL query reads. Refer to [Exemplars](#exemplars). |
 | `GET /api/traceql?query=<TraceQL>` | The traces with a span set of a TraceQL query, the newest first. Refer to [TraceQL](#traceql). |
 | `GET /api/profiles` | The profiles of the window, the newest first. Each profile has its type and unit of values, its count of stacks and samples, and the sum of its values. |
-| `GET /api/flame` | The flame graph of the samples of the profiles of the window: a tree of functions from the root, with the `self` and the `total` of each node. `type` and `unit` select the values: the defaults are `cpu` and `nanoseconds`. |
-| `GET /api/flame/spans?name=<function>` | The spans of a function of the flame graph, by time window: `{ name, file, profiles, read, windowMs, spans }`. Refer to [The spans of a hot function](#the-spans-of-a-hot-function). |
+| `GET /api/flame` | The flame graph of the samples of the profiles of the window: a tree of functions from the root, with the `self` and the `total` of each node. `type` and `unit` select the values: the defaults are `cpu` and `nanoseconds`. `trace=<trace id>` and `span=<span id>` keep only the samples of that trace or span, when the samples have span ids. |
+| `GET /api/flame/spans?name=<function>` | The spans of a function of the flame graph, by the span ids of its samples or by time window: `{ name, file, profiles, read, precision, linked, windowMs, spans }`. Refer to [The spans of a hot function](#the-spans-of-a-hot-function). |
 | `GET /api/coverage` | For each service and each signal: the count and the share of the records that carry each context key. Refer to [Coverage of the context keys](#coverage-of-the-context-keys). |
 | `GET /api/coverage/floors` | The floors of the coverage and their newest check: `{ floors, windowMs, last }`. Refer to [The floors of the coverage](#the-floors-of-the-coverage). |
 | `GET /api/cardinality` | The count of the series and of the points of each metric of each service: `{ service, metric, series, points }`, the most series first. Refer to [The budgets of the series](#the-budgets-of-the-series). |
@@ -135,6 +143,8 @@ The person of a record is the attribute `enduser.id` of the record, or else of i
 
 | Metric | Value |
 | --- | --- |
+| `otel_sink.intake.exports` | The exports of the receiver after the start, by the attribute `otel_sink.intake.outcome`: `stored`, `refused` (a 4xx answer) or `failed` (an error of the sink) |
+| `otel_sink.intake.body.size` | The bytes of the bodies of the stored exports after the start, as the sink received them |
 | `otel_sink.store.rows` | The rows of each signal, and of the events of each rule |
 | `otel_sink.store.bytes` | The bytes that the store counts for each signal, and for the events of each rule |
 | `otel_sink.store.file.size` | The size of the file in bytes, without its write-ahead log |
@@ -150,7 +160,7 @@ The person of a record is the attribute `enduser.id` of the record, or else of i
 | `otel_sink.checkpoint.behind` | The pages of the write-ahead log that wait for a copy into the file. It has no value on a SQLite with no checkpoint mode `NOOP` (3.51.0). |
 | `otel_sink.prune.holds` | The holds of the prunes for the worker of checkpoints, by the attribute `otel_sink.prune.hold.end`: `none`, `caught-up`, `rounds`, `limit` or `abort` |
 | `otel_sink.prune.hold.time` | The sum of the times of the holds of the prunes, in seconds |
-| `otel_sink.shape.losses` | The measures of the shape with the state `loss` in the record of the daily checks |
+| `otel_sink.shape.losses` | The measures of the shape that fail the gate in the record of the daily checks: the state `loss`, and each quiet measure of a service that stopped its traces |
 | `otel_sink.shape.retired` | The retired services that the gate of the shape skips. Refer to [Retire a service](#retire-a-service). |
 | `otel_sink.shape.age` | The time from the end of the window of the newest daily check, in seconds. It has no value before the first check. |
 | `otel_sink.coverage.breaks` | The floors of the coverage that do not hold in the newest check |
@@ -160,7 +170,7 @@ The person of a record is the attribute `enduser.id` of the record, or else of i
 | `otel_sink.receive.lag` | The time from the end of the newest record of the newest export to its arrival, in seconds, with the attributes `otel_sink.receive.service` and `otel_sink.signal`. A negative lag tells that the clock of the sender is ahead. |
 | `otel_sink.receive.longest` | The longest lag of an export after the start of the sink, in seconds, with the same attributes. The two metrics cover the first 200 services. |
 
-The attribute `otel_sink.signal` is `spans`, `logs`, `points` or `events`. The events have the attribute `otel_sink.retention.rule` with the pattern of their rule. A failed read of the store adds 1 to `errors` and gives no readings of the store.
+The attribute `otel_sink.signal` is `spans`, `logs`, `points` or `events`. The metrics of the intake also have `profiles`, and they have no `events`. The events have the attribute `otel_sink.retention.rule` with the pattern of their rule. A failed read of the store adds 1 to `errors` and gives no readings of the store.
 
 ## The telemetry of a request
 
@@ -178,6 +188,7 @@ An event is a log record with an event name (the field `eventName` of OTLP), for
 
 - **The name.** The parameter `name` is one event name, or a prefix with a last `*`, for example `alerts.uptime.*`. A query without `name` gets 400.
 - **The last value of each key.** With `distinct=<attribute key>`, the result has only the newest event of each event name and each value of that attribute. For example, `GET /api/events?name=alerts.uptime.flip&distinct=alerts.check` gives the last state of each check.
+- **The largest numbers.** With `order=<attribute key>`, the events with the largest numbers of that attribute come first. For example, `GET /api/events?name=lag.*&order=duration_ms&limit=20` gives the 20 longest tasks. Each event has its number in `rank`, and an event with no number at the key is not in the result. An older sink gives no `rank`: there the order is the order of the time.
 - **In the other queries.** The errors and the logs of a trace include the events. Each log record of a result has its `eventName`, or `null`.
 
 ## Events of the charts
@@ -217,7 +228,34 @@ The sink also gives the events in the shape of the [annotations API of Grafana](
 - A write takes only a JSON body with the type `application/json`. Thus a page of another origin cannot write a note without the preflight of CORS, and the sink answers no preflight.
 - Only a note takes a change. A change of the id 0 gets 404.
 - The retention rules do not apply to the notes. The sink keeps at most 100000 notes.
-- Each read and each write is a span with the names of the semantic conventions of databases: `SELECT annotations`, `INSERT notes`, `UPDATE notes` or `DELETE notes`.
+- Each read and each write is a span with the names of the semantic conventions of databases: `SELECT annotations`, `INSERT notes`, `UPDATE notes` or `DELETE notes`. The span of the request has the action in `otel_sink.annotation.action` and the id of the principal in `enduser.id`.
+
+### The writers of the notes
+
+The command `otel-sink` reads its writers from the file of `SINK_NOTES` (`NoteWritersConfig`). Without the file, the sink refuses each write of a note.
+
+```json
+{
+  "writers": [
+    { "id": "ana", "tokenSha256": "<64 hexadecimal digits>" },
+    { "id": "deploy-bot", "tokenSha256": "<64 hexadecimal digits>", "actions": ["add"] }
+  ]
+}
+```
+
+- `id` is the id of the principal, and the login of each note that it adds. Two entries can have one id, so you can change a token with no gap.
+- `tokenSha256` is the SHA-256 of the token. The file never has the token. The sink refuses to start with a file that has a `token`.
+- `actions` is a list of `add`, `change` and `delete`. The default is each action.
+
+This command makes a random token and its hash:
+
+```sh
+node -e 'const c = require("node:crypto"); const t = c.randomBytes(32).toString("base64url"); console.log(t, c.createHash("sha256").update(t).digest("hex"))'
+```
+
+A request gives the token in the header `authorization: Bearer <token>`. Another request gets 403. The span of a refused request has the cause in `otel_sink.annotation.refusal`: `no_token`, `unknown_token` or `action`. The reply does not have the cause.
+
+A program that uses the package gets the same hook from `tokenNoteWriter(config)` for the option `noteWriter`.
 
 ## LogQL
 
@@ -350,7 +388,24 @@ A service level objective (SLO) is data (`Slo`): an `id`, a `service`, an `objec
 - **A fast burn** (`fastBurn`) is a burn rate of 14.4 or more on the 1 h window and on the 5 min window.
 - **A slow burn** (`slowBurn`) is a burn rate of 6 or more on the 6 h window and on the 30 min window.
 
-`sloCrossings(state, budgets, timeMs)` turns the answers of `GET /api/slo` into crossings, one tick at a time. An alert starts when the burn rates of both of its windows are at the threshold or above. It stops when one of them is below the threshold times `1 - hysteresis` (default 0.1), so a burn rate near the threshold gives no train of crossings. The same answer two times gives no second crossing. Each crossing carries its evidence: the query (the SLO and the alert), the direction, the value, the threshold, the burn rate of each window and the objective. A reader with a loop keeps the `state` between ticks, and writes each crossing as one event. The sink does not run this loop and writes no event.
+`sloCrossings(state, budgets, timeMs)` turns the answers of `GET /api/slo` into crossings, one tick at a time. An alert starts when the burn rates of both of its windows are at the threshold or above. It stops when one of them is below the threshold times `1 - hysteresis` (default 0.1), so a burn rate near the threshold gives no train of crossings. The same answer two times gives no second crossing. Each crossing carries its evidence: the query (the SLO and the alert), the direction, the value, the threshold, the burn rate of each window and the objective.
+
+A reader with a loop keeps the `state` between ticks, and writes each crossing as one event. The sink does not run this function. Its own loop is an [alert rule](#alert-rules) with the language `slo`.
+
+A service can also report its own share. Give the SLO the field `reported`: the `event` of the reports, the attributes that select them (`where`) and the attribute of the good `share`. The answer then has `reported`: the newest report in the window, and the share that the sink measures for the window that ends at the time of the report. The field `difference` is the absolute difference of the two shares.
+
+A large difference shows an error in one of the two calculations, for example a lost flip. The start of that window is older than the window of the budget. Thus keep the flips longer than the window, by the time between two reports.
+
+```json
+"reported": {
+  "event": "alerts.uptime.window",
+  "where": [
+    { "key": "alerts.check", "value": "joint" },
+    { "key": "alerts.uptime.window", "value": "7d" }
+  ],
+  "share": "alerts.uptime.share"
+}
+```
 
 The window of an SLO must fit in the age of its records in the store. For flips, add an event rule that keeps them for the window. The service does not start with an SLO that has problems, and `sloProblems` gives those problems. The file of `SINK_SLO` gives the list as JSON:
 
@@ -375,7 +430,7 @@ The window of an SLO must fit in the age of its records in the store. For flips,
 
 An alert rule is data (`AlertRule`): a saved query of the sink with a threshold. The file of `SINK_ALERTS` gives the rules, the contact points, the policy tree and the silences as JSON (`AlertingConfig`). The worker `alerting` evaluates each rule each minute (`alertEverySeconds`).
 
-- **The query.** A PromQL query, or a LogQL metric query. Each evaluation reads the window `rangeMs` (5 min by default) up to the time of the evaluation, with the step `stepMs` (1 min by default).
+- **The query.** A PromQL query, a LogQL metric query, or a measure of the SLOs. Each evaluation of PromQL or LogQL reads the window `rangeMs` (5 min by default) up to the time of the evaluation, with the step `stepMs` (1 min by default).
 - **The reducer.** `reduce` gives one value for each series: `last` (the default), `min`, `max`, `mean`, `sum` or `count`.
 - **The condition.** `condition` compares the value with a threshold: `>`, `>=`, `<`, `<=`, `==` or `!=`.
 - **The pending time.** `pendingMs` is the time that the condition must hold before the instance fires. `keepFiringMs` keeps an instance firing after the condition stops.
@@ -388,9 +443,9 @@ Each change of a state is a log record with the event name `otel_sink.alert.stat
 
 The policy tree (`NotificationPolicy`) sends the notices of an instance to contact points. A notice goes to the first child whose matchers select the labels of the instance. With `continue`, it also goes to the next children. With no such child, it goes to the contact point of the node. A firing instance sends an `alert`, then an `update` after each `repeatIntervalMs` (4 h by default), and a `cancel` at its end.
 
-A notice has the values of CAP 1.2, in lower case: the message type, the severity of the rule, the urgency, the event and the headline. Each notice is a log record with the event name `otel_sink.alert.notification`, and the option `onNotification` gets it. The sink sends nothing on the network. A delivery service reads the records or gets the notices. A contact point has a kind (for example `ntfy`) and settings with no secret.
+A notice has the values of CAP 1.2, in lower case: the message type, the severity of the rule, the urgency, the event and the headline. Each notice is a log record with the event name `otel_sink.alert.notification`, and the option `onNotification` gets it. A contact point has a kind (for example `ntfy`) and settings with no secret.
 
-A silence stops the notices of the instances that all its matchers select, from `startsMs` to `endsMs`. It does not stop the state history. When a silence ends and the instance still fires, the instance sends its alert.
+A silence stops the notices of the instances that all its matchers select, from `startsMs` to `endsMs`. It does not stop the state history. When a silence ends and the instance still fires, the instance sends its alert. The config gives silences, and a person [adds them at run time](#silences-at-run-time).
 
 The service does not start with a config that has problems, and `alertingProblems` gives those problems.
 
@@ -421,6 +476,92 @@ The restore after a restart reads all the instances, page after page. A failure 
 }
 ```
 
+### The delivery of the notices
+
+The sink itself sends nothing on the network. A function of the host sends each notice:
+
+- **A program** gives the function in the option `onNotification`. It gets the notice and a context: `contactPoint` (the name, the kind and the settings) and `signal`, which aborts at the time limit.
+- **The command** reads the function from the module of `SINK_ALERT_DELIVERY`: the absolute path of a file, or the name of a package next to the sink. The function is the default export of the module. The sink does not start when the module has no such function. The entry `@procedures/notify/alert-delivery` is such a module: it sends a notice through ntfy, Pushover or email.
+- **Another service** reads the events of the name `otel_sink.alert.notification` with `GET /api/events`.
+
+The event of a notice has its result in `otel_sink.alert.delivery`: `sent`, `failed` with the cause in `otel_sink.alert.error`, or `none` when the sink has no function.
+
+```js
+// alert-delivery.mjs
+export default async (notice, { contactPoint, signal }) => {
+  const answer = await fetch(contactPoint.settings.url, { method: "POST", signal, headers: { "content-type": "application/json" }, body: JSON.stringify(notice) });
+  if (!answer.ok) throw new Error(`the contact point answered ${answer.status}`);
+};
+```
+
+### Silences at run time
+
+A person adds a silence with no change of the config and no restart. The next evaluation of the rules reads it.
+
+| Route | What it does |
+| --- | --- |
+| `POST /api/alerts/silences` | A new silence from `matchers`, `startsMs` (the time of the write by default), `endsMs` and `comment`. The answer is the silence with its `id`, `createdBy` and `createdMs`. |
+| `DELETE /api/alerts/silences/<id>` | The end of a silence at the time of the write. The sink keeps its record. |
+
+```sh
+curl -X POST http://127.0.0.1:4318/api/alerts/silences -H "authorization: Bearer $TOKEN" -H "content-type: application/json" \
+  -d '{ "matchers": [{ "label": "service", "op": "=", "value": "api" }], "endsMs": 1800000000000, "comment": "the move of the database" }'
+```
+
+- Each write goes through the request hook `silenceWriter` of the sink options, with the action `add` or `end`. The hook gives the principal of the request, or null. A null gets 403. With no hook, the sink refuses each write of a silence.
+- The command reads its writers from the file of `SINK_SILENCES`. The file has the format of [the writers of the notes](#the-writers-of-the-notes), with the actions `add` and `end`. A program gets the same hook from `tokenSilenceWriter(config)`.
+- A silence has 1 to 32 matchers and a time of 366 days at most. The end is after the time of the write. Another body gets 400 with its `problems`.
+- A sink with no alert rule, or with 1000 silences that did not end, gives 409.
+- A silence of the config has no author, and only a change of the config ends it.
+- `GET /api/alerts` gives the silences of the config and of the store. A silence of the store stays in the answer for 7 days after its end. The sink removes it 30 days after its end.
+- Each write is a span `INSERT silences` or `UPDATE silences`. The span of the request has the action in `otel_sink.silence.action`, the principal in `enduser.id` and the cause of a refusal in `otel_sink.silence.refusal`.
+
+### Alerts on an error budget
+
+A rule with the language `slo` reads the [error budgets](#slos-and-error-budgets) of the SLOs of the sink. Each SLO with a value is one instance, with the labels `slo` and `service`. The text of the query is one measure:
+
+- `burn.fast`: the smaller burn rate of the 1 h window and the 5 min window. The threshold of a fast burn is 14.4.
+- `burn.slow`: the smaller burn rate of the 6 h window and the 30 min window. The threshold of a slow burn is 6.
+- `spent`: the share of the error budget that the window spent. A value above 1 is a broken SLO.
+- `difference`: the difference between the share of the sink and the share that the service reports.
+
+An SLO with no measure gives no series. The rule does not use `rangeMs` and `stepMs`. The service does not start with a rule for an unknown measure, or with a rule and no SLO. These rules give an alert for a fast burn and for a slow burn, and a gate on the reported share:
+
+```json
+[
+  {
+    "id": "slo-fast-burn",
+    "title": "An error budget burns fast",
+    "query": { "language": "slo", "text": "burn.fast" },
+    "condition": { "op": ">=", "threshold": 14.4 },
+    "pendingMs": 0,
+    "keepFiringMs": 300000,
+    "noData": "keep",
+    "severity": "severe"
+  },
+  {
+    "id": "slo-slow-burn",
+    "title": "An error budget burns slowly",
+    "query": { "language": "slo", "text": "burn.slow" },
+    "condition": { "op": ">=", "threshold": 6 },
+    "pendingMs": 0,
+    "keepFiringMs": 1800000,
+    "noData": "keep"
+  },
+  {
+    "id": "slo-reported-share",
+    "title": "The reported share is not the measured share",
+    "query": { "language": "slo", "text": "difference" },
+    "condition": { "op": ">", "threshold": 0.0005 },
+    "pendingMs": 900000,
+    "noData": "normal",
+    "severity": "minor"
+  }
+]
+```
+
+### The telemetry of the rules
+
 The metrics of the sink give `otel_sink.alert.instances` by state, `otel_sink.alert.evaluations` by outcome (`ok`, `error`, `timeout` and `skipped`) and `otel_sink.alert.notifications` by operation. Each evaluation of a rule is one span `otel_sink.alert.evaluate`.
 
 ## The full record
@@ -442,15 +583,16 @@ Logs, metrics, traces and profiles give 12 directed links. `LINKS` holds each li
 - **By exemplar** (exact): a metric point goes to the trace of its exemplar with the largest value, for example the slowest request. Of equal values, the newest one counts. A point with no exemplar uses its `fallback`: resource and time. The OpenTelemetry SDK for JavaScript records no exemplars yet, thus its points use the fallback.
 - **By resource and time** (a window): a span, a log, a metric point or a profile goes to the records of its service in a window. The window starts 60 s (`LINK_WINDOW_MS`) before the record and ends 60 s after it. The default export interval of the metrics is 60 s, so the window holds at least one point.
 
-All 12 links are live: logs and traces by trace id, metrics to traces by exemplar, and nine links by resource and time. The links between traces and profiles have the field `exact`: it names the better key (the span id on each sample) and what that key waits on. For one function, `GET /api/flame/spans` gives the spans by time. A test follows each live link through the API, from a record to its target record.
+All 12 links are live: logs and traces by trace id, metrics to traces by exemplar, and nine links by resource and time. The links between traces and profiles have the field `exact`: it names the better key (the span id on each sample) and what that key waits on. For one function, `GET /api/flame/spans` gives the exact spans when the samples have span ids, else the spans by time. A test follows each live link through the API, from a record to its target record.
 
 ## The spans of a hot function
 
-`GET /api/flame/spans?name=<function>&file=<path>` gives the spans that ran while a function was on the CPU. `type`, `unit`, `service` and the window are the same as for `GET /api/flame`. The sink finds the profiles that have a sample of the function. The list has each span of the same service that overlaps one of these profiles.
+`GET /api/flame/spans?name=<function>&file=<path>` gives the spans of a function that was on the CPU. `type`, `unit`, `service` and the window are the same as for `GET /api/flame`. The sink finds the profiles that have a sample of the function. The field `precision` tells how the list links the function to its spans.
 
-- **The precision is a window.** A sample has no span id. Thus a span in the list ran at the time of a profile, and the list does not tell that it ran the function. `windowMs` is the length of the longest profile that the list reads, for example 10,000 ms.
-- **The order.** The span with the longest overlap is first, then the newest one. `overlapMs` is the time that the span shares with the profiles.
-- **The limits.** The list reads the newest 100 profiles of the function (`MAX_FLAME_PROFILES`): `profiles` counts all of them, and `read` counts the ones that the list reads. A span that starts more than 10 minutes before a profile is not in the list (`FLAME_SPAN_LOOKBACK_MS`).
+- **`exact`.** A sample can have a link to its span. The collector of `@mark1russell7/otel-ts/node/profile` gives it with the option `spans`. The list then has only the spans that ran the function. `total` is the time of the function in each span, and the largest is first. `linked` is the part of the time of the function that has a span id, from 0 to 1. A span that the sink does not have is not in the list.
+- **`window`.** With no id on the samples, the list has each span of the same service that overlaps one of these profiles. A span in the list ran at the time of a profile, and the list does not tell that it ran the function. `windowMs` is the length of the longest profile that the list reads, for example 10,000 ms. The span with the longest overlap is first, then the newest one, and `total` is null.
+- **The overlap.** `overlapMs` is the time that the span shares with the profiles.
+- **The limits.** The list reads the newest 100 profiles of the function (`MAX_FLAME_PROFILES`): `profiles` counts all of them, and `read` counts the ones that the list reads. A span that starts more than 10 minutes before a profile is not in a list by time window (`FLAME_SPAN_LOOKBACK_MS`).
 
 ## Coverage of the context keys
 
@@ -573,6 +715,7 @@ type TraceShapeAnswer = {
 - **The measures of a gate.** `TRACE_SHAPE_MEASURES` gives each measure with the direction of its gain (`higher` or `lower`) and the least change that matters. `traceShapeReadings(shape)` gives one row for each service and each measure. A record of these rows over time is the input of a ratchet: each measure can only get better.
 - **The ratchet.** `traceShapeRatchet(runs)` reads a record of runs, each with its time and its readings. It gives the `ratchet` of `@mark1russell7/rigor-statistics` for each measure of each service, with the direction and the margin of the measure. The level of a measure moves only in the direction of its gain. A reading that is worse than the level beyond the noise and the margin is a loss.
 - **The losses.** `traceShapeLosses(verdicts)` gives the losses: the gate fails when the list is not empty. A record with fewer than 5 runs of a measure has the state `too-few`, which is not a loss.
+- **The quiet measures.** A service that stops its traces gives no reading, so its level cannot fall. Each verdict thus counts the silence of its measure. `silentRuns` is the count of the runs after the newest reading, and `longestGap` is the longest silence of the record before it. `quiet` is true when `silentRuns` is more than `longestGap`, and a quiet measure is a loss. A measure with the state `too-few` is not quiet. To stop a service on purpose, refer to [Retire a service](#retire-a-service).
 - **The floors.** A floor is a fixed limit of one measure of one service, so it reads one shape with no record. `traceShapeBreaks(shape, floors)` gives each value that is worse than its floor. An empty list is a pass. A floor can name each measure of `TRACE_SHAPE_FLOOR_MEASURES`: the measures of the ratchet, and the counts `deep.count`, `cross_service.count`, `orphans.count`, `linked.count` and `dangling_links.count`. The floor `crossService` is the least count of the traces across services. A service with no spans breaks each of its floors with the value null. A floor with an unknown measure or a limit that is not finite throws a `RangeError`.
 - **The gains.** `traceShapeGains(shape, floors)` gives each value that is better than its floor. A gate on a fixture fails on a gain too. Thus the change that adds a span or a link to the traces of the fixture also raises the floor, and the gain stays.
 - **The gate in CI.** The test `shape-gate.test.ts` runs two services in their own processes with `startNodeTelemetry`. They export to a sink over OTLP/HTTP. `front` calls `back` with `tracedFetch`, and `back` reads SQLite through the trace of `@mark1russell7/sqlite`. After each reply, `front` does a job in a new trace with a link to the request (`captureLink` and `runInLinkedSpan`), and the job calls `back` too. The shape of the sink must equal the floors: each trace is deep, each trace crosses the two services, no parent is missing, and each job has a link to a span in the store. Four controls show that the floors fail: a caller with no `traceparent`, a caller that names a parent that it does not export, a job with no link, and a job with a link to a span that it does not export.
@@ -619,12 +762,25 @@ curl -X POST http://127.0.0.1:4318/api/trace-shape/retired \
 - **The cost.** SQLite counts the calls and the errors of each edge. Thus the memory of a query grows with the edges and the samples, not with the spans of the window.
 - **As a library.** `serviceGraph(db, window, nowMs)` gives the same answer.
 
+## The stitched trace
+
+A junction splits one piece of work into two traces: a stub span in the trace of the caller, and a root span that continues in a new trace. `runInJunction` and `continueJunction` of `@mark1russell7/otel-ts/spans` write it. `GET /api/trace/stitched` puts the traces together again. The traces tab of `@mark1russell7/otel-sink-ui` reads it to expand a stub in place.
+
+- **The traces.** `traces` has the trace of `id` first, then the traces under it by their `depth`. Each one has its `spans` and its `logs`. A trace is in the tree one time, so a loop of junctions ends.
+- **The junctions.** Each junction goes `from` the stub `to` the root. `sides` tells who wrote a link: `forward` from the caller, `back` from the root, or `both`. One side is sufficient, because the store indexes each link in both directions.
+- **Plain links.** A link of a root span to another trace, with no `junction.link`, has the `shape` `link`. Its linked span is the caller. Thus a batch and a job of a queue are in the tree too.
+- **The callers.** `callers` has the junctions into the trace of `id`, so a page can go up.
+- **The states.** `open`: the trace is in the answer. `repeat`: the trace is in the answer under an earlier junction. `closed`: the reader sees no span of the trace. `missing`: the store has no span of the trace. `cut`: a limit stopped the read.
+- **The access rule.** `hidden` is a list of services, as in [TraceQL](#traceql). The answer has no span and no log record of these services. A junction to a trace with only such spans is `closed`, not absent.
+- **The limits.** The answer has at most 50 traces, 8 junctions of depth, 500 junctions and 5000 spans, and each trace has at most 1000 spans. `truncated` is true when a limit stopped the read.
+- **As a library.** `stitchedTrace(db, { traceId, hidden })` gives the same answer. Each read is one span `stitch spans`.
+
 ## Retention
 
 The retention rules are data (`RetentionRules`). Each signal has a maximum age and a maximum size.
 
 - **The defaults.** Spans and logs: 3 days and 256 MiB each. Metric points: 7 days and 128 MiB.
-- **The profiles.** The field `profiles` gives the rule of the profiles. When the rules do not give it, the profiles keep 7 days and 64 MiB at most. The size is then less when the other rules leave less space under the hard limit, and 0 when they leave no space. Thus the rules of an older file stay valid. The samples of a profile go with it. The delete of the last sample of a stack deletes the stack.
+- **The profiles.** The field `profiles` gives the rule of the profiles. When the rules do not give it, the profiles keep 7 days and 192 MiB at most. That is approximately 7 days of one busy service. The size is then less when the other rules leave less space under the hard limit, and 0 when they leave no space. Thus the rules of an older file stay valid. The samples of a profile go with it. The delete of the last sample of a stack deletes the stack.
 - **The hard limit.** The sum of the sizes must be 1 GiB or less. `openStore` refuses rules with problems, and `retentionProblems` gives those problems.
 - **The size of a row.** The store counts the bytes of the text of each row, 8 bytes for each number and 32 bytes for the row. The ids of the resource and the scope are numbers. The events and the links of a span count toward the size of the span. The store keeps each stack of the profiles once, and the size of the profiles counts each stack once. Triggers keep the sum of each signal in the table `sizes`.
 - **The resources and the scopes.** Triggers count the rows of each resource and each scope. Each prune deletes the resources and the scopes with no rows. The links of a span go with the last copy of that span.
@@ -636,7 +792,7 @@ The retention rules are data (`RetentionRules`). Each signal has a maximum age a
 - **The checkpoints.** A worker thread copies the write-ahead log into the file (`startCheckpointWorker` of `@mark1russell7/sqlite`), and no commit does a checkpoint. Before, the commit that filled 1000 pages of the log copied the log and synced the file on the event loop. That one step stopped the intake for up to 450 ms in CI. The option `checkpoints` of `openStore` and of the sink selects the place: `worker` (the default of the sink) or `commit` (the default of `openStore`). When the worker does not start or ends, the commits do the checkpoints again. `Store.checkpointStats()` gives the place, the notes of the worker and the holds.
 - **The step of a prune.** A copy of the worker syncs the log and the file. In CI, a delete statement that ran in that time stopped the event loop for up to 287 ms. Thus the retention worker does each prune as a step (`Store.pruneStep()`). The prune runs in a pause of the worker of checkpoints, so no copy and no sync share the disk with a delete. Then each prune with work left holds (`Store.holdForCheckpoints()`). The hold asks the worker for a round, until the log has `HOLD_PAGES` (64) pages or fewer that wait for a copy. A hold ends after `HOLD_MAX_MS` (1 s) at most. Then a slow worker does not stop the retention. The log then starts again at its first page before each prune.
 - **The start of the log.** After a full copy, the next write starts the log again. SQLite then syncs the header of the log on the thread of that write, also in a pause of the worker. Thus each step does a small write first, on a thread of its own, and the event loop goes on in the time of the sync. Before, the sync stopped the event loop for up to 214 ms in CI. An insert at the time of that write waits for its write lock. When the thread does not run, the step does the write on the event loop. The sync adds to no prune, and it is no part of the measured cost of a row. Before, a sync of 60 ms held each prune at 16 rows. `Store.pruneStats()` gives the longest start as `longestLogStartMs`.
-- **The prune gate.** The workflow `measure-prune.yml` prunes 100k spans in fresh processes on each pull request that changes the store. It gives the cost of each part of the delete of one span row. The parts are the triggers of the size, the links and the references, and the indexes of the spans. Its gate holds the longest stop of the event loop by a prune of the worker at 100 ms, with the steps of the retention worker. A second gate holds the write-ahead log after the prunes at 20 MiB. A time gate holds the prune of the store at 12.3 times the bare table. A second time gate holds the budget prune at 1.04 times the full prune. The arm `budget-no-pause` does the same prunes with no pause, and its timer starts a round each 100 ms. The arm `budget-commit` does them with the checkpoints at a commit. These two arms only report. Refer to `bench/prune-gate.ts`.
+- **The prune gate.** The workflow `measure-prune.yml` prunes 100k spans in fresh processes on each pull request that changes the store. It gives the cost of each part of the delete of one span row. The parts are the triggers of the size, the links and the references, and the indexes of the spans. The arm `blob-ids` keeps the ids as bytes, and its pair gives the cost of ids as text. Its gate holds the longest stop of the event loop by a prune of the worker at 100 ms, with the steps of the retention worker. A second gate holds the write-ahead log after the prunes at 20 MiB. A time gate holds the prune of the store at 12.3 times the bare table. A second time gate holds the budget prune at 1.04 times the full prune. The arm `budget-no-pause` does the same prunes with no pause, and its timer starts a round each 100 ms. The arm `budget-commit` does them with the checkpoints at a commit. These two arms only report. Refer to `bench/prune-gate.ts`.
 - **The event rules.** The field `events` is a list of rules, each with a `pattern`, a maximum age and a maximum size. The sink keeps the events of a rule apart from the logs, with the age and the size of the rule. Thus a rare event, for example a change of state, can stay 30 days while the logs stay 3 days. An exact name has priority over a prefix, and a longer prefix has priority over a shorter one. The sizes of the event rules count toward the hard limit.
 - **A change of the rules.** At each start, the sink moves each event to the rule that it matches, or to the logs when no rule matches it. A prune starts at the rule where the last prune stopped, so each rule gets its turn.
 

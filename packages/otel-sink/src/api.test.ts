@@ -15,11 +15,12 @@ describe("the API of the sink", () => {
     expect(source).not.toMatch(/\.writeHead\(|ServerResponse/);
   });
 
-  it("mounts only the receiver, the query routes, the annotations API, the write routes and the Grafana APIs, each one through handle", () => {
+  it("mounts only the receiver, the query routes, the annotations API, the silences, the write routes and the Grafana APIs, each one through handle", () => {
     const mounts = [...source.matchAll(/http\.mount\(\s*(\w+)\(/g)].map((match) => match[1]);
-    expect(mounts.length).toBe(3 + QUERY_ROUTES.length + WRITE_ROUTES.length);
-    expect(new Set(mounts)).toEqual(new Set(["receiver", "query", "annotationApi", "retirement", "grafana"]));
+    expect(mounts.length).toBe(4 + QUERY_ROUTES.length + WRITE_ROUTES.length);
+    expect(new Set(mounts)).toEqual(new Set(["receiver", "query", "annotationApi", "silenceApi", "retirement", "grafana"]));
     expect(source).toMatch(/export const annotationApi = [^]*?handle<JsonReply>\("annotations"/);
+    expect(source).toMatch(/export const silenceApi = [^]*?handle<JsonReply>\("silences"/);
     expect(source).toMatch(/export const grafana = [^]*?handle<GrafanaReply>\(\s*"grafana"/);
     expect(source).toMatch(/export const receiver = [^]*?handle<JsonReply>\("receiver"/);
     expect(source).toMatch(/const query = [^]*?handle<JsonReply>\(\s*"api"/);

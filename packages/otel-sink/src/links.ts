@@ -52,7 +52,7 @@ export interface Link {
  */
 export const LINK_WINDOW_MS = 60_000;
 
-const NO_SPAN_ON_SAMPLE = { key: "span id on sample", reason: "the samples of the profiles in the sink have no span id" } as const;
+const NO_SPAN_ON_SAMPLE = { key: "span id on sample", reason: "only a collector that records the active span gives a sample its span id" } as const;
 
 /** The 12 directed links between the 4 signals */
 export const LINKS: readonly Link[] = [

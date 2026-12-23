@@ -115,9 +115,20 @@ describe("the spans of a function", () => {
     const found = readFlameSpans({ profiles: 120, read: 100, windowMs: 10_000, spans: [span, { name: "no ids" }] });
     expect(found?.spans).toHaveLength(1);
     expect(found?.spans[0]).toMatchObject({ name: "GET /", overlapMs: 3 });
-    expect(flameSpansText(found!)).toBe("Precision: a window of 10 s, not the exact spans. A sample has no span id. Each span in the list ran during a profile with this function (the newest 100 of 120 profiles).");
+    expect(flameSpansText(found!)).toBe("Precision: a window of 10 s, not the exact spans. The samples have no span id. Each span in the list ran during a profile with this function (the newest 100 of 120 profiles).");
     expect(flameSpansText({ profiles: 1, read: 1, windowMs: 1500, spans: [] })).toContain("a window of 1.5 s, not the exact spans.");
     expect(readFlameSpans({ problems: [] })).toBeUndefined();
+  });
+
+  it("tell the exact spans, with the value of the function in each one", () => {
+    const span = { traceId: "a".repeat(32), spanId: "b".repeat(16), service: "api", name: "GET /", startMs: 5, durationMs: 7, overlapMs: 3, total: 4_000_000 };
+    const found = readFlameSpans({ profiles: 1, read: 1, precision: "exact", linked: 0.804, windowMs: 10_000, spans: [span] });
+    expect(found).toMatchObject({ precision: "exact", linked: 0.804, spans: [{ total: 4_000_000 }] });
+    expect(flameSpansText(found!)).toBe("Precision: the exact spans, from the span ids of the samples (1 profile). 80 % of the values of this function have a span id.");
+    // A sink from before the span ids gives no precision and no total
+    const { total: _, ...old } = span;
+    expect(readFlameSpans({ profiles: 1, windowMs: 10_000, spans: [old] })).toMatchObject({ precision: "window", linked: 0 });
+    expect(readFlameSpans({ profiles: 1, windowMs: 10_000, spans: [{ ...span, total: null }] })?.spans[0]).not.toHaveProperty("total");
   });
 
   it("the demo answers the spans of its profiles for a function of its graph only", async () => {

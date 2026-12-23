@@ -1,8 +1,12 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { startNodeContext } from "@mark1russell7/otel-ts/node/context";
+import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
 import { embeddedProcess, localDev } from "@mark1russell7/service";
 import { migrate, openDatabase } from "@mark1russell7/sqlite";
+import { SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
+import { SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
 import type { DatabaseSync } from "node:sqlite";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { freePort, traces, type SpanSpec } from "./fixtures.test-util.ts";
@@ -171,6 +175,39 @@ describe("the statement of the service graph", () => {
   });
 });
 
+describe("the telemetry of the service graph", () => {
+  it("gives each read of the store a CLIENT span in the trace of the request", async () => {
+    const capture = captureTelemetry({ sdk: "external" });
+    const telemetry = startNodeContext({ serviceName: "otel-sink", spanProcessors: [new SimpleSpanProcessor({ exporter: capture.spanExporter })], env: {} });
+    const store = seeded();
+    const request = <T>(name: string, work: () => T): T =>
+      trace.getTracer("test").startActiveSpan(name, (span) => {
+        try {
+          return work();
+        } finally {
+          span.end();
+        }
+      });
+    try {
+      request("good", () => serviceGraph(store.db, WINDOW, NOW));
+      const spans = await capture.spans();
+      const childrenOf = (name: string) => {
+        const parent = spans.find((span) => span.name === name)!.spanContext();
+        return spans.filter((span) => span.spanContext().traceId === parent.traceId && span.spanContext().spanId !== parent.spanId);
+      };
+      const good = childrenOf("good");
+      for (const span of good) {
+        expect(span.kind).toBe(SpanKind.CLIENT);
+        expect(span.attributes).toMatchObject({ "db.system.name": "sqlite", "db.namespace": "otel-sink" });
+        expect(span.status.code).toBe(SpanStatusCode.UNSET);
+      }
+      expect(good.map((span) => span.attributes["db.operation.name"])).toEqual(["SELECT"]);
+    } finally {
+      await telemetry.shutdown();
+    }
+  });
+});
+
 describe("the migration of the index on the trace", () => {
   const folder = mkdtempSync(join(tmpdir(), "otel-sink-graph-"));
   afterAll(() => rmSync(folder, { recursive: true, force: true }));
@@ -178,7 +215,10 @@ describe("the migration of the index on the trace", () => {
   it("gives an old store the index on the trace and the span id, and keeps its rows", () => {
     const path = join(folder, "old.db");
     const old = openDatabase(path, { makeFolder: true });
-    migrate(old, MIGRATIONS.slice(0, -1), { name: "otel-sink" });
+    // The steps before the step of the index: the test stays on that step when the schema gets a new one.
+    const step = MIGRATIONS.findIndex((sql) => typeof sql === "string" && sql.includes("spans (trace_id, span_id)"));
+    migrate(old, MIGRATIONS.slice(0, step), { name: "otel-sink" });
+    expect(old.prepare("SELECT name FROM pragma_index_info('spans_trace')").all()).toHaveLength(1);
     const insert = old.prepare(
       "INSERT INTO spans (trace_id, span_id, parent_id, service, name, kind, start_ns, end_ns, status, attributes, bytes) VALUES ('t1', ?, ?, ?, 'call', 2, ?, ?, 0, '{}', 100)",
     );

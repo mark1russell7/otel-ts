@@ -100,7 +100,7 @@
   },
   "devDependencies": {
     "@mark1russell7/cue": "^2.0.0",
-    "@mark1russell7/rigor-bench": "^0.3.2",
+    "@mark1russell7/rigor-bench": "^0.3.34",
     "@mark1russell7/rigor-testkit": "^0.2.7",
     "@types/node": "^26.6.5",
     "@vitest/coverage-v8": "^5.0.0",

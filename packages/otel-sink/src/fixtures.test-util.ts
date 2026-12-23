@@ -1,4 +1,5 @@
 /** The bodies of OTLP JSON for the tests, and a free port */
+import { spawn, type ChildProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
@@ -47,8 +48,8 @@ export interface SpanSpec {
   readonly values?: { readonly [key: string]: string | number | boolean };
   /** More attributes of the resource of the span, after `service.name` */
   readonly resource?: { readonly [key: string]: string };
-  /** The links of the span to other spans, by the numbers of their trace and span */
-  readonly links?: readonly { readonly trace: number; readonly span: number }[];
+  /** The links of the span to other spans, by the numbers of their trace and span, with their attributes */
+  readonly links?: readonly { readonly trace: number; readonly span: number; readonly attributes?: { readonly [key: string]: string } }[];
 }
 
 /** The OTLP value of a string, a number or a boolean. A whole number is an integer. */
@@ -90,7 +91,12 @@ export const traces = (spans: readonly SpanSpec[]): TracesExport => {
               ...Object.entries(span.values ?? {}).map(([key, value]) => ({ key, value: anyValueOf(value) })),
             ],
             status: { code: span.statusCode ?? (span.error === true ? 2 : 0), ...(span.statusMessage === undefined ? {} : { message: span.statusMessage }) },
-            ...(span.links === undefined ? {} : { links: span.links.map((link) => ({ traceId: traceId(link.trace), spanId: spanId(link.span) })) }),
+            ...(span.links === undefined ? {} : { links: span.links.map((link) => ({
+                    traceId: traceId(link.trace),
+                    spanId: spanId(link.span),
+                    ...(link.attributes === undefined ? {} : { attributes: Object.entries(link.attributes).map(([key, value]) => ({ key, value: { stringValue: value } })) }),
+                  })),
+                }),
           })),
         },
       ],
@@ -105,7 +111,9 @@ export interface LogSpec {
   readonly body: string;
   readonly trace?: number;
   readonly eventName?: string;
-  readonly attributes?: { readonly [key: string]: string };
+  readonly attributes?: { readonly [key: string]: string | number | boolean };
+  /** More attributes of the record with their types: an integer, a double or a boolean */
+  readonly values?: { readonly [key: string]: string | number | boolean };
 }
 
 /** This function gives an export of logs of one service. The default service is `api`. */
@@ -121,9 +129,9 @@ export const logs = (records: readonly LogSpec[], service = "api"): LogsExport =
             body: { stringValue: record.body },
             ...(record.trace === undefined ? {} : { traceId: traceId(record.trace), spanId: spanId(1) }),
             ...(record.eventName === undefined ? {} : { eventName: record.eventName }),
-            ...(record.attributes === undefined
+            ...(record.attributes === undefined && record.values === undefined
               ? {}
-              : { attributes: Object.entries(record.attributes).map(([key, value]) => ({ key, value: { stringValue: value } })) }),
+              : { attributes: Object.entries({ ...record.attributes, ...record.values }).map(([key, value]) => ({ key, value: anyValueOf(value) })) }),
           })),
         },
       ],
@@ -190,4 +198,32 @@ export const differences = (answer: unknown, example: unknown, strict: boolean, 
     .map((key) => `${path}.${key}: missing`);
   const extra = strict ? Object.keys(a).filter((key) => !(key in e)).map((key) => `${path}.${key}: not in the documented shape`) : [];
   return [...missing, ...extra, ...Object.keys(e).filter((key) => key in a).flatMap((key) => differences(a[key], e[key], strict, `${path}.${key}`))];
+};
+
+/** This function starts the command `otel-sink` with its files in `folder`, and waits until its API answers. */
+export const startCommand = async (folder: string, port: number, env: Readonly<Record<string, string>>): Promise<ChildProcess> => {
+  const child = spawn(process.execPath, [fileURLToPath(new URL("./main.ts", import.meta.url))], {
+    env: { PATH: process.env["PATH"] ?? "", HOME: folder, USERPROFILE: folder, XDG_STATE_HOME: folder, SINK_DB: join(folder, "sink.db"), PORT: String(port), PROBE_PORT: String(await freePort()), ...env },
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  let text = "";
+  child.stderr?.setEncoding("utf8").on("data", (part: string) => (text += part));
+  for (let i = 0; i < 200 && child.exitCode === null; i++) {
+    const up = await fetch(`http://127.0.0.1:${String(port)}/api/health`).then(
+      (answer) => answer.ok,
+      () => false,
+    );
+    if (up) return child;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  child.kill("SIGKILL");
+  throw new Error(`the sink did not start: ${text}`);
+};
+
+/** This function stops a command of `startCommand`, and waits for its exit. */
+export const stopCommand = async (child: ChildProcess): Promise<void> => {
+  if (child.exitCode !== null) return;
+  const ended = new Promise((resolve) => child.once("exit", resolve));
+  child.kill("SIGTERM");
+  await ended;
 };

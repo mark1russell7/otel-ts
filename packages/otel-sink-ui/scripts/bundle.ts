@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
+import { createPrinter } from "@mark1russell7/text/print";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const shims = join(root, "scripts", "shims");
@@ -65,11 +66,12 @@ await build({
   plugins: [trim],
 });
 
+const print = createPrinter({ out: process.stdout, err: process.stderr });
 const js = readFileSync(join(out, "otel-sink-ui.js"));
 const gzip = gzipSync(js, { level: 9 }).length;
-console.log(`otel-sink-ui.js: ${(js.length / 1e6).toFixed(2)} MB, gzip ${(gzip / 1e6).toFixed(2)} MB (limit ${(GZIP_LIMIT / 1e6).toFixed(2)} MB)`);
+print.line(`otel-sink-ui.js: ${(js.length / 1e6).toFixed(2)} MB, gzip ${(gzip / 1e6).toFixed(2)} MB (limit ${(GZIP_LIMIT / 1e6).toFixed(2)} MB)`);
 if (gzip > GZIP_LIMIT) {
-  console.error("The bundle is above its gzip size limit.");
+  print.error("The bundle is above its gzip size limit.");
   process.exitCode = 1;
 }
 
@@ -104,7 +106,7 @@ mount(document.getElementById("root"), { query: sampleQuery(now), mode: p.get("m
 
 // The entry `./dashboards` of the package: the mount of a dashboard from the one bundle, so a page loads React and
 // @grafana/ui only one time.
-writeFileSync(join(out, "dashboards.js"), 'export { mountDashboard as mount, DashboardPage, sampleDashboard, sampleQuery } from "./otel-sink-ui.js";\n');
+writeFileSync(join(out, "dashboards.js"), 'export { mountDashboard as mount, DashboardPage, sampleDashboard, sampleDashboards, sampleQuery } from "./otel-sink-ui.js";\n');
 
 // The demo of a dashboard: the sample dashboard, with one panel of each panel type, on the sample data. ?mode=light|dark,
 // ?now=<ms> for a fixed clock, ?range=15m|1h|6h|24h|7d, ?edit=1 to open the edit mode.
@@ -122,10 +124,10 @@ writeFileSync(
 <body>
 <div id="root"></div>
 <script type="module">
-import { mountDashboard, sampleDashboard, sampleQuery } from "./otel-sink-ui.js";
+import { mountDashboard, sampleDashboard, sampleDashboards, sampleQuery } from "./otel-sink-ui.js";
 const p = new URLSearchParams(location.search);
 const now = Number(p.get("now")) || Date.now();
-mountDashboard(document.getElementById("root"), { query: sampleQuery(now), dashboard: sampleDashboard(), mode: p.get("mode") === "light" ? "light" : "dark", now: () => now, range: p.get("range") || "1h", editing: p.get("edit") === "1" });
+mountDashboard(document.getElementById("root"), { query: sampleQuery(now), dashboard: sampleDashboard(), mode: p.get("mode") === "light" ? "light" : "dark", now: () => now, range: p.get("range") || "1h", editing: p.get("edit") === "1", dashboards: sampleDashboards() });
 </script>
 </body>
 </html>

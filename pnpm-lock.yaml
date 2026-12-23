@@ -215,7 +215,7 @@ importers:
         specifier: ^0.5.0
         version: 0.5.4(@opentelemetry/api@1.10.0)(async-browser-context@0.4.1(@opentelemetry/api@1.10.0)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)))
       '@mark1russell7/rigor-bench':
-        specifier: ^0.3.2
+        specifier: ^0.3.34
         version: 0.3.38(esbuild@0.28.2)
       '@mark1russell7/rigor-generators':
         specifier: ^0.2.10
@@ -399,7 +399,7 @@ importers:
         specifier: ^2.0.0
         version: 2.1.6
       '@mark1russell7/rigor-bench':
-        specifier: ^0.3.2
+        specifier: ^0.3.34
         version: 0.3.38(esbuild@0.28.2)
       '@mark1russell7/rigor-testkit':
         specifier: ^0.2.7
@@ -449,6 +449,9 @@ importers:
       '@opentelemetry/api':
         specifier: ^1.10.0
         version: 1.10.0
+      ireko:
+        specifier: ^0.2.11
+        version: 0.2.11(react@19.3.1)
     devDependencies:
       '@grafana/data':
         specifier: 13.4.0
@@ -468,6 +471,9 @@ importers:
       '@mark1russell7/rigor-testkit':
         specifier: ^0.2.7
         version: 0.2.17(@opentelemetry/api-logs@0.223.3)(@opentelemetry/api@1.10.0)(@opentelemetry/sdk-logs@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.2.0(@opentelemetry/api@1.10.0))(fast-check@4.11.1)(vitest@5.1.2)
+      '@mark1russell7/site-pages':
+        specifier: ^0.9.8
+        version: 0.9.9(@types/react@19.3.4)(react@19.3.1)
       '@mark1russell7/splay':
         specifier: ^0.2.10
         version: 0.2.14
@@ -2905,6 +2911,18 @@ packages:
 
   invariant@2.2.4:
     resolution: {integrity: sha512-phJfQVBuaJM5raOpJjSfkiD6BpbCE4Ns//LaXl6wGYtUBY83nWS6Rf9tXm2e8VaK60JEjYldbPif/A2B1C2gNA==}
+
+  ireko@0.2.11:
+    resolution: {integrity: sha512-hNk8zUB0myS5UKXi9Pdg7TcPfpflBnKjde6BhOxdScF/f388cmBFWzwJ6g1IJnVTZ0s5rlHuy27eQeWI4r/V2g==}
+    engines: {node: '>=22.12'}
+    peerDependencies:
+      '@xyflow/react': ^12.0.0
+      react: '>=18'
+    peerDependenciesMeta:
+      '@xyflow/react':
+        optional: true
+      react:
+        optional: true
 
   is-arrayish@0.2.1:
     resolution: {integrity: sha512-zz06S8t0ozoDXMG+ube26zeCTNXcKIPJZJi8hBrF4idCLms4CG9QtK7qBl1boi5ODzFpjswb5JPmHCbMpjaYzg==}
@@ -6555,6 +6573,10 @@ snapshots:
   invariant@2.2.4:
     dependencies:
       loose-envify: 1.4.0
+
+  ireko@0.2.11(react@19.3.1):
+    optionalDependencies:
+      react: 19.3.1
 
   is-arrayish@0.2.1: {}
 
