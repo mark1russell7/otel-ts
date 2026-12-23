@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+
+### Minor Changes
+
+- 7b013a8: The shape of the traces reads the anchors of each token shape from `@mark1russell7/text/redact` (the field `anchors` of `SecretShape`). The export `SECRET_ANCHORS` goes away: read `anchors` of the shapes in `SECRET_SHAPES`. A shape of the caller with `anchors` now uses the filter in SQLite.
+
 ## 0.6.0
 
 ### Minor Changes
