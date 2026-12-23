@@ -1,8 +1,9 @@
 /**
  * The model of the view "Service graph" of the traces tab. The route `service-graph` of the sink gives the services and the
- * calls between them. The model decodes the answer and gives the place of each service and each edge in a drawing.
+ * calls between them. The model decodes the answer. The file `service-graph-layout.ts` gives the drawing.
  */
 import { arrayOf, booleanOf, numberOf, textOf } from "@mark1russell7/optional/read";
+import { format, quantity } from "@mark1russell7/quantity";
 import type { SinkParams, TimeRange } from "./model.ts";
 
 /** One service of the graph */
@@ -96,87 +97,6 @@ export const readServiceGraph = (answer: unknown): ServiceGraphView => {
   return { nodes: [...nodes, ...missing.map((service) => ({ service, spans: 0, errors: 0 }))], edges, truncated: booleanOf(answer, "truncated") ?? false };
 };
 
-/** The place of one service in the drawing: the top left corner of its box */
-export interface PlacedNode extends GraphNode {
-  readonly x: number;
-  readonly y: number;
-  /** The column: the count of the calls from the first callers, from 0 */
-  readonly column: number;
-}
-
-/** The drawing of the graph: the boxes of the services, the edges and the size */
-export interface GraphLayout {
-  readonly nodes: readonly PlacedNode[];
-  readonly edges: readonly GraphEdge[];
-  readonly width: number;
-  readonly height: number;
-}
-
-/** The sizes of the drawing, in pixels */
-export const GRAPH_BOX = { width: 150, height: 48, columnGap: 90, rowGap: 28, margin: 16 } as const;
-
-const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-
-/**
- * This function gives the column of each service: the least count of calls from a service that no other service
- * calls. A service in a loop of calls with no such first caller starts a new column 0. A small graph of services needs
- * no general layout engine.
- */
-const columnsOf = (graph: ServiceGraphView): Map<string, number> => {
-  const callers = new Map<string, Set<string>>();
-  const callees = new Map<string, string[]>();
-  for (const edge of graph.edges) {
-    if (edge.client === edge.server) continue;
-    callers.set(edge.server, (callers.get(edge.server) ?? new Set()).add(edge.client));
-    callees.set(edge.client, [...(callees.get(edge.client) ?? []), edge.server]);
-  }
-  const names = graph.nodes.map((node) => node.service).sort(byText);
-  const column = new Map<string, number>();
-  const walk = (starts: readonly string[]): void => {
-    const queue = starts.filter((name) => !column.has(name));
-    for (const name of queue) column.set(name, 0);
-    for (let i = 0; i < queue.length; i++) {
-      const name = queue[i] as string;
-      for (const next of (callees.get(name) ?? []).toSorted(byText)) {
-        if (column.has(next)) continue;
-        column.set(next, (column.get(name) ?? 0) + 1);
-        queue.push(next);
-      }
-    }
-  };
-  walk(names.filter((name) => (callers.get(name)?.size ?? 0) === 0));
-  for (const name of names) if (!column.has(name)) walk([name]);
-  return column;
-};
-
-/** This function gives the drawing of a graph: one column for each count of calls from the first callers. */
-export const graphLayout = (graph: ServiceGraphView): GraphLayout => {
-  const column = columnsOf(graph);
-  const rows = new Map<number, number>();
-  const nodes = graph.nodes
-    .toSorted((a, b) => (column.get(a.service) ?? 0) - (column.get(b.service) ?? 0) || byText(a.service, b.service))
-    .map((node): PlacedNode => {
-      const c = column.get(node.service) ?? 0;
-      const row = rows.get(c) ?? 0;
-      rows.set(c, row + 1);
-      return {
-        ...node,
-        column: c,
-        x: GRAPH_BOX.margin + c * (GRAPH_BOX.width + GRAPH_BOX.columnGap),
-        y: GRAPH_BOX.margin + row * (GRAPH_BOX.height + GRAPH_BOX.rowGap),
-      };
-    });
-  const columns = nodes.length === 0 ? 0 : Math.max(...nodes.map((node) => node.column)) + 1;
-  const tallest = Math.max(0, ...rows.values());
-  return {
-    nodes,
-    edges: graph.edges,
-    width: columns === 0 ? 0 : 2 * GRAPH_BOX.margin + columns * GRAPH_BOX.width + (columns - 1) * GRAPH_BOX.columnGap,
-    // The last row gap below the boxes holds the curves of the edges back to an earlier column.
-    height: tallest === 0 ? 0 : 2 * GRAPH_BOX.margin + tallest * (GRAPH_BOX.height + GRAPH_BOX.rowGap),
-  };
-};
-
 /** This function gives the text of a rate, for example `0.05/s` or `12/s`. */
 export const rateText = (ratePerS: number): string => {
   if (!Number.isFinite(ratePerS) || ratePerS <= 0) return "0/s";
@@ -186,36 +106,4 @@ export const rateText = (ratePerS: number): string => {
 };
 
 /** This function gives the text of an error share as a percent, for example `33.3%`. */
-export const errorShareText = (share: number): string => (share <= 0 ? "0%" : `${Number((share * 100).toFixed(1))}%`);
-
-/**
- * This function gives the SVG path of an edge from the right side of the client box to the left side of the server
- * box. An edge in one column curves to the right of the boxes. An edge back to an earlier column curves below the boxes.
- */
-export const edgePath = (from: PlacedNode, to: PlacedNode): string => {
-  const y1 = from.y + GRAPH_BOX.height / 2;
-  const y2 = to.y + GRAPH_BOX.height / 2;
-  if (to.column > from.column) {
-    const x1 = from.x + GRAPH_BOX.width;
-    const x2 = to.x;
-    const bend = (x2 - x1) / 2;
-    return `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`;
-  }
-  if (to.column === from.column) {
-    const x = from.x + GRAPH_BOX.width;
-    const bulge = GRAPH_BOX.columnGap / 2;
-    return `M ${x} ${y1} C ${x + bulge} ${y1}, ${x + bulge} ${y2}, ${x} ${y2}`;
-  }
-  const x1 = from.x + GRAPH_BOX.width / 2;
-  const x2 = to.x + GRAPH_BOX.width / 2;
-  const below = Math.max(from.y, to.y) + GRAPH_BOX.height + GRAPH_BOX.rowGap;
-  return `M ${x1} ${from.y + GRAPH_BOX.height} C ${x1} ${below}, ${x2} ${below}, ${x2} ${to.y + GRAPH_BOX.height}`;
-};
-
-/** This function gives the middle of an edge: the place of its label. */
-export const edgeMiddle = (from: PlacedNode, to: PlacedNode): { readonly x: number; readonly y: number } =>
-  to.column > from.column
-    ? { x: (from.x + GRAPH_BOX.width + to.x) / 2, y: (from.y + to.y + GRAPH_BOX.height) / 2 }
-    : to.column === from.column
-      ? { x: from.x + GRAPH_BOX.width + (GRAPH_BOX.columnGap * 3) / 8, y: (from.y + to.y + GRAPH_BOX.height) / 2 }
-      : { x: (from.x + to.x + GRAPH_BOX.width) / 2, y: Math.max(from.y, to.y) + GRAPH_BOX.height + (GRAPH_BOX.rowGap * 3) / 4 };
+export const errorShareText = (share: number): string => format(quantity(Math.max(0, share) * 100, "%"), { digits: 1 });

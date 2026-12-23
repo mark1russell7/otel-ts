@@ -34,6 +34,7 @@ import { suppressTracing } from "@opentelemetry/core";
 import { resolve } from "node:path";
 import { setImmediate as turn, setTimeout as sleep } from "node:timers/promises";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
+import { startLogStarter, type LogStarter } from "./log-start.ts";
 import type { LogRow, PointRow, ResourceRow, RowContext, ScopeRow, SpanLinkRow, SpanRow } from "./otlp.ts";
 import type { ProfileRow, SampleRow, StackRow } from "./profile-otlp.ts";
 import { DEFAULT_RETENTION, eventRuleOf, profileRuleOf, retentionProblems, SIGNALS, type RetentionRules, type Signal } from "./retention.ts";
@@ -173,6 +174,22 @@ export const MIGRATIONS: readonly Migration[] = [
   // The retired services of the shape record: one row for each retire. The retention rules do not apply.
   `CREATE TABLE shape_retired (service TEXT NOT NULL, at_ms INTEGER NOT NULL, reason TEXT NOT NULL,
      PRIMARY KEY (service, at_ms)) WITHOUT ROWID;`,
+  // The time of the newest record of each service, of each signal. The table of the points has no index on the service,
+  // so a query cannot find this time in few steps. Each insert writes one row for each of its services. The step reads
+  // the spans and the logs through their indexes. The points of a service count from its next export.
+  `CREATE TABLE service_newest (service TEXT PRIMARY KEY, time_ns INTEGER NOT NULL) WITHOUT ROWID;
+   INSERT INTO service_newest (service, time_ns)
+     SELECT service, min(max(time_ns), unixepoch() * 1000000000) FROM (
+       SELECT service, max(start_ns) AS time_ns FROM spans GROUP BY service UNION ALL
+       SELECT service, max(time_ns) FROM logs GROUP BY service) GROUP BY service;`,
+  // The span of the samples of a stack, for an export whose samples have links to spans. A row from before the step has none.
+  `ALTER TABLE samples ADD COLUMN trace_id TEXT;
+   ALTER TABLE samples ADD COLUMN span_id TEXT;`,
+  // The silences that persons add at run time (`./silences.ts`). The retention rules do not apply: an add removes the
+  // silences of an old end.
+  `CREATE TABLE silences (id TEXT PRIMARY KEY, matchers TEXT NOT NULL, starts_ms INTEGER NOT NULL, ends_ms INTEGER NOT NULL,
+     comment TEXT, created_by TEXT NOT NULL, created_ms INTEGER NOT NULL) WITHOUT ROWID;
+   CREATE INDEX silences_end ON silences (ends_ms);`,
 ];
 
 /** The key of the size of the events of a rule in the table `sizes`: `event:` and the pattern of the rule */
@@ -257,8 +274,9 @@ export interface PruneStats {
   /** The longest prune, in milliseconds: the longest time that one prune held the thread */
   readonly longestMs: number;
   /**
-   * The longest write that started the write-ahead log before a prune of `pruneStep`, in milliseconds. This write holds
-   * the thread for the sync of the header of the log. It is no part of `longestMs`.
+   * The longest write that started the write-ahead log before a prune of `pruneStep`, in milliseconds. A thread
+   * of its own does this write and the sync of the header of the log, so the event loop goes on. When that thread does
+   * not run, the write holds the event loop. It is no part of `longestMs`.
    */
   readonly longestLogStartMs: number;
   /** The time of the last prune, in milliseconds */
@@ -400,8 +418,9 @@ export interface Store {
    * `holdForCheckpoints`, when the prune is not done. Thus no copy and no sync of the worker share the disk with a delete.
    *
    * After a full copy, the next write starts the log again, and SQLite syncs the new header on the thread of that write.
-   * Thus the step does a small write first, and the event loop turns before the prune. The time of that sync is then no
-   * part of the budget of the prune, and no part of the measured cost of a row.
+   * Thus the step does a small write first, on a thread of its own, and the event loop goes on in the time of that sync.
+   * The time of the sync is no part of the budget of the prune, and no part of the measured cost of a row. An insert at
+   * the time of that write waits for its write lock.
    *
    * A store with its checkpoints at a commit only prunes.
    */
@@ -420,9 +439,9 @@ export interface Store {
   deleted(): { readonly [signal in Signal]: SignalPrune } & { readonly profiles: SignalPrune; readonly events: { readonly [pattern: string]: SignalPrune } };
   /** This method gives the size of the file in bytes, without its write-ahead log. */
   fileBytes(): number;
-  /** This method closes the connection, and it stops the worker of checkpoints. A second call does nothing. */
+  /** This method closes the connection, and it stops the worker of checkpoints and the thread of the log start. A second call does nothing. */
   close(): void;
-  /** This promise resolves after the close, when the worker of checkpoints stopped and its thread holds no file. */
+  /** This promise resolves after the close, when the worker of checkpoints and the thread of the log start stopped, and they hold no file. */
   readonly closed: Promise<void>;
 }
 
@@ -505,10 +524,10 @@ const logBytes = (row: LogRow): number =>
 const pointBytes = (row: PointRow): number =>
   ROW_OVERHEAD + 8 * 2 + textBytes(row.service) + textBytes(row.metric) + textBytes(row.attributes) + textBytes(row.histogram) + textBytes(row.unit ?? null) + textBytes(row.exemplars ?? null) + contextBytes(row);
 /**
- * A sample counts its numbers and its times, not the bytes of its stack. The table `stacks` keeps each stack once, and
+ * A sample counts its numbers, its times and the ids of its span, not the bytes of its stack. The table `stacks` keeps each stack once, and
  * a stack counts its own bytes (`stackBytes`) one time, in the size of the profiles.
  */
-const sampleBytes = (row: SampleRow): number => ROW_OVERHEAD + 8 * 4 + textBytes(row.offsetsUs);
+const sampleBytes = (row: SampleRow): number => ROW_OVERHEAD + 8 * 4 + textBytes(row.offsetsUs) + textBytes(row.span?.traceId ?? null) + textBytes(row.span?.spanId ?? null);
 /**
  * A stack counts its frames, its id, its count of samples and its hash two times: one in the row and one in the unique
  * index of the hashes. The migration step of the stack bytes uses the same formula in SQL.
@@ -566,11 +585,14 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
   const insertPoint = db.prepare(
     "INSERT INTO points (time_ns, service, metric, attributes, value, histogram, unit, exemplars, resource_id, scope_id, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   );
+  const setNewest = db.prepare(
+    "INSERT INTO service_newest (service, time_ns) VALUES (?, ?) ON CONFLICT (service) DO UPDATE SET time_ns = max(time_ns, excluded.time_ns)",
+  );
   const insertProfile = db.prepare(
     `INSERT INTO profiles (profile_id, service, time_ns, duration_ns, sample_type, sample_unit, period, resource_id, scope_id, bytes)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
-  const insertSample = db.prepare("INSERT INTO samples (profile, stack_id, count, total, offsets_us) VALUES (?, ?, ?, ?, ?)");
+  const insertSample = db.prepare("INSERT INTO samples (profile, stack_id, count, total, offsets_us, trace_id, span_id) VALUES (?, ?, ?, ?, ?, ?, ?)");
   const addStack = db.prepare("INSERT INTO stacks (hash, frames, bytes) VALUES (?, ?, ?) ON CONFLICT (hash) DO NOTHING");
   const readStack = db.prepare("SELECT id FROM stacks WHERE hash = ?");
   const readSize = db.prepare("SELECT rows, bytes FROM sizes WHERE signal = ?");
@@ -905,16 +927,23 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     );
   }
 
+  /** The thread that starts the log before a prune. The first step with a worker of checkpoints makes it. */
+  let logStarter: LogStarter | undefined;
   /**
-   * This function does the smallest write that adds a page to the log: it sets `user_version` to its own value. SQLite
-   * writes the page also when the value is the same. When the worker copied the full log, this write starts the log
-   * again. The function gives the time of the write.
+   * This function does the smallest write that adds a page to the log (`log-start.ts`). When the worker copied the full
+   * log, this write starts the log again. The thread does the write, so the sync of the header does not stop the event
+   * loop. When the thread fails, the function does the same write on this thread. It gives the time of the write.
    */
-  const startLog = (): number => {
-    const start = clock();
-    transaction(db, () => {
-      db.exec(`PRAGMA user_version = ${Number(db.prepare("PRAGMA user_version").get()?.["user_version"] ?? 0)}`);
-    });
+  const startLog = async (starter: LogStarter): Promise<number> => {
+    let start = clock();
+    try {
+      await starter.start();
+    } catch {
+      start = clock();
+      transaction(db, () => {
+        db.exec(`PRAGMA user_version = ${Number(db.prepare("PRAGMA user_version").get()?.["user_version"] ?? 0)}`);
+      });
+    }
     const ms = clock() - start;
     stats.longestLogStartMs = Math.max(stats.longestLogStartMs, ms);
     return ms;
@@ -932,8 +961,13 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         const touched = new Set<string>();
         transaction(db, () => {
           const ids = contextIds(new Map());
+          const newest = new Map<string, bigint>();
+          const sawRecord = (service: string, timeNs: bigint): void => {
+            if (timeNs > (newest.get(service) ?? -1n)) newest.set(service, timeNs);
+          };
           for (const r of rows.spans ?? []) {
             const [resourceId, scopeId] = ids(r);
+            sawRecord(r.service, r.endNs);
             insertSpan.run(
               r.traceId,
               r.spanId,
@@ -956,6 +990,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
           for (const r of rows.logs ?? []) {
             const rule = r.eventName === null ? undefined : eventRuleOf(rules.events ?? [], r.eventName);
             const [resourceId, scopeId] = ids(r);
+            sawRecord(r.service, r.timeNs);
             if (rule === undefined) insertLog.run(r.timeNs, r.service, r.severity, r.body, r.traceId, r.spanId, r.attributes, r.eventName, resourceId, scopeId, logBytes(r));
             else {
               insertEvent.run(r.timeNs, r.service, r.severity, r.body, r.traceId, r.spanId, r.attributes, r.eventName, resourceId, scopeId, rule.pattern, logBytes(r));
@@ -964,6 +999,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
           }
           for (const r of rows.points ?? []) {
             const [resourceId, scopeId] = ids(r);
+            sawRecord(r.service, r.timeNs);
             insertPoint.run(r.timeNs, r.service, r.metric, r.attributes, r.value, r.histogram, r.unit ?? null, r.exemplars ?? null, resourceId, scopeId, pointBytes(r));
           }
           // The ids of the stacks of one insert stay in `stackIds`, so each stack costs one lookup for each insert
@@ -978,9 +1014,14 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
           };
           for (const r of rows.profiles ?? []) {
             const [resourceId, scopeId] = ids(r);
+            sawRecord(r.service, r.timeNs);
             const profile = insertProfile.run(r.profileId, r.service, r.timeNs, r.durationNs, r.sampleType, r.sampleUnit, r.period, resourceId, scopeId, profileBytes(r)).lastInsertRowid;
-            for (const sample of r.samples) insertSample.run(profile, stackId(sample.stack), sample.count, sample.total, sample.offsetsUs);
+            for (const sample of r.samples) insertSample.run(profile, stackId(sample.stack), sample.count, sample.total, sample.offsetsUs, sample.span?.traceId ?? null, sample.span?.spanId ?? null);
           }
+          // A sender with a clock that is ahead gives a time in the future. The time of the insert is then the time of
+          // the record. Else a service that stopped looks alive until that time.
+          const arrivedNs = BigInt(Date.now()) * 1_000_000n;
+          for (const [service, timeNs] of newest) setNewest.run(service, timeNs < arrivedNs ? timeNs : arrivedNs);
         });
         for (const signal of SIGNALS) if ((rows[signal]?.length ?? 0) > 0) cap(signalParts[signal], unbounded());
         if ((rows.profiles?.length ?? 0) > 0) cap(profilePart, unbounded());
@@ -1075,13 +1116,16 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     },
     async pruneStep(nowMs, limits, { maxHoldMs, signal } = {}) {
       const current = checkpointing.place === "worker" ? worker : undefined;
+      // The start of the thread is no part of the pause, and no part of the time of the write.
+      const starter = current === undefined ? undefined : (logStarter ??= startLogStarter(resolve(path)));
+      await starter?.ready.catch(() => undefined);
       // A worker that ended gives no pause. Then the commits do the checkpoints, and the prune goes on.
       await current?.pause().catch(() => undefined);
       let pruned: Pruned;
       let logStartMs = 0;
       try {
-        if (current !== undefined) {
-          logStartMs = startLog();
+        if (starter !== undefined) {
+          logStartMs = await startLog(starter);
           // The intake gets a turn between the sync of the log and the prune. The first wait ends in the check phase of this
           // turn of the event loop. The loop reads its sockets before the second one ends.
           await turn();
@@ -1133,10 +1177,11 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
       if (closed) return;
       closed = true;
       // The stop does not wait for a checkpoint in progress. SQLite keeps the file good when a checkpoint stops.
-      const stopping = worker?.stop().catch(() => undefined);
+      const stopping = [worker?.stop(), logStarter?.stop()];
       worker = undefined;
+      logStarter = undefined;
       db.close();
-      void Promise.resolve(stopping).then(markClosed);
+      void Promise.allSettled(stopping).then(markClosed);
     },
   };
   return store;

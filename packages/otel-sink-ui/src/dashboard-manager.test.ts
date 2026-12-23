@@ -231,6 +231,20 @@ describe("the list of the dashboards", () => {
   });
 });
 
+describe("the dashboard list panel of an open dashboard", () => {
+  it("shows the dashboards of the store and opens one of them", async () => {
+    const store = memoryStore();
+    const head = store.kept.get("runtime")?.versions;
+    head?.push({ version: 3, atMs: NOW, by: "ann", dashboard: { title: "Home", panels: [{ id: "boards", type: "dashlist", title: "All", gridPos: { x: 0, y: 0, w: 12, h: 8 }, options: { folder: "ops" } }] } });
+    render({ store, open: "runtime" });
+    const db = await until(() => $('[data-panel="boards"] [data-dashboard="db"] button'), "the dashboard of the sub-folder");
+    expect($('[data-panel="boards"] [data-dashboard="shop"]')).toBeNull();
+    await click(db);
+    await until(() => $('[data-panel="busy"]'), "the panels of the other dashboard");
+    expect($('[data-panel="boards"][data-state]')?.textContent).toContain("Checkout");
+  });
+});
+
 describe("the import and the export", () => {
   it("imports a Grafana file with its report, saves it with its library panel, and exports the same panels", async () => {
     const store = memoryStore();

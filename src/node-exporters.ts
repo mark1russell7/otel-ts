@@ -12,7 +12,7 @@
  * Each batch processor counts the records that it drops or fails to export, with the metrics of the SDK about itself
  * (`otel.sdk.processor.span.processed` and `otel.sdk.processor.log.processed`, each with `error.type`).
  */
-import { createNoopMeter, metrics, type Counter, type Meter, type MeterProvider } from "@opentelemetry/api";
+import { metrics } from "@opentelemetry/api";
 import {
   BatchLogRecordProcessor,
   ConsoleLogRecordExporter,
@@ -23,6 +23,7 @@ import {
 import { AggregationType, InstrumentType, type AggregationSelector } from "@opentelemetry/sdk-metrics";
 import { BatchSpanProcessor, ConsoleSpanExporter, SimpleSpanProcessor, type SpanExporter, type SpanProcessor } from "@opentelemetry/sdk-trace";
 import { createContextLogRecordProcessor, createContextSpanProcessor, defaultAggregation } from "./context-processors.js";
+import { lossMeters } from "./loss-meters.js";
 import { loadPeer, preloadPeer } from "./node-peer.js";
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -131,27 +132,8 @@ function otlpLogExporter(protocol: OtlpProtocol): LogRecordExporter {
   return new OTLPLogExporter();
 }
 
-/**
- * The meter provider of the batch processors, for the metrics of the SDK about itself. It passes only the counts of lost
- * records, thus the points of a counter with `error.type`. It finds the global meter provider at the first loss, because
- * a program makes the processors before it registers that provider. A program with no loss gets no metric from here: with
- * one, a program that only traces has an export of metrics at its stop, and waits for the retries of that export.
- */
-const LOSS_METERS: MeterProvider = {
-  getMeter: (scope, version, options) => {
-    const lossCounter = (name: string, counterOptions?: Parameters<Meter["createCounter"]>[1]): Counter => {
-      let counter: Counter | undefined;
-      return {
-        add: (count, attributes) => {
-          if (attributes?.["error.type"] === undefined) return;
-          (counter ??= metrics.getMeter(scope, version, options).createCounter(name, counterOptions)).add(count, attributes);
-        },
-      };
-    };
-    // The no-op meter is one shared object, so this object only inherits from it.
-    return Object.assign(Object.create(createNoopMeter()) as Meter, { createCounter: lossCounter });
-  },
-};
+/** The meter provider of the batch processors. It finds the global meter provider at the first loss. */
+const LOSS_METERS = lossMeters(() => metrics);
 
 /**
  * The span processors: the context processor (when `contextAttributes` is

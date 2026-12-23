@@ -6,13 +6,13 @@
 #
 # The gate: the median time of each query on the large store is at most 300 ms, and the two stores give the same answer.
 # The growth claim (the large store against the small store) has a margin from 5 runs: a query that reads each row of a
-# table takes approximately 9 times more in the large store. The job changes gives the match, and the job Measure Queries OK
-# gives the result.
+# table takes approximately 9 times more in the large store. On a pull request, the job
+# Measure Queries OK of gates.yml gives the result.
 name: Measure Queries
 
 on:
-  # Each pull request starts the workflow. The job changes skips the measure when no file of the gate changes.
-  pull_request:
+  # gates.yml calls this workflow on a pull request that changes an input of the measure.
+  workflow_call:
   # A person starts a run with more rounds: gh workflow run measure-queries.yml -f rounds=48
   workflow_dispatch:
     inputs:
@@ -24,38 +24,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: measure-queries-${{ github.ref }}
-  cancel-in-progress: true
+  group: measure-queries-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
     shell: bash
 
 jobs:
-  changes:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      pull-requests: read
-    outputs:
-      match: ${{ steps.changes.outputs.match }}
-    steps:
-      - id: changes
-        uses: mark1russell7/template/.github/actions/changes@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
-        with:
-          paths: |
-            packages/otel-sink/src/store.ts
-            packages/otel-sink/src/query.ts
-            packages/otel-sink/src/tables.ts
-            packages/otel-sink/package.json
-            packages/otel-sink/bench/queries*.ts
-            packages/otel-sink/bench/fixture.ts
-            pnpm-lock.yaml
-            .github/workflows/measure-queries.yml
-
   measure:
-    needs: changes
-    if: needs.changes.outputs.match == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -94,8 +71,7 @@ jobs:
           retention-days: 90
 
   verdict:
-    needs: [changes, measure]
-    if: needs.changes.outputs.match == 'true'
+    needs: measure
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -122,18 +98,3 @@ jobs:
         env:
           QUERIES_GROWTH_MARGIN: "1.0274"
         run: node bench/queries.ts verdict "$GITHUB_WORKSPACE/queries"
-
-  measure-ok:
-    name: Measure Queries OK
-    if: ${{ !cancelled() }}
-    needs: [changes, measure, verdict]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions: {}
-    steps:
-      - uses: mark1russell7/template/.github/actions/gate-summary@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
-        with:
-          needs: ${{ toJSON(needs) }}
-
-          # The kind of the gate for the readers of the gates: a limit of the time of a query of rigor-bench is a speed gate.
-          gate: speed

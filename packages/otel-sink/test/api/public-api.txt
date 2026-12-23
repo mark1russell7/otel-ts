@@ -19,6 +19,7 @@ ATTR_ANNOTATION_TAGS: dist/annotations.d.ts#ATTR_ANNOTATION_TAGS
 ATTR_ANNOTATION_TIME_END: dist/annotations.d.ts#ATTR_ANNOTATION_TIME_END
 Aggregation: dist/logql.d.ts#Aggregation
 AlertCounts: dist/alerting.d.ts#AlertCounts
+AlertDelivery: dist/alert-delivery.d.ts#AlertDelivery
 AlertEngine: dist/alerting.d.ts#AlertEngine
 AlertEngineOptions: dist/alerting.d.ts#AlertEngineOptions
 AlertNotification: dist/alerting.d.ts#AlertNotification
@@ -79,6 +80,7 @@ DeliveryContext: dist/alerting.d.ts#DeliveryContext
 ERROR_SEVERITY: dist/query.d.ts#ERROR_SEVERITY
 ErrorWindow: dist/query.d.ts#ErrorWindow
 EventRule: dist/retention.d.ts#EventRule
+EventView: dist/query.d.ts#EventView
 EventWindow: dist/query.d.ts#EventWindow
 ExemplarSeries: dist/promql.d.ts#ExemplarSeries
 ExemplarView: dist/query.d.ts#ExemplarView
@@ -107,9 +109,19 @@ HOLD_PAGES: dist/store.d.ts#HOLD_PAGES
 HistogramView: dist/query.d.ts#HistogramView
 Hold: dist/store.d.ts#Hold
 HoldEnd: dist/store.d.ts#HoldEnd
+INTAKE_OUTCOMES: dist/intake.d.ts#INTAKE_OUTCOMES
+INTAKE_SIGNALS: dist/intake.d.ts#INTAKE_SIGNALS
 Indicator: dist/slo.d.ts#Indicator
 InstanceState: dist/alerting.d.ts#InstanceState
 InstanceView: dist/alerting.d.ts#InstanceView
+Intake: dist/intake.d.ts#Intake
+IntakeCount: dist/intake.d.ts#IntakeCount
+IntakeCounts: dist/intake.d.ts#IntakeCounts
+IntakeOutcome: dist/intake.d.ts#IntakeOutcome
+IntakeSignal: dist/intake.d.ts#IntakeSignal
+JunctionEnd: dist/junctions.d.ts#JunctionEnd
+JunctionState: dist/junctions.d.ts#JunctionState
+JunctionView: dist/junctions.d.ts#JunctionView
 KeyCoverage: dist/coverage.d.ts#KeyCoverage
 type KeyValue: @mark1russell7/otel-ts/otlp#KeyValue (external)
 KindCount: dist/annotations.d.ts#KindCount
@@ -117,7 +129,7 @@ LINKS: dist/links.d.ts#LINKS
 LINK_ATTRIBUTES: dist/annotations.d.ts#LINK_ATTRIBUTES
 LINK_SIGNALS: dist/links.d.ts#LINK_SIGNALS
 LINK_WINDOW_MS: dist/links.d.ts#LINK_WINDOW_MS
-LabelMatcher: dist/alerting.d.ts#LabelMatcher
+type LabelMatcher: dist/matchers.d.ts#LabelMatcher
 Link: dist/links.d.ts#Link
 LinkKey: dist/links.d.ts#LinkKey
 LinkSignal: dist/links.d.ts#LinkSignal
@@ -159,6 +171,10 @@ MAX_RETIRE_REASON_LENGTH: dist/shape-retire.d.ts#MAX_RETIRE_REASON_LENGTH
 MAX_RETIRE_SERVICE_LENGTH: dist/shape-retire.d.ts#MAX_RETIRE_SERVICE_LENGTH
 MAX_SERIES: dist/alerting.d.ts#MAX_SERIES
 MAX_SERVICE_GRAPH_MS: dist/service-graph.d.ts#MAX_SERVICE_GRAPH_MS
+MAX_SILENCES: dist/silences.d.ts#MAX_SILENCES
+MAX_SILENCE_MATCHERS: dist/silences.d.ts#MAX_SILENCE_MATCHERS
+MAX_SILENCE_MS: dist/silences.d.ts#MAX_SILENCE_MS
+MAX_SILENCE_TEXT: dist/silences.d.ts#MAX_SILENCE_TEXT
 MAX_TAG: dist/annotations.d.ts#MAX_TAG
 MAX_TAGS: dist/annotations.d.ts#MAX_TAGS
 MAX_TEXT: dist/query.d.ts#MAX_TEXT
@@ -167,6 +183,8 @@ Measure: dist/slo.d.ts#Measure
 type MetricsExport: @mark1russell7/otel-ts/otlp#MetricsExport (external)
 NAME_SIGNALS: dist/query.d.ts#NAME_SIGNALS
 NOTE_KIND: dist/annotations.d.ts#NOTE_KIND
+NOTE_REFUSAL_ATTRIBUTE: dist/note-writers.d.ts#NOTE_REFUSAL_ATTRIBUTE
+NOTE_WRITE_ACTIONS: dist/note-writers.d.ts#NOTE_WRITE_ACTIONS
 NameSignal: dist/query.d.ts#NameSignal
 NameView: dist/query.d.ts#NameView
 NameWindow: dist/query.d.ts#NameWindow
@@ -175,6 +193,8 @@ type NoteAction: dist/api.d.ts#NoteAction
 NoteInput: dist/annotations.d.ts#NoteInput
 NotePatch: dist/annotations.d.ts#NotePatch
 type NoteWriter: dist/api.d.ts#NoteWriter
+NoteWriterEntry: dist/note-writers.d.ts#NoteWriterEntry
+NoteWritersConfig: dist/note-writers.d.ts#NoteWritersConfig
 NotesFullError: dist/annotations.d.ts#NotesFullError
 NotificationPolicy: dist/alerting.d.ts#NotificationPolicy
 Observation: dist/alerting.d.ts#Observation
@@ -220,6 +240,8 @@ ROW_OVERHEAD: dist/store.d.ts#ROW_OVERHEAD
 RangeFunction: dist/logql.d.ts#RangeFunction
 RecordOf: dist/links.d.ts#RecordOf
 Reducer: dist/alerting.d.ts#Reducer
+ReportedShare: dist/slo.d.ts#ReportedShare
+ReportedView: dist/slo.d.ts#ReportedView
 type ResourceRow: dist/otlp.d.ts#ResourceRow
 ResourceView: dist/query.d.ts#ResourceView
 RetentionRules: dist/retention.d.ts#RetentionRules
@@ -239,9 +261,19 @@ SHAPE_CHECK_WINDOW_MS: dist/shape-check.d.ts#SHAPE_CHECK_WINDOW_MS
 SHAPE_RECORD_KEEP: dist/shape-check.d.ts#SHAPE_RECORD_KEEP
 SHAPE_RECORD_RUNS: dist/shape-check.d.ts#SHAPE_RECORD_RUNS
 SIGNALS: dist/retention.d.ts#SIGNALS
+SILENCE_KEEP_MS: dist/silences.d.ts#SILENCE_KEEP_MS
+SILENCE_REFUSAL_ATTRIBUTE: dist/silence-writers.d.ts#SILENCE_REFUSAL_ATTRIBUTE
+SILENCE_ROUTES: dist/routes.d.ts#SILENCE_ROUTES
+SILENCE_WRITE_ACTIONS: dist/silence-writers.d.ts#SILENCE_WRITE_ACTIONS
 SINK_METRICS: dist/metrics.d.ts#SINK_METRICS
 SLOW_BURN: dist/slo.d.ts#SLOW_BURN
+SLO_MEASURES: dist/alerting.d.ts#SLO_MEASURES
+STITCH_MAX_DEPTH: dist/junctions.d.ts#STITCH_MAX_DEPTH
+STITCH_MAX_JUNCTIONS: dist/junctions.d.ts#STITCH_MAX_JUNCTIONS
+STITCH_MAX_SPANS: dist/junctions.d.ts#STITCH_MAX_SPANS
+STITCH_MAX_TRACES: dist/junctions.d.ts#STITCH_MAX_TRACES
 SampleRow: dist/profile-otlp.d.ts#SampleRow
+SampleSpan: dist/profile-otlp.d.ts#SampleSpan
 SampleView: dist/logql.d.ts#SampleView
 type ScopeRow: dist/otlp.d.ts#ScopeRow
 ScopeView: dist/query.d.ts#ScopeView
@@ -263,10 +295,18 @@ Signal: dist/retention.d.ts#Signal
 SignalPrune: dist/store.d.ts#SignalPrune
 SignalRule: dist/retention.d.ts#SignalRule
 SignalSize: dist/store.d.ts#SignalSize
-Silence: dist/alerting.d.ts#Silence
+Silence: dist/silences.d.ts#Silence
+type SilenceAction: dist/api.d.ts#SilenceAction
+SilenceInput: dist/silences.d.ts#SilenceInput
+SilenceView: dist/alerting.d.ts#SilenceView
+type SilenceWriter: dist/api.d.ts#SilenceWriter
+SilenceWriterEntry: dist/silence-writers.d.ts#SilenceWriterEntry
+SilenceWritersConfig: dist/silence-writers.d.ts#SilenceWritersConfig
+SilencesFullError: dist/silences.d.ts#SilencesFullError
 type SinkIdentity: dist/api.d.ts#SinkIdentity
 SinkMetrics: dist/metrics.d.ts#SinkMetrics
 Slo: dist/slo.d.ts#Slo
+SloMeasure: dist/alerting.d.ts#SloMeasure
 SpanEventView: dist/query.d.ts#SpanEventView
 SpanIndicator: dist/slo.d.ts#SpanIndicator
 type SpanLinkRow: dist/otlp.d.ts#SpanLinkRow
@@ -276,8 +316,12 @@ SpanView: dist/query.d.ts#SpanView
 SqlPart: dist/logql.d.ts#SqlPart
 SqlValue: dist/logql.d.ts#SqlValue
 StackRow: dist/profile-otlp.d.ts#StackRow
+StitchWindow: dist/junctions.d.ts#StitchWindow
+StitchedAnswer: dist/junctions.d.ts#StitchedAnswer
+StitchedTrace: dist/junctions.d.ts#StitchedTrace
 Store: dist/store.d.ts#Store
 StoreOptions: dist/store.d.ts#StoreOptions
+StoredSilence: dist/silences.d.ts#StoredSilence
 TIME_COLUMN: dist/store.d.ts#TIME_COLUMN
 TRACEQL_KINDS: dist/traceql.d.ts#TRACEQL_KINDS
 TRACEQL_MAX_HIDDEN: dist/traceql.d.ts#TRACEQL_MAX_HIDDEN
@@ -293,6 +337,8 @@ TRACE_SHAPE_FLOOR_MEASURES: dist/shape-floor.d.ts#TRACE_SHAPE_FLOOR_MEASURES
 TRACE_SHAPE_MEASURES: dist/shape.d.ts#TRACE_SHAPE_MEASURES
 ThresholdCrossing: dist/slo-crossing.d.ts#ThresholdCrossing
 TickResult: dist/alerting.d.ts#TickResult
+type TokenWriterEntry: dist/token-writers.d.ts#TokenWriterEntry
+type TokenWritersConfig: dist/token-writers.d.ts#TokenWritersConfig
 TraceDetail: dist/query.d.ts#TraceDetail
 TracePage: dist/pages.d.ts#TracePage
 TracePageWindow: dist/pages.d.ts#TracePageWindow
@@ -332,6 +378,8 @@ WRITE_ROUTES: dist/routes.d.ts#WRITE_ROUTES
 Window: dist/query.d.ts#Window
 WindowBurn: dist/slo-crossing.d.ts#WindowBurn
 addNote: dist/annotations.d.ts#addNote
+addSilence: dist/silences.d.ts#addSilence
+alertDeliveryOf: dist/alert-delivery.d.ts#alertDeliveryOf
 alertEngine: dist/alerting.d.ts#alertEngine
 alertingOf: dist/alerting.d.ts#alertingOf
 alertingProblems: dist/alerting.d.ts#alertingProblems
@@ -357,11 +405,13 @@ coverageGateOf: dist/coverage-floor.d.ts#coverageGateOf
 coverageGateProblems: dist/coverage-floor.d.ts#coverageGateProblems
 coverageWindowOf: dist/api.d.ts#coverageWindowOf
 coverageWindowProblems: dist/coverage.d.ts#coverageWindowProblems
+createIntake: dist/intake.d.ts#createIntake
 crossingKey: dist/slo-crossing.d.ts#crossingKey
 declare: dist/index.d.ts#declare
 defaultAlertError: dist/index.d.ts#defaultAlertError
 deleteNote: dist/annotations.d.ts#deleteNote
 downTime: dist/slo.d.ts#downTime
+endSilence: dist/silences.d.ts#endSilence
 enduserProblems: dist/query.d.ts#enduserProblems
 errorWindowOf: dist/api.d.ts#errorWindowOf
 errorWindowProblems: dist/query.d.ts#errorWindowProblems
@@ -386,6 +436,7 @@ instanceIdOf: dist/alerting.d.ts#instanceIdOf
 instanceLabels: dist/alerting.d.ts#instanceLabels
 isFiring: dist/alerting.d.ts#isFiring
 isOwnEndpoint: dist/index.d.ts#isOwnEndpoint
+junctionQuery: dist/junctions.d.ts#junctionQuery
 labelNameOf: dist/logql.d.ts#labelNameOf
 labelPaths: dist/logql.d.ts#labelPaths
 labelsQuery: dist/query.d.ts#labelsQuery
@@ -404,7 +455,7 @@ logqlWindowOf: dist/api.d.ts#logqlWindowOf
 logqlWindowProblems: dist/logql.d.ts#logqlWindowProblems
 logs: dist/query.d.ts#logs
 logsSql: dist/logql.d.ts#logsSql
-matchesAll: dist/alerting.d.ts#matchesAll
+matchesAll: dist/matchers.d.ts#matchesAll
 measureStates: dist/slo.d.ts#measureStates
 measured: dist/served.d.ts#measured
 nameWindowOf: dist/api.d.ts#nameWindowOf
@@ -413,6 +464,8 @@ names: dist/query.d.ts#names
 namesQuery: dist/query.d.ts#namesQuery
 newestTraceIds: dist/query.d.ts#newestTraceIds
 nextState: dist/alerting.d.ts#nextState
+noteWritersOf: dist/note-writers.d.ts#noteWritersOf
+noteWritersProblems: dist/note-writers.d.ts#noteWritersProblems
 openStore: dist/store.d.ts#openStore
 pointRows: dist/otlp.d.ts#pointRows
 pointWindowOf: dist/api.d.ts#pointWindowOf
@@ -427,6 +480,7 @@ promqlSql: dist/promql.d.ts#promqlSql
 promqlWindowOf: dist/api.d.ts#promqlWindowOf
 promqlWindowProblems: dist/promql.d.ts#promqlWindowProblems
 readNote: dist/annotations.d.ts#readNote
+readSilence: dist/silences.d.ts#readSilence
 receiver: dist/api.d.ts#receiver
 reduce: dist/alerting.d.ts#reduce
 retentionOf: dist/retention.d.ts#retentionOf
@@ -448,13 +502,23 @@ shapeRecord: dist/shape-check.d.ts#shapeRecord
 shapeRetirementProblems: dist/shape-retire.d.ts#shapeRetirementProblems
 shapeRetirements: dist/shape-retire.d.ts#shapeRetirements
 shapeRuns: dist/shape-check.d.ts#shapeRuns
-silencesOf: dist/alerting.d.ts#silencesOf
+silenceApi: dist/api.d.ts#silenceApi
+silenceRouteOf: dist/api.d.ts#silenceRouteOf
+silenceWritersOf: dist/silence-writers.d.ts#silenceWritersOf
+silenceWritersProblems: dist/silence-writers.d.ts#silenceWritersProblems
+silencesOf: dist/silences.d.ts#silencesOf
 sinkMetrics: dist/metrics.d.ts#sinkMetrics
 sloCrossings: dist/slo-crossing.d.ts#sloCrossings
 sloOf: dist/slo.d.ts#sloOf
 sloProblems: dist/slo.d.ts#sloProblems
 slowest: dist/query.d.ts#slowest
 spanRows: dist/otlp.d.ts#spanRows
+stitchWindowOf: dist/api.d.ts#stitchWindowOf
+stitchWindowProblems: dist/junctions.d.ts#stitchWindowProblems
+stitchedTrace: dist/junctions.d.ts#stitchedTrace
+storedSilences: dist/silences.d.ts#storedSilences
+tokenNoteWriter: dist/note-writers.d.ts#tokenNoteWriter
+tokenSilenceWriter: dist/silence-writers.d.ts#tokenSilenceWriter
 trace: dist/query.d.ts#trace
 traceFilter: dist/query.d.ts#traceFilter
 tracePage: dist/pages.d.ts#tracePage
@@ -487,6 +551,12 @@ windowProblems: dist/query.d.ts#windowProblems
 otel-sink: ./dist/main.js
 
 ## Declarations
+
+### dist/alert-delivery.d.ts#AlertDelivery
+export type AlertDelivery = NonNullable<AlertEngineOptions["onNotification"]>;
+
+### dist/alert-delivery.d.ts#alertDeliveryOf
+export declare const alertDeliveryOf: (specifier: string) => AlertDelivery;
 
 ### dist/alerting.d.ts#ALERT_ATTRIBUTES
 export declare const ALERT_ATTRIBUTES: {
@@ -553,6 +623,7 @@ export interface AlertEngineOptions {
     readonly tickBudgetMs?: number | undefined;
     readonly deliveryTimeoutMs?: number | undefined;
     readonly elapsed?: (() => number) | undefined;
+    readonly slos?: readonly Slo[] | undefined;
 }
 
 ### dist/alerting.d.ts#AlertNotification
@@ -571,7 +642,7 @@ export interface AlertNotification {
 
 ### dist/alerting.d.ts#AlertQuery
 export interface AlertQuery {
-    readonly language: "promql" | "logql";
+    readonly language: "promql" | "logql" | "slo";
     readonly text: string;
     readonly rangeMs?: number | undefined;
     readonly stepMs?: number | undefined;
@@ -623,9 +694,7 @@ export interface AlertingConfig {
 ### dist/alerting.d.ts#AlertsView
 export interface AlertsView {
     readonly rules: readonly RuleView[];
-    readonly silences: readonly (Silence & {
-        readonly active: boolean;
-    })[];
+    readonly silences: readonly SilenceView[];
     readonly contactPoints: readonly ContactPoint[];
     readonly policy: NotificationPolicy | null;
 }
@@ -678,6 +747,7 @@ export declare const DEFAULT_TICK_BUDGET_MS = 30000;
 ### dist/alerting.d.ts#DeliveryContext
 export interface DeliveryContext {
     readonly signal: AbortSignal;
+    readonly contactPoint: ContactPoint;
 }
 
 ### dist/alerting.d.ts#InstanceState
@@ -697,13 +767,6 @@ export interface InstanceView extends InstanceState {
     };
     readonly silencedBy: readonly string[];
     readonly contactPoints: readonly string[];
-}
-
-### dist/alerting.d.ts#LabelMatcher
-export interface LabelMatcher {
-    readonly label: string;
-    readonly op: "=" | "!=" | "=~" | "!~";
-    readonly value: string;
 }
 
 ### dist/alerting.d.ts#MAX_ALERT_RANGE_MS
@@ -760,14 +823,18 @@ export interface RuleView {
     readonly instances: readonly InstanceView[];
 }
 
-### dist/alerting.d.ts#Silence
-export interface Silence {
-    readonly id: string;
-    readonly matchers: readonly LabelMatcher[];
-    readonly startsMs: number;
-    readonly endsMs: number;
-    readonly comment?: string | undefined;
+### dist/alerting.d.ts#SLO_MEASURES
+export declare const SLO_MEASURES: readonly ["burn.fast", "burn.slow", "spent", "difference"];
+
+### dist/alerting.d.ts#SilenceView
+export interface SilenceView extends Silence {
+    readonly active: boolean;
+    readonly createdBy?: string | undefined;
+    readonly createdMs?: number | undefined;
 }
+
+### dist/alerting.d.ts#SloMeasure
+export type SloMeasure = (typeof SLO_MEASURES)[number];
 
 ### dist/alerting.d.ts#TickResult
 export interface TickResult {
@@ -783,7 +850,7 @@ export declare const alertEngine: (config: AlertingConfig, store: () => AlertSto
 export declare const alertingOf: (json: string) => AlertingConfig;
 
 ### dist/alerting.d.ts#alertingProblems
-export declare const alertingProblems: (config: AlertingConfig) => string[];
+export declare const alertingProblems: (config: AlertingConfig, slos?: readonly Slo[]) => string[];
 
 ### dist/alerting.d.ts#breaches
 export declare const breaches: (value: number, condition: AlertRule["condition"]) => boolean;
@@ -801,11 +868,6 @@ export declare const instanceLabels: (rule: AlertRule, series: {
 ### dist/alerting.d.ts#isFiring
 export declare const isFiring: (state: AlertState) => boolean;
 
-### dist/alerting.d.ts#matchesAll
-export declare const matchesAll: (labels: {
-    readonly [name: string]: string;
-}, matchers: readonly LabelMatcher[] | undefined) => boolean;
-
 ### dist/alerting.d.ts#nextState
 export declare const nextState: (rule: AlertRule, previous: InstanceState | undefined, observation: Observation, nowMs: number) => InstanceState;
 
@@ -818,12 +880,7 @@ export declare const routesOf: (labels: {
 }, policy: NotificationPolicy | undefined) => RouteTarget[];
 
 ### dist/alerting.d.ts#ruleSeries
-export declare const ruleSeries: (db: DatabaseSync, rule: AlertRule, nowMs: number) => readonly SeriesView[];
-
-### dist/alerting.d.ts#silencesOf
-export declare const silencesOf: (labels: {
-    readonly [name: string]: string;
-}, silences: readonly Silence[] | undefined, nowMs: number) => string[];
+export declare const ruleSeries: (db: DatabaseSync, rule: AlertRule, nowMs: number, slos?: readonly Slo[]) => readonly SeriesView[];
 
 ### dist/annotations.d.ts#ALERT_EVENT_NAMES
 export declare const ALERT_EVENT_NAMES: readonly string[];
@@ -1007,6 +1064,7 @@ export interface ApiOptions {
     readonly coverage?: (() => CoverageGate) | undefined;
     readonly identity?: SinkIdentity | undefined;
     readonly noteWriter?: NoteWriter | undefined;
+    readonly silenceWriter?: SilenceWriter | undefined;
     readonly trustBaggage?: TrustBaggage | undefined;
 }
 
@@ -1021,6 +1079,12 @@ export type NoteWriter = (req: IncomingMessage, action: NoteAction) => Principal
 
 ### dist/api.d.ts#RECEIVER_ROUTES
 export declare const RECEIVER_ROUTES: readonly ["POST /v1/traces", "POST /v1/logs", "POST /v1/metrics", "POST /v1development/profiles"];
+
+### dist/api.d.ts#SilenceAction
+export type SilenceAction = "add" | "end";
+
+### dist/api.d.ts#SilenceWriter
+export type SilenceWriter = (req: IncomingMessage, action: SilenceAction) => Principal | null | Promise<Principal | null>;
 
 ### dist/api.d.ts#SinkIdentity
 export interface SinkIdentity {
@@ -1075,7 +1139,19 @@ export declare const pointWindowOf: (url: string | undefined, nowMs: number) => 
 export declare const promqlWindowOf: (url: string | undefined, nowMs: number) => PromqlWindow;
 
 ### dist/api.d.ts#receiver
-export declare const receiver: (store: () => Store, onStored?: (rows: Rows) => void) => RequestHandler;
+export declare const receiver: (store: () => Store, onStored?: (rows: Rows) => void, intake?: Intake) => RequestHandler;
+
+### dist/api.d.ts#silenceApi
+export declare const silenceApi: (store: () => Store, now: () => number, alerts?: AlertEngine, writer?: SilenceWriter, trust?: TrustBaggage) => RequestHandler;
+
+### dist/api.d.ts#silenceRouteOf
+export declare const silenceRouteOf: (method: string, path: string) => {
+    readonly route: (typeof SILENCE_ROUTES)[number];
+    readonly id: string;
+} | null;
+
+### dist/api.d.ts#stitchWindowOf
+export declare const stitchWindowOf: (url: string | undefined) => StitchWindow;
 
 ### dist/api.d.ts#traceWindowOf
 export declare const traceWindowOf: (url: string | undefined, nowMs: number) => TraceWindow;
@@ -1287,6 +1363,7 @@ export interface Options {
     readonly discovery?: DependencyHandle | undefined;
     readonly identity?: SinkIdentity | undefined;
     readonly noteWriter?: NoteWriter | undefined;
+    readonly silenceWriter?: SilenceWriter | undefined;
     readonly trustBaggage?: TrustBaggage | undefined;
 }
 
@@ -1307,6 +1384,102 @@ export declare const defaultAlertError: (error: unknown, failures: number) => vo
 
 ### dist/index.d.ts#isOwnEndpoint
 export declare const isOwnEndpoint: (endpoint: string | undefined, port: number) => boolean;
+
+### dist/intake.d.ts#INTAKE_OUTCOMES
+export declare const INTAKE_OUTCOMES: readonly ["stored", "refused", "failed"];
+
+### dist/intake.d.ts#INTAKE_SIGNALS
+export declare const INTAKE_SIGNALS: readonly ["spans", "logs", "points", "profiles"];
+
+### dist/intake.d.ts#Intake
+export interface Intake {
+    stored(signal: IntakeSignal, bytes: number): void;
+    lost(signal: IntakeSignal, outcome: Exclude<IntakeOutcome, "stored">): void;
+    counts(): IntakeCounts;
+}
+
+### dist/intake.d.ts#IntakeCount
+export type IntakeCount = {
+    readonly [outcome in IntakeOutcome]: number;
+} & {
+    readonly bytes: number;
+};
+
+### dist/intake.d.ts#IntakeCounts
+export type IntakeCounts = {
+    readonly [signal in IntakeSignal]: IntakeCount;
+};
+
+### dist/intake.d.ts#IntakeOutcome
+export type IntakeOutcome = (typeof INTAKE_OUTCOMES)[number];
+
+### dist/intake.d.ts#IntakeSignal
+export type IntakeSignal = (typeof INTAKE_SIGNALS)[number];
+
+### dist/intake.d.ts#createIntake
+export declare const createIntake: () => Intake;
+
+### dist/junctions.d.ts#JunctionEnd
+export interface JunctionEnd {
+    readonly traceId: string;
+    readonly spanId: string;
+}
+
+### dist/junctions.d.ts#JunctionState
+export type JunctionState = "open" | "repeat" | "closed" | "missing" | "cut";
+
+### dist/junctions.d.ts#JunctionView
+export interface JunctionView {
+    readonly from: JunctionEnd;
+    readonly to: JunctionEnd;
+    readonly shape: "junction" | "link";
+    readonly sides: "forward" | "back" | "both";
+    readonly state: JunctionState;
+}
+
+### dist/junctions.d.ts#STITCH_MAX_DEPTH
+export declare const STITCH_MAX_DEPTH = 8;
+
+### dist/junctions.d.ts#STITCH_MAX_JUNCTIONS
+export declare const STITCH_MAX_JUNCTIONS = 500;
+
+### dist/junctions.d.ts#STITCH_MAX_SPANS
+export declare const STITCH_MAX_SPANS = 5000;
+
+### dist/junctions.d.ts#STITCH_MAX_TRACES
+export declare const STITCH_MAX_TRACES = 50;
+
+### dist/junctions.d.ts#StitchWindow
+export interface StitchWindow {
+    readonly traceId: string;
+    readonly hidden?: readonly string[] | undefined;
+}
+
+### dist/junctions.d.ts#StitchedAnswer
+export interface StitchedAnswer {
+    readonly traces: readonly StitchedTrace[];
+    readonly junctions: readonly JunctionView[];
+    readonly callers: readonly JunctionView[];
+    readonly truncated: boolean;
+}
+
+### dist/junctions.d.ts#StitchedTrace
+export interface StitchedTrace {
+    readonly traceId: string;
+    readonly depth: number;
+    readonly spans: readonly SpanView[];
+    readonly logs: readonly LogView[];
+    readonly truncated: boolean;
+}
+
+### dist/junctions.d.ts#junctionQuery
+export declare const junctionQuery: (traceIds: readonly string[], direction: "callees" | "callers", limit: number) => SqlPart;
+
+### dist/junctions.d.ts#stitchWindowProblems
+export declare const stitchWindowProblems: (window: StitchWindow) => string[];
+
+### dist/junctions.d.ts#stitchedTrace
+export declare const stitchedTrace: (db: DatabaseSync, window: StitchWindow) => StitchedAnswer;
 
 ### dist/links.d.ts#LINKS
 export declare const LINKS: readonly Link[];
@@ -1469,9 +1642,23 @@ export declare const logsSql: (plan: LogqlPlan, window: Window) => SqlPart;
 ### dist/logql.d.ts#seriesSql
 export declare const seriesSql: (plan: LogqlPlan, window: Window, nowMs: number, stepMs: number) => SqlPart;
 
+### dist/matchers.d.ts#LabelMatcher
+export interface LabelMatcher {
+    readonly label: string;
+    readonly op: "=" | "!=" | "=~" | "!~";
+    readonly value: string;
+}
+
+### dist/matchers.d.ts#matchesAll
+export declare const matchesAll: (labels: {
+    readonly [name: string]: string;
+}, matchers: readonly LabelMatcher[] | undefined) => boolean;
+
 ### dist/metrics.d.ts#SINK_METRICS
 export declare const SINK_METRICS: {
     readonly rows: "otel_sink.store.rows";
+    readonly intakeExports: "otel_sink.intake.exports";
+    readonly intakeBodySize: "otel_sink.intake.body.size";
     readonly bytes: "otel_sink.store.bytes";
     readonly fileSize: "otel_sink.store.file.size";
     readonly deleted: "otel_sink.store.deleted";
@@ -1507,7 +1694,28 @@ export interface SinkMetrics {
 }
 
 ### dist/metrics.d.ts#sinkMetrics
-export declare function sinkMetrics(store: () => Store, now?: () => number, alerts?: () => AlertCounts, coverage?: () => CoverageCheck | null, lags?: () => readonly ExportLagReading[]): SinkMetrics;
+export declare function sinkMetrics(store: () => Store, now?: () => number, alerts?: () => AlertCounts, coverage?: () => CoverageCheck | null, lags?: () => readonly ExportLagReading[], intake?: () => IntakeCounts): SinkMetrics;
+
+### dist/note-writers.d.ts#NOTE_REFUSAL_ATTRIBUTE
+export declare const NOTE_REFUSAL_ATTRIBUTE = "otel_sink.annotation.refusal";
+
+### dist/note-writers.d.ts#NOTE_WRITE_ACTIONS
+export declare const NOTE_WRITE_ACTIONS: readonly NoteAction[];
+
+### dist/note-writers.d.ts#NoteWriterEntry
+export type NoteWriterEntry = TokenWriterEntry<NoteAction>;
+
+### dist/note-writers.d.ts#NoteWritersConfig
+export type NoteWritersConfig = TokenWritersConfig<NoteAction>;
+
+### dist/note-writers.d.ts#noteWritersOf
+export declare const noteWritersOf: (json: string) => NoteWritersConfig;
+
+### dist/note-writers.d.ts#noteWritersProblems
+export declare const noteWritersProblems: (config: unknown) => string[];
+
+### dist/note-writers.d.ts#tokenNoteWriter
+export declare const tokenNoteWriter: (config: NoteWritersConfig) => NoteWriter;
 
 ### dist/otlp.d.ts#LogRow
 export interface LogRow extends RowContext {
@@ -1677,9 +1885,16 @@ export interface ProfileRow extends RowContext {
 ### dist/profile-otlp.d.ts#SampleRow
 export interface SampleRow {
     readonly stack: StackRow;
+    readonly span?: SampleSpan;
     readonly count: number;
     readonly total: number;
     readonly offsetsUs: string | null;
+}
+
+### dist/profile-otlp.d.ts#SampleSpan
+export interface SampleSpan {
+    readonly traceId: string;
+    readonly spanId: string;
 }
 
 ### dist/profile-otlp.d.ts#StackRow
@@ -1715,6 +1930,7 @@ export interface FlameNode {
 ### dist/profiles.d.ts#FlameSpan
 export interface FlameSpan extends SpanView {
     readonly overlapMs: number;
+    readonly total: number | null;
 }
 
 ### dist/profiles.d.ts#FlameSpansView
@@ -1723,6 +1939,8 @@ export interface FlameSpansView {
     readonly file: string | null;
     readonly profiles: number;
     readonly read: number;
+    readonly precision: "exact" | "window";
+    readonly linked: number;
     readonly windowMs: number;
     readonly spans: readonly FlameSpan[];
 }
@@ -1745,6 +1963,8 @@ export interface FlameView {
 export interface FlameWindow extends Window {
     readonly type?: string | undefined;
     readonly unit?: string | undefined;
+    readonly trace?: string | undefined;
+    readonly span?: string | undefined;
 }
 
 ### dist/profiles.d.ts#MAX_FLAME_PROFILES
@@ -1847,10 +2067,16 @@ export interface ErrorWindow extends Window {
     readonly enduser?: string | undefined;
 }
 
+### dist/query.d.ts#EventView
+export interface EventView extends LogView {
+    readonly rank?: number | undefined;
+}
+
 ### dist/query.d.ts#EventWindow
 export interface EventWindow extends Window {
     readonly name: string;
     readonly distinct?: string | undefined;
+    readonly order?: string | undefined;
 }
 
 ### dist/query.d.ts#ExemplarView
@@ -1975,6 +2201,7 @@ export interface ServiceView {
     readonly errorRate: number;
     readonly slowestMs: number;
     readonly lastMs: number;
+    readonly newestMs: number;
 }
 
 ### dist/query.d.ts#SpanEventView
@@ -2071,7 +2298,7 @@ export declare const errors: (db: DatabaseSync, window: ErrorWindow) => {
 export declare const eventWindowProblems: (window: EventWindow) => string[];
 
 ### dist/query.d.ts#events
-export declare const events: (db: DatabaseSync, window: EventWindow) => LogView[];
+export declare const events: (db: DatabaseSync, window: EventWindow) => EventView[];
 
 ### dist/query.d.ts#labelsQuery
 export declare const labelsQuery: (window: NameWindow) => SqlPart;
@@ -2180,7 +2407,10 @@ export declare const ANNOTATION_ROUTES: readonly ["GET /api/annotations", "POST 
 export declare const GRAFANA_ROUTES: readonly ["GET /loki/api/v1/query_range", "GET /loki/api/v1/query", "GET /loki/api/v1/labels", "GET /loki/api/v1/label/{name}/values", "GET /api/v1/query", "POST /api/v1/query", "GET /api/v1/query_range", "POST /api/v1/query_range", "GET /api/v1/labels", "POST /api/v1/labels", "GET /api/v1/label/{name}/values", "GET /api/v1/series", "POST /api/v1/series", "GET /api/v1/metadata", "GET /api/v1/query_exemplars", "POST /api/v1/query_exemplars", "GET /api/v1/status/buildinfo", "GET /api/echo", "GET /api/status/buildinfo", "GET /api/traces/{id}", "GET /api/v2/traces/{id}", "GET /api/search", "GET /api/search/tags", "GET /api/v2/search/tags", "GET /api/search/tag/{name}/values", "GET /api/v2/search/tag/{name}/values"];
 
 ### dist/routes.d.ts#QUERY_ROUTES
-export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/alerts", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/logs/page", "GET /api/traces/page", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/exemplars", "GET /api/traceql", "GET /api/coverage", "GET /api/coverage/floors", "GET /api/cardinality", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/service-graph", "GET /api/trace-shape/retired", "GET /api/profiles", "GET /api/flame", "GET /api/flame/spans", "GET /api/health", "GET /api/chart-events"];
+export declare const QUERY_ROUTES: readonly ["GET /api/slowest", "GET /api/errors", "GET /api/services", "GET /api/trace", "GET /api/trace/stitched", "GET /api/events", "GET /api/points", "GET /api/stats", "GET /api/metrics", "GET /api/slo", "GET /api/alerts", "GET /api/logs", "GET /api/links", "GET /api/traces", "GET /api/logs/page", "GET /api/traces/page", "GET /api/names", "GET /api/logql", "GET /api/promql", "GET /api/exemplars", "GET /api/traceql", "GET /api/coverage", "GET /api/coverage/floors", "GET /api/cardinality", "GET /api/trace-shape", "GET /api/trace-shape/ratchet", "GET /api/service-graph", "GET /api/trace-shape/retired", "GET /api/profiles", "GET /api/flame", "GET /api/flame/spans", "GET /api/health", "GET /api/chart-events"];
+
+### dist/routes.d.ts#SILENCE_ROUTES
+export declare const SILENCE_ROUTES: readonly ["POST /api/alerts/silences", "DELETE /api/alerts/silences/{id}"];
 
 ### dist/routes.d.ts#WRITE_ROUTES
 export declare const WRITE_ROUTES: readonly ["POST /api/trace-shape/retired"];
@@ -2480,6 +2710,86 @@ export declare const traceShape: (db: DatabaseSync, window: Window, options?: Tr
 ### dist/shape.d.ts#traceShapeReadings
 export declare const traceShapeReadings: (shape: TraceShape, measures?: readonly TraceShapeMeasure[]) => TraceShapeReading[];
 
+### dist/silence-writers.d.ts#SILENCE_REFUSAL_ATTRIBUTE
+export declare const SILENCE_REFUSAL_ATTRIBUTE = "otel_sink.silence.refusal";
+
+### dist/silence-writers.d.ts#SILENCE_WRITE_ACTIONS
+export declare const SILENCE_WRITE_ACTIONS: readonly SilenceAction[];
+
+### dist/silence-writers.d.ts#SilenceWriterEntry
+export type SilenceWriterEntry = TokenWriterEntry<SilenceAction>;
+
+### dist/silence-writers.d.ts#SilenceWritersConfig
+export type SilenceWritersConfig = TokenWritersConfig<SilenceAction>;
+
+### dist/silence-writers.d.ts#silenceWritersOf
+export declare const silenceWritersOf: (json: string) => SilenceWritersConfig;
+
+### dist/silence-writers.d.ts#silenceWritersProblems
+export declare const silenceWritersProblems: (config: unknown) => string[];
+
+### dist/silence-writers.d.ts#tokenSilenceWriter
+export declare const tokenSilenceWriter: (config: SilenceWritersConfig) => SilenceWriter;
+
+### dist/silences.d.ts#MAX_SILENCES
+export declare const MAX_SILENCES = 1000;
+
+### dist/silences.d.ts#MAX_SILENCE_MATCHERS
+export declare const MAX_SILENCE_MATCHERS = 32;
+
+### dist/silences.d.ts#MAX_SILENCE_MS
+export declare const MAX_SILENCE_MS: number;
+
+### dist/silences.d.ts#MAX_SILENCE_TEXT
+export declare const MAX_SILENCE_TEXT = 1000;
+
+### dist/silences.d.ts#SILENCE_KEEP_MS
+export declare const SILENCE_KEEP_MS: number;
+
+### dist/silences.d.ts#Silence
+export interface Silence {
+    readonly id: string;
+    readonly matchers: readonly LabelMatcher[];
+    readonly startsMs: number;
+    readonly endsMs: number;
+    readonly comment?: string | undefined;
+}
+
+### dist/silences.d.ts#SilenceInput
+export type SilenceInput = Omit<Silence, "id">;
+
+### dist/silences.d.ts#SilencesFullError
+export declare class SilencesFullError extends Error {
+    readonly name = "SilencesFullError";
+}
+
+### dist/silences.d.ts#StoredSilence
+export interface StoredSilence extends Silence {
+    readonly createdBy: string;
+    readonly createdMs: number;
+}
+
+### dist/silences.d.ts#addSilence
+export declare const addSilence: (db: DatabaseSync, input: SilenceInput, createdBy: string, nowMs: number) => StoredSilence;
+
+### dist/silences.d.ts#endSilence
+export declare const endSilence: (db: DatabaseSync, id: string, nowMs: number) => boolean;
+
+### dist/silences.d.ts#readSilence
+export declare const readSilence: (body: unknown, nowMs: number) => {
+    readonly silence: SilenceInput;
+} | {
+    readonly problems: string[];
+};
+
+### dist/silences.d.ts#silencesOf
+export declare const silencesOf: (labels: {
+    readonly [name: string]: string;
+}, silences: readonly Silence[] | undefined, nowMs: number) => string[];
+
+### dist/silences.d.ts#storedSilences
+export declare const storedSilences: (db: DatabaseSync, fromMs: number) => StoredSilence[];
+
 ### dist/slo-crossing.d.ts#BURN_RULES
 export declare const BURN_RULES: readonly BurnRule[];
 
@@ -2570,6 +2880,7 @@ export interface BudgetView {
     };
     readonly fastBurn: boolean;
     readonly slowBurn: boolean;
+    readonly reported?: ReportedView | null;
 }
 
 ### dist/slo.d.ts#FAST_BURN
@@ -2605,6 +2916,24 @@ export interface Measure {
     readonly total: number;
 }
 
+### dist/slo.d.ts#ReportedShare
+export interface ReportedShare {
+    readonly event: string;
+    readonly where: readonly {
+        readonly key: string;
+        readonly value: string;
+    }[];
+    readonly share: string;
+}
+
+### dist/slo.d.ts#ReportedView
+export interface ReportedView {
+    readonly timeMs: number;
+    readonly share: number;
+    readonly good: number | null;
+    readonly difference: number | null;
+}
+
 ### dist/slo.d.ts#SLOW_BURN
 export declare const SLOW_BURN = 6;
 
@@ -2615,6 +2944,7 @@ export interface Slo {
     readonly objective: number;
     readonly windowMs: number;
     readonly indicator: Indicator;
+    readonly reported?: ReportedShare | undefined;
 }
 
 ### dist/slo.d.ts#SpanIndicator
@@ -2822,6 +3152,18 @@ export declare const eventSizeKey: (pattern: string) => string;
 
 ### dist/store.d.ts#openStore
 export declare const openStore: (path: string, options?: StoreOptions) => Store;
+
+### dist/token-writers.d.ts#TokenWriterEntry
+export interface TokenWriterEntry<Action extends string> {
+    readonly id: string;
+    readonly tokenSha256: string;
+    readonly actions?: readonly Action[] | undefined;
+}
+
+### dist/token-writers.d.ts#TokenWritersConfig
+export interface TokenWritersConfig<Action extends string> {
+    readonly writers: readonly TokenWriterEntry<Action>[];
+}
 
 ### dist/traceql.d.ts#TRACEQL_KINDS
 export declare const TRACEQL_KINDS: readonly ["unspecified", "internal", "server", "client", "producer", "consumer"];

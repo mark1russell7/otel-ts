@@ -29,6 +29,26 @@ const byOrder = (dashboard: Dashboard): DashboardItem[] => {
   return dashboard.panels.map((item) => (isRow(item) ? { ...item, id: String(n++), panels: item.panels.map(panel) } : panel(item)));
 };
 
+describe("the list panels of Grafana", () => {
+  it("writes the options of the alert list and of the dashboard list with the names of Grafana", () => {
+    const { dashboard } = readDashboard({
+      panels: [
+        { id: 1, type: "alertlist", options: { limit: 5, show: "active", order: "newest", name: "queue" } },
+        { id: 2, type: "dashlist", options: { limit: 7, search: "node", starred: true, tags: ["db"], folder: "ops" } },
+      ],
+    });
+    const panels = toGrafana(dashboard)["panels"] as Record<string, unknown>[];
+    expect(panels[0]).toMatchObject({ type: "alertlist", options: { maxItems: 5, alertName: "queue", sortOrder: 5, stateFilter: { firing: true, error: true, noData: true, pending: true, normal: false } } });
+    expect(panels[1]).toMatchObject({ type: "dashlist", options: { maxItems: 7, query: "node", showStarred: true, showSearch: false, tags: ["db"], folderUID: "ops" } });
+    for (const panel of panels) expect(panel).not.toHaveProperty("targets");
+  });
+
+  it("reads the alert list of a Grafana file", () => {
+    const read = imported({ title: "T", panels: [{ id: 4, type: "alertlist", title: "A", gridPos: { x: 0, y: 0, w: 8, h: 8 }, options: { maxItems: 20, sortOrder: 1, stateFilter: { firing: true, pending: false, normal: false }, viewMode: "list" } }] });
+    expect(allPanels(read.dashboard)).toMatchObject([{ type: "alertlist", options: { limit: 20, order: "name", show: "firing" } }]);
+  });
+});
+
 describe("the export and the import of a dashboard", () => {
   it("gives the same dashboard: export, then import, of each dashboard", () => {
     fc.assert(
@@ -70,6 +90,34 @@ describe("the export and the import of a dashboard", () => {
     });
     const traces = panels.find((panel) => panel["type"] === "traces");
     expect(traces).toMatchObject({ targets: [{ queryType: "traceql", query: '{resource.service.name="${service}"}', limit: 10 }] });
+  });
+});
+
+describe("the kind of profile of a flame graph panel", () => {
+  const flame = (options: Record<string, unknown>): Dashboard => ({ title: "T", refreshMs: 0, variables: {}, panels: [{ id: "1", type: "flamegraph", title: "F", gridPos: { x: 0, y: 0, w: 12, h: 8 }, options }] });
+  const targetsOf = (model: Record<string, unknown>): Record<string, unknown>[] => (model["panels"] as { targets: Record<string, unknown>[] }[])[0]?.targets ?? [];
+
+  it("is the profile type of the query in Grafana, and comes back", () => {
+    for (const [profile, typeId] of [["cpu", "process_cpu:cpu:nanoseconds:cpu:nanoseconds"], ["alloc", "memory:alloc_space:bytes:space:bytes"], ["inuse", "memory:inuse_space:bytes:space:bytes"]] as const) {
+      const model = json(toGrafana(flame({ profile })));
+      expect(targetsOf(model)[0]).toMatchObject({ profileTypeId: typeId });
+      expect(allPanels(imported(model).dashboard)[0]?.options).toEqual({ profile });
+    }
+    expect(allPanels(imported(json(toGrafana(flame({})))).dashboard)[0]?.options).toEqual({});
+  });
+
+  it("follows the query that a person changed in Grafana, and tells a type that the panel does not have", () => {
+    const changed = (typeId: string): GrafanaImport => {
+      const model = json(toGrafana(flame({ profile: "alloc" })));
+      const target = targetsOf(model)[0];
+      if (target !== undefined) target["profileTypeId"] = typeId;
+      return imported(model);
+    };
+    expect(allPanels(changed("memory:inuse_space:bytes:space:bytes").dashboard)[0]?.options).toEqual({ profile: "inuse" });
+    expect(allPanels(changed("process_cpu:cpu:nanoseconds:cpu:nanoseconds").dashboard)[0]?.options).toEqual({ profile: "cpu" });
+    const unknown = changed("goroutine:goroutine:count:goroutine:count");
+    expect(unknown.report.join("\n")).toContain('has the profile type "goroutine:goroutine:count:goroutine:count". It shows the CPU profiles.');
+    expect(allPanels(unknown.dashboard)[0]?.options).toEqual({ profile: "cpu" });
   });
 });
 

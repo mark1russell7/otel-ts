@@ -221,6 +221,30 @@ groups:
         requirement_level:
           conditionally_required: When the signal is events.
 
+  - id: metric.otel_sink.intake.exports
+    type: metric
+    metric_name: otel_sink.intake.exports
+    stability: development
+    brief: The exports of the receiver after the start of the sink, by signal and by outcome.
+    instrument: counter
+    unit: "{request}"
+    attributes:
+      - ref: otel_sink.signal
+        requirement_level: required
+      - ref: otel_sink.intake.outcome
+        requirement_level: required
+
+  - id: metric.otel_sink.intake.body.size
+    type: metric
+    metric_name: otel_sink.intake.body.size
+    stability: development
+    brief: The bytes of the bodies of the stored exports after the start of the sink, as the sink received them.
+    instrument: counter
+    unit: By
+    attributes:
+      - ref: otel_sink.signal
+        requirement_level: required
+
   - id: metric.otel_sink.store.file.size
     type: metric
     metric_name: otel_sink.store.file.size
@@ -273,7 +297,7 @@ groups:
     type: metric
     metric_name: otel_sink.prune.log_start.longest
     stability: development
-    brief: The longest write that started the write-ahead log before a prune. The intake stops for the sync of its header.
+    brief: The longest write that started the write-ahead log before a prune. A thread of its own syncs its header, so the intake goes on.
     instrument: gauge
     unit: s
 

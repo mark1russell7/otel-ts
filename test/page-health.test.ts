@@ -238,6 +238,26 @@ describe("the records of the live mark", () => {
     expect(staleMarkRecord({ verdict: "hang", basis: "other-tab", probe: "lock", mark: liveMark("c"), age: 1 }, T0).event).toBe("otel_ts.page.hang");
     expect(revivedRecord(liveMark("a"), T0)).toMatchObject({ event: "otel_ts.page.crash.retracted", timeMs: T0, basis: "revived", loadId: "a" });
   });
+
+  it("have the ids of the last trace of the mark, and their log records have them too", () => {
+    const mark = { ...liveMark("a"), trace: { traceId: TRACE, spanId: SPAN } };
+    for (const verdict of ["crash", "discard", "hang"] as const) {
+      const log = toOtlpLogRecord(staleMarkRecord({ verdict, basis: "same-tab", probe: "lock", mark, age: 1 }, T0));
+      expect([log.eventName, log.traceId, log.spanId]).toEqual([`otel_ts.page.${verdict}`, TRACE, SPAN]);
+    }
+    expect(revivedRecord(mark, T0)).toMatchObject({ traceId: TRACE, spanId: SPAN });
+    expect(revivedRecord({ ...mark, trace: { traceId: TRACE } } as typeof mark, T0)).not.toHaveProperty("spanId");
+  });
+
+  it("have no id for a text of the storage that is not an id", () => {
+    for (const bad of [null, "text", {}, { traceId: 7 }, { traceId: "0".repeat(32) }, { traceId: TRACE.toUpperCase() }, { traceId: `${TRACE}0`, spanId: SPAN }]) {
+      // The mark comes from the storage, so its trace can break the type of the package.
+      const mark = { ...liveMark("a"), trace: bad } as ReturnType<typeof liveMark>;
+      const record = staleMarkRecord({ verdict: "crash", basis: "same-tab", probe: "lock", mark, age: 1 }, T0);
+      expect(record).not.toHaveProperty("traceId");
+      expect(record).not.toHaveProperty("spanId");
+    }
+  });
 });
 
 /** The time of `ms` in nanoseconds, as OTLP JSON gives it */

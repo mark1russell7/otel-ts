@@ -1,3 +1,4 @@
+import { ExportResultCode } from "@opentelemetry/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { context, propagation, trace } from "@opentelemetry/api";
 import { reportError } from "../src/error-record.js";
@@ -182,6 +183,51 @@ describe("the global logger provider", () => {
     });
     await otel.forceFlush();
     expect(exportedTo<ReadableLogRecord>("/v1/logs").map((record) => record.body)).toEqual(["again"]);
+  });
+});
+
+describe("the records that the batch processors lose", () => {
+  const SPANS = "otel.sdk.processor.span.processed";
+  const LOGS = "otel.sdk.processor.log.processed";
+  /** The queue of 2048 records of a batch processor, and the batch of 512 records of the export that runs */
+  const HELD = 2048 + 512;
+
+  /** Each point of the two counters in the latest metrics export: its error.type and its value */
+  function lost(): Record<string, unknown> {
+    const metrics = exportedTo<ResourceMetrics>("/v1/metrics").at(-1)?.scopeMetrics.flatMap((scope) => scope.metrics) ?? [];
+    return Object.fromEntries(
+      metrics
+        .filter((metric) => metric.descriptor.name === SPANS || metric.descriptor.name === LOGS)
+        .flatMap((metric) => metric.dataPoints.map((point) => [`${metric.descriptor.name} ${String(point.attributes["error.type"] ?? "ok")}`, point.value])),
+    );
+  }
+
+  it("count on the meter provider of init() when a queue is full", async () => {
+    // The loop is synchronous, so the first export does not end before it: the last 10 records do not fit
+    const instance = await run({}, (otel) => {
+      const tracer = trace.getTracer("test");
+      const logger = otel.getLogger("test");
+      for (let i = 0; i < HELD + 10; i++) {
+        tracer.startSpan("work").end();
+        logger.emit({ body: "work" });
+      }
+    });
+    await instance.forceFlush();
+
+    expect(lost()).toEqual({ [`${SPANS} queue_full`]: 10, [`${LOGS} queue_full`]: 10 });
+  });
+
+  it("count with the name of the error when an export fails, and a good export gives no point", async () => {
+    otel = init(QUIET);
+    const traces = FakeExporter.instances.find((exporter) => (exporter.options as { url: string }).url.endsWith("/v1/traces"))!;
+    traces.export = (_items, done) => done({ code: ExportResultCode.FAILED, error: new RangeError("refused") });
+    for (let i = 0; i < 3; i++) trace.getTracer("test").startSpan("work").end();
+    otel.getLogger("test").emit({ body: "work" });
+    // The first flush sends the records, and the second sends the metrics after the loss
+    await otel.forceFlush();
+    await otel.forceFlush();
+
+    expect(lost()).toEqual({ [`${SPANS} RangeError`]: 3 });
   });
 });
 

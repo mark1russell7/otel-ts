@@ -63,6 +63,15 @@ export const PROFILE_KINDS: readonly [ProfileKind, ...ProfileKind[]] = [
   { id: "inuse", label: "Heap in use", type: "inuse_space", unit: "bytes", description: "The bytes that each function allocated and that are alive at the end of the profile" },
 ];
 
+/** The id of a kind of profile. A link of the page and the option `profile` of a flame graph panel hold it. */
+export type ProfileKindId = ProfileKind["id"];
+
+/** The ids of the kinds of profiles, in the order of `PROFILE_KINDS` */
+export const PROFILE_KIND_IDS: readonly ProfileKindId[] = PROFILE_KINDS.map(({ id }) => id);
+
+/** This function gives the kind of profile of an id. An id that is not known, and no id, give the CPU. */
+export const profileKindOf = (id: unknown): ProfileKind => PROFILE_KINDS.find((kind) => kind.id === id) ?? PROFILE_KINDS[0];
+
 /** The deepest stack that the decoder reads. A deeper node is not read, so a bad answer cannot exhaust the stack. */
 export const MAX_FLAME_DEPTH = 1024;
 
@@ -163,17 +172,23 @@ export const frameHue = (name: string): number => {
 export interface FlameSpanRow extends SpanRow {
   /** The time that the span shares with the profiles of the function, in milliseconds */
   readonly overlapMs: number;
+  /** The sum of the values of the samples of the function that ran in the span. It is not present in a list by time window. */
+  readonly total?: number;
 }
 
-/** The spans of a function by time window. A sample has no span id, thus the list does not tell which span ran the function. */
+/** The spans of a function: by the span ids of its samples, or by time window. A list by time window does not tell which span ran the function. */
 export interface FlameSpans {
   /** The count of the profiles of the time range that have the function */
   readonly profiles: number;
   /** The count of the profiles that the list reads, the newest ones */
   readonly read: number;
-  /** The precision of the list: the length of the longest profile that it reads, in milliseconds */
+  /** `exact`: the samples of the function name their spans. `window`: the spans ran at the time of the profiles. A sink from before the span ids gives no value, and its list is a window. */
+  readonly precision?: "exact" | "window";
+  /** The part of the values of the function that has a span id, from 0 to 1 */
+  readonly linked?: number;
+  /** The precision of a list by time window: the length of the longest profile that it reads, in milliseconds */
   readonly windowMs: number;
-  /** The spans, the longest overlap first */
+  /** The spans, the largest total or the longest overlap first */
   readonly spans: readonly FlameSpanRow[];
 }
 
@@ -198,16 +213,19 @@ export const flameSpansParams = (node: Pick<FlameNode, "name" | "file">, range: 
 export const readFlameSpans = (answer: unknown): FlameSpans | undefined => {
   const spans = arrayOf(answer, "spans", (value): FlameSpanRow | undefined => {
     const span = readSpan(value);
-    return span === undefined ? undefined : { ...span, overlapMs: Math.max(0, numberOf(value, "overlapMs") ?? 0) };
+    const total = numberOf(value, "total");
+    return span === undefined ? undefined : { ...span, overlapMs: Math.max(0, numberOf(value, "overlapMs") ?? 0), ...(total === undefined ? {} : { total }) };
   });
   if (spans === undefined) return undefined;
   const profiles = numberOf(answer, "profiles") ?? 0;
-  return { profiles, read: numberOf(answer, "read") ?? profiles, windowMs: numberOf(answer, "windowMs") ?? 0, spans };
+  const exact = textOf(answer, "precision") === "exact";
+  return { profiles, read: numberOf(answer, "read") ?? profiles, precision: exact ? "exact" : "window", linked: exact ? (numberOf(answer, "linked") ?? 0) : 0, windowMs: numberOf(answer, "windowMs") ?? 0, spans };
 };
 
-/** This function gives the text of the precision of the list: a window of time, and not the exact spans of the function. */
-export const flameSpansText = (found: FlameSpans): string =>
-  [
-    `Precision: a window of ${durationText(found.windowMs)}, not the exact spans.`,
-    `A sample has no span id. Each span in the list ran during a profile with this function (${found.read < found.profiles ? `the newest ${found.read} of ${found.profiles}` : found.profiles} ${found.profiles === 1 ? "profile" : "profiles"}).`,
-  ].join(" ");
+/** This function gives the text of the precision of the list: the exact spans of the function, or a window of time. */
+export const flameSpansText = (found: FlameSpans): string => {
+  const read = `${found.read < found.profiles ? `the newest ${found.read} of ${found.profiles}` : found.profiles} ${found.profiles === 1 ? "profile" : "profiles"}`;
+  return found.precision === "exact"
+    ? `Precision: the exact spans, from the span ids of the samples (${read}). ${Math.round((found.linked ?? 0) * 100)} % of the values of this function have a span id.`
+    : `Precision: a window of ${durationText(found.windowMs)}, not the exact spans. The samples have no span id. Each span in the list ran during a profile with this function (${read}).`;
+};

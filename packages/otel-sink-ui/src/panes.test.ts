@@ -29,6 +29,13 @@ describe("the panes of the page", () => {
     expect(changePane(changed, 7, { tab: "logs" })).toBe(changed);
   });
 
+  it("starts with the CPU profiles, and writes only another kind of profile", () => {
+    const [cpu] = firstPanes({ tab: "profiles" }, undefined);
+    expect([cpu.profile, paneLink(cpu).profile]).toEqual(["cpu", undefined]);
+    const [left, right] = firstPanes({ profile: "alloc" }, { profile: "inuse" });
+    expect([left.tab, paneLink(left).profile, right?.tab, right === undefined ? "" : paneLink(right).profile]).toEqual(["profiles", "alloc", "profiles", "inuse"]);
+  });
+
   it("writes no span for a pane with no open trace", () => {
     const [pane] = firstPanes({ span: "00000000abc00001" }, undefined);
     expect(paneLink(pane).span).toBeUndefined();

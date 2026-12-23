@@ -691,6 +691,216 @@
   },
   {
     "metric": {
+      "name": "otel_sink.intake.exports",
+      "instrument": "counter",
+      "unit": "{request}",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.intake.outcome",
+              "value": "stored"
+            },
+            {
+              "name": "otel_sink.signal",
+              "value": "spans"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.intake.outcome",
+              "value": "refused"
+            },
+            {
+              "name": "otel_sink.signal",
+              "value": "spans"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.intake.outcome",
+              "value": "failed"
+            },
+            {
+              "name": "otel_sink.signal",
+              "value": "spans"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.intake.outcome",
+              "value": "stored"
+            },
+            {
+              "name": "otel_sink.signal",
+              "value": "logs"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.intake.outcome",
+              "value": "refused"
+            },
+            {
+              "name": "otel_sink.signal",
+              "value": "logs"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.intake.outcome",
+              "value": "failed"
+            },
+            {
+              "name": "otel_sink.signal",
+              "value": "logs"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.intake.outcome",
+              "value": "stored"
+            },
+            {
+              "name": "otel_sink.signal",
+              "value": "points"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.intake.outcome",
+              "value": "refused"
+            },
+            {
+              "name": "otel_sink.signal",
+              "value": "points"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.intake.outcome",
+              "value": "failed"
+            },
+            {
+              "name": "otel_sink.signal",
+              "value": "points"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.intake.outcome",
+              "value": "stored"
+            },
+            {
+              "name": "otel_sink.signal",
+              "value": "profiles"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.intake.outcome",
+              "value": "refused"
+            },
+            {
+              "name": "otel_sink.signal",
+              "value": "profiles"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.intake.outcome",
+              "value": "failed"
+            },
+            {
+              "name": "otel_sink.signal",
+              "value": "profiles"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "otel_sink.intake.body.size",
+      "instrument": "counter",
+      "unit": "By",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.signal",
+              "value": "spans"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.signal",
+              "value": "logs"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.signal",
+              "value": "points"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "otel_sink.signal",
+              "value": "profiles"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
       "name": "otel_sink.coverage.breaks",
       "instrument": "gauge",
       "unit": "{floor}",

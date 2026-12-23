@@ -11,7 +11,8 @@ import { isRow, traceIdsOf, type Dashboard, type DashboardQuery, type PanelFailu
 import { DashboardPage } from "./dashboards.tsx";
 import type { SinkParams, SinkRoute } from "./model.ts";
 import { PANEL_TYPE_IDS, type PanelTypeId } from "./panel-types.ts";
-import { sampleDashboard } from "./sample-dashboard.ts";
+import type { DashboardSource } from "./list-panels.ts";
+import { sampleDashboard, sampleDashboards } from "./sample-dashboard.ts";
 import { sampleQuery } from "./sample.ts";
 import { restoreLayout, stubLayout } from "../test/dom-stubs.ts";
 
@@ -63,6 +64,8 @@ const DRAWN: Readonly<Record<PanelTypeId, string>> = {
   logs: "[data-log]",
   traces: "[data-trace]",
   flamegraph: "[data-frame]",
+  alertlist: "[data-alert]",
+  dashlist: "[data-dashboard]",
   text: "[data-markdown] a[href]",
 };
 
@@ -75,7 +78,7 @@ describe("the sample dashboard", () => {
       calls.push({ route, params, call });
       return sample(route, params);
     };
-    remove = render({ query, dashboard: sampleDashboard(), now: () => NOW, mode: "dark" });
+    remove = render({ query, dashboard: sampleDashboard(), now: () => NOW, mode: "dark", dashboards: sampleDashboards() });
   });
   afterAll(() => remove?.());
 
@@ -86,10 +89,10 @@ describe("the sample dashboard", () => {
   });
 
   it("gives each call a trace context of its own, and no panel fails", async () => {
-    await until(() => document.querySelectorAll('[data-state="done"]').length >= 17, "each panel");
+    await until(() => document.querySelectorAll('[data-state="done"]').length >= PANEL_TYPE_IDS.length, "each panel");
     expect(document.querySelector('[data-state="failed"]')).toBeNull();
-    // Each panel but the text panel reads data.
-    expect(calls.length).toBeGreaterThanOrEqual(16);
+    // Each panel but the text panel and the dashboard list reads data of the sink.
+    expect(calls.length).toBeGreaterThanOrEqual(PANEL_TYPE_IDS.length - 2);
     for (const { call } of calls) expect(traceIdsOf(call.traceparent)).toBeDefined();
     expect(new Set(calls.map((c) => c.call.traceparent)).size).toBe(calls.length);
   });
@@ -112,6 +115,80 @@ describe("the sample dashboard", () => {
   it("gives the levels of a state with their words, not only a color", () => {
     const words = document.querySelector('[data-type="state-timeline"] [aria-label="Levels"]')?.textContent ?? "";
     expect(words).toMatch(/OK|Warning|Bad/);
+  });
+});
+
+describe("the list panels", () => {
+  const listPanel = (type: PanelTypeId, options: Record<string, unknown> = {}): Record<string, unknown> => ({ title: "T", panels: [{ id: "p", type, title: "List", gridPos: { x: 0, y: 0, w: 12, h: 6 }, options }] });
+
+  it("shows each alert with the word of its state, its labels and its silence, the worst first", async () => {
+    const remove = render({ query: sampleQuery(NOW), dashboard: listPanel("alertlist", { show: "all", limit: 2 }), now: () => NOW });
+    try {
+      const rows = await until(() => (document.querySelectorAll("[data-alert]").length > 0 ? [...document.querySelectorAll<HTMLElement>("[data-alert]")] : undefined), "the alerts");
+      expect(rows.map((row) => row.dataset["alert"])).toEqual(["alerting", "pending"]);
+      expect(rows[0]?.textContent).toMatch(/^firingErrors of checkoutservice="checkout", team="core" · since 2026-12-05 \d\d:\d\d · silenced$/);
+      expect(document.querySelector('[data-panel="p"]')?.textContent).toContain("1 more");
+    } finally {
+      remove();
+    }
+  });
+
+  it("opens a dashboard of the list, and gives a failed list as the record of the panel with its trace", async () => {
+    const opened: string[] = [];
+    const failures: (PanelFailure | VariableFailure)[] = [];
+    const seen: QueryCall[] = [];
+    const good: DashboardSource = { ...sampleDashboards(), open: (uid) => opened.push(uid) };
+    const remove = render({ query: sampleQuery(NOW), dashboard: listPanel("dashlist"), dashboards: good, now: () => NOW });
+    try {
+      const button = await until(() => document.querySelector<HTMLElement>('[data-dashboard="checkout"] button'), "the dashboard");
+      await act(async () => button.click());
+      expect(opened).toEqual(["checkout"]);
+    } finally {
+      remove();
+    }
+    const bad: DashboardSource = {
+      list: async (call) => {
+        seen.push(call);
+        throw new Error("the store is closed");
+      },
+    };
+    const removeBad = render({ query: sampleQuery(NOW), dashboard: listPanel("dashlist"), dashboards: bad, onFailure: (f) => failures.push(f), now: () => NOW });
+    try {
+      await until(() => document.querySelector('[data-testid="panel-failure"]'), "the failure");
+      expect(failures).toEqual([expect.objectContaining({ kind: "panel-failure", type: "dashlist", route: undefined, message: "the store is closed", traceId: traceIdsOf(seen[0]?.traceparent ?? "")?.traceId })]);
+    } finally {
+      removeBad();
+    }
+  });
+
+  it("tells that a page with no source has no list of dashboards", async () => {
+    const remove = render({ query: sampleQuery(NOW), dashboard: listPanel("dashlist"), now: () => NOW });
+    try {
+      await until(() => document.querySelector('[data-panel="p"]')?.textContent?.includes("This page gives no list of dashboards."), "the words");
+    } finally {
+      remove();
+    }
+  });
+});
+
+describe("a flame graph panel of the heap", () => {
+  it("asks for the allocations, and writes the bytes with their unit", async () => {
+    const asked: SinkParams[] = [];
+    const sample = sampleQuery(NOW);
+    const query: DashboardQuery = (route, params) => {
+      asked.push(params);
+      return sample(route, params);
+    };
+    const dashboard: Dashboard = { title: "T", refreshMs: 0, variables: {}, panels: [{ id: "p", type: "flamegraph", title: "Heap", gridPos: { x: 0, y: 0, w: 12, h: 8 }, options: { profile: "alloc" } }] };
+    const remove = render({ query, dashboard, now: () => NOW });
+    try {
+      const frame = await until(() => document.querySelector("[data-frame]"), "the flame graph");
+      expect(asked[0]).toMatchObject({ type: "alloc_space", unit: "bytes" });
+      expect(frame.closest("svg")?.getAttribute("aria-label")).toMatch(/^Flame graph of \d+ profiles, [\d.]+ MiB of alloc_space$/);
+      expect(frame.closest("svg")?.outerHTML).toMatch(/: [\d.]+ MiB \(100 %\), self /);
+    } finally {
+      remove();
+    }
   });
 });
 

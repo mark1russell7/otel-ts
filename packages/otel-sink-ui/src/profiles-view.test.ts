@@ -77,6 +77,17 @@ describe("the spans of a hot function", { timeout: 20_000 }, () => {
     expect(calls.some((call) => call.route === "trace")).toBe(true);
   });
 
+  it("shows the exact spans with the time of the function in each one, when the samples have span ids", async () => {
+    const span = { traceId: "a".repeat(32), spanId: "b".repeat(16), service: "gateway", name: "GET /offers", startMs: NOW - 5000, durationMs: 70, overlapMs: 70, total: 30_000_000 };
+    const root = await mounted(() => Promise.resolve({ name: "rankOffers", file: null, profiles: 1, read: 1, precision: "exact", linked: 1, windowMs: 10_000, spans: [span] }));
+    await pick(root, "rankOffers");
+    const list = root.querySelector<HTMLElement>('[data-testid="function-spans"]')!;
+    expect(list.querySelector("h3")?.textContent).toBe("Spans of rankOffers");
+    expect(list.querySelector('[data-testid="function-spans-precision"]')?.textContent).toContain("the exact spans, from the span ids of the samples");
+    expect([...list.querySelectorAll("th")].at(-1)?.textContent).toBe("In the function");
+    expect([...list.querySelectorAll("tbody td")].at(-1)?.textContent).toBe("30 ms");
+  });
+
   it("leaves with the focus, and the root has no list", async () => {
     const root = await mounted();
     await pick(root, "render");

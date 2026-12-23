@@ -77,5 +77,5 @@ export const sampleFlameSpans = (params: SinkParams, spans: readonly SpanRow[]):
     .filter((span) => span.overlapMs > 0)
     .sort((a, b) => b.overlapMs - a.overlapMs || b.startMs - a.startMs)
     .slice(0, Number(params["limit"] ?? 100));
-  return { name: params["name"], file: params["file"] ?? null, profiles: starts.length, read: starts.length, windowMs: found ? PROFILE_MS : 0, spans: rows };
+  return { name: params["name"], file: params["file"] ?? null, profiles: starts.length, read: starts.length, precision: "window", linked: 0, windowMs: found ? PROFILE_MS : 0, spans: rows };
 };

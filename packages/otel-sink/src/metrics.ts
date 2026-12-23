@@ -2,6 +2,7 @@
  * The metrics of the sink: the rows and the bytes of each signal, the size of the file and the deleted rows. They also
  * give the times of the prunes and their holds, the cost of the delete of a row and the state of the checkpoints. They
  * also give the losses, the age and the retired services of the record of the checks of the shape, and the lag of the exports.
+ * They also give the exports of the receiver by outcome, and the bytes of the stored exports.
  * A pull reader of otel-ts (`/pull`) reads them when a caller asks, for example through
  * `GET /api/metrics`. The reader has no timer and no export. Thus the sink does not send telemetry to itself.
  */
@@ -9,6 +10,7 @@ import { collectReadings, PullMetricReader, type ReadingsCollection } from "@mar
 import type { Attributes } from "@opentelemetry/api";
 import { MeterProvider } from "@opentelemetry/sdk-metrics";
 import { SIGNALS, type Signal } from "./retention.ts";
+import { INTAKE_OUTCOMES, INTAKE_SIGNALS, type IntakeCounts } from "./intake.ts";
 import { shapeRecord } from "./shape-check.ts";
 import { ALERT_STATES, type AlertCounts } from "./alerting.ts";
 import { COVERAGE_CHECK_ATTRIBUTES, type CoverageCheck } from "./coverage-check.ts";
@@ -19,6 +21,10 @@ import { CHECKPOINT_NOTE_KINDS, HOLD_ENDS, type SignalPrune, type SignalSize, ty
 export const SINK_METRICS = {
   /** The rows of each signal and of the events of each rule, at the time of the reading */
   rows: "otel_sink.store.rows",
+  /** The exports of the receiver after the start, by signal and by outcome: `stored`, `refused` or `failed` */
+  intakeExports: "otel_sink.intake.exports",
+  /** The bytes of the bodies of the stored exports after the start, by signal, as the sink received them */
+  intakeBodySize: "otel_sink.intake.body.size",
   /** The bytes that the store counts for the rows of each signal and of the events of each rule */
   bytes: "otel_sink.store.bytes",
   /** The size of the file in bytes, without its write-ahead log */
@@ -31,7 +37,7 @@ export const SINK_METRICS = {
   pruneTime: "otel_sink.prune.time",
   /** The longest prune after the store opened, in seconds: the longest stop of the intake by a prune */
   pruneLongest: "otel_sink.prune.longest",
-  /** The longest write that started the write-ahead log before a prune, in seconds: the intake stops for it too */
+  /** The longest write that started the write-ahead log before a prune, in seconds. A thread of its own does it, so the intake goes on. */
   pruneLogStartLongest: "otel_sink.prune.log_start.longest",
   /** 1 when the last prune stopped at a limit with work left, else 0 */
   pruneBehind: "otel_sink.prune.behind",
@@ -77,6 +83,7 @@ export const SINK_METRICS = {
 const SIGNAL = "otel_sink.signal";
 const RETENTION_RULE = "otel_sink.retention.rule";
 const PRUNE_REASON = "otel_sink.prune.reason";
+const INTAKE_OUTCOME = "otel_sink.intake.outcome";
 
 /** The metrics of a sink, read on demand */
 export interface SinkMetrics {
@@ -99,9 +106,10 @@ const partsOf = <T>(all: { readonly [signal in Signal]: T } & { readonly profile
  * before the store opens. The reading then has no values of the store and one error. The function `alerts` gives the
  * counts of the alert engine. With no function, the reading has no alert metrics. The function `coverage` gives the
  * newest check of the floors of the coverage. With no function, the reading has no coverage metrics. The function `lags`
- * gives the lag of the exports of each service. With no function, the reading has no lag.
+ * gives the lag of the exports of each service. With no function, the reading has no lag. The function `intake` gives the
+ * counts of the receiver. With no function, the reading has no metrics of the intake.
  */
-export function sinkMetrics(store: () => Store, now: () => number = Date.now, alerts?: () => AlertCounts, coverage?: () => CoverageCheck | null, lags?: () => readonly ExportLagReading[]): SinkMetrics {
+export function sinkMetrics(store: () => Store, now: () => number = Date.now, alerts?: () => AlertCounts, coverage?: () => CoverageCheck | null, lags?: () => readonly ExportLagReading[], intake?: () => IntakeCounts): SinkMetrics {
   const reader = new PullMetricReader();
   const meter = new MeterProvider({ readers: [reader] }).getMeter("@mark1russell7/otel-sink");
   const rows = meter.createObservableGauge(SINK_METRICS.rows, { description: "The rows of each signal", unit: "{row}" });
@@ -124,6 +132,19 @@ export function sinkMetrics(store: () => Store, now: () => number = Date.now, al
   const alertInstances = meter.createObservableGauge(SINK_METRICS.alertInstances, { description: "The instances of the alert rules in each state", unit: "{instance}" });
   const alertEvaluations = meter.createObservableCounter(SINK_METRICS.alertEvaluations, { description: "The evaluations of the alert rules", unit: "{evaluation}" });
   const alertNotifications = meter.createObservableCounter(SINK_METRICS.alertNotifications, { description: "The notices of the alert rules", unit: "{notification}" });
+  const intakeExports = meter.createObservableCounter(SINK_METRICS.intakeExports, { description: "The exports of the receiver by outcome", unit: "{request}" });
+  const intakeBodySize = meter.createObservableCounter(SINK_METRICS.intakeBodySize, { description: "The bytes of the bodies of the stored exports", unit: "By" });
+  if (intake !== undefined)
+    meter.addBatchObservableCallback(
+      (result) => {
+        const counts = intake();
+        for (const signal of INTAKE_SIGNALS) {
+          for (const outcome of INTAKE_OUTCOMES) result.observe(intakeExports, counts[signal][outcome], { [SIGNAL]: signal, [INTAKE_OUTCOME]: outcome });
+          result.observe(intakeBodySize, counts[signal].bytes, { [SIGNAL]: signal });
+        }
+      },
+      [intakeExports, intakeBodySize],
+    );
   if (alerts !== undefined)
     meter.addBatchObservableCallback(
       (result) => {
