@@ -571,7 +571,6 @@ resolveZone: dist/time-zone.d.ts#resolveZone
 resourceEntries: dist/model.d.ts#resourceEntries
 rowCount: dist/transformations.d.ts#rowCount
 runsOf: dist/panel-data.d.ts#runsOf
-safeHref: dist/panel-data.d.ts#safeHref
 safeUrl: dist/data-links.d.ts#safeUrl
 sampleChartEvents: dist/sample.d.ts#sampleChartEvents
 sampleDashboard: dist/sample-dashboard.d.ts#sampleDashboard
@@ -3688,9 +3687,6 @@ export declare const reducerOf: (value: unknown) => Reducer;
 
 ### dist/panel-data.d.ts#runsOf
 export declare const runsOf: (points: readonly SeriesPoint[], state: (value: number) => ValueState) => StateRun[];
-
-### dist/panel-data.d.ts#safeHref
-export declare const safeHref: (href: string) => boolean;
 
 ### dist/panel-data.d.ts#scaleShare
 export declare const scaleShare: (value: number, min: number, max: number) => number;
