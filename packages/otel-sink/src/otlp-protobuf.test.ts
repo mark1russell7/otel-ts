@@ -5,7 +5,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
-import { embeddedProcess, localDev } from "@mark1russell7/service";
+import { localDev } from "@mark1russell7/service";
 import protobuf from "protobufjs";
 import { ROOT_CONTEXT, SpanStatusCode, trace } from "@opentelemetry/api";
 import { ExportResultCode, type ExportResult } from "@opentelemetry/core";
@@ -20,10 +20,10 @@ import { InMemoryLogRecordExporter, LoggerProvider, SimpleLogRecordProcessor, ty
 import { MeterProvider, MetricReader, type ResourceMetrics } from "@opentelemetry/sdk-metrics";
 import { InMemorySpanExporter, SimpleSpanProcessor, TracerProvider, type ReadableSpan } from "@opentelemetry/sdk-trace";
 import { describe, expect, it } from "vitest";
-import { freePort } from "./fixtures.test-util.ts";
-import { MAX_BODY_BYTES, declare } from "./index.ts";
+import { MAX_BODY_BYTES } from "./index.ts";
 import { PROTOBUF_TYPE, protobufBody } from "./otlp-protobuf.ts";
 import { logRows, pointRows, spanRows, type LogsExport, type MetricsExport, type TracesExport } from "./otlp.ts";
+import { startSink } from "../test/sink.test-util.ts";
 
 const resource = resourceFromAttributes({ "service.name": "api", "process.pid": 4242, "host.tags": ["a", "b"] });
 
@@ -285,9 +285,7 @@ describe("the metric fields of OTLP protobuf", () => {
 
 describe("the receiver of OTLP protobuf", () => {
   it("takes the exports of the protobuf exporters, with gzip and without it, and refuses a bad body", async () => {
-    const port = await freePort();
-    const probePort = await freePort();
-    const life = await declare({ port, probePort, profile: localDev, path: ":memory:" }).run({ process: embeddedProcess() });
+    const { life, port } = await startSink({ profile: localDev, path: ":memory:" });
     const url = (path: string) => `http://127.0.0.1:${port}${path}`;
     const post = (path: string, body: Uint8Array, headers: Record<string, string> = {}) =>
       fetch(url(path), { method: "POST", headers: { "content-type": PROTOBUF_TYPE, ...headers }, body });

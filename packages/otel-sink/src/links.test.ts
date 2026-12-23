@@ -1,11 +1,12 @@
-import { embeddedProcess, localDev } from "@mark1russell7/service";
+import { localDev } from "@mark1russell7/service";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { freePort, logs, metrics, nanos, traceId, traces } from "./fixtures.test-util.ts";
+import { logs, metrics, nanos, traceId, traces } from "./fixtures.test-util.ts";
 import { declare } from "./index.ts";
 import { LINK_WINDOW_MS, LINKS, LINK_SIGNALS, linkTarget, type Link, type RecordOf, type LinkSignal } from "./links.ts";
 import type { ProfilesExport } from "./profile-otlp.ts";
 import type { ProfileView } from "./profiles.ts";
 import type { LogView, PointView, SpanView } from "./query.ts";
+import { startSink } from "../test/sink.test-util.ts";
 
 const NOW = Date.UTC(2026, 11, 2, 18);
 
@@ -57,8 +58,7 @@ describe("the gate of the live links", () => {
   };
 
   beforeAll(async () => {
-    port = await freePort();
-    life = await declare({ port, probePort: await freePort(), profile: localDev, path: ":memory:", now: () => NOW }).run({ process: embeddedProcess() });
+    ({ life, port } = await startSink({ profile: localDev, path: ":memory:", now: () => NOW }));
     const post = (path: string, body: unknown) =>
       fetch(`http://127.0.0.1:${String(port)}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     // The trace 1 of the service api has a log and a metric point near it. The trace 2 of the service other has neither.

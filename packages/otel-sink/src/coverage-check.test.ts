@@ -1,15 +1,16 @@
 import { captureTelemetry, type OwnSdkTelemetryCapture } from "@mark1russell7/rigor-testkit/otel";
-import { embeddedProcess, localDev } from "@mark1russell7/service";
+import { localDev } from "@mark1russell7/service";
 import { context, SeverityNumber, SpanStatusCode, trace } from "@opentelemetry/api";
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { COVERAGE_CHECK_ATTRIBUTES, COVERAGE_CHECK_SPAN, COVERAGE_CHECK_WINDOW_MS, type CoverageCheck, coverageCheck, type CoverageGate } from "./coverage-check.ts";
 import { type CoverageFloor, coverageGateOf, coverageGateProblems, type CoverageGateConfig } from "./coverage-floor.ts";
-import { freePort, logs, metrics, traces } from "./fixtures.test-util.ts";
+import { logs, metrics, traces } from "./fixtures.test-util.ts";
 import { declare } from "./index.ts";
 import { SINK_METRICS, sinkMetrics } from "./metrics.ts";
 import { logRows, pointRows, spanRows } from "./otlp.ts";
 import { openStore, type Store } from "./store.ts";
+import { startSink } from "../test/sink.test-util.ts";
 
 const NOW = Date.UTC(2026, 11, 6, 12);
 const HOUR = 60 * 60 * 1000;
@@ -175,9 +176,7 @@ describe("the metrics of the floors", () => {
 
 describe("the worker of the check", () => {
   const start = async (coverage: CoverageGateConfig | undefined, onCoverageCheck?: (check: CoverageCheck) => void): Promise<string> => {
-    const port = await freePort();
-    const declared = declare({ port, probePort: await freePort(), profile: localDev, path: ":memory:", now: () => NOW, coverage, coverageCheckEverySeconds: 0.05, onCoverageCheck });
-    const life = await declared.run({ process: embeddedProcess() });
+    const { life, port } = await startSink({ profile: localDev, path: ":memory:", now: () => NOW, coverage, coverageCheckEverySeconds: 0.05, onCoverageCheck });
     undo.push(async () => {
       await life.shutdown("the test ended");
     });

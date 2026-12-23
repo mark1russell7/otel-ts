@@ -1,6 +1,6 @@
 import { seedOf, seedsFrom } from "@mark1russell7/rigor-generators";
 import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
-import { embeddedProcess, localDev } from "@mark1russell7/service";
+import { localDev } from "@mark1russell7/service";
 import { SpanKind } from "@opentelemetry/api";
 import fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -24,12 +24,13 @@ import {
   type NoteInput,
 } from "./annotations.ts";
 import { annotationRouteOf, type NoteWriter } from "./api.ts";
-import { differences, fixture, freePort, logs, type LogSpec } from "./fixtures.test-util.ts";
+import { differences, fixture, logs, type LogSpec } from "./fixtures.test-util.ts";
 import { grafanaRouteOf } from "./grafana.ts";
 import { declare } from "./index.ts";
 import { logRows } from "./otlp.ts";
 import { ANNOTATION_ROUTES, QUERY_ROUTES } from "./routes.ts";
 import { openStore, type Store } from "./store.ts";
+import { startSink } from "../test/sink.test-util.ts";
 
 const NOW = Date.UTC(2026, 11, 21, 12);
 const MINUTE = 60_000;
@@ -324,8 +325,7 @@ describe("the events of the charts over HTTP", () => {
   };
 
   beforeAll(async () => {
-    port = await freePort();
-    life = await declare({ port, probePort: await freePort(), profile: localDev, path: ":memory:", now: () => NOW, noteWriter }).run({ process: embeddedProcess() });
+    ({ life, port } = await startSink({ profile: localDev, path: ":memory:", now: () => NOW, noteWriter }));
     const sent = await send("POST", "/v1/logs", logs(RECORDS.filter((r) => r.service === undefined)));
     expect(sent.status).toBe(200);
   });
@@ -386,8 +386,7 @@ describe("the events of the charts over HTTP", () => {
 
 describe("a sink with no request hook of the notes", () => {
   it("reads the events, and refuses each write of a note", async () => {
-    const port = await freePort();
-    const life = await declare({ port, probePort: await freePort(), profile: localDev, path: ":memory:", now: () => NOW }).run({ process: embeddedProcess() });
+    const { life, port } = await startSink({ profile: localDev, path: ":memory:", now: () => NOW });
     try {
       const base = `http://127.0.0.1:${String(port)}`;
       const added = await fetch(`${base}/api/annotations`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ time: NOW, text: "x" }) });

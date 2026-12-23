@@ -1,4 +1,4 @@
-import { embeddedProcess, lint, localDev, type Scenario } from "@mark1russell7/service";
+import { lint, localDev, type Scenario } from "@mark1russell7/service";
 import { startNodeContext } from "@mark1russell7/otel-ts/node/context";
 import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
 import { SpanStatusCode } from "@opentelemetry/api";
@@ -6,8 +6,9 @@ import { LoggerProvider, SimpleLogRecordProcessor } from "@opentelemetry/sdk-log
 import { SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
 import { describe, expect, it } from "vitest";
 import type { AlertNotification, AlertsView } from "./alerting.ts";
-import { freePort, metrics } from "./fixtures.test-util.ts";
+import { metrics } from "./fixtures.test-util.ts";
 import { declare, PROFILES } from "./index.ts";
+import { startSink } from "../test/sink.test-util.ts";
 
 const ALERTING = {
   rules: [
@@ -48,19 +49,16 @@ describe("the alerting worker of the service", () => {
   });
 
   it("evaluates the rules on its loop, gives each notice, and answers GET /api/alerts", async () => {
-    const port = await freePort();
     const now = Date.UTC(2026, 11, 21, 12);
     const notices: AlertNotification[] = [];
-    const life = await declare({
-      port,
-      probePort: await freePort(),
+    const { life, port } = await startSink({
       profile: localDev,
       path: ":memory:",
       now: () => now,
       alerting: ALERTING,
       alertEverySeconds: 0.05,
       onNotification: (notice) => void notices.push(notice),
-    }).run({ process: embeddedProcess() });
+    });
     const url = (path: string) => `http://127.0.0.1:${port}${path}`;
     try {
       const sent = await fetch(url("/v1/metrics"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(metrics(now - 1000)) });
@@ -103,9 +101,7 @@ describe("the alerting worker of the service", () => {
     // After the start, a time that is not a number makes each tick throw.
     let broken = false;
     const now = () => (broken ? Number.NaN : Date.now());
-    const life = await declare({ port: await freePort(), probePort: await freePort(), profile: localDev, path: ":memory:", now, alerting: ALERTING, alertEverySeconds: 0.05 }).run({
-      process: embeddedProcess(),
-    });
+    const { life } = await startSink({ profile: localDev, path: ":memory:", now, alerting: ALERTING, alertEverySeconds: 0.05 });
     broken = true;
     try {
       const deadline = Date.now() + 4000;

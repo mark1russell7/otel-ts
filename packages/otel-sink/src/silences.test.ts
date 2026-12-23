@@ -6,17 +6,17 @@ import { join } from "node:path";
 import { startNodeContext } from "@mark1russell7/otel-ts/node/context";
 import { sha256Hex } from "@mark1russell7/rigor-generators";
 import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
-import { embeddedProcess, localDev } from "@mark1russell7/service";
+import { localDev } from "@mark1russell7/service";
 import { SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
 import { SpanKind } from "@opentelemetry/api";
 import { describe, expect, it } from "vitest";
 import { ALERT_NOTIFICATION_EVENT, alertDeliveryOf, alertEngine, type AlertingConfig, type AlertNotification, type AlertsView, type ContactPoint } from "./index.ts";
-import { freePort, startCommand, stopCommand } from "./fixtures.test-util.ts";
 import { declare, SILENCE_REFUSAL_ATTRIBUTE, silenceWritersProblems, tokenSilenceWriter, type SilenceWritersConfig } from "./index.ts";
 import type { PointRow } from "./otlp.ts";
 import { events } from "./query.ts";
 import { addSilence, endSilence, MAX_SILENCE_MS, MAX_SILENCES, readSilence, SILENCE_KEEP_MS, SilencesFullError, storedSilences, type SilenceInput } from "./silences.ts";
 import { openStore } from "./store.ts";
+import { startCommand, startSink, stopCommand } from "../test/sink.test-util.ts";
 
 const T0 = 1_700_000_000_000;
 const MIN = 60_000;
@@ -146,8 +146,7 @@ describe("the routes of the silences", () => {
   it("adds and ends a silence for a principal of the hook, and puts the action, the principal and the refusal on the span", async () => {
     const capture = captureTelemetry({ sdk: "external" });
     const telemetry = startNodeContext({ serviceName: "otel-sink", env: {}, spanProcessors: [new SimpleSpanProcessor({ exporter: capture.spanExporter })] });
-    const port = await freePort();
-    const life = await declare({ port, probePort: await freePort(), profile: localDev, path: ":memory:", now: () => T0, alerting: CONFIG, silenceWriter: tokenSilenceWriter(WRITERS) }).run({ process: embeddedProcess() });
+    const { life, port } = await startSink({ profile: localDev, path: ":memory:", now: () => T0, alerting: CONFIG, silenceWriter: tokenSilenceWriter(WRITERS) });
     try {
       const body = { matchers: [API], endsMs: T0 + MIN };
       const added = await write(port, "POST", "", BOT, body);
@@ -184,8 +183,7 @@ describe("the routes of the silences", () => {
 
   it("refuses each write with no hook, and an add to a sink with no alert rule", async () => {
     const status = async (options: Partial<Parameters<typeof declare>[0]>): Promise<number> => {
-      const port = await freePort();
-      const life = await declare({ port, probePort: await freePort(), profile: localDev, path: ":memory:", now: () => T0, ...options }).run({ process: embeddedProcess() });
+      const { life, port } = await startSink({ profile: localDev, path: ":memory:", now: () => T0, ...options });
       try {
         return (await write(port, "POST", "", ANA, { matchers: [API], endsMs: T0 + MIN })).status;
       } finally {
@@ -217,16 +215,15 @@ describe("the command otel-sink with SINK_SILENCES and SINK_ALERT_DELIVERY", () 
       return join(folder, name);
     };
     const out = join(folder, "notices.txt");
-    const port = await freePort();
     // A rule with no data sends its notice at the first evaluation.
     const env = {
       SINK_ALERTS: file("alerts.json", JSON.stringify(CONFIG)),
       SINK_SILENCES: file("silences.json", JSON.stringify(WRITERS)),
       SINK_ALERT_DELIVERY: file("delivery.mjs", `import { appendFileSync } from "node:fs";\nexport default (notice, { contactPoint }) => appendFileSync(${JSON.stringify(out)}, notice.state + " " + contactPoint.settings.topic + "\\n");\n`),
     };
-    const child = await startCommand(folder, port, env);
+    const server = await startCommand(folder, env);
     try {
-      expect((await write(port, "POST", "", ANA, { matchers: [API], endsMs: Date.now() + MIN })).status).toBe(200);
+      expect((await write(server.port, "POST", "", ANA, { matchers: [API], endsMs: Date.now() + MIN })).status).toBe(200);
       const read = (): string => {
         try {
           return readFileSync(out, "utf8");
@@ -237,7 +234,7 @@ describe("the command otel-sink with SINK_SILENCES and SINK_ALERT_DELIVERY", () 
       for (let i = 0; i < 100 && read() === ""; i++) await new Promise((resolve) => setTimeout(resolve, 100));
       expect(read()).toBe("nodata sink\n");
     } finally {
-      await stopCommand(child);
+      await stopCommand(server);
       rmSync(folder, { recursive: true, force: true });
     }
   });

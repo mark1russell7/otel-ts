@@ -2,11 +2,10 @@
  * The retire of a service from the shape record. The gate of the shape fails a service that stops its traces. A retire
  * says that the stop is on purpose, so the gate passes. A span of the service after the retire brings it back.
  */
-import { embeddedProcess, localDev } from "@mark1russell7/service";
+import { localDev } from "@mark1russell7/service";
 import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
 import { afterEach, describe, expect, it } from "vitest";
-import { freePort, traces, type SpanSpec } from "./fixtures.test-util.ts";
-import { declare } from "./index.ts";
+import { traces, type SpanSpec } from "./fixtures.test-util.ts";
 import { SINK_METRICS, sinkMetrics } from "./metrics.ts";
 import { spanRows } from "./otlp.ts";
 import { SHAPE_CHECK_LAG_MS, shapeCheck, shapeRecord } from "./shape-check.ts";
@@ -20,6 +19,7 @@ import {
 } from "./shape-retire.ts";
 import { TRACE_SHAPE_MEASURES } from "./shape.ts";
 import { openStore, type Store } from "./store.ts";
+import { startSink } from "../test/sink.test-util.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const HOUR = 60 * 60 * 1000;
@@ -170,9 +170,7 @@ describe("traceShapeRatchet: a retire", () => {
 
 describe("the routes of a retire", () => {
   it("adds a record with the time of the sink, lists it, and refuses a bad request", async () => {
-    const port = await freePort();
-    const probePort = await freePort();
-    const life = await declare({ port, probePort, profile: localDev, path: ":memory:", now: () => T0 }).run({ process: embeddedProcess() });
+    const { life, port } = await startSink({ profile: localDev, path: ":memory:", now: () => T0 });
     const url = `http://127.0.0.1:${port}/api/trace-shape/retired`;
     const post = (body: string, type = "application/json") => fetch(url, { method: "POST", headers: { "content-type": type }, body });
     try {

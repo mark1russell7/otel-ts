@@ -1,9 +1,9 @@
 import { random, type Random } from "@mark1russell7/rigor-generators";
 import { quantileSorted } from "@mark1russell7/rigor-statistics";
-import { embeddedProcess, localDev } from "@mark1russell7/service";
+import { localDev } from "@mark1russell7/service";
 import { findSecretShapesInValue, SECRET_SHAPES } from "@mark1russell7/text/redact";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { freePort, traces, type SpanSpec } from "./fixtures.test-util.ts";
+import { traces, type SpanSpec } from "./fixtures.test-util.ts";
 import { declare } from "./index.ts";
 import { spanRows } from "./otlp.ts";
 import {
@@ -15,6 +15,7 @@ import {
   type TraceShapeView,
 } from "./shape.ts";
 import { openStore, type Store } from "./store.ts";
+import { startSink } from "../test/sink.test-util.ts";
 
 const T0 = 1_700_000_000_000;
 const ALL = { sinceMs: 0, limit: 50 };
@@ -385,8 +386,7 @@ describe("GET /api/trace-shape", () => {
   const url = (path: string): string => `http://127.0.0.1:${String(port)}${path}`;
 
   beforeAll(async () => {
-    port = await freePort();
-    life = await declare({ port, probePort: await freePort(), profile: localDev, path: ":memory:", now: () => NOW }).run({ process: embeddedProcess() });
+    ({ life, port } = await startSink({ profile: localDev, path: ":memory:", now: () => NOW }));
     // A trace of two services in the last hour, and one span from before it
     await fetch(url("/v1/traces"), {
       method: "POST",

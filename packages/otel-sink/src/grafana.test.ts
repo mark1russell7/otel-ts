@@ -7,15 +7,16 @@ import { startNodeContext } from "@mark1russell7/otel-ts/node/context";
 import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
 import { trace as otelTrace } from "@opentelemetry/api";
 import { SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
-import { embeddedProcess, localDev } from "@mark1russell7/service";
+import { localDev } from "@mark1russell7/service";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { differences, fixture, freePort, logs, metrics, nanos, spanId, traceId, traces } from "./fixtures.test-util.ts";
+import { differences, fixture, logs, metrics, nanos, spanId, traceId, traces } from "./fixtures.test-util.ts";
 import type { LogView } from "./query.ts";
 import { durationMs, grafanaAnswer, grafanaRouteOf, lokiStreams, lokiTimeMs, promTimeMs, streamLabels, vectorSum, type GrafanaReply, type GrafanaRoute } from "./grafana.ts";
 import { logRows, pointRows, spanRows } from "./otlp.ts";
 import { GRAFANA_ROUTES, QUERY_ROUTES } from "./routes.ts";
 import { declare } from "./index.ts";
 import { openStore, type Store } from "./store.ts";
+import { startSink } from "../test/sink.test-util.ts";
 
 const NOW = Date.UTC(2026, 11, 20, 12);
 const expectShape = (reply: GrafanaReply, name: string): unknown => {
@@ -339,8 +340,7 @@ describe("the Grafana APIs over HTTP", () => {
   const url = (path: string): string => `http://127.0.0.1:${String(port)}${path}`;
 
   beforeAll(async () => {
-    port = await freePort();
-    life = await declare({ port, probePort: await freePort(), profile: localDev, path: ":memory:", now: () => NOW }).run({ process: embeddedProcess() });
+    ({ life, port } = await startSink({ profile: localDev, path: ":memory:", now: () => NOW }));
     for (const [path, body] of [
       ["/v1/traces", traces([{ trace: 0xb, span: 1, name: "GET /", startMs: NOW - 5000, durationMs: 10 }])],
       ["/v1/metrics", metrics(NOW - 60_000)],

@@ -26,6 +26,8 @@ The environment gives these values. The value in parentheses is the value withou
 - `SINK_SILENCES` (no writer): the path of a JSON file with the writers of the silences. Refer to [Silences at run time](#silences-at-run-time).
 - `OTEL_EXPORTER_OTLP_ENDPOINT`: the endpoint of the telemetry of the sink itself. The sink refuses to start when it is its own receiver, because each export then makes a new export.
 
+When the sink cannot start, the command writes one line with the cause to the standard error, and its exit code is 1. An example is `FAIL otel-sink: the startup failed: listen EADDRINUSE: address already in use :::4318`. Each such error is also one log record in the trace of a failed span `otel_sink.service.error`. A line names a file without its folder.
+
 Point a sender at the sink:
 
 ```sh

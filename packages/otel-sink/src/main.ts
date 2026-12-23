@@ -2,7 +2,8 @@
 /**
  * This file is the entry of the process, and the only file that uses `run()`. The lifecycle owns the
  * signals of the process. After SIGTERM or Ctrl-C, the service stops in its phases, and the process
- * exits with 0 or 1.
+ * exits with 0 or 1. Each error of the service, for example a port that another server holds, gives one line on the
+ * standard error and one log record (`./service-errors.ts`).
  *
  * The environment gives `PORT` (4318), `PROBE_PORT` (9090), `SERVICE_PROFILE` (`local`) and `SINK_DB`
  * (`otel-sink.db` in the home folder). The value in parentheses is the value without the variable. `SINK_RETENTION`
@@ -39,6 +40,7 @@ import { nodeHostPorts } from "@mark1russell7/service/host";
 import { createPrinter } from "@mark1russell7/text/print";
 import { PROFILES, alertDeliveryOf, alertingOf, coverageGateOf, declare, isOwnEndpoint, noteWritersOf, retentionOf, silenceWritersOf, sloOf, tokenNoteWriter, tokenSilenceWriter } from "./index.ts";
 import { childEntryOf } from "./launch.ts";
+import { serviceErrors } from "./service-errors.ts";
 import { SERVICE_USAGE, discoveryHandle, serviceCommand, sinkPortOf } from "./service.ts";
 import { SUPERVISED_ENV, declareSupervisor } from "./supervise.ts";
 
@@ -102,7 +104,7 @@ async function start(): Promise<void> {
   const identity = { version: VERSION ?? null, pid: process.pid, startedAt: new Date().toISOString() };
   const discovery = supervised ? undefined : discoveryHandle(api, nodeHostPorts());
   const svc = declare({ port: api, probePort: port("PROBE_PORT", 9090), profile, path, rules, slos, alerting, onNotification, coverage, noteWriter, silenceWriter, identity, discovery });
-  await (supervised ? svc.trigger("ipc-close").trigger("ipc-message", { match: "shutdown", as: "SIGTERM" }) : svc).run();
+  await (supervised ? svc.trigger("ipc-close").trigger("ipc-message", { match: "shutdown", as: "SIGTERM" }) : svc).run({ record: serviceErrors(printer) });
 }
 
 /** This function starts the supervisor of the sink. The words are the options after `supervise`. */
@@ -116,7 +118,7 @@ async function supervise(words: readonly string[]): Promise<void> {
   }
   const envFile = option?.slice("--env-file=".length);
   const ports = nodeHostPorts();
-  await declareSupervisor({ program: process.execPath, entry: childEntryOf(process.argv[1], ENTRY), envFile, port: await sinkPortOf(envFile, ports), profile: profileOf() }, ports).run();
+  await declareSupervisor({ program: process.execPath, entry: childEntryOf(process.argv[1], ENTRY), envFile, port: await sinkPortOf(envFile, ports), profile: profileOf() }, ports).run({ record: serviceErrors(printer) });
 }
 
 /** This function gives the profile of the shutdown that `SERVICE_PROFILE` names, `local` by default. */

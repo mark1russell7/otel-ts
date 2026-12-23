@@ -3,14 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startNodeContext } from "@mark1russell7/otel-ts/node/context";
 import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
-import { embeddedProcess, localDev } from "@mark1russell7/service";
+import { localDev } from "@mark1russell7/service";
 import { migrate, openDatabase } from "@mark1russell7/sqlite";
 import { SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
 import { SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
 import type { DatabaseSync } from "node:sqlite";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { freePort, traces, type SpanSpec } from "./fixtures.test-util.ts";
-import { declare } from "./index.ts";
+import { traces, type SpanSpec } from "./fixtures.test-util.ts";
 import type { SqlPart } from "./logql.ts";
 import { spanRows } from "./otlp.ts";
 import { QUERY_ROUTES } from "./routes.ts";
@@ -22,6 +21,7 @@ import {
   serviceGraphWindowProblems,
 } from "./service-graph.ts";
 import { MIGRATIONS, openStore, type Store } from "./store.ts";
+import { startSink } from "../test/sink.test-util.ts";
 
 const T0 = 1_700_000_000_000;
 const NOW = T0 + 60_000;
@@ -248,8 +248,7 @@ describe("the window of the service graph", () => {
   });
 
   it("answers a long window with 400 on the route, and a window inside the maximum with the graph", async () => {
-    const port = await freePort();
-    const life = await declare({ port, probePort: await freePort(), profile: localDev, path: ":memory:", now: () => NOW }).run({ process: embeddedProcess() });
+    const { life, port } = await startSink({ profile: localDev, path: ":memory:", now: () => NOW });
     const url = (path: string) => `http://127.0.0.1:${port}${path}`;
     try {
       const long = await fetch(url("/api/service-graph?since=0"));

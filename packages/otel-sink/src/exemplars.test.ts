@@ -1,13 +1,14 @@
 import { seedOf, seedsFrom } from "@mark1russell7/rigor-generators";
-import { embeddedProcess, localDev } from "@mark1russell7/service";
+import { localDev } from "@mark1russell7/service";
 import fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { freePort, metrics, nanos, spanId, traceId, traces } from "./fixtures.test-util.ts";
+import { metrics, nanos, spanId, traceId, traces } from "./fixtures.test-util.ts";
 import { declare } from "./index.ts";
 import { LINKS, linkTarget, type Link } from "./links.ts";
 import { MAX_POINT_EXEMPLARS, OtlpShapeError, pointRows, type OtlpExemplar } from "./otlp.ts";
 import { points, type ExemplarView, type PointView, type SpanView, type TraceDetail } from "./query.ts";
 import { openStore } from "./store.ts";
+import { startSink } from "../test/sink.test-util.ts";
 
 const NOW = Date.UTC(2026, 11, 2, 18);
 const HOUR = 3_600_000;
@@ -33,8 +34,7 @@ describe("the gate of the link by exemplar", () => {
     fetch(`http://127.0.0.1:${String(port)}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
   beforeAll(async () => {
-    port = await freePort();
-    life = await declare({ port, probePort: await freePort(), profile: localDev, path: ":memory:", now: () => NOW }).run({ process: embeddedProcess() });
+    ({ life, port } = await startSink({ profile: localDev, path: ":memory:", now: () => NOW }));
     // The traces 2 and 3 are one hour before the metric point, so the window of the link by time cannot reach them.
     // The trace 1 is in the window, but no exemplar names it.
     await post("/v1/traces", traces([

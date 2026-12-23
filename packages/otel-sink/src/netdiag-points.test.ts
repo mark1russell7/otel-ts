@@ -2,15 +2,16 @@
  * The estimators of `@mark1russell7/netdiag` in the sink: the delay, the jitter, the loss, the retransmission time-out
  * and the bandwidth of a path. They go out as OTLP metrics, and one read of `GET /api/points` gives them back. The names, the units and the attributes are a contract between two packages, so this test pins them.
  */
+import { ExportResultCode } from "@opentelemetry/core";
 import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-http";
+import type { PushMetricExporter } from "@opentelemetry/sdk-metrics";
 import { ESTIMATE_METER, ICMP_ECHO, PATH_CAPTURE, recordEstimates, target, type CapturedPacket, type Fact } from "@mark1russell7/netdiag";
 import { startNodeContext, type NodeMeterProvider } from "@mark1russell7/otel-ts/node/context";
 import { exportMeterProvider } from "@mark1russell7/otel-ts/node/export";
-import { embeddedProcess, localDev } from "@mark1russell7/service";
+import { localDev } from "@mark1russell7/service";
 import { describe, expect, it } from "vitest";
-import { freePort } from "./fixtures.test-util.ts";
-import { declare } from "./index.ts";
 import type { PointView } from "./query.ts";
+import { startSink } from "../test/sink.test-util.ts";
 
 const HOST = "192.0.2.7";
 
@@ -46,13 +47,20 @@ const CAPTURE = factOf(PATH_CAPTURE, "path.tshark", {
 
 describe("the estimates of netdiag in the sink", () => {
   it("go in through POST /v1/metrics and come out of GET /api/points, with their units and with no host", async () => {
-    const port = await freePort();
-    const base = `http://127.0.0.1:${String(port)}`;
+    // The context starts before the sink, so the exporter comes when the port of the sink is known
+    let exporter: OTLPMetricExporter | undefined;
+    const late: PushMetricExporter = {
+      export: (batch, done) => (exporter === undefined ? done({ code: ExportResultCode.FAILED }) : exporter.export(batch, done)),
+      forceFlush: async () => exporter?.forceFlush(),
+      shutdown: async () => exporter?.shutdown(),
+    };
     let meters: NodeMeterProvider | undefined;
-    const factory = exportMeterProvider({ env: {}, exporter: new OTLPMetricExporter({ url: `${base}/v1/metrics` }) });
+    const factory = exportMeterProvider({ env: {}, exporter: late });
     const telemetry = startNodeContext({ serviceName: "path-check", env: {}, ...(factory === undefined ? {} : { meterProvider: (resource) => (meters = factory(resource)) }) });
     // The program holds the context, so the sink in the same process starts none of its own.
-    const life = await declare({ port, probePort: await freePort(), profile: localDev, path: ":memory:" }).run({ process: embeddedProcess() });
+    const { life, port } = await startSink({ profile: localDev, path: ":memory:" });
+    const base = `http://127.0.0.1:${String(port)}`;
+    exporter = new OTLPMetricExporter({ url: `${base}/v1/metrics` });
     try {
       recordEstimates(ECHO, "target");
       recordEstimates(CAPTURE, "target");

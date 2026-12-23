@@ -1,10 +1,10 @@
-import { localDev, embeddedProcess } from "@mark1russell7/service";
+import { localDev } from "@mark1russell7/service";
 import { afterEach, describe, expect, it } from "vitest";
 import { exportLag, MAX_LAG_SERVICES } from "./export-lag.ts";
-import { freePort, logs, metrics, traces } from "./fixtures.test-util.ts";
-import { declare } from "./index.ts";
+import { logs, metrics, traces } from "./fixtures.test-util.ts";
 import { SINK_METRICS } from "./metrics.ts";
 import { logRows, pointRows, spanRows, type LogRow } from "./otlp.ts";
+import { startSink } from "../test/sink.test-util.ts";
 
 const NOW = Date.UTC(2026, 11, 6, 12);
 
@@ -49,8 +49,7 @@ describe("the tally of the lag of the exports", () => {
 
 describe("the metrics of the lag", () => {
   it("come from the exports that the receiver stores, not from a refused export", async () => {
-    const port = await freePort();
-    const life = await declare({ port, probePort: await freePort(), profile: localDev, path: ":memory:", now: () => NOW }).run({ process: embeddedProcess() });
+    const { life, port } = await startSink({ profile: localDev, path: ":memory:", now: () => NOW });
     undo.push(async () => {
       await life.shutdown("the test ended");
     });
