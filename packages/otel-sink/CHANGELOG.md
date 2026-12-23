@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1
+
+### Patch Changes
+
+- 84fecd6: The new entry `@mark1russell7/otel-sink/routes` gives the route lists `QUERY_ROUTES`, `GRAFANA_ROUTES`, `ANNOTATION_ROUTES`, `SILENCE_ROUTES` and `WRITE_ROUTES`. It has no imports, so a proxy or a build tool reads the lists with no store and no server.
+
 ## 0.7.0
 
 ### Minor Changes
