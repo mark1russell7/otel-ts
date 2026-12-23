@@ -5,6 +5,9 @@
  * A log record whose event name matches an event rule goes to the table `events`, with the pattern of its rule. The
  * table `sizes` has a row for each rule, and the prune of a rule reads that row.
  *
+ * A metric point whose metric matches a metric rule stays in the table `points`, with the pattern of its rule in the
+ * column `rule`. Thus each query of the points reads one table. The points of each rule have their own size row.
+ *
  * The tables `resources` and `scopes` keep each resource and each scope once, and each row has their ids. Triggers
  * count the rows of each one, and the prune deletes a resource or a scope with no rows. The links of a span are in the
  * table `span_links`, and a trigger deletes them with the last row of their span.
@@ -37,7 +40,7 @@ import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { startLogStarter, type LogStarter } from "./log-start.ts";
 import type { LogRow, PointRow, ResourceRow, RowContext, ScopeRow, SpanLinkRow, SpanRow } from "./otlp.ts";
 import type { ProfileRow, SampleRow, StackRow } from "./profile-otlp.ts";
-import { DEFAULT_RETENTION, eventRuleOf, profileRuleOf, retentionProblems, SIGNALS, type RetentionRules, type Signal } from "./retention.ts";
+import { DEFAULT_RETENTION, eventRuleOf, metricRuleOf, profileRuleOf, retentionProblems, SIGNALS, type EventRule, type MetricRule, type RetentionRules, type Signal } from "./retention.ts";
 
 /**
  * The size that the store counts for a row: the bytes of its text, 8 bytes for each number, and 32 bytes for the row.
@@ -190,10 +193,26 @@ export const MIGRATIONS: readonly Migration[] = [
   `CREATE TABLE silences (id TEXT PRIMARY KEY, matchers TEXT NOT NULL, starts_ms INTEGER NOT NULL, ends_ms INTEGER NOT NULL,
      comment TEXT, created_by TEXT NOT NULL, created_ms INTEGER NOT NULL) WITHOUT ROWID;
    CREATE INDEX silences_end ON silences (ends_ms);`,
+  // The metric rule of each point, or null for a point with the rule of the points. The size of the points then counts
+  // only the points with no rule, and the size of each rule its own points. A point from before the step has no rule.
+  // The open of the store gives it its rule (`reassignPoints`).
+  `ALTER TABLE points ADD COLUMN rule TEXT;
+   DROP TRIGGER points_insert;
+   DROP TRIGGER points_delete;
+   CREATE TRIGGER points_insert AFTER INSERT ON points BEGIN
+     UPDATE sizes SET rows = rows + 1, bytes = bytes + NEW.bytes WHERE signal = coalesce('metric:' || NEW.rule, 'points'); END;
+   CREATE TRIGGER points_delete AFTER DELETE ON points BEGIN
+     UPDATE sizes SET rows = rows - 1, bytes = bytes - OLD.bytes WHERE signal = coalesce('metric:' || OLD.rule, 'points'); END;
+   CREATE TRIGGER points_rule AFTER UPDATE OF rule ON points BEGIN
+     UPDATE sizes SET rows = rows - 1, bytes = bytes - OLD.bytes WHERE signal = coalesce('metric:' || OLD.rule, 'points');
+     UPDATE sizes SET rows = rows + 1, bytes = bytes + NEW.bytes WHERE signal = coalesce('metric:' || NEW.rule, 'points'); END;`,
 ];
 
 /** The key of the size of the events of a rule in the table `sizes`: `event:` and the pattern of the rule */
 export const eventSizeKey = (pattern: string): string => `event:${pattern}`;
+
+/** The key of the size of the points of a metric rule in the table `sizes`: `metric:` and the pattern of the rule */
+export const metricSizeKey = (pattern: string): string => `metric:${pattern}`;
 
 /** The columns of a log record that the tables `logs` and `events` share */
 const LOG_FIELDS = "time_ns, service, severity, body, trace_id, span_id, attributes, event_name, resource_id, scope_id";
@@ -211,12 +230,13 @@ export interface SignalPrune {
 }
 
 /**
- * The result of a prune: the rows that it deleted for each signal and for the events of each rule, and if it is done.
+ * The result of a prune: the rows that it deleted for each signal and for each event rule and metric rule, and if it is done.
  * It also gives the time of the prune and the count of its deletes.
  */
 export type Pruned = { readonly [signal in Signal]: SignalPrune } & {
   readonly profiles: SignalPrune;
   readonly events: { readonly [pattern: string]: SignalPrune };
+  readonly metrics: { readonly [pattern: string]: SignalPrune };
   readonly done: boolean;
   /** The time of the prune on the clock of the store, in milliseconds. The thread did no other work in this time. */
   readonly ms: number;
@@ -263,6 +283,7 @@ export interface PruneLimits {
 export type RowCosts = { readonly [signal in Signal]: number | undefined } & {
   readonly profiles: number | undefined;
   readonly events: { readonly [pattern: string]: number | undefined };
+  readonly metrics: { readonly [pattern: string]: number | undefined };
 };
 
 /** The times of the prunes after the store opened. The values are in memory, thus they start at 0 when the store opens again. */
@@ -387,7 +408,7 @@ export interface Store {
    * delete is one transaction of at most `batch` rows. The prune stops at its limits (no bound by default), and then
    * `done` is false. A number is the limit `batches`. With a time budget, the prune sizes each delete from the measured
    * cost of a row. Thus a caller can let other work go between two parts of a long prune, for example the intake. The
-   * next prune starts at the signal or the event rule where the last one stopped. Thus each rule gets its turn, also
+   * next prune starts at the signal or the rule where the last one stopped. Thus each rule gets its turn, also
    * when one budget does not reach all the rules. With a time budget, the prune also frees the empty pages of the file
    * in its budget only, and the next prune frees the rest.
    */
@@ -429,14 +450,25 @@ export interface Store {
     limits?: number | PruneLimits,
     options?: { readonly maxHoldMs?: number | undefined; readonly signal?: AbortSignal | undefined },
   ): Promise<PruneStep>;
-  /** This method gives the count and the size of the rows of each signal, and of the events of each rule by its pattern. */
-  sizes(): { readonly [signal in Signal]: SignalSize } & { readonly profiles: SignalSize; readonly events: { readonly [pattern: string]: SignalSize } };
   /**
-   * This method gives the rows that the store deleted after it opened, for each signal and each event rule.
+   * This method gives the count and the size of the rows of each signal, and of each event rule and metric rule by its
+   * pattern. The size of `points` has only the points with no metric rule.
+   */
+  sizes(): { readonly [signal in Signal]: SignalSize } & {
+    readonly profiles: SignalSize;
+    readonly events: { readonly [pattern: string]: SignalSize };
+    readonly metrics: { readonly [pattern: string]: SignalSize };
+  };
+  /**
+   * This method gives the rows that the store deleted after it opened, for each signal, each event rule and each metric rule.
    * It gives the rows past the age and the rows past the size. It counts the deletes of each prune and of the size
    * check after each insert. The totals are in memory, thus they start at 0 when the store opens again.
    */
-  deleted(): { readonly [signal in Signal]: SignalPrune } & { readonly profiles: SignalPrune; readonly events: { readonly [pattern: string]: SignalPrune } };
+  deleted(): { readonly [signal in Signal]: SignalPrune } & {
+    readonly profiles: SignalPrune;
+    readonly events: { readonly [pattern: string]: SignalPrune };
+    readonly metrics: { readonly [pattern: string]: SignalPrune };
+  };
   /** This method gives the size of the file in bytes, without its write-ahead log. */
   fileBytes(): number;
   /** This method closes the connection, and it stops the worker of checkpoints and the thread of the log start. A second call does nothing. */
@@ -570,6 +602,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     db.exec("PRAGMA auto_vacuum = INCREMENTAL");
     migrate(db, MIGRATIONS, { name: "otel-sink" });
     reassign(db, rules);
+    reassignPoints(db, rules.metrics ?? []);
   } catch (error) {
     db.close();
     throw error;
@@ -583,7 +616,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
   const insertLog = db.prepare(`INSERT INTO logs (${LOG_FIELDS}, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const insertEvent = db.prepare(`INSERT INTO events (${LOG_FIELDS}, rule, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const insertPoint = db.prepare(
-    "INSERT INTO points (time_ns, service, metric, attributes, value, histogram, unit, exemplars, resource_id, scope_id, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO points (time_ns, service, metric, attributes, value, histogram, unit, exemplars, resource_id, scope_id, rule, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   );
   const setNewest = db.prepare(
     "INSERT INTO service_newest (service, time_ns) VALUES (?, ?) ON CONFLICT (service) DO UPDATE SET time_ns = max(time_ns, excluded.time_ns)",
@@ -637,7 +670,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     return (row: RowContext): [number | null, number | null] => [resourceId(row.resource), scopeId(row.scope)];
   };
 
-  /** A part of the store with its own rule: a signal, or the events of one rule */
+  /** A part of the store with its own rule: a signal, the events of one rule, or the points of one rule */
   interface Part {
     readonly deleteAged: StatementSync;
     readonly deleteOldest: StatementSync;
@@ -648,18 +681,25 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     readonly maxAgeMs: number;
     readonly maxBytes: number;
   }
+  const metricRules = rules.metrics ?? [];
   const signalParts = Object.fromEntries(
-    SIGNALS.map((signal): [Signal, Part] => [
-      signal,
-      {
-        deleteAged: db.prepare(`DELETE FROM ${signal} WHERE rowid IN (SELECT rowid FROM ${signal} WHERE ${TIME_COLUMN[signal]} < ? ORDER BY ${TIME_COLUMN[signal]} LIMIT ?)`),
-        deleteOldest: db.prepare(`DELETE FROM ${signal} WHERE rowid IN (SELECT rowid FROM ${signal} ORDER BY ${TIME_COLUMN[signal]} LIMIT ?)`),
-        params: [],
-        sizeKey: signal,
-        maxAgeMs: rules[signal].maxAgeMs,
-        maxBytes: rules[signal].maxBytes,
-      },
-    ]),
+    SIGNALS.map((signal): [Signal, Part] => {
+      const time = TIME_COLUMN[signal];
+      // With metric rules, the deletes of the points search the index of the rules. Thus they do not walk the points of
+      // a rule, which can be the oldest rows of the table. With no metric rule, no point has a rule.
+      const own = signal === "points" && metricRules.length > 0 ? "rule IS NULL" : undefined;
+      return [
+        signal,
+        {
+          deleteAged: db.prepare(`DELETE FROM ${signal} WHERE rowid IN (SELECT rowid FROM ${signal} WHERE ${own === undefined ? "" : `${own} AND `}${time} < ? ORDER BY ${time} LIMIT ?)`),
+          deleteOldest: db.prepare(`DELETE FROM ${signal} WHERE rowid IN (SELECT rowid FROM ${signal}${own === undefined ? "" : ` WHERE ${own}`} ORDER BY ${time} LIMIT ?)`),
+          params: [],
+          sizeKey: signal,
+          maxAgeMs: rules[signal].maxAgeMs,
+          maxBytes: rules[signal].maxBytes,
+        },
+      ];
+    }),
   ) as Record<Signal, Part>;
   const profilePart: Part = {
     deleteAged: db.prepare("DELETE FROM profiles WHERE id IN (SELECT id FROM profiles WHERE time_ns < ? ORDER BY time_ns LIMIT ?)"),
@@ -669,20 +709,19 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     maxAgeMs: profileRule.maxAgeMs,
     maxBytes: profileRule.maxBytes,
   };
-  const deleteAgedEvents = db.prepare("DELETE FROM events WHERE rowid IN (SELECT rowid FROM events WHERE rule = ? AND time_ns < ? ORDER BY time_ns LIMIT ?)");
-  const deleteOldestEvents = db.prepare("DELETE FROM events WHERE rowid IN (SELECT rowid FROM events WHERE rule = ? ORDER BY time_ns LIMIT ?)");
-  const eventParts = (rules.events ?? []).map((rule): readonly [string, Part] => [
-    rule.pattern,
-    {
-      deleteAged: deleteAgedEvents,
-      deleteOldest: deleteOldestEvents,
-      params: [rule.pattern],
-      sizeKey: eventSizeKey(rule.pattern),
-      maxAgeMs: rule.maxAgeMs,
-      maxBytes: rule.maxBytes,
-    },
-  ]);
+  /** This function gives a part for each rule of a table with the columns `rule` and `time_ns`, by the pattern of the rule. */
+  const ruleParts = (table: "events" | "points", own: readonly (EventRule | MetricRule)[], sizeKeyOf: (pattern: string) => string): readonly (readonly [string, Part])[] => {
+    if (own.length === 0) return [];
+    const deleteAged = db.prepare(`DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} WHERE rule = ? AND time_ns < ? ORDER BY time_ns LIMIT ?)`);
+    const deleteOldest = db.prepare(`DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} WHERE rule = ? ORDER BY time_ns LIMIT ?)`);
+    return own.map(({ pattern, maxAgeMs, maxBytes }) => [pattern, { deleteAged, deleteOldest, params: [pattern], sizeKey: sizeKeyOf(pattern), maxAgeMs, maxBytes }]);
+  };
+  const eventParts = ruleParts("events", rules.events ?? [], eventSizeKey);
+  const metricParts = ruleParts("points", metricRules, metricSizeKey);
   const eventPartOf = new Map(eventParts);
+  const metricPartOf = new Map(metricParts);
+  /** This function gives a value for each rule, by the pattern of the rule. */
+  const byPattern = <T>(own: readonly (readonly [string, Part])[], value: (part: Part) => T): Record<string, T> => Object.fromEntries(own.map(([pattern, part]) => [pattern, value(part)]));
 
   const size = (key: string): SignalSize => {
     const row = readSize.get(key);
@@ -850,10 +889,12 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
   /** The times of the prunes after the store opened */
   const stats = { prunes: 0, totalMs: 0, longestMs: 0, longestLogStartMs: 0, lastMs: 0, behind: false };
 
-  /** Each part in the order of a prune: the signals, the profiles, then the event rules */
-  const parts: readonly (readonly [string, Part])[] = [...SIGNALS.map((signal) => [signal, signalParts[signal]] as const), ["profiles", profilePart], ...eventParts];
-  /** The index of the part of the profiles in `parts`. The parts before it are the signals, and the parts after it the event rules. */
+  /** Each part in the order of a prune: the signals, the profiles, the event rules, then the metric rules */
+  const parts: readonly (readonly [string, Part])[] = [...SIGNALS.map((signal) => [signal, signalParts[signal]] as const), ["profiles", profilePart], ...eventParts, ...metricParts];
+  /** The index of the part of the profiles in `parts`. The parts before it are the signals, and the parts after it the rules. */
   const PROFILE_INDEX = SIGNALS.length;
+  /** The index of the first metric rule in `parts` */
+  const METRIC_INDEX = PROFILE_INDEX + 1 + eventParts.length;
   /** The index of the part where the next prune starts: the part where the budget of the last prune ended */
   let cursor = 0;
 
@@ -958,7 +999,8 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
       // The writes of an export make no span. Two sinks can send their own spans to each other, and a span for each
       // write then makes a new export for each export.
       context.with(suppressTracing(context.active()), () => {
-        const touched = new Set<string>();
+        // The parts of the event rules and the metric rules that get a row
+        const touched = new Set<Part | undefined>();
         transaction(db, () => {
           const ids = contextIds(new Map());
           const newest = new Map<string, bigint>();
@@ -994,13 +1036,15 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
             if (rule === undefined) insertLog.run(r.timeNs, r.service, r.severity, r.body, r.traceId, r.spanId, r.attributes, r.eventName, resourceId, scopeId, logBytes(r));
             else {
               insertEvent.run(r.timeNs, r.service, r.severity, r.body, r.traceId, r.spanId, r.attributes, r.eventName, resourceId, scopeId, rule.pattern, logBytes(r));
-              touched.add(rule.pattern);
+              touched.add(eventPartOf.get(rule.pattern));
             }
           }
           for (const r of rows.points ?? []) {
             const [resourceId, scopeId] = ids(r);
             sawRecord(r.service, r.timeNs);
-            insertPoint.run(r.timeNs, r.service, r.metric, r.attributes, r.value, r.histogram, r.unit ?? null, r.exemplars ?? null, resourceId, scopeId, pointBytes(r));
+            const rule = metricRules.length === 0 ? undefined : metricRuleOf(metricRules, r.metric)?.pattern;
+            insertPoint.run(r.timeNs, r.service, r.metric, r.attributes, r.value, r.histogram, r.unit ?? null, r.exemplars ?? null, resourceId, scopeId, rule ?? null, pointBytes(r));
+            if (rule !== undefined) touched.add(metricPartOf.get(rule));
           }
           // The ids of the stacks of one insert stay in `stackIds`, so each stack costs one lookup for each insert
           const stackIds = new Map<string, number>();
@@ -1025,10 +1069,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         });
         for (const signal of SIGNALS) if ((rows[signal]?.length ?? 0) > 0) cap(signalParts[signal], unbounded());
         if ((rows.profiles?.length ?? 0) > 0) cap(profilePart, unbounded());
-        for (const pattern of touched) {
-          const part = eventPartOf.get(pattern);
-          if (part !== undefined) cap(part, unbounded());
-        }
+        for (const part of touched) if (part !== undefined) cap(part, unbounded());
       });
     },
     prune(nowMs, limits = {}) {
@@ -1040,7 +1081,8 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
       const none = (): SignalPrune => ({ aged: 0, capped: 0 });
       const result = { spans: none(), logs: none(), points: none() } as Record<Signal, SignalPrune>;
       let profiles = none();
-      const events: Record<string, SignalPrune> = Object.fromEntries(eventParts.map(([pattern]) => [pattern, none()]));
+      const events = byPattern(eventParts, none);
+      const metrics = byPattern(metricParts, none);
       for (let step = 0; step < parts.length; step++) {
         const index = (cursor + step) % parts.length;
         const [key, part] = parts[index] as readonly [string, Part];
@@ -1048,7 +1090,8 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         const pruned = { aged, capped: cap(part, budget) };
         if (index < PROFILE_INDEX) result[key as Signal] = pruned;
         else if (index === PROFILE_INDEX) profiles = pruned;
-        else events[key] = pruned;
+        else if (index < METRIC_INDEX) events[key] = pruned;
+        else metrics[key] = pruned;
         if (!budget.complete) {
           cursor = index;
           break;
@@ -1076,7 +1119,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
       stats.longestMs = Math.max(stats.longestMs, ms);
       stats.lastMs = ms;
       stats.behind = !budget.complete;
-      return { ...result, profiles, events, done: budget.complete, ms, deletes: budget.deletes, vacuumMs, steps: { ...budget.steps } };
+      return { ...result, profiles, events, metrics, done: budget.complete, ms, deletes: budget.deletes, vacuumMs, steps: { ...budget.steps } };
     },
     checkpointStats() {
       return { ...checkpointing, notes: { ...checkpointing.notes }, holds: { ...holds.ends }, holdMs: holds.ms };
@@ -1146,7 +1189,8 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
           logs: costOf(signalParts.logs),
           points: costOf(signalParts.points),
           profiles: costOf(profilePart),
-          events: Object.fromEntries(eventParts.map(([pattern, part]) => [pattern, costOf(part)])),
+          events: byPattern(eventParts, costOf),
+          metrics: byPattern(metricParts, costOf),
         },
       };
     },
@@ -1156,7 +1200,8 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         logs: size("logs"),
         points: size("points"),
         profiles: size("profiles"),
-        events: Object.fromEntries(eventParts.map(([pattern, part]) => [pattern, size(part.sizeKey)])),
+        events: byPattern(eventParts, (part) => size(part.sizeKey)),
+        metrics: byPattern(metricParts, (part) => size(part.sizeKey)),
       };
     },
     deleted() {
@@ -1165,7 +1210,8 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         logs: totalOf(signalParts.logs),
         points: totalOf(signalParts.points),
         profiles: totalOf(profilePart),
-        events: Object.fromEntries(eventParts.map(([pattern, part]) => [pattern, totalOf(part)])),
+        events: byPattern(eventParts, totalOf),
+        metrics: byPattern(metricParts, totalOf),
       };
     },
     fileBytes() {
@@ -1215,5 +1261,39 @@ const reassign = (db: DatabaseSync, rules: RetentionRules): void => {
       db.prepare("DELETE FROM logs WHERE event_name = ?").run(name);
     }
     db.prepare("DELETE FROM sizes WHERE signal LIKE 'event:%' AND rows = 0").run();
+  });
+};
+
+/**
+ * This function gives each point the metric rule of its metric, after a change of the rules. It also makes the size row
+ * of each rule, and it deletes the size rows of the rules that are gone.
+ *
+ * The index of the rules is in the file only with metric rules. Thus a store with no metric rule pays for no index at an
+ * insert, and its open reads no point. All the points of one metric have the same rule, so the function reads one point
+ * of each metric. It steps from one metric to the next in the index of the metrics.
+ */
+const reassignPoints = (db: DatabaseSync, rules: readonly MetricRule[]): void => {
+  const indexed = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'points_rule_time'").get() !== undefined;
+  if (!indexed && rules.length === 0) return;
+  transaction(db, () => {
+    const addSize = db.prepare("INSERT OR IGNORE INTO sizes (signal, rows, bytes) VALUES (?, 0, 0)");
+    for (const { pattern } of rules) addSize.run(metricSizeKey(pattern));
+    const metrics = db
+      .prepare(
+        `WITH RECURSIVE names (metric) AS (SELECT min(metric) FROM points UNION ALL SELECT (SELECT min(p.metric) FROM points p WHERE p.metric > names.metric) FROM names WHERE names.metric IS NOT NULL)
+         SELECT metric, (SELECT p.rule FROM points p WHERE p.metric = names.metric LIMIT 1) AS rule FROM names WHERE metric IS NOT NULL`,
+      )
+      .all();
+    const setRule = db.prepare("UPDATE points SET rule = ? WHERE metric = ?");
+    for (const row of metrics) {
+      const metric = String(row["metric"]);
+      const wanted = metricRuleOf(rules, metric)?.pattern ?? null;
+      if (wanted !== row["rule"]) setRule.run(wanted, metric);
+    }
+    const kept = new Set(rules.map(({ pattern }) => metricSizeKey(pattern)));
+    const deleteSize = db.prepare("DELETE FROM sizes WHERE signal = ?");
+    for (const row of db.prepare("SELECT signal FROM sizes WHERE signal LIKE 'metric:%'").all()) if (!kept.has(String(row["signal"]))) deleteSize.run(String(row["signal"]));
+    // The index comes after the moves: one build of the index costs less than a change of it for each point.
+    db.exec(rules.length === 0 ? "DROP INDEX points_rule_time" : "CREATE INDEX IF NOT EXISTS points_rule_time ON points (rule, time_ns)");
   });
 };

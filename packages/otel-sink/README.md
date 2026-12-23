@@ -172,7 +172,7 @@ The person of a record is the attribute `enduser.id` of the record, or else of i
 | `otel_sink.receive.lag` | The time from the end of the newest record of the newest export to its arrival, in seconds, with the attributes `otel_sink.receive.service` and `otel_sink.signal`. A negative lag tells that the clock of the sender is ahead. |
 | `otel_sink.receive.longest` | The longest lag of an export after the start of the sink, in seconds, with the same attributes. The two metrics cover the first 200 services. |
 
-The attribute `otel_sink.signal` is `spans`, `logs`, `points` or `events`. The metrics of the intake also have `profiles`, and they have no `events`. The events have the attribute `otel_sink.retention.rule` with the pattern of their rule. A failed read of the store adds 1 to `errors` and gives no readings of the store.
+The attribute `otel_sink.signal` is `spans`, `logs`, `points`, `profiles`, `events` or `metrics`. The metrics of the intake have no `events` and no `metrics`. The value `events` is the events of one event rule, and `metrics` is the points of one metric rule. These two have the attribute `otel_sink.retention.rule` with the pattern of their rule. The value `points` counts only the points with no metric rule. A failed read of the store adds 1 to `errors` and gives no readings of the store.
 
 ## The telemetry of a request
 
@@ -796,12 +796,17 @@ The retention rules are data (`RetentionRules`). Each signal has a maximum age a
 - **The start of the log.** After a full copy, the next write starts the log again. SQLite then syncs the header of the log on the thread of that write, also in a pause of the worker. Thus each step does a small write first, on a thread of its own, and the event loop goes on in the time of the sync. Before, the sync stopped the event loop for up to 214 ms in CI. An insert at the time of that write waits for its write lock. When the thread does not run, the step does the write on the event loop. The sync adds to no prune, and it is no part of the measured cost of a row. Before, a sync of 60 ms held each prune at 16 rows. `Store.pruneStats()` gives the longest start as `longestLogStartMs`.
 - **The prune gate.** The workflow `measure-prune.yml` prunes 100k spans in fresh processes on each pull request that changes the store. It gives the cost of each part of the delete of one span row. The parts are the triggers of the size, the links and the references, and the indexes of the spans. The arm `blob-ids` keeps the ids as bytes, and its pair gives the cost of ids as text. Its gate holds the longest stop of the event loop by a prune of the worker at 100 ms, with the steps of the retention worker. A second gate holds the write-ahead log after the prunes at 20 MiB. A time gate holds the prune of the store at 12.3 times the bare table. A second time gate holds the budget prune at 1.04 times the full prune. The arm `budget-no-pause` does the same prunes with no pause, and its timer starts a round each 100 ms. The arm `budget-commit` does them with the checkpoints at a commit. These two arms only report. Refer to `bench/prune-gate.ts`.
 - **The event rules.** The field `events` is a list of rules, each with a `pattern`, a maximum age and a maximum size. The sink keeps the events of a rule apart from the logs, with the age and the size of the rule. Thus a rare event, for example a change of state, can stay 30 days while the logs stay 3 days. An exact name has priority over a prefix, and a longer prefix has priority over a shorter one. The sizes of the event rules count toward the hard limit.
-- **A change of the rules.** At each start, the sink moves each event to the rule that it matches, or to the logs when no rule matches it. A prune starts at the rule where the last prune stopped, so each rule gets its turn.
+- **The metric rules.** The field `metrics` is a list of rules of the same form, for the names of metrics. The names are the names of OTLP, for example `host.memory.used`. The points of a rule have its age and its size, apart from the other points. Thus the memory of a computer can stay 30 days while the other points stay 7 days. The queries read these points as each other point. The sizes of the metric rules count toward the hard limit.
+- **The cost of the metric rules.** With metric rules, the file has one more index on the points. With no metric rule, the sink deletes that index at the start.
+- **A change of the rules.** At each start, the sink moves each event to the rule that it matches, or to the logs when no rule matches it. It gives each point the metric rule of its metric in the same way. A prune starts at the rule where the last prune stopped, so each rule gets its turn.
 
 The file of `SINK_RETENTION` gives the rules as JSON. Each signal that the file does not give keeps its default rule:
 
 ```json
-{ "events": [{ "pattern": "alerts.uptime.*", "maxAgeMs": 2592000000, "maxBytes": 16777216 }] }
+{
+  "events": [{ "pattern": "alerts.uptime.*", "maxAgeMs": 2592000000, "maxBytes": 16777216 }],
+  "metrics": [{ "pattern": "host.memory.*", "maxAgeMs": 2592000000, "maxBytes": 67108864 }]
+}
 ```
 
 ## As a library

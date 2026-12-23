@@ -7,7 +7,7 @@
  *
  * The environment gives `PORT` (4318), `PROBE_PORT` (9090), `SERVICE_PROFILE` (`local`) and `SINK_DB`
  * (`otel-sink.db` in the home folder). The value in parentheses is the value without the variable. `SINK_RETENTION`
- * is the path of a JSON file with the retention rules, for example the event rules. Without it, the rules are the
+ * is the path of a JSON file with the retention rules, for example the event rules and the metric rules. Without it, the rules are the
  * default rules. `SINK_SLO` is the path of a JSON file with a list of SLOs, for `GET /api/slo`. Without it, the sink has no SLO.
  * `SINK_ALERTS` is the path of a JSON file with the alert rules, the contact points, the policy tree and the silences
  * (`AlertingConfig`). Without it, the sink has no alert rule and no alerting worker. `SINK_COVERAGE` is the path of a JSON

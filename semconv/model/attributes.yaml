@@ -107,12 +107,12 @@ groups:
         type: string
         stability: development
         brief: The signal of the rows.
-        examples: ["spans", "logs", "points", "events", "profiles"]
+        examples: ["spans", "logs", "points", "events", "metrics", "profiles"]
       - id: otel_sink.retention.rule
         type: string
         stability: development
-        brief: The pattern of the retention rule of the events.
-        examples: ["alerts.*"]
+        brief: The pattern of the retention rule of the events or of the metrics.
+        examples: ["alerts.*", "host.memory.*"]
       - id: otel_sink.prune.reason
         type: string
         stability: development

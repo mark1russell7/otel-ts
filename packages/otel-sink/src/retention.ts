@@ -5,6 +5,9 @@
  *
  * An event rule keeps the log records of some event names for longer than the logs. A log record whose event name
  * matches a rule goes to the events of that rule, with the age and the size of the rule.
+ *
+ * A metric rule does the same for the points of some metrics. For example, the memory of a computer can stay 30 days
+ * while the other points stay 7 days.
  */
 
 /** The three signals of the store */
@@ -30,10 +33,21 @@ export interface EventRule extends SignalRule {
   readonly pattern: string;
 }
 
-/** The rules of the three signals, the rule of the profiles, and the event rules */
+/** The rule of the points of some metrics */
+export interface MetricRule extends SignalRule {
+  /**
+   * The metric names of the rule: one name, for example `host.memory.used`, or a prefix with a last `*`, for example
+   * `host.memory.*`. The pattern `*` matches each metric. The name is the name of OTLP, not the name of PromQL.
+   */
+  readonly pattern: string;
+}
+
+/** The rules of the three signals, the rule of the profiles, the event rules and the metric rules */
 export type RetentionRules = { readonly [signal in Signal]: SignalRule } & {
   /** The event rules. Default: none, and each log record has the rule of the logs. */
   readonly events?: readonly EventRule[] | undefined;
+  /** The metric rules. Default: none, and each point has the rule of the points. */
+  readonly metrics?: readonly MetricRule[] | undefined;
   /**
    * The rule of the profiles: each profile with its samples. Default: `profileRuleOf` gives 7 days and 192 MiB, or
    * less when the other rules leave less space under `HARD_LIMIT_BYTES`.
@@ -41,12 +55,9 @@ export type RetentionRules = { readonly [signal in Signal]: SignalRule } & {
   readonly profiles?: SignalRule | undefined;
 };
 
-/**
- * This function gives the event rule of an event name. It is the rule with that exact name, else the rule with the
- * longest prefix of the name, else `undefined`.
- */
-export const eventRuleOf = (rules: readonly EventRule[], name: string): EventRule | undefined => {
-  let best: EventRule | undefined;
+/** This function gives the rule with that exact name, else the rule with the longest prefix of the name, else `undefined`. */
+const ruleOf = <T extends { readonly pattern: string }>(rules: readonly T[], name: string): T | undefined => {
+  let best: T | undefined;
   for (const rule of rules) {
     if (rule.pattern === name) return rule;
     if (!rule.pattern.endsWith("*")) continue;
@@ -55,6 +66,15 @@ export const eventRuleOf = (rules: readonly EventRule[], name: string): EventRul
   }
   return best;
 };
+
+/**
+ * This function gives the event rule of an event name. It is the rule with that exact name, else the rule with the
+ * longest prefix of the name, else `undefined`.
+ */
+export const eventRuleOf = (rules: readonly EventRule[], name: string): EventRule | undefined => ruleOf(rules, name);
+
+/** This function gives the metric rule of the name of a metric, in the same way as `eventRuleOf`. */
+export const metricRuleOf = (rules: readonly MetricRule[], name: string): MetricRule | undefined => ruleOf(rules, name);
 
 const MiB = 1024 * 1024;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -75,9 +95,9 @@ export const DEFAULT_RETENTION: RetentionRules = {
  */
 export const DEFAULT_PROFILE_RULE: SignalRule = { maxAgeMs: 7 * DAY_MS, maxBytes: 192 * MiB };
 
-/** The sum of the sizes of the three signals and of the event rules, with no rule of the profiles */
+/** The sum of the sizes of the three signals, the event rules and the metric rules, with no rule of the profiles */
 const sizeOfOthers = (rules: RetentionRules): number =>
-  SIGNALS.reduce((sum, signal) => sum + rules[signal].maxBytes, 0) + (rules.events ?? []).reduce((sum, rule) => sum + rule.maxBytes, 0);
+  [...SIGNALS.map((signal) => rules[signal]), ...(rules.events ?? []), ...(rules.metrics ?? [])].reduce((sum, rule) => sum + rule.maxBytes, 0);
 
 /**
  * This function gives the rule of the profiles. It is the rule that the rules give. Else it is `DEFAULT_PROFILE_RULE`,
@@ -108,17 +128,19 @@ export const retentionProblems = (rules: RetentionRules): string[] => {
     if (!Number.isSafeInteger(rule.maxBytes) || rule.maxBytes <= 0) problems.push(`${signal}: maxBytes must be a positive whole number`);
     else total += rule.maxBytes;
   }
-  const patterns = new Set<string>();
-  for (const [index, rule] of (rules.events ?? []).entries()) {
-    const at = `events[${index}]`;
-    const pattern = (rule as Partial<EventRule>).pattern;
-    if (typeof pattern !== "string" || pattern === "") problems.push(`${at}: pattern must be a name or a prefix with a last *`);
-    else if (pattern.slice(0, -1).includes("*")) problems.push(`${at}: pattern "${pattern}" has a * that is not last`);
-    else if (patterns.has(pattern)) problems.push(`${at}: pattern "${pattern}" is in two rules`);
-    else patterns.add(pattern);
-    if (!Number.isFinite(rule.maxAgeMs) || rule.maxAgeMs <= 0) problems.push(`${at}: maxAgeMs must be a positive finite number`);
-    if (!Number.isSafeInteger(rule.maxBytes) || rule.maxBytes <= 0) problems.push(`${at}: maxBytes must be a positive whole number`);
-    else total += rule.maxBytes;
+  for (const list of ["events", "metrics"] as const) {
+    const patterns = new Set<string>();
+    for (const [index, rule] of (rules[list] ?? []).entries()) {
+      const at = `${list}[${index}]`;
+      const pattern = (rule as Partial<EventRule | MetricRule>).pattern;
+      if (typeof pattern !== "string" || pattern === "") problems.push(`${at}: pattern must be a name or a prefix with a last *`);
+      else if (pattern.slice(0, -1).includes("*")) problems.push(`${at}: pattern "${pattern}" has a * that is not last`);
+      else if (patterns.has(pattern)) problems.push(`${at}: pattern "${pattern}" is in two rules`);
+      else patterns.add(pattern);
+      if (!Number.isFinite(rule.maxAgeMs) || rule.maxAgeMs <= 0) problems.push(`${at}: maxAgeMs must be a positive finite number`);
+      if (!Number.isSafeInteger(rule.maxBytes) || rule.maxBytes <= 0) problems.push(`${at}: maxBytes must be a positive whole number`);
+      else total += rule.maxBytes;
+    }
   }
   if (total > HARD_LIMIT_BYTES) problems.push(`the sum of maxBytes is ${total}, more than the hard limit ${HARD_LIMIT_BYTES}`);
   return problems;
@@ -133,12 +155,14 @@ export const retentionOf = (json: string): RetentionRules => {
   if (typeof value !== "object" || value === null || Array.isArray(value)) throw new RangeError("the retention rules must be a JSON object");
   const given = value as Partial<RetentionRules>;
   if (given.events !== undefined && !Array.isArray(given.events)) throw new RangeError("events must be a list of event rules");
+  if (given.metrics !== undefined && !Array.isArray(given.metrics)) throw new RangeError("metrics must be a list of metric rules");
   // A text with no rule of the profiles gives none: the store applies `profileRuleOf` to the other rules.
   return {
     spans: given.spans ?? DEFAULT_RETENTION.spans,
     logs: given.logs ?? DEFAULT_RETENTION.logs,
     points: given.points ?? DEFAULT_RETENTION.points,
     ...(given.events === undefined ? {} : { events: given.events }),
+    ...(given.metrics === undefined ? {} : { metrics: given.metrics }),
     ...(given.profiles === undefined ? {} : { profiles: given.profiles }),
   };
 };

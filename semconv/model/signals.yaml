@@ -197,7 +197,7 @@ groups:
     type: metric
     metric_name: otel_sink.store.rows
     stability: development
-    brief: The rows of each signal, and of the events of each rule, at the time of the reading.
+    brief: The rows of each signal, and of the events or the metrics of each rule, at the time of the reading.
     instrument: gauge
     unit: "{row}"
     attributes:
@@ -205,13 +205,13 @@ groups:
         requirement_level: required
       - ref: otel_sink.retention.rule
         requirement_level:
-          conditionally_required: When the signal is events.
+          conditionally_required: When the signal is events or metrics.
 
   - id: metric.otel_sink.store.bytes
     type: metric
     metric_name: otel_sink.store.bytes
     stability: development
-    brief: The bytes of the rows of each signal, and of the events of each rule.
+    brief: The bytes of the rows of each signal, and of the events or the metrics of each rule.
     instrument: gauge
     unit: By
     attributes:
@@ -219,7 +219,7 @@ groups:
         requirement_level: required
       - ref: otel_sink.retention.rule
         requirement_level:
-          conditionally_required: When the signal is events.
+          conditionally_required: When the signal is events or metrics.
 
   - id: metric.otel_sink.intake.exports
     type: metric
@@ -265,7 +265,7 @@ groups:
         requirement_level: required
       - ref: otel_sink.retention.rule
         requirement_level:
-          conditionally_required: When the signal is events.
+          conditionally_required: When the signal is events or metrics.
       - ref: otel_sink.prune.reason
         requirement_level: required
 
@@ -313,7 +313,7 @@ groups:
     type: metric
     metric_name: otel_sink.prune.row.cost
     stability: development
-    brief: The measured time of the delete of one row of each signal, and of the events of each rule.
+    brief: The measured time of the delete of one row of each signal, and of the events or the metrics of each rule.
     instrument: gauge
     unit: s
     attributes:
@@ -321,7 +321,7 @@ groups:
         requirement_level: required
       - ref: otel_sink.retention.rule
         requirement_level:
-          conditionally_required: When the signal is events.
+          conditionally_required: When the signal is events or metrics.
 
   - id: metric.otel_sink.checkpoint.worker
     type: metric
