@@ -1,7 +1,6 @@
 /**
  * The estimators of `@mark1russell7/netdiag` in the sink: the delay, the jitter, the loss, the retransmission time-out
- * and the bandwidth of a path go out as OTLP metrics of otel-ts, and one read of `GET /api/points` gives them back.
- * The names, the units and the attributes are a contract between two packages, so this test pins them.
+ * and the bandwidth of a path. They go out as OTLP metrics, and one read of `GET /api/points` gives them back. The names, the units and the attributes are a contract between two packages, so this test pins them.
  */
 import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-http";
 import { ESTIMATE_METER, ICMP_ECHO, PATH_CAPTURE, recordEstimates, target, type CapturedPacket, type Fact } from "@mark1russell7/netdiag";

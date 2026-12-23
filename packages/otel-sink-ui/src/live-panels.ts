@@ -90,7 +90,7 @@ export interface LivePanels {
 }
 
 /**
- * This function starts the live mode. The first read of the sizes runs at once. Two reads never overlap. A failed read
+ * This function starts the live mode. The first read of the sizes runs at once. One read ends before the next one starts. A failed read
  * keeps the last sizes, thus the next good read finds the records that arrived between them.
  */
 export const startLivePanels = (options: LivePanelsOptions): LivePanels => {
