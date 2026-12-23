@@ -124,7 +124,7 @@ JunctionState: dist/stitch.d.ts#JunctionState
 KindCount: dist/chart-events.d.ts#KindCount
 LABEL_LIMIT: dist/labels.d.ts#LABEL_LIMIT
 LABEL_NAME: dist/variables.d.ts#LABEL_NAME
-LANG_TITLES: dist/panel-query.d.ts#LANG_TITLES
+LANG_TITLES: dist/query-check.d.ts#LANG_TITLES
 LEVELS: dist/panel-types.d.ts#LEVELS
 LEVEL_COLORS: dist/field-options.d.ts#LEVEL_COLORS
 LEVEL_WORD: dist/panel-data.d.ts#LEVEL_WORD
@@ -136,7 +136,7 @@ LIVE_CALL: dist/live-panels.d.ts#LIVE_CALL
 LIVE_POLL_MS: dist/live-panels.d.ts#LIVE_POLL_MS
 LIVE_SIGNALS: dist/live-panels.d.ts#LIVE_SIGNALS
 LOGQL_EXAMPLES: dist/model.d.ts#LOGQL_EXAMPLES
-LOGQL_FUNCTIONS: dist/panel-query.d.ts#LOGQL_FUNCTIONS
+LOGQL_FUNCTIONS: dist/query-check.d.ts#LOGQL_FUNCTIONS
 LOG_LIMIT: dist/model.d.ts#LOG_LIMIT
 LOG_PAGE_SIZE: dist/model.d.ts#LOG_PAGE_SIZE
 LabelPick: dist/labels.d.ts#LabelPick
@@ -196,7 +196,7 @@ PLAYLIST_MIN_MS: dist/dashboard-manage.d.ts#PLAYLIST_MIN_MS
 POINT_LIMIT: dist/metrics.d.ts#POINT_LIMIT
 POINT_METRICS: dist/metrics.d.ts#POINT_METRICS
 PROMQL_EXAMPLES: dist/metrics.d.ts#PROMQL_EXAMPLES
-PROMQL_FUNCTIONS: dist/panel-query.d.ts#PROMQL_FUNCTIONS
+PROMQL_FUNCTIONS: dist/query-check.d.ts#PROMQL_FUNCTIONS
 Page: dist/model.d.ts#Page
 PageRead: dist/model.d.ts#PageRead
 PaneLink: dist/link.d.ts#PaneLink
@@ -216,14 +216,14 @@ PlaylistItem: dist/dashboard-manage.d.ts#PlaylistItem
 PointHistogram: dist/metrics.d.ts#PointHistogram
 PointRow: dist/metrics.d.ts#PointRow
 PromqlFilter: dist/metrics.d.ts#PromqlFilter
-QUERY_LANGS: dist/panel-query.d.ts#QUERY_LANGS
+QUERY_LANGS: dist/query-check.d.ts#QUERY_LANGS
 QUERY_MAX: dist/variables.d.ts#QUERY_MAX
 QUERY_SNIPPETS: dist/panel-query.d.ts#QUERY_SNIPPETS
 QueryCall: dist/dashboard.d.ts#QueryCall
 QueryExample: dist/model.d.ts#QueryExample
 QueryFilter: dist/model.d.ts#QueryFilter
-type QueryLang: dist/panel-query.d.ts#QueryLang
-QueryProblem: dist/panel-query.d.ts#QueryProblem
+type QueryLang: dist/query-check.d.ts#QueryLang
+QueryProblem: dist/query-check.d.ts#QueryProblem
 RANGE_BUTTONS: dist/model.d.ts#RANGE_BUTTONS
 RANGE_PRESETS: dist/model.d.ts#RANGE_PRESETS
 REDUCERS: dist/panel-types.d.ts#REDUCERS
@@ -311,6 +311,8 @@ ThresholdStep: dist/field-options.d.ts#ThresholdStep
 Thresholds: dist/field-options.d.ts#Thresholds
 TimeRange: dist/model.d.ts#TimeRange
 TooltipOptions: dist/field-options.d.ts#TooltipOptions
+TraceConditions: dist/query-check.d.ts#TraceConditions
+TraceConditionsRead: dist/query-check.d.ts#TraceConditionsRead
 TraceDetail: dist/traces.d.ts#TraceDetail
 TraceFilter: dist/traces.d.ts#TraceFilter
 TracePlace: dist/correlations.d.ts#TracePlace
@@ -376,7 +378,7 @@ changeType: dist/dashboard.d.ts#changeType
 changedSignals: dist/live-panels.d.ts#changedSignals
 chartEventParams: dist/chart-events.d.ts#chartEventParams
 checkAge: dist/shape.d.ts#checkAge
-checkQuery: dist/panel-query.d.ts#checkQuery
+checkQuery: dist/query-check.d.ts#checkQuery
 cleanData: dist/dashboard-manage.d.ts#cleanData
 copyId: dist/repeat.d.ts#copyId
 countText: dist/model.d.ts#countText
@@ -652,6 +654,7 @@ toggleRow: dist/dashboard.d.ts#toggleRow
 toggled: dist/stitch.d.ts#toggled
 tooltipOf: dist/field-options.d.ts#tooltipOf
 tooltipOrder: dist/field-options.d.ts#tooltipOrder
+traceFilter: dist/query-check.d.ts#traceFilter
 traceIdsOf: dist/dashboard.d.ts#traceIdsOf
 traceLogsLink: dist/correlations.d.ts#traceLogsLink
 traceLogsQuery: dist/correlations.d.ts#traceLogsQuery
@@ -746,6 +749,19 @@ type VariableValue: dist/variables.d.ts#VariableValue
 mount: dist/dashboards.d.ts#mount
 mountManager: dist/dashboards.d.ts#mountManager
 snapshotQuery: dist/dashboard-manage.d.ts#snapshotQuery
+
+## ./query-check (dist/query-check.d.ts): names
+
+LANG_TITLES: dist/query-check.d.ts#LANG_TITLES
+LOGQL_FUNCTIONS: dist/query-check.d.ts#LOGQL_FUNCTIONS
+PROMQL_FUNCTIONS: dist/query-check.d.ts#PROMQL_FUNCTIONS
+QUERY_LANGS: dist/query-check.d.ts#QUERY_LANGS
+QueryLang: dist/query-check.d.ts#QueryLang
+QueryProblem: dist/query-check.d.ts#QueryProblem
+TraceConditions: dist/query-check.d.ts#TraceConditions
+TraceConditionsRead: dist/query-check.d.ts#TraceConditionsRead
+checkQuery: dist/query-check.d.ts#checkQuery
+traceFilter: dist/query-check.d.ts#traceFilter
 
 ## ./catalog (dist/catalog/index.d.ts): names
 
@@ -3862,32 +3878,8 @@ export declare const setOverrides: (panel: DashboardPanel, overrides: readonly F
 ### dist/panel-edit.d.ts#setTransformations
 export declare const setTransformations: (panel: DashboardPanel, transformations: readonly Transformation[]) => DashboardPanel;
 
-### dist/panel-query.d.ts#LANG_TITLES
-export declare const LANG_TITLES: Readonly<Record<QueryLang, string>>;
-
-### dist/panel-query.d.ts#LOGQL_FUNCTIONS
-export declare const LOGQL_FUNCTIONS: readonly string[];
-
-### dist/panel-query.d.ts#PROMQL_FUNCTIONS
-export declare const PROMQL_FUNCTIONS: readonly string[];
-
-### dist/panel-query.d.ts#QUERY_LANGS
-export declare const QUERY_LANGS: readonly ["promql", "logql", "traceql"];
-
 ### dist/panel-query.d.ts#QUERY_SNIPPETS
 export declare const QUERY_SNIPPETS: Readonly<Record<QueryLang, readonly QueryExample[]>>;
-
-### dist/panel-query.d.ts#QueryLang
-export type QueryLang = (typeof QUERY_LANGS)[number];
-
-### dist/panel-query.d.ts#QueryProblem
-export interface QueryProblem {
-    readonly at: number;
-    readonly message: string;
-}
-
-### dist/panel-query.d.ts#checkQuery
-export declare const checkQuery: (lang: QueryLang, text: string) => QueryProblem[];
 
 ### dist/panel-types.d.ts#ALERT_ORDERS
 export declare const ALERT_ORDERS: readonly ["severity", "name", "newest"];
@@ -3940,6 +3932,48 @@ export declare const optionNames: (id: PanelTypeId) => readonly string[];
 
 ### dist/panel-types.d.ts#panelType
 export declare const panelType: (id: PanelTypeId) => PanelType;
+
+### dist/query-check.d.ts#LANG_TITLES
+export declare const LANG_TITLES: Readonly<Record<QueryLang, string>>;
+
+### dist/query-check.d.ts#LOGQL_FUNCTIONS
+export declare const LOGQL_FUNCTIONS: readonly string[];
+
+### dist/query-check.d.ts#PROMQL_FUNCTIONS
+export declare const PROMQL_FUNCTIONS: readonly string[];
+
+### dist/query-check.d.ts#QUERY_LANGS
+export declare const QUERY_LANGS: readonly ["promql", "logql", "traceql"];
+
+### dist/query-check.d.ts#QueryLang
+export type QueryLang = (typeof QUERY_LANGS)[number];
+
+### dist/query-check.d.ts#QueryProblem
+export interface QueryProblem {
+    readonly at: number;
+    readonly message: string;
+}
+
+### dist/query-check.d.ts#TraceConditions
+export interface TraceConditions {
+    readonly service?: string;
+    readonly name?: string;
+    readonly failed?: boolean;
+    readonly minMs?: number;
+}
+
+### dist/query-check.d.ts#TraceConditionsRead
+export type TraceConditionsRead = {
+    readonly filter: TraceConditions;
+} | {
+    readonly problems: QueryProblem[];
+};
+
+### dist/query-check.d.ts#checkQuery
+export declare const checkQuery: (lang: QueryLang, text: string) => QueryProblem[];
+
+### dist/query-check.d.ts#traceFilter
+export declare const traceFilter: (text: string) => TraceConditionsRead;
 
 ### dist/range.d.ts#CALENDAR_RANGES
 export declare const CALENDAR_RANGES: readonly CalendarRange[];
