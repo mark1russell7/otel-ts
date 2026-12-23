@@ -180,6 +180,7 @@ MAX_TAGS: dist/annotations.d.ts#MAX_TAGS
 MAX_TEXT: dist/query.d.ts#MAX_TEXT
 MIGRATIONS: dist/store.d.ts#MIGRATIONS
 Measure: dist/slo.d.ts#Measure
+MetricRule: dist/retention.d.ts#MetricRule
 type MetricsExport: @mark1russell7/otel-ts/otlp#MetricsExport (external)
 NAME_SIGNALS: dist/query.d.ts#NAME_SIGNALS
 NOTE_KIND: dist/annotations.d.ts#NOTE_KIND
@@ -457,6 +458,8 @@ logsSql: dist/logql.d.ts#logsSql
 matchesAll: dist/matchers.d.ts#matchesAll
 measureStates: dist/slo.d.ts#measureStates
 measured: dist/served.d.ts#measured
+metricRuleOf: dist/retention.d.ts#metricRuleOf
+metricSizeKey: dist/store.d.ts#metricSizeKey
 nameWindowOf: dist/api.d.ts#nameWindowOf
 nameWindowProblems: dist/query.d.ts#nameWindowProblems
 names: dist/query.d.ts#names
@@ -2375,11 +2378,17 @@ export interface EventRule extends SignalRule {
 ### dist/retention.d.ts#HARD_LIMIT_BYTES
 export declare const HARD_LIMIT_BYTES: number;
 
+### dist/retention.d.ts#MetricRule
+export interface MetricRule extends SignalRule {
+    readonly pattern: string;
+}
+
 ### dist/retention.d.ts#RetentionRules
 export type RetentionRules = {
     readonly [signal in Signal]: SignalRule;
 } & {
     readonly events?: readonly EventRule[] | undefined;
+    readonly metrics?: readonly MetricRule[] | undefined;
     readonly profiles?: SignalRule | undefined;
 };
 
@@ -2397,6 +2406,9 @@ export interface SignalRule {
 
 ### dist/retention.d.ts#eventRuleOf
 export declare const eventRuleOf: (rules: readonly EventRule[], name: string) => EventRule | undefined;
+
+### dist/retention.d.ts#metricRuleOf
+export declare const metricRuleOf: (rules: readonly MetricRule[], name: string) => MetricRule | undefined;
 
 ### dist/retention.d.ts#profileRuleOf
 export declare const profileRuleOf: (rules: RetentionRules) => SignalRule;
@@ -3058,6 +3070,9 @@ export type Pruned = {
     readonly events: {
         readonly [pattern: string]: SignalPrune;
     };
+    readonly metrics: {
+        readonly [pattern: string]: SignalPrune;
+    };
     readonly done: boolean;
     readonly ms: number;
     readonly deletes: number;
@@ -3074,6 +3089,9 @@ export type RowCosts = {
 } & {
     readonly profiles: number | undefined;
     readonly events: {
+        readonly [pattern: string]: number | undefined;
+    };
+    readonly metrics: {
         readonly [pattern: string]: number | undefined;
     };
 };
@@ -3123,12 +3141,18 @@ export interface Store {
         readonly events: {
             readonly [pattern: string]: SignalSize;
         };
+        readonly metrics: {
+            readonly [pattern: string]: SignalSize;
+        };
     };
     deleted(): {
         readonly [signal in Signal]: SignalPrune;
     } & {
         readonly profiles: SignalPrune;
         readonly events: {
+            readonly [pattern: string]: SignalPrune;
+        };
+        readonly metrics: {
             readonly [pattern: string]: SignalPrune;
         };
     };
@@ -3153,6 +3177,9 @@ export declare const TIME_COLUMN: {
 
 ### dist/store.d.ts#eventSizeKey
 export declare const eventSizeKey: (pattern: string) => string;
+
+### dist/store.d.ts#metricSizeKey
+export declare const metricSizeKey: (pattern: string) => string;
 
 ### dist/store.d.ts#openStore
 export declare const openStore: (path: string, options?: StoreOptions) => Store;

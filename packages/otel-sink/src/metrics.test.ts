@@ -16,8 +16,8 @@ const valuesOf = async (store: () => Store, at = T0): Promise<{ values: Map<stri
 };
 
 describe("the deleted rows of the store", () => {
-  it("counts the rows past the age at each prune and the rows past the size at each insert, by signal and by event rule", () => {
-    const store = openStore(":memory:", { rules: { ...RULES, spans: { maxAgeMs: DAY, maxBytes: 1 } } });
+  it("counts the rows past the age at each prune and the rows past the size at each insert, by signal, by event rule and by metric rule", () => {
+    const store = openStore(":memory:", { rules: { ...RULES, spans: { maxAgeMs: DAY, maxBytes: 1 }, metrics: [{ pattern: "requests", maxAgeMs: 30 * DAY, maxBytes: 1024 * 1024 }] } });
     try {
       store.insert({ spans: spanRows(traces([{ trace: 1, span: 1, startMs: T0, durationMs: 1 }, { trace: 2, span: 2, startMs: T0, durationMs: 1 }])) });
       store.insert({
@@ -29,13 +29,16 @@ describe("the deleted rows of the store", () => {
           ]),
         ),
       });
+      // two points: `requests` has a metric rule, and `duration` has none
+      store.insert({ points: pointRows(metrics(T0 - 31 * DAY)) });
       store.prune(T0);
       expect(store.deleted()).toEqual({
         spans: { aged: 0, capped: 2 },
         logs: { aged: 1, capped: 0 },
-        points: { aged: 0, capped: 0 },
+        points: { aged: 1, capped: 0 },
         profiles: { aged: 0, capped: 0 },
         events: { "alerts.*": { aged: 1, capped: 0 } },
+        metrics: { requests: { aged: 1, capped: 0 } },
       });
       // a second prune deletes nothing, and the totals stay
       store.prune(T0);
