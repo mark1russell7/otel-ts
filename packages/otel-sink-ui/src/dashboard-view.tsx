@@ -3,8 +3,8 @@
  * PanelChrome of @grafana/ui with the draw of its type. Each panel reads its data through the query function of the
  * page, with a trace context for each call. Each load of a panel is a span with its query under it. A failed read shows
  * as the record of the failure with its trace. A draw that throws shows its record in its own panel, and the other panels stay. The
- * auto refresh skips a tick while a panel loads, and it pauses while the page is hidden. In the edit mode, each panel
- * has a picker of its type and a button that opens the panel editor.
+ * auto refresh skips a tick while a panel loads, and it pauses while the page is hidden. In the live mode, the view polls
+ * the sizes of the sink, and each panel reads again when its records arrive. In the edit mode, each panel has a picker of its type and a button that opens the panel editor.
  */
 import { LoadingState, type GrafanaTheme2 } from "@grafana/data";
 import { Button, Icon, PanelChrome } from "@grafana/ui";
@@ -30,7 +30,8 @@ import {
   type VariableFailure,
 } from "./dashboard.ts";
 import { readDashboards, type DashboardSource } from "./list-panels.ts";
-import type { TimeRange } from "./model.ts";
+import { LIVE_CALL, liveRange, startLivePanels, type LiveArrivals, type LiveSignal } from "./live-panels.ts";
+import { problemOf, type TimeRange } from "./model.ts";
 import { PANEL_TYPES, panelType, type PanelTypeId } from "./panel-types.ts";
 import { PanelEditor } from "./panel-editor.tsx";
 import { PanelDraw } from "./panels.tsx";
@@ -48,10 +49,13 @@ import {
 } from "./telemetry.ts";
 import { durationText } from "./traces.ts";
 import { useVariableState, VariableBar } from "./variable-bar.tsx";
-import { adhocFilters, fillTitle, fillValuesOf, repeatValuesOf, type AdhocFilter, type DashboardVariable, type FillValues } from "./variables.ts";
+import { adhocFilters, builtinValues, fillTitle, fillValuesOf, repeatValuesOf, type AdhocFilter, type DashboardVariable, type FillValues } from "./variables.ts";
 
 /** The variables of a dashboard with none */
 const NO_VARIABLES: readonly DashboardVariable[] = [];
+
+/** The arrivals of a dashboard that is not live */
+const NO_ARRIVALS: LiveArrivals = {};
 
 /** The space between two panels, in pixels */
 export const GRID_GAP_PX = 8;
@@ -85,10 +89,23 @@ export interface DashboardViewProps {
   readonly kiosk?: boolean | undefined;
   /** The dashboards of the page, for the dashboard list panels. With none, such a panel tells that the page has no list. */
   readonly dashboards?: DashboardSource | undefined;
+  /** True starts the live mode: each panel reads again when its records arrive. The button Live changes the mode. */
+  readonly live?: boolean | undefined;
+  /** This function gets the live mode after each click of the button Live, for example to keep it for the next view. */
+  readonly onLive?: ((live: boolean) => void) | undefined;
+  /** This function gets the range of the newest panels: the range of the dashboard, and the new range of each arrival in the live mode. */
+  readonly onRange?: ((range: TimeRange) => void) | undefined;
 }
 
-/** The state of the load of a panel */
-type PanelLoad = { readonly state: "loading" } | { readonly state: "done"; readonly answer: PanelAnswer } | { readonly state: "failed"; readonly failure: PanelFailure };
+/** An answer with the panel type that read it. A draw of another type does not take it. */
+interface KeptAnswer {
+  readonly type: PanelTypeId;
+  readonly answer: PanelAnswer;
+}
+
+/** The state of the load of a panel. */
+/** A load that runs in the live mode keeps the last answer of the panel, so the draw stays until the new data comes. */
+type PanelLoad = { readonly state: "loading"; readonly last?: KeptAnswer | undefined } | ({ readonly state: "done" } & KeptAnswer) | { readonly state: "failed"; readonly failure: PanelFailure };
 
 /** This function tells if the page is hidden. With no document, it is not. */
 const pageHidden = (): boolean => globalThis.document?.visibilityState === "hidden";
@@ -106,6 +123,10 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
   /** The id of the panel in the panel editor, or undefined when the editor is closed */
   const [open, setOpen] = useState<string | undefined>(undefined);
   const [paused, setPaused] = useState(false);
+  const [live, setLive] = useState(props.live === true);
+  /** The time of the last arrival of each signal. It stays after a stop of the live mode, so the panels hold still. */
+  const [arrivals, setArrivals] = useState<LiveArrivals>(NO_ARRIVALS);
+  const [liveProblem, setLiveProblem] = useState<string | undefined>(undefined);
   const loading = useRef(new Set<string>());
   const [ref, width] = useWidth();
   const narrow = width > 0 && width < NARROW_PX;
@@ -143,6 +164,35 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
   }, [dashboard.refreshMs, clock]);
   const { traceparent } = props;
   const now = props.now ?? Date.now;
+  const { onRange } = props;
+  // A new range of the page takes the place of the range of the last arrival.
+  useEffect(() => {
+    setArrivals(NO_ARRIVALS);
+    onRange?.(range);
+  }, [range.fromMs, range.toMs]);
+  useEffect(() => {
+    if (!live) return undefined;
+    const panels = startLivePanels({
+      clock,
+      read: () => tracedCall({ operation: "stats", from: pageContext(traceparent) }, ({ traceparent: sent }) => query("stats", {}, { traceparent: sent, panel: LIVE_CALL })),
+      onArrive: (signals) => {
+        const toMs = now();
+        const times: Partial<Record<LiveSignal, number>> = Object.fromEntries(signals.map((signal) => [signal, toMs]));
+        setArrivals((old) => ({ ...old, ...times }));
+        onRange?.({ fromMs: toMs - (range.toMs - range.fromMs), toMs });
+      },
+      onProblem: (error) => setLiveProblem(error === undefined ? undefined : problemOf(error)),
+      busy: () => loading.current.size > 0,
+      hidden: pageHidden,
+    });
+    globalThis.document?.addEventListener("visibilitychange", panels.shown);
+    return () => {
+      panels.stop();
+      setLiveProblem(undefined);
+      globalThis.document?.removeEventListener("visibilitychange", panels.shown);
+    };
+    // A new range starts the live mode again, so each panel reads the new width at once.
+  }, [live, clock, query, range.fromMs, range.toMs]);
   const templating = dashboard.templating ?? NO_VARIABLES;
   const variables = useVariableState({ variables: templating, range, query, search: props.search, onSearch: props.onSearch, traceparent, now, onFailure });
   const { applied } = variables;
@@ -199,6 +249,25 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
             {paused ? "Auto refresh paused: the page is hidden" : `Auto refresh each ${durationText(dashboard.refreshMs)}`}
           </span>
         ) : null}
+        {liveProblem === undefined ? null : (
+          <span role="status" data-testid="live-problem" style={{ color: theme.colors.warning.text, fontSize: theme.typography.bodySmall.fontSize }}>
+            {`The live read failed. It tries again in 2 s: ${liveProblem}`}
+          </span>
+        )}
+        <Button
+          size="sm"
+          variant={live ? "primary" : "secondary"}
+          icon={live ? "square-shape" : "play"}
+          aria-pressed={live}
+          tooltip="Read each panel again when its records arrive"
+          onClick={() => {
+            userAction(live ? "stop live dashboard" : "start live dashboard");
+            setLive(!live);
+            props.onLive?.(!live);
+          }}
+        >
+          {live ? "Stop live" : "Live"}
+        </Button>
         <Button size="sm" variant="secondary" icon="sync" onClick={() => {
             userAction("refresh dashboard");
             setReload((n) => n + 1);
@@ -229,36 +298,40 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
                       : { display: "grid", gap: GRID_GAP_PX, gridTemplateColumns: `repeat(${GRID_COLUMNS}, minmax(0, 1fr))`, gridAutoRows: GRID_UNIT_PX }
                   }
                 >
-                  {section.panels.map((panel) => (
-                    <div
-                      key={panel.id}
-                      style={narrow ? {} : { gridColumn: `${panel.gridPos.x + 1} / span ${panel.gridPos.w}`, gridRow: `${panel.gridPos.y + 1} / span ${panel.gridPos.h}`, minWidth: 0 }}
-                    >
-                      <PanelBox
-                        panel={panel}
-                        query={query}
-                        range={range}
-                        variables={fill}
-                        filters={filters}
-                        title={fillTitle(panel.title, { ...titles, ...(panel.scopedVars ?? {}) })}
-                        theme={theme}
-                        width={panelWidth(panel.gridPos.w)}
-                        height={panelHeightPx(panel.gridPos.h)}
-                        reload={reload}
-                        editing={editing && props.kiosk !== true}
-                        traceparent={traceparent}
-                        now={now}
-                        onLoading={onLoading}
-                        onFailure={onFailure}
-                        dashboards={props.dashboards}
-                        onType={(type) => change(updatePanel(dashboard, panel.repeatOf ?? panel.id, (one) => changeType(one, type)))}
-                        onEdit={() => {
-                          userAction("edit panel", { [ATTR_DASHBOARD_PANEL]: panel.repeatOf ?? panel.id });
-                          setOpen(panel.repeatOf ?? panel.id);
-                        }}
-                      />
-                    </div>
-                  ))}
+                  {section.panels.map((panel) => {
+                    const shown = liveRange(range, arrivals, panel);
+                    return (
+                      <div
+                        key={panel.id}
+                        style={narrow ? {} : { gridColumn: `${panel.gridPos.x + 1} / span ${panel.gridPos.w}`, gridRow: `${panel.gridPos.y + 1} / span ${panel.gridPos.h}`, minWidth: 0 }}
+                      >
+                        <PanelBox
+                          panel={panel}
+                          query={query}
+                          range={shown}
+                          variables={shown === range ? fill : { ...fill, ...builtinValues(shown) }}
+                          keep={live}
+                          filters={filters}
+                          title={fillTitle(panel.title, { ...titles, ...(panel.scopedVars ?? {}) })}
+                          theme={theme}
+                          width={panelWidth(panel.gridPos.w)}
+                          height={panelHeightPx(panel.gridPos.h)}
+                          reload={reload}
+                          editing={editing && props.kiosk !== true}
+                          traceparent={traceparent}
+                          now={now}
+                          onLoading={onLoading}
+                          onFailure={onFailure}
+                          dashboards={props.dashboards}
+                          onType={(type) => change(updatePanel(dashboard, panel.repeatOf ?? panel.id, (one) => changeType(one, type)))}
+                          onEdit={() => {
+                            userAction("edit panel", { [ATTR_DASHBOARD_PANEL]: panel.repeatOf ?? panel.id });
+                            setOpen(panel.repeatOf ?? panel.id);
+                          }}
+                        />
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </section>
@@ -301,6 +374,8 @@ export interface PanelBoxProps {
   readonly width: number;
   readonly height: number;
   readonly reload: number;
+  /** True keeps the draw of the last answer while the next one loads */
+  readonly keep?: boolean | undefined;
   readonly editing: boolean;
   readonly traceparent: (() => string) | undefined;
   readonly now: () => number;
@@ -313,8 +388,14 @@ export interface PanelBoxProps {
   readonly onEdit?: (() => void) | undefined;
 }
 
+/** This function gives the last answer of a load for a draw of the type `type`, or undefined. */
+const keptAnswer = (load: PanelLoad, type: PanelTypeId): KeptAnswer | undefined => {
+  const last = load.state === "done" ? load : load.state === "loading" ? load.last : undefined;
+  return last?.type === type ? { type, answer: last.answer } : undefined;
+};
+
 /** One panel: its chrome, its load and its draw. The panel editor draws its preview with it. */
-export const PanelBox = ({ panel, query, range, variables, filters, title, theme, width, height, reload, editing, traceparent, now, onLoading, onFailure, dashboards, onType, onEdit }: PanelBoxProps): ReactNode => {
+export const PanelBox = ({ panel, query, range, variables, filters, title, theme, width, height, reload, keep, editing, traceparent, now, onLoading, onFailure, dashboards, onType, onEdit }: PanelBoxProps): ReactNode => {
   const request = useMemo(() => panelRequest(panel, range, variables, filters), [panel, range, variables, filters]);
   const key = JSON.stringify(request ?? null);
   const [load, setLoad] = useState<PanelLoad>({ state: "loading" });
@@ -348,13 +429,13 @@ export const PanelBox = ({ panel, query, range, variables, filters, title, theme
     if (read === undefined) {
       call.current = undefined;
       last.current = undefined;
-      setLoad({ state: "done", answer: { kind: "none" } });
+      setLoad({ state: "done", type: panel.type, answer: { kind: "none" } });
       return undefined;
     }
     let live = true;
     const draw = drawStart();
     last.current = draw;
-    setLoad({ state: "loading" });
+    setLoad((old) => ({ state: "loading", last: keep === true ? keptAnswer(old, panel.type) : undefined }));
     onLoading(panel.id, true);
     const settle = (next: PanelLoad): void => {
       settled.current = { load: next, draw };
@@ -363,7 +444,7 @@ export const PanelBox = ({ panel, query, range, variables, filters, title, theme
     read(draw)
       .then(
         (answer) => {
-          if (live) settle({ state: "done", answer });
+          if (live) settle({ state: "done", type: panel.type, answer });
         },
         (error: unknown) => {
           draw.fail(error);
@@ -394,6 +475,7 @@ export const PanelBox = ({ panel, query, range, variables, filters, title, theme
     if (last.current === undefined) draw.end();
     return panelFailure(panel, request, call.current, error, now(), "draw");
   };
+  const shown = load.state === "failed" ? undefined : load.state === "done" ? load.answer : load.last?.answer;
   const loadingState = load.state === "loading" ? LoadingState.Loading : load.state === "failed" ? LoadingState.Error : LoadingState.Done;
   return (
     <div data-panel={panel.id} data-type={panel.type} data-state={load.state}>
@@ -421,9 +503,9 @@ export const PanelBox = ({ panel, query, range, variables, filters, title, theme
           <div style={{ width: innerWidth, height: innerHeight, overflow: "auto" }}>
             {load.state === "failed" ? (
               <FailureView failure={load.failure} theme={theme} />
-            ) : load.state === "done" ? (
-              <DrawBoundary panel={panel} answer={load.answer} failureOf={failureOf} onFailure={onFailure} theme={theme}>
-                <PanelDraw panel={panel} answer={load.answer} range={range} theme={theme} width={innerWidth} height={innerHeight} onOpenDashboard={dashboards?.open} />
+            ) : shown !== undefined ? (
+              <DrawBoundary panel={panel} answer={shown} failureOf={failureOf} onFailure={onFailure} theme={theme}>
+                <PanelDraw panel={panel} answer={shown} range={range} theme={theme} width={innerWidth} height={innerHeight} onOpenDashboard={dashboards?.open} />
               </DrawBoundary>
             ) : null}
           </div>

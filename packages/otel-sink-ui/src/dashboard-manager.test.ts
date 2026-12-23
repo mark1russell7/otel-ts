@@ -376,6 +376,27 @@ describe("an open dashboard", () => {
     expect(snapshot?.dashboard.refreshMs).toBe(0);
   });
 
+  it("keeps the live mode in the kiosk mode, and gives a snapshot the range of the live panels", async () => {
+    const store = memoryStore();
+    let nowMs = NOW;
+    render({ store, open: "db", now: () => nowMs });
+    const live = () => $('[data-testid="dashboard-bar"] button[aria-pressed]');
+    await until(() => $('[data-screen="open"] [data-panel="busy"][data-state="done"]'), "the panels");
+    nowMs = NOW + 90_000;
+    await click(button("Live"));
+    await until(() => sinkCalls.some(({ params }) => params["until"] === NOW + 90_000), "the live read");
+    await click(button("Kiosk"));
+    expect(live()?.getAttribute("aria-pressed")).toBe("true");
+    await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    expect(live()?.getAttribute("aria-pressed")).toBe("true");
+    await until(() => $('[data-screen="open"] [data-panel="busy"][data-state="done"]'), "the panels");
+    await click(button("Snapshot"));
+    await click(button("Take snapshot"));
+    await until(() => store.snapshots.length === 1, "the snapshot");
+    expect(store.snapshots[0]?.range.toMs).toBe(NOW + 90_000);
+    expect(Object.keys(store.snapshots[0]?.answers ?? {})).not.toContain("$live");
+  });
+
   it("shows only the panels in the kiosk mode, and leaves it with Escape", async () => {
     const store = memoryStore();
     render({ store, open: "runtime" });

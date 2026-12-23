@@ -11,6 +11,7 @@
  */
 import { createTheme } from "@grafana/data";
 import { Alert, ThemeContext } from "@grafana/ui";
+import type { Clock } from "@mark1russell7/algebra/clock";
 import { StrictMode, useMemo, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { readDashboard, type Dashboard, type DashboardQuery, type PanelFailure, type VariableFailure } from "./dashboard.ts";
@@ -49,6 +50,15 @@ export interface DashboardMountOptions {
   readonly kiosk?: boolean | undefined;
   /** The dashboards of the page, for the dashboard list panels. The manager of many dashboards gives its store. */
   readonly dashboards?: DashboardSource | undefined;
+  /**
+   * True starts the live mode: the view polls the route `stats` each 2 s, and each panel reads again when its records
+   * arrive. The button Live of the title bar changes the mode. The default is false.
+   */
+  readonly live?: boolean | undefined;
+  /** This function gets the live mode after each click of the button Live, for example to write it into the link. */
+  readonly onLive?: ((live: boolean) => void) | undefined;
+  /** The clock of the auto refresh and of the live mode. The default is the monotonic clock of the platform. */
+  readonly clock?: Clock | undefined;
 }
 
 /** The props of the page of a dashboard */
@@ -96,6 +106,9 @@ export const DashboardPage = (props: DashboardPageProps): ReactNode => {
           editing={props.editing}
           kiosk={props.kiosk}
           dashboards={props.dashboards}
+          live={props.live}
+          onLive={props.onLive}
+          clock={props.clock}
         />
       </div>
     </ThemeContext.Provider>
