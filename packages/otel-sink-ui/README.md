@@ -283,8 +283,8 @@ The panel types have the ids of the panel types of Grafana:
   `xychart` and `nodeGraph`. These types draw SVG with the colors of the Grafana theme.
 - `logs` shows the records of a LogQL log query, `traces` the traces of a search, and `flamegraph` the profiles of
   the time range. Its option `profile` selects the kind: `cpu` (the default), `alloc` or `inuse`. In a Grafana file the
-  kind is the profile type of the query. `text` shows a small part of Markdown as text, never as HTML. A link goes only to an `http`, `https`,
-  `/` or `#` address.
+  kind is the profile type of the query. `text` shows a small part of Markdown as text, never as HTML. A link takes the
+  address that `safeUrl` gives, as each other link of the views does.
 - `alertlist` shows the alerts of the sink (the route `alerts`) with the word of each state. The option `show` keeps
   the firing ones, the active ones (firing and pending) or all of them.
 - `dashlist` shows the dashboards of the page. A sink has no dashboards, so the page gives them in the option

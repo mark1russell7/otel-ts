@@ -6,6 +6,7 @@
  */
 import { arrayOf, numberOf, textOf } from "@mark1russell7/optional/read";
 import { mean, median } from "@mark1russell7/rigor-statistics";
+import { safeUrl } from "./data-links.ts";
 import type { SeriesPoint, SeriesRow } from "./model.ts";
 import { LEVELS, type Level, type Reducer, REDUCERS } from "./panel-types.ts";
 
@@ -304,7 +305,7 @@ export interface Inline {
   readonly strong?: boolean;
   readonly em?: boolean;
   readonly code?: boolean;
-  /** The address of a link. Only a safe address is kept. */
+  /** The address of a link, as `safeUrl` gives it. An address that is not safe gives no link. */
   readonly href?: string;
 }
 
@@ -314,9 +315,6 @@ export type MarkdownBlock =
   | { readonly type: "paragraph"; readonly parts: readonly Inline[] }
   | { readonly type: "list"; readonly ordered: boolean; readonly items: readonly (readonly Inline[])[] }
   | { readonly type: "code"; readonly text: string };
-
-/** This function tells if a link address is safe: `http`, `https`, a path of the site or a fragment. */
-export const safeHref = (href: string): boolean => /^(https?:\/\/|\/(?!\/)|#)/i.test(href.trim());
 
 /**
  * The rule of the parts of a line of Markdown. Each part has a bound: a text of at most 500 characters, an address of
@@ -335,7 +333,10 @@ export const inlineOf = (line: string): Inline[] => {
     if (index > at) parts.push({ text: line.slice(at, index) });
     if (match[1] !== undefined) parts.push({ text: match[1], strong: true });
     else if (match[2] !== undefined) parts.push({ text: match[2], code: true });
-    else if (match[3] !== undefined) parts.push(safeHref(match[4] ?? "") ? { text: match[3], href: (match[4] ?? "").trim() } : { text: match[3] });
+    else if (match[3] !== undefined) {
+      const href = safeUrl(match[4] ?? "");
+      parts.push(href === undefined ? { text: match[3] } : { text: match[3], href });
+    }
     else parts.push({ text: match[5] ?? match[6] ?? "", em: true });
     at = index + match[0].length;
   }

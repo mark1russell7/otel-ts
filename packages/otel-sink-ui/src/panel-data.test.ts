@@ -22,6 +22,7 @@ import {
   valueNamesOf,
   xySeries,
 } from "./panel-data.ts";
+import { safeUrl } from "./data-links.ts";
 import type { SeriesPoint } from "./model.ts";
 
 /** Points in the order of time, with distinct times */
@@ -181,7 +182,7 @@ describe("the data of the panel types", () => {
           { text: " and " },
           { text: "code", code: true },
           { text: " with " },
-          { text: "a link", href: "https://x.org" },
+          { text: "a link", href: "https://x.org/" },
           { text: " and " },
           { text: "bad" },
           { text: ")." },
@@ -204,6 +205,15 @@ describe("the data of the panel types", () => {
       expect(parts.map((p) => p.text).join("")).toBe(line);
     }
   }, 30_000);
+
+  it("takes the address of a link from `safeUrl`, the one check of the package", () => {
+    const addresses = ["https://x.org/a?b=1", "HTTP://X.org", "/d/api?x=1", "#top", "?tab=logs", "mailto:ops@example.test", "javascript:alert", "JavaScript:alert", "\u0001javascript:x", "data:text/html,x", "vbscript:x", "https://"];
+    for (const address of addresses) {
+      const href = safeUrl(address);
+      expect(inlineOf(`[text](${address})`), JSON.stringify(address)).toEqual([href === undefined ? { text: "text" } : { text: "text", href }]);
+    }
+    expect(inlineOf("[mail](mailto:ops@example.test) [bad](javascript:x)")).toEqual([{ text: "mail", href: "mailto:ops@example.test" }, { text: " " }, { text: "bad" }]);
+  });
 
   it("keeps a link, a bold text and a code text at the longest length that the rule reads", () => {
     const text = "a".repeat(500);
