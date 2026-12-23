@@ -24,7 +24,6 @@ export interface Correlation {
 }
 
 const BY_TABS = "the tabs: each tab keeps the service and the time range";
-const NO_SPAN_ON_SAMPLE = "missing: the profiles of the sink have no span id on a sample";
 
 /** Each link between the four signals of the views. The tests check that each link that works has its function here. */
 export const CORRELATIONS: readonly Correlation[] = [
@@ -35,9 +34,9 @@ export const CORRELATIONS: readonly Correlation[] = [
   { from: "metrics", to: "traces", key: "service and time", state: "works", note: "the Traces button of a series: the traces of its service near its largest value" },
   { from: "metrics", to: "traces", key: "exemplar", state: "works", note: "a click on a mark of a chart: the trace and the span of the exemplar" },
   { from: "traces", to: "profiles", key: "service and time", state: "works", note: "the Profiles button of a span: the profiles of its service at its time" },
-  { from: "traces", to: "profiles", key: "span id on sample", state: "missing", note: NO_SPAN_ON_SAMPLE },
+  { from: "traces", to: "profiles", key: "span id on sample", state: "missing", note: "missing: the route flame of the sink takes a span id, and no button of a span asks it yet" },
   { from: "profiles", to: "traces", key: "service and time", state: "works", note: BY_TABS },
-  { from: "profiles", to: "traces", key: "span id on sample", state: "missing", note: NO_SPAN_ON_SAMPLE },
+  { from: "profiles", to: "traces", key: "span id on sample", state: "works", note: "a click on a span of the list below the flame graph, when the collector records the active span" },
   { from: "logs", to: "metrics", key: "service and time", state: "works", note: "the Metrics button in the details of a record" },
   { from: "metrics", to: "logs", key: "service and time", state: "works", note: "the Logs button of a series: the logs of its service near its largest value" },
   { from: "logs", to: "profiles", key: "service and time", state: "works", note: "the Profiles button in the details of a record" },

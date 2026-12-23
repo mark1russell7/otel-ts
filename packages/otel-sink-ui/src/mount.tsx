@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./app.tsx";
 import type { NoteWrite } from "./chart-events.ts";
 import { readLink, withLink, type PaneLink, type ViewLink } from "./link.ts";
+import type { ProfileKindId } from "./profiles.ts";
 import type { DerivedField } from "./correlations.ts";
 import type { SavedView, SinkQuery, TabId, ThemeMode } from "./model.ts";
 import type { LinkOptions } from "./data-links.ts";
@@ -36,6 +37,8 @@ export interface MountOptions {
   readonly promql?: string | undefined;
   /** The TraceQL query that the traces view runs first. When it is given, the traces view opens the saved view "TraceQL", unless `saved` names another one. */
   readonly traceql?: string | undefined;
+  /** The kind of profile that the profiles view opens first: `cpu`, `alloc` or `inuse`. When it is given and no other option selects a tab, the page opens the profiles. The default is the CPU. */
+  readonly profile?: ProfileKindId | undefined;
   /** The first service filter. The default is all services. */
   readonly service?: string | undefined;
   /** The id of the first time range preset: `5m`, `15m`, `30m`, `1h`, `3h`, `6h`, `12h`, `24h`, `2d`, `7d` or `30d`. Or the id of a calendar range: `today`, `yesterday`, `day-before`, `week` or `last-week`. The default is `1h`. */
@@ -116,6 +119,7 @@ export const mount = (element: Element, options: MountOptions): (() => void) => 
         logql={first.logql}
         promql={first.promql}
         traceql={first.traceql}
+        profile={first.profile}
         service={first.service}
         range={first.range}
         refresh={first.refresh}

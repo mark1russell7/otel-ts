@@ -16,6 +16,7 @@ import { isRow, readDashboard, type Dashboard, type DashboardItem, type Dashboar
 import { intervalText, type LibraryPanel } from "./dashboard-manage.ts";
 import { intervalMs } from "./variables.ts";
 import { RANGE_PRESETS } from "./model.ts";
+import { PROFILE_KINDS, profileKindOf, type ProfileKindId } from "./profiles.ts";
 import { isPanelType, panelType, type Level, type PanelTypeId } from "./panel-types.ts";
 
 /** The schema version of the JSON model that the export writes */
@@ -74,6 +75,34 @@ const flag = (name: string, grafana: string, on: string, off: string): OptionMap
   back: (options) => (options[grafana] === on ? true : options[grafana] === off ? false : undefined),
 });
 
+/** The option `show` of an alert list as the state filter of Grafana. Grafana keeps an error and a missing value with the firing states. */
+const ALERT_STATE_FILTER: OptionMap = {
+  name: "show",
+  out: (value) => ["stateFilter", { firing: true, error: true, noData: true, pending: value !== "firing", normal: value === "all" }],
+  back: (options) => {
+    const filter = options["stateFilter"];
+    return isRecord(filter) ? (filter["normal"] === true || filter["inactive"] === true ? "all" : filter["pending"] === true ? "active" : "firing") : undefined;
+  },
+};
+
+/** The orders of the alert list of Grafana: 1 and 2 by the title, 3 by the importance, 4 and 5 by the time */
+const ALERT_SORT: Readonly<Record<string, number>> = { name: 1, severity: 3, newest: 5 };
+const ALERT_SORT_ORDER: OptionMap = {
+  name: "order",
+  out: (value) => ["sortOrder", ALERT_SORT[String(value)] ?? 3],
+  back: (options) => Object.keys(ALERT_SORT).find((order) => ALERT_SORT[order] === options["sortOrder"]),
+};
+
+/**
+ * The option `starred` of a dashboard list. Grafana shows the starred dashboards and the dashboards of the search as two
+ * lists, each with its own switch. Thus only the list of the starred ones, with no list of the search, is `starred`.
+ */
+const STARRED_ONLY: OptionMap = {
+  name: "starred",
+  out: (value) => ["showStarred", value === true],
+  back: (options) => (options["showStarred"] === true && options["showSearch"] !== true ? true : undefined),
+};
+
 /** The renamed options of each panel type */
 const OPTION_MAPS: Partial<Readonly<Record<PanelTypeId, readonly OptionMap[]>>> = {
   barchart: [flag("stacked", "stacking", "normal", "none")],
@@ -82,6 +111,8 @@ const OPTION_MAPS: Partial<Readonly<Record<PanelTypeId, readonly OptionMap[]>>> 
   piechart: [flag("donut", "pieType", "donut", "pie")],
   histogram: [renamed("bins", "bucketCount")],
   logs: [renamed("wrap", "wrapLogMessage"), renamed("time", "showTime")],
+  alertlist: [renamed("limit", "maxItems"), renamed("name", "alertName"), ALERT_STATE_FILTER, ALERT_SORT_ORDER],
+  dashlist: [renamed("limit", "maxItems"), renamed("search", "query"), STARRED_ONLY, renamed("folder", "folderUID")],
 };
 
 /** The result of an import */
@@ -225,6 +256,19 @@ const traceQueryOf = (options: Readonly<Record<string, unknown>>): string => {
   return `{${parts.join(" && ")}}`;
 };
 
+/** The profile type of Pyroscope for each kind of profile: the names of the pprof profiles of Go, with the type and the unit of the values */
+const PROFILE_TYPE_IDS: Readonly<Record<ProfileKindId, string>> = {
+  cpu: "process_cpu:cpu:nanoseconds:cpu:nanoseconds",
+  alloc: "memory:alloc_space:bytes:space:bytes",
+  inuse: "memory:inuse_space:bytes:space:bytes",
+};
+
+/** This function gives the kind of profile of a profile type of Pyroscope, from the type and the unit of its values. */
+const profileKindOfTypeId = (typeId: string): ProfileKindId | undefined => {
+  const [, type, unit] = typeId.split(":");
+  return PROFILE_KINDS.find((kind) => kind.type === type && kind.unit === unit)?.id;
+};
+
 /** The read of one Grafana panel: the panel, or the words of the reason that it does not import */
 type PanelRead = { readonly panel: DashboardPanel; readonly notes: readonly string[] } | { readonly skip: string };
 
@@ -301,6 +345,13 @@ const panelOfGrafana = (value: Record<string, unknown>, index: number, elements:
     const limit = numberOf(targets[0], "limit");
     if (options["limit"] === undefined && limit !== undefined) options["limit"] = limit;
     if (traceql !== undefined) notes.push(`${name} shows the traces of the service of the variable "service". Its TraceQL query keeps only the name, the duration and the error status.`);
+  }
+  if (record.data === "flame") {
+    const typeId = targets.map((target) => textOf(target, "profileTypeId")).find((one) => one !== undefined && one !== "");
+    const profile = typeId === undefined ? undefined : profileKindOfTypeId(typeId);
+    // The query of Grafana decides, because its editor changes the query and not the option. A CPU panel with no option stays as it is.
+    if (typeId !== undefined && profileKindOf(options["profile"]).id !== (profile ?? "cpu")) options["profile"] = profile ?? "cpu";
+    if (typeId !== undefined && profile === undefined) notes.push(`${name} has the profile type "${typeId.slice(0, 80)}". It shows the CPU profiles.`);
   }
   const transformations = readArray(fieldOf(source, "transformations"), (one) => one) ?? [];
   const overrides = readArray(fieldOf(fieldOf(source, "fieldConfig"), "overrides"), (one) => one) ?? [];
@@ -516,6 +567,8 @@ const panelToGrafana = (panel: DashboardPanel, id: number): Record<string, unkno
       options[name] = out;
     }
   }
+  // Grafana shows the list of the starred dashboards when a panel has no switch, so the export writes the two switches.
+  if (panel.type === "dashlist") Object.assign(options, { showStarred: options["showStarred"] === true, showSearch: options["showStarred"] !== true });
   const kind = panelSourceKind(panel);
   const out: Record<string, unknown> = {
     id,
@@ -528,11 +581,11 @@ const panelToGrafana = (panel: DashboardPanel, id: number): Record<string, unkno
     const source = { type: SOURCES[kind].type, uid: SOURCES[kind].uid };
     out["datasource"] = source;
     if (record.data === "traces") out["targets"] = [{ refId: "A", datasource: source, queryType: "traceql", query: traceQueryOf(panel.options), ...(typeof panel.options["limit"] === "number" ? { limit: panel.options["limit"] } : {}) }];
-    else if (record.data === "flame") out["targets"] = [{ refId: "A", datasource: source, profileTypeId: "process_cpu:cpu:nanoseconds:cpu:nanoseconds", labelSelector: '{service_name="${service}"}', queryType: "profile" }];
+    else if (record.data === "flame") out["targets"] = [{ refId: "A", datasource: source, profileTypeId: PROFILE_TYPE_IDS[profileKindOf(panel.options["profile"]).id], labelSelector: '{service_name="${service}"}', queryType: "profile" }];
     else if (panel.query !== undefined) out["targets"] = [{ refId: "A", datasource: source, expr: panel.query.text, ...(record.data === "logs" && typeof panel.options["limit"] === "number" ? { maxLines: panel.options["limit"] } : {}) }];
   }
   if (panel.fieldConfig !== undefined) out["fieldConfig"] = { defaults: { ...defaults, ...panel.fieldConfig.defaults }, overrides: panel.fieldConfig.overrides };
-  else if (record.data !== "none" && record.data !== "logs") out["fieldConfig"] = { defaults, overrides: [] };
+  else if (record.data === "series" || record.data === "traces" || record.data === "flame") out["fieldConfig"] = { defaults, overrides: [] };
   if (panel.transformations !== undefined && panel.transformations.length > 0) out["transformations"] = panel.transformations;
   out["options"] = options;
   if (panel.libraryPanel !== undefined) out["libraryPanel"] = { uid: panel.libraryPanel.uid, name: panel.libraryPanel.name };

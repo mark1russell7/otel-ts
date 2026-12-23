@@ -99,7 +99,7 @@ export const SINK_TRACES_RECORD = {
       from: { type: "integer", minimum: 0, description: "The start of an absolute range, in milliseconds since the epoch. It needs `to`." },
       to: { type: "integer", minimum: 0, description: "The end of an absolute range, in milliseconds since the epoch. It needs `from`." },
       traceql: { type: "string", minLength: 1, description: "The TraceQL query. With it, the view opens the saved view TraceQL and runs it." },
-      saved: { enum: ["search", "traceql", "shape", "service-graph"], description: "The saved view: the search, the TraceQL view, the shape of the traces or the service graph." },
+      saved: { enum: ["search", "traceql", "shape", "coverage", "service-graph"], description: "The saved view: the search, the TraceQL view, the shape of the traces, the coverage of the context or the service graph." },
       trace: { type: "string", pattern: "^[0-9a-fA-F]{32}$", description: "The trace that the view opens, with 32 hexadecimal digits. Another block can set it from its event pick." },
       span: { type: "string", pattern: "^[0-9a-fA-F]{16}$", description: "The span of that trace whose details are open, with 16 hexadecimal digits." },
     },
@@ -205,14 +205,14 @@ export const SINK_METRICS_RECORD = {
   },
 } as const;
 
-/** The component record of the profiles view: the flame graph of the CPU profiles. */
+/** The component record of the profiles view: the flame graph of the CPU profiles or of the heap profiles. */
 export const SINK_PROFILES_RECORD = {
   id: "sink.profiles",
   version: "1.0.0",
   kind: "chart",
   places: ["page"],
   title: "Profiles",
-  hint: "The flame graph of the CPU profiles of one service in a time range. The width of a function is its total time.",
+  hint: "The flame graph of one service in a time range: the CPU, the allocations or the heap in use. The width of a function is its total value.",
   icon: ["M4 19h16", "M5 15h14", "M8 11h8", "M10 7h4"],
   layer: "telemetry",
   order: 330,
@@ -227,6 +227,7 @@ export const SINK_PROFILES_RECORD = {
       range: { enum: ["5m", "15m", "30m", "1h", "3h", "6h", "12h", "24h", "2d", "7d", "30d"], description: "The time range, counted back from now. The default is 1h." },
       from: { type: "integer", minimum: 0, description: "The start of an absolute range, in milliseconds since the epoch. It needs `to`." },
       to: { type: "integer", minimum: 0, description: "The end of an absolute range, in milliseconds since the epoch. It needs `from`." },
+      profile: { enum: ["cpu", "alloc", "inuse"], description: "The kind of profile that the view opens first: `cpu` for the time on the processor, `alloc` for the allocated bytes, or `inuse` for the bytes alive. The default is cpu." },
     },
     dependentRequired: { from: ["to"], to: ["from"] },
   },
@@ -250,12 +251,13 @@ export const SINK_PROFILES_RECORD = {
   module: { href: "/shared/otel-sink-ui/otel-sink-ui.js", export: "mountSinkProfiles" },
   fits: [
     { words: ["profile", "profiles", "flame", "flamegraph", "hot"], weight: 3 },
-    { words: ["cpu", "function", "functions", "stack", "sample"], weight: 2 },
+    { words: ["cpu", "heap", "allocation", "allocations", "function", "functions", "stack", "sample"], weight: 2 },
   ],
   preview: { props: { label: "The CPU of the API", service: "api", range: "1h" } },
   tests: {
-    fit: [{ props: {} }, { props: { service: "api", range: "24h" } }],
+    fit: [{ props: {} }, { props: { service: "api", range: "24h" } }, { props: { service: "api", profile: "alloc" } }],
     misfit: [
+      { props: { profile: "goroutine" }, field: "/props/profile" },
       { props: { range: "forever" }, field: "/props/range" },
       { props: { service: "" }, field: "/props/service" },
       { props: { promql: "up" }, field: "/props/promql" },

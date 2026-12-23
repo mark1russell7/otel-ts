@@ -17,6 +17,7 @@ import { logs, metrics, traces } from "./fixtures.test-util.ts";
 import type { AlertCounts } from "./alerting.ts";
 import type { CoverageCheck } from "./coverage-check.ts";
 import type { CoverageFloor } from "./coverage-floor.ts";
+import { createIntake } from "./intake.ts";
 import { sinkMetrics } from "./metrics.ts";
 import { logRows, pointRows, spanRows } from "./otlp.ts";
 import { DEFAULT_RETENTION, type RetentionRules } from "./retention.ts";
@@ -33,7 +34,7 @@ const pairsOf = (attributes: Attributes): KeyValue[] =>
     .map((key) => ({ key, value: { stringValue: String(attributes[key]) } }));
 
 describe("the samples of otel-sink for Weaver", () => {
-  it("are the metrics of a store after a prune of rows of each signal and of an event rule, and the metrics of the alert rules, the coverage and the lag of the exports", async () => {
+  it("are the metrics of a store after a prune of rows of each signal and of an event rule, and the metrics of the alert rules, the coverage, the lag of the exports and the intake", async () => {
     const store = openStore(":memory:", { rules: RULES });
     try {
       store.insert({
@@ -50,7 +51,7 @@ describe("the samples of otel-sink for Weaver", () => {
       };
       const floor: CoverageFloor = { service: "api", signal: "spans", key: "enduser.id", share: 1 };
       const covered: CoverageCheck = { atMs: T0, sinceMs: T0, readings: [{ floor, records: 1, share: 0, holds: false }], breaks: [], overruns: [] };
-      const { resourceMetrics, errors } = await sinkMetrics(() => store, Date.now, () => alerts, () => covered, () => [{ service: "api", signal: "spans", lastMs: 0, longestMs: 0 }]).reader.collect();
+      const { resourceMetrics, errors } = await sinkMetrics(() => store, Date.now, () => alerts, () => covered, () => [{ service: "api", signal: "spans", lastMs: 0, longestMs: 0 }], () => createIntake().counts()).reader.collect();
       expect(errors).toEqual([]);
       const otlp: OtlpMetric[] = resourceMetrics.scopeMetrics.flatMap((scope) =>
         scope.metrics.map((metric): OtlpMetric => {

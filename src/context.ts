@@ -14,6 +14,8 @@
  *   the keys of a program part to them.
  * - A key with `propagate: "internal"` goes in the W3C baggage, so the
  *   propagator of otel-ts can send it on an internal call.
+ * - The W3C codec (`w3c-context.ts`) reads and writes the trace context and the
+ *   baggage of a call when no registered propagator does it.
  * - A key with `propagate: "none"` stays in a context entry of its own. No
  *   baggage propagator sees it, so it never leaves the process.
  *
@@ -21,3 +23,4 @@
  */
 export * from "./context-keys.js";
 export * from "./incoming-context.js";
+export * from "./w3c-context.js";

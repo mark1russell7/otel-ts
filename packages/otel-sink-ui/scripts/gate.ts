@@ -1,5 +1,6 @@
 // The reader of the screenshot gate: from the DOM of the frame page, the facts of the demo and the problems. It has no
 // browser and no file, so a test can give it a DOM.
+import { textLayoutProblems, type TextLayout } from "@mark1russell7/site-pages";
 import type { ViewLink } from "../src/link.ts";
 import { SPLIT_MIN_WIDTH } from "../src/panes.ts";
 import { PANEL_TYPE_IDS } from "../src/panel-types.ts";
@@ -154,6 +155,12 @@ export interface GateRead {
 /** The one refusal that the gate accepts: zod tests eval once, catches the refusal and does not use eval. */
 const ACCEPTED = /^GATE csp script-src eval$/;
 
+/** This function reads the result of the text probe from its field of the report. A field with no result gives `undefined`. */
+function layoutOf(field: string): TextLayout | undefined {
+  if (field === "") return undefined;
+  return JSON.parse(decodeURIComponent(field)) as TextLayout;
+}
+
 /**
  * This function reads the DOM of the frame page (`--dump-dom`). It reads the copy of the demo DOM in its template, and
  * the report element of the catcher in that copy. `name` starts each problem, `width` is the width of the screen, and
@@ -181,8 +188,9 @@ export function readGate(top: string, name: string, width: number, view: GateVie
   if (reportTag === null) problems.push(`${name}: the demo has no report of the catcher`);
   if (viewport !== width) problems.push(`${name}: the screen is ${viewport} px wide, not ${width} px`);
   if (page > client) problems.push(`${name}: the page is ${page} px wide, wider than its screen of ${client} px (${attr("over").replaceAll("&gt;", ">")})`);
-  if (attr("under") !== "") problems.push(`${name}: text starts past the left edge of the screen: ${attr("under")}`);
-  if (attr("overlap") !== "") problems.push(`${name}: two boxes of text overlap: ${attr("overlap")}`);
+  const layout = layoutOf(attr("layout"));
+  if (layout === undefined) problems.push(`${name}: the report has no read of the text probe`);
+  else for (const problem of textLayoutProblems(layout)) problems.push(`${name}: ${problem}`);
   if (attr("wide") !== "") problems.push(`${name}: a form control is wider than its box: ${attr("wide")}`);
   if (records === 0) problems.push(`${name}: ${expect.noRecords}`);
   if (charts === 0) problems.push(`${name}: ${expect.noCharts}`);

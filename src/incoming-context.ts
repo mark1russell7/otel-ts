@@ -4,6 +4,8 @@
  * The start of `/node/context` does not read the headers of a call, so it does not load this module.
  */
 import { createContextKey, propagation, ROOT_CONTEXT, trace, type Context, type TextMapGetter } from "@opentelemetry/api";
+import { allowedBaggage } from "./context-keys.js";
+import { decodeW3cBaggage, extractW3cTraceContext, W3C_FIELDS } from "./w3c-context.js";
 
 const UNTRUSTED_PARENT = createContextKey("@mark1russell7/otel-ts/context untrusted parent");
 
@@ -49,14 +51,40 @@ const fetchGetter: TextMapGetter<Headers> = {
 
 const isFetchHeaders = (headers: IncomingHeaders): headers is Headers => typeof (headers as Headers).get === "function";
 
+/** The text of a header: the first value of a list for `traceparent`, and the whole list for the other fields */
+function headerText<Carrier>(headers: Carrier, getter: TextMapGetter<Carrier>, field: string): string | undefined {
+  const value = getter.get(headers, field);
+  if (!Array.isArray(value)) return value as string | undefined;
+  return field === W3C_FIELDS.traceparent ? (value[0] as string | undefined) : value.join(",");
+}
+
+/** The context that the registered propagator reads, with the W3C fields that it does not read */
+function readContext<Carrier>(headers: Carrier, getter: TextMapGetter<Carrier>, trust: IncomingTrust): Context {
+  let read = propagation.extract(ROOT_CONTEXT, headers, getter);
+  const fields = propagation.fields();
+  if (!fields.includes(W3C_FIELDS.traceparent) && trace.getSpanContext(read) === undefined) {
+    const traceparent = headerText(headers, getter, W3C_FIELDS.traceparent);
+    if (traceparent !== undefined) read = extractW3cTraceContext(read, traceparent, headerText(headers, getter, W3C_FIELDS.tracestate));
+  }
+  if (trust === "all" && !fields.includes(W3C_FIELDS.baggage) && propagation.getBaggage(read) === undefined) {
+    const baggage = decodeW3cBaggage(headerText(headers, getter, W3C_FIELDS.baggage) ?? "");
+    const allowed = baggage && allowedBaggage(baggage);
+    if (allowed) read = propagation.setBaggage(read, allowed);
+  }
+  return read;
+}
+
 /**
  * The context of an incoming call, for its handler (docs/CONTEXT-DESIGN.md, section 5). The propagator that
  * the program registers reads the trace context and the baggage from the headers. The read starts from the
  * root context, thus the call gets no value of the context that runs the server. The option `trust` tells
  * how much of the context of the caller stays: "all", "trace" (the default) or "none". With "trace", the result
  * holds only the span context that the propagator read. A propagator of the program that reads the baggage
- * header, or another header, into a key of its own thus gives that key to a trusted call only. Without a
- * registered propagator, the result is the root context.
+ * header, or another header, into a key of its own thus gives that key to a trusted call only.
+ *
+ * A program can have no registered propagator for the W3C headers. Then this function reads them with the codec of
+ * `/context`: the trace context, and with "all" also the baggage of the defined internal keys. A registered propagator
+ * that reads a header keeps its decision, also when it refuses the value.
  */
 export function incomingContext(headers: IncomingHeaders, options: IncomingContextOptions = {}): Context {
   const trust = options.trust ?? "trace";
@@ -64,9 +92,7 @@ export function incomingContext(headers: IncomingHeaders, options: IncomingConte
     throw new TypeError(`The trust "${String(trust)}" is not "all", "trace" or "none"`);
   }
   if (trust === "none") return ROOT_CONTEXT;
-  const read = isFetchHeaders(headers)
-    ? propagation.extract(ROOT_CONTEXT, headers, fetchGetter)
-    : propagation.extract(ROOT_CONTEXT, headers, recordGetter);
+  const read = isFetchHeaders(headers) ? readContext(headers, fetchGetter, trust) : readContext(headers, recordGetter, trust);
   if (trust === "all") return read;
   // Only the span context stays. Before, only the W3C baggage went, and each other key of the propagator stayed.
   const span = trace.getSpanContext(read);

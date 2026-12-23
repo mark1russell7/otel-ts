@@ -9,7 +9,7 @@
  *
  * The module has no import of code: the types come from `otlp-json.ts`.
  */
-import type { OtlpProfileFunction, OtlpProfileLocation, OtlpProfilesDictionary, OtlpProfileStack, OtlpValueType } from "./otlp-json.js";
+import type { OtlpProfileFunction, OtlpProfileLink, OtlpProfileLocation, OtlpProfilesDictionary, OtlpProfileStack, OtlpValueType } from "./otlp-json.js";
 
 /** A call frame of V8, as the CPU profiler and the sampling heap profiler give it. The line and the column count from 0. */
 export interface V8CallFrame {
@@ -63,6 +63,7 @@ export class ProfileDictionary {
   readonly #functions = new Interner<OtlpProfileFunction>({});
   readonly #locations = new Interner<OtlpProfileLocation>({});
   readonly #stacks = new Interner<OtlpProfileStack>({});
+  readonly #links = new Interner<OtlpProfileLink>({});
 
   /** The index of `value` in the string table. The empty string has index 0. */
   string(value: string): number {
@@ -93,13 +94,18 @@ export class ProfileDictionary {
     return this.#stacks.index(locationIndices.join(","), () => ({ locationIndices }));
   }
 
+  /** The index of the link to a span. No span has index 0. */
+  link(span: { readonly traceId: string; readonly spanId: string } | undefined): number {
+    return span === undefined ? 0 : this.#links.index(`${span.traceId}\0${span.spanId}`, () => ({ traceId: span.traceId, spanId: span.spanId }));
+  }
+
   /** The tables, each with its zero value at index 0 */
   tables(): OtlpProfilesDictionary {
     return {
       mappingTable: [{}],
       locationTable: this.#locations.values,
       functionTable: this.#functions.values,
-      linkTable: [{}],
+      linkTable: this.#links.values,
       stringTable: this.#strings.values,
       attributeTable: [{}],
       stackTable: this.#stacks.values,

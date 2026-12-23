@@ -8,7 +8,7 @@
  *   It does each prune as a `pruneStep`: in a pause of the worker, with a hold after a prune with work left.
  *
  * The line has `ms` (the sum of the times of the prunes and of the starts of the log), `rows`, `vacuumMs`, `longestMs`
- * (the longest prune or start of the log), `logStartMs` (the longest start of the log), `calls` and `loopMaxMs`. It
+ * (the longest prune), `logStartMs` (the longest start of the log), `calls` and `loopMaxMs`. It
  * also has `steps` (the longest step of each kind over the prunes), `firstMs` (the time of the first prune) and
  * `walBytes` (the size of the write-ahead log after the prunes). Its `checkpoints` gives the place and the notes of the
  * checkpoints. Its `holds` gives the sum of the times of the holds and the count of their ends.
@@ -45,7 +45,8 @@ if (arm.mode === "full") calls.push(store.prune(PRUNE_NOW_MS));
 else
   for (;;) {
     const limits = { batches: BUDGET_BATCHES, budgetMs: BUDGET_MS };
-    // A step stops the event loop two times: for the start of the log, and for the prune. The pause and the hold do not stop it.
+    // A step stops the event loop one time: for the prune. The start of the log is on a thread of its own, and the pause
+    // and the hold do not stop the loop. `loopMaxMs` holds each stop, thus also a start of the log on the event loop.
     let pruned: Pruned;
     if (arm.loop === "step") {
       const step = await store.pruneStep(PRUNE_NOW_MS, limits);
@@ -72,7 +73,7 @@ const logStartMs = logStarts.length === 0 ? undefined : Math.max(...logStarts);
 // The time of the loop holds the starts of the log, so the time gate still reads each write of the loop.
 const ms = calls.reduce((sum, pruned) => sum + pruned.ms, 0) + logStarts.reduce((sum, start) => sum + start, 0);
 const vacuumMs = calls.reduce((sum, pruned) => sum + pruned.vacuumMs, 0);
-const longestMs = Math.max(...calls.map((pruned) => pruned.ms), ...logStarts);
+const longestMs = Math.max(...calls.map((pruned) => pruned.ms));
 // A histogram with no sample gives 0 as its max.
 const loopMaxMs = delay.max / 1e6;
 const kinds = ["statement", "commit", "sweep", "vacuum"] as const;
