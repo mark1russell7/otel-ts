@@ -2,8 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { random, type Random } from "@mark1russell7/rigor-generators";
-import { migrate } from "@mark1russell7/sqlite";
-import { DatabaseSync } from "node:sqlite";
+import { migrate, openDatabase } from "@mark1russell7/sqlite";
 import { afterAll, describe, expect, it } from "vitest";
 import { SINK_METRICS, sinkMetrics } from "./metrics.ts";
 import type { PointRow } from "./otlp.ts";
@@ -169,7 +168,7 @@ describe("a change of the metric rules", () => {
 
   it("opens a file from before the metric rules, with its points and their size", () => {
     const path = join(folder, "old.db");
-    const old = new DatabaseSync(path);
+    const old = openDatabase(path);
     const step = MIGRATIONS.findIndex((sql) => typeof sql === "string" && sql.includes("ALTER TABLE points ADD COLUMN rule"));
     expect(step).toBe(MIGRATIONS.length - 1);
     migrate(old, MIGRATIONS.slice(0, step), { name: "otel-sink" });
