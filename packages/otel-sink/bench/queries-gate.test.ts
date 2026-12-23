@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { armOrder } from "@mark1russell7/rigor-bench";
+import { armOrder, gateRecord, gateRecordMargin } from "@mark1russell7/rigor-bench";
 import { canonicalJson, sha256Hex } from "@mark1russell7/rigor-generators";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_LIMIT } from "../src/api.ts";
@@ -18,6 +18,7 @@ import {
   QUERY_CASES,
   QUERY_LIMIT,
   QUERY_NOW_MS,
+  queriesCases,
   queriesRead,
   SMALL_SINCE_NS,
   smallRows,
@@ -128,6 +129,24 @@ describe("queriesRead", () => {
     expect(read.budget).toBe("beyond");
     expect(read.budgets.every((item) => item.outcome === "beyond" && (item.ms ?? 0) > BUDGET_MS)).toBe(true);
     expect(read.gate?.outcome).toBe("block");
+  });
+
+  it("gives the budget, the answer and the growth as the cases of a gate record", () => {
+    const record = (list: readonly ChildRecord[]) => gateRecord({ gate: "queries", at: "2026-12-22T00:00:00Z", cases: queriesCases(queriesRead(list)) });
+    const pass = record(children(5, 24, 2, 2.1));
+    expect(pass.outcome).toBe("pass");
+    expect(pass.cases).toMatchObject([
+      { case: "budget", outcome: "within", value: expect.closeTo(2.1, 1), limit: BUDGET_MS, unit: "ms" },
+      { case: "same answer", outcome: "within" },
+      { case: "growth", outcome: "within", value: expect.closeTo(1.05, 1), limit: GROWTH_MARGIN, unit: "ratio" },
+    ]);
+    expect(gateRecordMargin(pass)).toBeGreaterThan(0);
+    const block = record(children(5, 24, 60, 600));
+    expect(block.outcome).toBe("block");
+    expect(gateRecordMargin(block)).toBeLessThan(-1);
+    const none = record([]);
+    expect(none.outcome).toBe("no read");
+    expect(none.cases.map((item) => item.value)).toEqual([undefined, undefined, undefined]);
   });
 
   it("reads a skip over the time limit as beyond, and another skip as no read", () => {

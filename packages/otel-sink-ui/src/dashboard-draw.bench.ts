@@ -7,8 +7,8 @@
  */
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
-import { stubLayout } from "../test/dom-stubs.ts";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { restoreLayout, stubLayout } from "../test/dom-stubs.ts";
 import { DashboardPage } from "./dashboards.tsx";
 import { sampleDashboard } from "./sample-dashboard.ts";
 import { sampleQuery } from "./sample.ts";
@@ -27,10 +27,7 @@ const dashboard = (): Record<string, unknown> => {
 };
 
 beforeAll(() => stubLayout(1280));
-afterAll(() => {
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
+afterAll(restoreLayout);
 
 /** This function mounts the dashboard, waits until each panel drew, and removes it. */
 const drawOnce = async (): Promise<void> => {

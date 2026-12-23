@@ -4,7 +4,7 @@
  * - A round of the worker in a delete: a trigger holds the delete until the worker copied pages of the log, and only then
  *   the test clock adds the stall. Thus the stall comes on each run with no pause, not on 1 run of 15.
  * - The start of a log: SQLite syncs the header of a log that starts again, on the thread of the write. The header has a
- *   number that grows at each start, and the test clock adds the time of one sync for each start.
+ *   salt that grows by 1 at each start, and the test clock adds the time of one sync for each start.
  */
 import { closeSync, mkdtempSync, openSync, readSync, rmSync } from "node:fs";
 import { endianness, tmpdir } from "node:os";
@@ -39,8 +39,11 @@ const copiedPages = (path: string): number => {
   const word = wordOf(`${path}-shm`, 96);
   return endianness() === "LE" ? word.readUInt32LE() : word.readUInt32BE();
 };
-/** This function gives the number of the log: the checkpoint sequence number of its header, which grows at each start of the log. */
-const logNumber = (path: string): number => wordOf(`${path}-wal`, 12).readUInt32BE();
+/**
+ * This function gives the first salt of the header of the log. It grows by 1 at each start of the log, on each connection.
+ * The checkpoint sequence number is not a measure: each connection counts its own starts, so a new connection writes 1.
+ */
+const logSalt = (path: string): number => wordOf(`${path}-wal`, 16).readUInt32BE();
 
 /** This function runs a test in a new folder, and it removes the folder. */
 const inFolder = async (test: (path: string) => Promise<void>): Promise<void> => {
@@ -134,10 +137,14 @@ describe("the start of the log before a prune", () => {
   it("is a write of its own, so its sync adds to no prune and to no cost of a row", async () => {
     await inFolder(async (path) => {
       let deleted = 0;
-      const store = openStore(path, { checkpoints: "worker", checkpointEveryMs: 60_000, clock: () => logNumber(path) * SYNC_MS + deleted * ROW_MS });
+      // The first salt is random, so the test counts the starts from it.
+      let firstSalt: number | undefined;
+      const logNumber = (): number => (firstSalt === undefined ? 0 : (logSalt(path) - firstSalt) >>> 0);
+      const store = openStore(path, { checkpoints: "worker", checkpointEveryMs: 60_000, clock: () => logNumber() * SYNC_MS + deleted * ROW_MS });
       let watching = true;
       try {
         await store.checkpointsReady;
+        firstSalt = logSalt(path);
         store.db.function("count_row", () => {
           deleted++;
           return null;
@@ -152,7 +159,7 @@ describe("the start of the log before a prune", () => {
         const turns = new Map<string, number>();
         const watch = (): void => {
           if (!watching) return;
-          const state = `${logNumber(path)}:${deleted}`;
+          const state = `${logNumber()}:${deleted}`;
           turns.set(state, (turns.get(state) ?? 0) + 1);
           setImmediate(watch);
         };
@@ -160,7 +167,7 @@ describe("the start of the log before a prune", () => {
 
         let steps = 0;
         for (let done = false; !done && steps < 400; steps++) {
-          const log = logNumber(path);
+          const log = logNumber();
           const rows = deleted;
           const step = await store.pruneStep(LATE, { batches: 20, budgetMs: BUDGET_MS });
           expect(step.logStartMs).toBeCloseTo(SYNC_MS, 6);

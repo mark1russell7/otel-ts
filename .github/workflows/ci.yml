@@ -73,11 +73,17 @@ jobs:
           path: ${{ runner.temp }}/sink-ui-shots
           if-no-files-found: warn
 
-  # The bundle size of the browser entries (bench/entry-size.ts): the start chunks and the lazy chunks of an app bundle
-  # of each entry, with the sizes before the change of a pull request (its base, in .base) and after it. The sizes go to
-  # the summary of the run. The job fails when a start chunk has the code of the monitors of lag: init() loads it with
-  # import(), after the start of the page.
-  entry-size:
+  # Three short checks on one runner. Each one takes less than one minute, and most of that time is the install. A check
+  # runs also when a check before it fails, thus one run gives the result of each check.
+  # - The semantic conventions (README, "Semantic conventions"): OpenTelemetry Weaver checks the registry of
+  #   semconv/model, then compares each file of pinned samples in semconv/samples with it. A violation fails the job.
+  # - The bundle size of the browser entries (bench/entry-size.ts): the start chunks and the lazy chunks of an app bundle
+  #   of each entry, with the sizes before the change of a pull request (its base, in .base) and after it. The sizes go
+  #   to the summary of the run. The job fails when a start chunk has the code of the monitors of lag: init() loads it
+  #   with import(), after the start of the page.
+  # - Grafana reads the sink: one log, one series and one trace of the sink through Grafana.
+  short-checks:
+    name: Conventions, entry sizes and Grafana
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -100,82 +106,61 @@ jobs:
         with:
           node-version: 26
           cache: pnpm
-      - uses: mark1russell7/template/.github/actions/pnpm-install@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
-      - env:
-          BASE_TREE: ${{ github.event_name == 'pull_request' && '.base' || '' }}
-        run: node bench/entry-size.ts $BASE_TREE
-
-  # The semantic conventions (README, "Semantic conventions"): OpenTelemetry Weaver checks the registry of
-  # semconv/model, then compares each file of pinned samples in semconv/samples with it. A violation fails the job.
-  semconv:
-    name: Semantic conventions
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: open-telemetry/weaver/.github/actions/setup-weaver@b53b64a67a6e6f452046471ccfc117d8f6db416b # v0.29.0
+      - id: install
+        uses: mark1russell7/template/.github/actions/pnpm-install@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
+      - id: weaver
+        if: ${{ !cancelled() }}
+        uses: open-telemetry/weaver/.github/actions/setup-weaver@b53b64a67a6e6f452046471ccfc117d8f6db416b # v0.29.0
         with:
           version: v0.29.0
       # Some errors give an empty report in the format of GitHub, thus a failed check runs again in text
       - name: Check the registry
+        id: registry
+        if: ${{ !cancelled() && steps.weaver.outcome == 'success' }}
         run: weaver registry check -r semconv/model --diagnostic-format gh_workflow_command || { weaver registry check -r semconv/model --diagnostic-format ansi; exit 1; }
       - name: Check the samples against the registry
+        if: ${{ !cancelled() && steps.registry.outcome == 'success' }}
         run: |
           for samples in semconv/samples/*.json; do
             echo "::group::$samples"
             weaver registry live-check -r semconv/model --input-source "$samples" --input-format json --fail-on violation --format ansi
             echo "::endgroup::"
           done
-
-  # The summary check of the ruleset of main: each job passed (CI.md of the template, "The check of the
-  # ruleset").
-  grafana:
-    name: Grafana reads the sink
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-          cache: pnpm
-      - uses: mark1russell7/template/.github/actions/pnpm-install@7f9cc26fd0c61c13c0ab4d70aedb963a176d8d41 # main
+      - name: Measure the entry sizes
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          BASE_TREE: ${{ github.event_name == 'pull_request' && '.base' || '' }}
+        run: node bench/entry-size.ts $BASE_TREE
       - name: Build the root package
+        id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm exec tsc -b
-      - name: Start the sink
+      - name: Start the sink and Grafana with the sink as three data sources
+        id: grafana
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           PORT=4318 PROBE_PORT=9090 SINK_DB="$RUNNER_TEMP/sink.db" nohup node packages/otel-sink/src/main.ts > "$RUNNER_TEMP/sink.log" 2>&1 &
-      - name: Start Grafana with the sink as three data sources
-        run: |
           docker run -d --name grafana --network host \
             -e GF_AUTH_ANONYMOUS_ENABLED=true -e GF_AUTH_ANONYMOUS_ORG_ROLE=Admin -e GF_AUTH_DISABLE_LOGIN_FORM=true \
             -v "$GITHUB_WORKSPACE/packages/otel-sink/test/grafana/provisioning:/etc/grafana/provisioning:ro" \
             grafana/grafana:12.2.0
       - name: Read one log, one series and one trace through Grafana
+        id: explore
+        if: ${{ !cancelled() && steps.grafana.outcome == 'success' }}
         working-directory: packages/otel-sink
         run: node bench/grafana-explore.ts http://127.0.0.1:4318 http://127.0.0.1:3000
       - name: Show the logs of the sink and of Grafana
-        if: ${{ failure() }}
+        if: ${{ !cancelled() && (steps.grafana.outcome == 'failure' || steps.explore.outcome == 'failure') }}
         run: |
           cat "$RUNNER_TEMP/sink.log" || true
           docker logs grafana 2>&1 | tail -200 || true
 
+  # The summary check of the ruleset of main: each job passed (CI.md of the template, "The check of the
+  # ruleset").
   ci-ok:
     name: CI OK
     if: ${{ !cancelled() }}
-    needs: [ci, site, sink-ui, entry-size, semconv, grafana]
+    needs: [ci, site, sink-ui, short-checks]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions: {}

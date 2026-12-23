@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.20.0
+
+### Minor Changes
+
+- a47e0aa: BREAKING: our own telemetry names are in our own namespaces, so a later version of the semantic conventions cannot take them.
+  
+  - The attributes `page.*` of page health are `otel_ts.page.*`, for example `otel_ts.page.load.id`.
+  - The events `browser.page.*` are `otel_ts.page.*`, for example `otel_ts.page.crash`. The values of `PAGE_HEALTH_EVENTS` change with them.
+  - The attributes `error.record.id`, `error.code`, `error.causes`, `error.procedure` and `error.input_digest` are `otel_ts.error.*`. The attributes `exception.type` and `exception.message` do not change.
+  - The attributes of the store metrics of the sink are `otel_sink.signal`, `otel_sink.retention.rule` and `otel_sink.prune.reason` (before: `signal`, `rule` and `reason`).
+  
+  Records in a store keep the names that they came with. A query over an old window asks for the two names, for example `GET /api/events?name=browser.page.*` and `GET /api/events?name=otel_ts.page.*`. A retention rule for `browser.page.*` needs a second rule for `otel_ts.page.*`.
+- 58547d9: `incomingContext()` reads `traceparent`, `tracestate` and `baggage` also when the program has no registered propagator for them. Before, it gave the root context, so each call started a new trace. The entry `/context` exports the W3C codec that it uses: `extractW3cTraceContext`, `injectW3cTraceContext`, `encodeW3cBaggage`, `decodeW3cBaggage`, `injectW3cBaggage`, `tracestateMembers`, the limits, and `allowedBaggage`.
+
+### Patch Changes
+
+- 58547d9: The batch processors of the browser entries count each span and each log record that they lose. The processors of the Node entries do the same. The metrics `otel.sdk.processor.span.processed` and `otel.sdk.processor.log.processed` go to the meter provider of `init()`, with `error.type`. A page that loses no record gets no new metric.
+- 3d9b1a5: The built JavaScript has no comments. Node.js keeps the source text of each loaded module on the heap, so each service that loads `/node/context` uses about 15 KB less. The declarations keep their doc comments, and the source maps still name `src`.
+- bd606d1: The batch processors of the entries `/node` and `/node/export` count the spans and the log records that they drop or fail to export. The metrics `otel.sdk.processor.span.processed` and `otel.sdk.processor.log.processed` go to the meter provider of the program. Their `error.type` is `queue_full` for a drop, and the name of the error for a failed export. A program that loses no record gets no new metric.
+- bd606d1: The entry `/error-kind` gives each error a kind and an action (`retry`, `stop` or `report`): `withErrorKind()`, `errorKind()`, `errorType()` and `failSpan()`. The error record has `kind` and `action`, and its log record and its span have `error.type`. Each function that runs work in a span sets `error.type` on a failure. `tracedFetch()` gives the kind for an error that has one: a refused connection is `unavailable` and an abort is `aborted`, where `error.type` was the name of the class before.
+- 58547d9: The peer range of `@mark1russell7/lag` includes 0.6. That version has `recordEventLoop()`, so `startRuntimeMetrics()` and `withRuntimeMetrics()` of `/node/env` then record each block of the event loop. Its metric names follow the rules of OpenTelemetry, for example `lag.drift.delay`. An app that reads the old names must change its queries first.
+- 58547d9: The records of a crash, a discard and a hang of a page have the trace id and the span id of the last active span of the load. `watchPageHealth()` gives the live mark a function that reads the active span, and `liveMark.trace` replaces it for a page with no SDK. The ids come from the live mark of a `page-lifecycle-tracker` later than 0.1.3. With 0.1.3, the records have no trace id, as before. This is a new option, so before 1.0.0 it is a patch.
+- a47e0aa: The peer range of `async-browser-context` also takes 0.4. The 0.3 line stays in the range.
+- bd606d1: The first profile of a process costs less CPU time: the random id of a profile no longer loads Web Crypto. The id comes from `Math.random()`, as the ids of the OpenTelemetry SDK do.
+- 58547d9: The CPU profiles of `@mark1russell7/otel-ts/node/profile` can keep the span of each sample. With `startNodeProfiles({ spans: true })`, the collector records the active span during each capture, and each sample gets a link with the trace id and the span id. `captureCpuProfile()` has the same option, and `cpuProfileToOtlp()` takes its record. This is a new option with the default `false`, so before 1.0.0 it is a patch.
+- a47e0aa: A new entry `/trace-words`: `traceWords()` gives ` trace_id=<id> span_id=<id>` of the active span, and `withTraceWords(log)` puts it at the end of each line of a text log. It depends on `@opentelemetry/api` only, so a small service takes the one form of these words with no other code.
+
 ## 0.19.0
 
 ### Minor Changes

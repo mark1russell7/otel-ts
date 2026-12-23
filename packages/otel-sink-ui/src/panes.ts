@@ -4,6 +4,7 @@
  */
 import type { PaneLink } from "./link.ts";
 import type { SavedView, TabId } from "./model.ts";
+import type { ProfileKindId } from "./profiles.ts";
 import { firstSaved, firstTab } from "./start.ts";
 
 /** The least width of the views in px that shows two panes. A phone is narrower, so it shows one pane. */
@@ -27,6 +28,8 @@ export interface PaneState {
   readonly trace: string | undefined;
   /** The span of the open trace whose details open first */
   readonly span: string | undefined;
+  /** The kind of profile of the profiles view */
+  readonly profile: ProfileKindId;
 }
 
 /** The left pane, and the right pane of a split view */
@@ -43,12 +46,13 @@ export const paneOf = (id: number, first: PaneLink): PaneState => ({
   traceql: first.traceql,
   trace: first.trace,
   span: first.span,
+  profile: first.profile ?? "cpu",
 });
 
 /** This function gives the first panes: one pane, or two panes when `split` gives the right pane. */
 export const firstPanes = (left: PaneLink, split: PaneLink | undefined): Panes => (split === undefined ? [paneOf(0, left)] : [paneOf(0, left), paneOf(1, split)]);
 
-/** This function gives the part of the link of a pane. A span with no open trace is not a part of it. */
+/** This function gives the part of the link of a pane. A span with no open trace is not a part of it, and the CPU is not: it is the default kind of profile. */
 export const paneLink = (pane: PaneState): PaneLink => ({
   tab: pane.tab,
   service: pane.service === "" ? undefined : pane.service,
@@ -58,6 +62,7 @@ export const paneLink = (pane: PaneState): PaneLink => ({
   traceql: pane.traceql,
   trace: pane.trace,
   span: pane.trace === undefined ? undefined : pane.span,
+  profile: pane.profile === "cpu" ? undefined : pane.profile,
 });
 
 /** This function adds a right pane: a copy of the left pane. A split view does not change. */

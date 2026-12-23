@@ -1,11 +1,13 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { random, type Random } from "@mark1russell7/rigor-generators";
+import { random, seedOf, type Random } from "@mark1russell7/rigor-generators";
+import fc from "fast-check";
 import { afterAll, describe, expect, it } from "vitest";
 import { logs, traceId, type LogSpec } from "./fixtures.test-util.ts";
 import { logRows, OtlpShapeError } from "./otlp.ts";
-import { errors, eventWindowProblems, events, trace } from "./query.ts";
+import { eventWindowOf } from "./api.ts";
+import { errors, eventWindowProblems, events, trace, type EventWindow } from "./query.ts";
 import { DEFAULT_RETENTION, eventRuleOf, retentionOf, retentionProblems, type EventRule, type RetentionRules } from "./retention.ts";
 import { eventSizeKey, openStore, type Store } from "./store.ts";
 
@@ -238,6 +240,57 @@ describe("the query of events", () => {
     } finally {
       store.close();
     }
+  });
+
+  it("give the largest numbers of an attribute first, each with its number", () => {
+    const store = openStore(":memory:", { rules: withEvents(rule("lag.long*")) });
+    const task = (index: number, name: string, attributes: NonNullable<LogSpec["attributes"]>) => ({ timeMs: T0 + index, severity: 9, body: `task ${index}`, eventName: name, attributes });
+    try {
+      insertLogs(store, [
+        task(0, "lag.task", { duration_ms: 90.5, page: "a" }),
+        task(1, "lag.longtask", { duration_ms: 400, page: "a" }),
+        task(2, "lag.task", { duration_ms: 90.5, page: "b" }),
+        task(3, "lag.task", { duration_ms: 7, page: "a" }),
+        // A text, a null and an absent key are no number.
+        task(4, "lag.task", { duration_ms: "900", page: "b" }),
+        task(5, "lag.task", { page: "c" }),
+      ]);
+      const of = (more: Partial<EventWindow>) => events(store.db, { ...window, name: "lag.*", order: "duration_ms", ...more }).map((event) => [event.body, event.rank]);
+      expect(of({})).toEqual([["task 1", 400], ["task 2", 90.5], ["task 0", 90.5], ["task 3", 7]]);
+      expect(of({ limit: 1 })).toEqual([["task 1", 400]]);
+      expect(of({ sinceMs: T0 + 2 })).toEqual([["task 2", 90.5], ["task 3", 7]]);
+      expect(of({ order: "page" })).toEqual([]);
+      // The newest event with a number of each name and each page
+      expect(of({ distinct: "page" })).toEqual([["task 1", 400], ["task 2", 90.5], ["task 3", 7]]);
+      // With no order, no event has the field: a caller can see an older sink.
+      expect(events(store.db, { ...window, name: "lag.*" }).some((event) => "rank" in event)).toBe(false);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("give the same top as a sort of all the events, for each input", () => {
+    fc.assert(
+      fc.property(fc.array(fc.option(fc.double({ noNaN: true, noDefaultInfinity: true }), { nil: undefined }), { maxLength: 30 }), fc.integer({ min: 1, max: 12 }), (values, limit) => {
+        const store = openStore(":memory:");
+        try {
+          insertLogs(store, values.map((value, index) => ({ timeMs: T0 + index, severity: 9, body: String(index), eventName: FLIP, ...(value === undefined ? {} : { attributes: { value } }) })));
+          const top = events(store.db, { ...window, name: FLIP, order: "value", limit });
+          const all = values.flatMap((value, index) => (value === undefined ? [] : [{ value, index }]));
+          expect(top.map((event) => event.body)).toEqual(all.sort((a, b) => b.value - a.value || b.index - a.index).slice(0, limit).map((one) => String(one.index)));
+        } finally {
+          store.close();
+        }
+      }),
+      { seed: seedOf("otel-sink/events-order"), numRuns: 60 },
+    );
+  });
+
+  it("refuse an order that is not an attribute key, and read it from the query string", () => {
+    expect(eventWindowProblems({ ...window, name: FLIP, order: "" })).toEqual(["order must be an attribute key with no double quote"]);
+    expect(eventWindowProblems({ ...window, name: FLIP, order: 'a"b' })).toHaveLength(1);
+    expect(eventWindowProblems(eventWindowOf(`/api/events?name=${FLIP}&order=duration_ms`, T0))).toEqual([]);
+    expect(eventWindowOf(`/api/events?name=${FLIP}&order=duration_ms`, T0)).toMatchObject({ name: FLIP, order: "duration_ms" });
   });
 
   it("read a distinct attribute key with a backslash", () => {

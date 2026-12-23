@@ -3,11 +3,12 @@
  * The UI test of the kinds of profiles: the switch of the view asks the sink for the CPU, the allocations or the heap in
  * use, and the view writes the bytes with their unit. The list of the spans of a function asks for the same kind.
  */
-import { act, createElement } from "react";
+import { act, createElement, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { HEAP_SAMPLE_TYPES, HEAP_SAMPLE_UNIT } from "@mark1russell7/otel-ts/node/profile";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "./app.tsx";
+import type { ViewLink } from "./link.ts";
 import type { SinkParams, SinkQuery } from "./model.ts";
 import { CPU_TYPE, PROFILE_KINDS } from "./profiles.ts";
 import { sampleQuery } from "./sample.ts";
@@ -28,7 +29,7 @@ afterEach(() => {
 });
 
 /** This function mounts the profiles view on the sample data. It gives the parameters of each query of the route. */
-const mount = (of: "flame" | "flame/spans" = "flame"): SinkParams[] => {
+const mount = (of: "flame" | "flame/spans" = "flame", props: Partial<ComponentProps<typeof App>> = { tab: "profiles" }): SinkParams[] => {
   const sample = sampleQuery(NOW);
   const asked: SinkParams[] = [];
   const query: SinkQuery = (route, params) => {
@@ -38,7 +39,7 @@ const mount = (of: "flame" | "flame/spans" = "flame"): SinkParams[] => {
   const container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
-  act(() => root?.render(createElement(App, { query, now: () => NOW, tab: "profiles" })));
+  act(() => root?.render(createElement(App, { query, now: () => NOW, ...props })));
   return asked;
 };
 
@@ -78,6 +79,20 @@ describe("the kinds of profiles", () => {
     // The sample has no such profile: the view tells how a service sends it.
     await text('heap: { kind: "inuse" }');
     expect(asked.at(-1)).toMatchObject({ type: "inuse_space", unit: "bytes" });
+  });
+
+  it("come from the link, and the link gets the chosen kind", async () => {
+    const links: ViewLink[] = [];
+    const asked = mount("flame", { profile: "alloc", onLink: (link) => links.push(link) });
+    await text("of alloc_space");
+    expect(asked.every((params) => params["type"] === "alloc_space")).toBe(true);
+    choose("CPU");
+    await text("of cpu");
+    expect(links.at(-1)?.tab).toBe("profiles");
+    expect(links.at(-1)?.profile).toBeUndefined();
+    choose("Heap in use");
+    await text('heap: { kind: "inuse" }');
+    expect(links.at(-1)).toMatchObject({ tab: "profiles", profile: "inuse" });
   });
 
   it("give the spans of a function from the profiles of the chosen kind", async () => {

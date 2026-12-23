@@ -16,7 +16,6 @@ import {
   nextState,
   reduce,
   routesOf,
-  silencesOf,
   type AlertingConfig,
   type AlertNotification,
   type AlertRule,
@@ -26,6 +25,7 @@ import {
 import { logRows, type LogRow, type PointRow } from "./otlp.ts";
 import { logs } from "./fixtures.test-util.ts";
 import { events } from "./query.ts";
+import { silencesOf } from "./silences.ts";
 import { openStore, type Store } from "./store.ts";
 import { sinkMetrics, SINK_METRICS } from "./metrics.ts";
 

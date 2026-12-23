@@ -3,7 +3,7 @@
  * Also the events, the logs, the points, the trace search and the names of each signal.
  * Each time in a result is in milliseconds since the epoch, and each duration is in milliseconds.
  */
-import type { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { readTransaction } from "@mark1russell7/sqlite";
 import type { SqlPart } from "./logql.ts";
 import type { Value } from "./otlp.ts";
@@ -86,6 +86,15 @@ export interface LogView {
   readonly scope: ScopeView | null;
 }
 
+/** A log record with an event name, of a query of events */
+export interface EventView extends LogView {
+  /**
+   * The number that puts the event in its place, only with `order`: the value of that attribute. A sink with no
+   * `order` gives no such field, so a caller can see that the answer has the order of the time.
+   */
+  readonly rank?: number | undefined;
+}
+
 /** The counts of the spans of one service */
 export interface ServiceView {
   readonly service: string;
@@ -96,6 +105,11 @@ export interface ServiceView {
   readonly slowestMs: number;
   /** The end of the newest span of the service in the window, in milliseconds since the epoch */
   readonly lastMs: number;
+  /**
+   * The time of the newest record of the service, in milliseconds since the epoch. The record is of each signal: a
+   * span, a log, an event, a metric point or a profile. The time does not depend on the window.
+   */
+  readonly newestMs: number;
 }
 
 /** The window and the size of a query */
@@ -215,12 +229,14 @@ export const trace = (db: DatabaseSync, traceId: string): TraceDetail => {
 
 /**
  * This function gives the counts of the spans of each service in the window, the most failed spans first. Each row
- * also gives the end of the newest span of the service, so that a reader can see a stale service.
+ * also gives the end of the newest span of the service, and the time of its newest record of each signal. Thus a
+ * reader can see a stale service, also one that sends only metrics.
  */
 export const services = (db: DatabaseSync, window: Window): ServiceView[] =>
   db
     .prepare(
-      `SELECT service, COUNT(*) AS spans, SUM(status = 2) AS failed, MAX(end_ns - start_ns) / 1e6 AS slowestMs, MAX(end_ns) / 1000000 AS lastMs
+      `SELECT service, COUNT(*) AS spans, SUM(status = 2) AS failed, MAX(end_ns - start_ns) / 1e6 AS slowestMs, MAX(end_ns) / 1000000 AS lastMs,
+         (SELECT time_ns / 1000000 FROM service_newest AS n WHERE n.service = spans.service) AS newestMs
        FROM spans WHERE start_ns >= ?${serviceFilter(window)} GROUP BY service ORDER BY failed DESC, spans DESC LIMIT ?`,
     )
     .all(sinceNs(window), ...serviceParam(window), window.limit)
@@ -234,6 +250,7 @@ export const services = (db: DatabaseSync, window: Window): ServiceView[] =>
         errorRate: spans === 0 ? 0 : failed / spans,
         slowestMs: Number(row["slowestMs"]),
         lastMs: Number(row["lastMs"]),
+        newestMs: Number(row["newestMs"]),
       };
     });
 
@@ -246,39 +263,64 @@ export interface EventWindow extends Window {
    * attribute. For example, it gives the last state of each check.
    */
   readonly distinct?: string | undefined;
+  /**
+   * An attribute key. With it, the events are in the order of the number of that attribute, the largest first. Only
+   * the events with a number at the key are in the result. For example, `duration_ms` gives the longest tasks.
+   */
+  readonly order?: string | undefined;
 }
 
+/** This function gives the problem of an attribute key: it goes into a JSON path between two double quotes. */
+const keyProblems = (name: string, key: string | undefined): string[] =>
+  key !== undefined && (key === "" || key.includes('"')) ? [`${name} must be an attribute key with no double quote`] : [];
 
 /** This function gives the problems of a window of events. The receiver answers a window with problems with 400. */
 export const eventWindowProblems = (window: EventWindow): string[] => {
-  const problems = [...windowProblems(window), ...patternProblems(window.name, "an event name")];
-  if (window.distinct !== undefined && (window.distinct === "" || window.distinct.includes('"'))) problems.push("distinct must be an attribute key with no double quote");
-  return problems;
+  return [...windowProblems(window), ...patternProblems(window.name, "an event name"), ...keyProblems("distinct", window.distinct), ...keyProblems("order", window.order)];
 };
-
 
 /**
  * This function gives the events of the window, the newest first. They are the log records whose event name matches
  * the name, from the logs and from the events of the event rules. With `distinct`, it gives only the newest event of
  * each event name and each value of that attribute.
+ *
+ * With `order`, the events with the largest numbers of that attribute come first, each with its number in `rank`. An
+ * event with no number at the key is not in the result. The newest event comes first of the events with one number.
+ * With `order` and `distinct`, the result has the newest event of each group, in the order of the numbers.
  */
-export const events = (db: DatabaseSync, window: EventWindow): LogView[] => {
-  const where = `event_name GLOB ? AND time_ns >= ?${serviceFilter(window, "time_ns")}`;
-  const params = [globOf(window.name), sinceNs(window), ...serviceParam(window)];
+export const events = (db: DatabaseSync, window: EventWindow): EventView[] => {
+  const ranked = window.order === undefined ? undefined : jsonPathOf(window.order);
+  // The number is a REAL, because an integer past the safe integers of JavaScript stops the read of the row.
+  const rank =
+    ranked === undefined
+      ? { column: "", params: [], where: "", first: "" }
+      : {
+          column: ", CAST(json_extract(attributes, ?) AS REAL) AS rank",
+          params: [ranked],
+          where: " AND json_type(attributes, ?) IN ('integer', 'real')",
+          first: "rank DESC, ",
+        };
+  const where = `event_name GLOB ? AND time_ns >= ?${serviceFilter(window, "time_ns")}${rank.where}`;
+  const params = [globOf(window.name), sinceNs(window), ...serviceParam(window), ...rank.params];
+  const viewsOf = (rows: Record<string, SQLOutputValue>[]): EventView[] => {
+    const found = logsOf(db, rows);
+    return ranked === undefined ? found : found.map((event, index) => ({ ...event, rank: Number(rows[index]!["rank"]) }));
+  };
   if (window.distinct === undefined)
-    return readTransaction(db, () => logsOf(db, db.prepare(`SELECT ${LOG_COLUMNS} FROM ${ALL_LOGS} WHERE ${where} ORDER BY time_ns DESC LIMIT ?`).all(...params, window.limit)));
+    return readTransaction(db, () =>
+      viewsOf(db.prepare(`SELECT ${LOG_COLUMNS}${rank.column} FROM ${ALL_LOGS} WHERE ${where} ORDER BY ${rank.first}time_ns DESC LIMIT ?`).all(...rank.params, ...params, window.limit)),
+    );
   // With one MAX() in the select, SQLite takes the other columns from the row of the maximum: the newest event of each group.
   // The maximum is in milliseconds, because a time in nanoseconds is past the safe integers of JavaScript.
   const distinct = window.distinct;
   return readTransaction(db, () =>
-    logsOf(
-      db,
+    viewsOf(
       db
         .prepare(
-          `SELECT ${LOG_COLUMNS}, MAX(time_ns) / 1000000 AS newest FROM ${ALL_LOGS} WHERE ${where}
-           GROUP BY event_name, json_extract(attributes, ?) ORDER BY newest DESC LIMIT ?`,
+          `SELECT ${LOG_COLUMNS}${rank.column}, MAX(time_ns) / 1000000 AS newest FROM ${ALL_LOGS} WHERE ${where}
+           GROUP BY event_name, json_extract(attributes, ?) ORDER BY ${rank.first}newest DESC LIMIT ?`,
         )
-        .all(...params, jsonPathOf(distinct), window.limit),
+        .all(...rank.params, ...params, jsonPathOf(distinct), window.limit),
     ),
   );
 };

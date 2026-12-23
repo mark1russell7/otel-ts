@@ -108,7 +108,7 @@ The W3C baggage propagator sends each baggage entry on each outgoing request. A 
 - `baggage` goes only on a call to a trusted destination. The propagator of otel-ts injects baggage only when the active context has the mark `internal call`. `@procedures/client` sets the mark around the send of each of its transports. A program can set it with `withInternalCall(fn)`. Each other outgoing call (a fetch of a third party, a database driver) gets no baggage.
 - A key with `propagate: "none"` never leaves the process.
 - On the server side, `@procedures/peer` extracts baggage only from a caller that passed its token check. An untrusted caller keeps its `traceparent` (the trace joins), but its baggage is dropped.
-- A server reads the context of an incoming call with `incomingContext(headers, { trust })` of `/context`. It reads the headers of `node:http` or the `Headers` of Fetch. It starts from the root context. With `trust: "trace"` (the default), only the span context of the caller stays: the baggage goes, and each key that a propagator of the program read goes too. `trust: "all"` keeps the two. `trust: "none"` gives the root context, thus a public edge starts a new trace. The W3C trace context lets a server restart the trace of a caller that it does not trust.
+- A server reads the context of an incoming call with `incomingContext(headers, { trust })` of `/context`. It reads the headers of `node:http` or the `Headers` of Fetch. It starts from the root context. With `trust: "trace"` (the default), only the span context of the caller stays: the baggage goes, and each key that a propagator of the program read goes too. `trust: "all"` keeps the two. `trust: "none"` gives the root context, thus a public edge starts a new trace. The W3C trace context lets a server restart the trace of a caller that it does not trust. A program can have an SDK and no registered propagator. Then the call reads `traceparent`, `tracestate` and `baggage` with the W3C codec of `/context`, with the same trust rules. The codec uses the API only (D2), and nothing registers it.
 - The propagator keeps the W3C limits: at most 180 entries and 8192 bytes. A value longer than its key's limit is dropped, not cut.
 
 ### 6. The propagation gate
@@ -195,7 +195,9 @@ The helpers of the entry `/spans`:
 
 The stub has the attribute `junction.role` with the value `stub`, and the root has `junction.role` with the value `root`. Each junction link has the attribute `junction.link`, with the value `forward` or `back`. Thus the sink can tell a junction link from the link of a cause.
 
-The next parts are not in this repository yet: a policy as data that picks the shape at each call edge in `@procedures/client`, the stitched query of the sink, and the view that expands a stub in place.
+The sink puts the traces together again: `GET /api/trace/stitched` gives a trace with each trace that continues its work. It follows the links in both directions, so one side of a junction is sufficient. The caller of the route gives the services that the reader does not see. A junction to a trace with only such spans is a closed junction, not an absent one. The trace view of `@mark1russell7/otel-sink-ui` expands a stub in place, and its switch goes between the stitched view and the split view.
+
+One part is not in this repository: a policy as data that picks the shape at each call edge. Its home is `@procedures/client`.
 
 ## The decisions to make
 

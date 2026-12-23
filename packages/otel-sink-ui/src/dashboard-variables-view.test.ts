@@ -7,21 +7,18 @@
  */
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { DashboardQuery, PanelFailure, QueryCall, VariableFailure } from "./dashboard.ts";
 import { DashboardPage } from "./dashboards.tsx";
 import type { SinkParams, SinkRoute } from "./model.ts";
-import { stubLayout } from "../test/dom-stubs.ts";
+import { restoreLayout, stubLayout } from "../test/dom-stubs.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const NOW = Date.UTC(2026, 11, 5, 15, 0, 0);
 
 beforeAll(() => stubLayout(1280));
-afterAll(() => {
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
+afterAll(restoreLayout);
 
 const until = async <T>(find: () => T | null | undefined | false, what: string): Promise<T> => {
   for (let i = 0; i < 300; i++) {

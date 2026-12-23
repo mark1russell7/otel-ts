@@ -15,4 +15,4 @@ export { sampleQuery } from "./sample.ts";
 export { logParams, readLogs, readServices, serviceParams } from "./model.ts";
 export { linkSearch, readLink, withLink, type PaneLink, type ViewLink } from "./link.ts";
 export { DashboardPage, mount as mountDashboard, type DashboardMountOptions } from "./dashboards.tsx";
-export { sampleDashboard } from "./sample-dashboard.ts";
+export { sampleDashboard, sampleDashboards } from "./sample-dashboard.ts";

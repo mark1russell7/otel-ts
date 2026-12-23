@@ -18,7 +18,7 @@
  * - The growth: the large arm is not slower than the small arm by more than `GROWTH_MARGIN`. The margin comes from the
  *   records of many runs (`growthLimit`), not from the 5 jobs of one run.
  */
-import { caseRatios, notSlowerVerdict, runLimit, type JobRecords, type NotSlowerVerdict, type PairedTime, type RunLimit } from "@mark1russell7/rigor-bench";
+import { caseRatios, notSlowerVerdict, runLimit, type GateRecordCase, type JobRecords, type NotSlowerVerdict, type PairedTime, type RunLimit } from "@mark1russell7/rigor-bench";
 import { median } from "@mark1russell7/rigor-statistics";
 import type { DatabaseSync } from "node:sqlite";
 import type { SqlPart } from "../src/logql.ts";
@@ -249,6 +249,21 @@ export interface QueriesRead {
   readonly answer: "within" | "beyond" | "no read";
   /** The verdict of the growth claim. It is `undefined` when no job has a pair of the two arms. */
   readonly gate: NotSlowerVerdict | undefined;
+}
+
+/**
+ * This function gives the cases of the gate with a time, for the check line and for the gate record. The budget has the
+ * slowest median of the large store. The growth has the ratio of its worst job.
+ */
+export function queriesCases(read: Pick<QueriesRead, "budget" | "budgets" | "answer" | "ratios" | "gate">, growthMargin: number = GROWTH_MARGIN): GateRecordCase[] {
+  const times = read.budgets.flatMap((item) => (item.ms === undefined ? [] : [item.ms]));
+  const ratios = read.ratios.map((item) => item.ratio);
+  const growth = read.gate?.outcome;
+  return [
+    { case: "budget", outcome: read.budget, ...(times.length === 0 ? {} : { value: Math.max(...times) }), limit: BUDGET_MS, unit: "ms" },
+    { case: "same answer", outcome: read.answer },
+    { case: "growth", outcome: growth === "pass" ? "within" : growth === "block" ? "beyond" : "cannot decide", ...(ratios.length === 0 ? {} : { value: Math.max(...ratios) }), limit: growthMargin, unit: "ratio" },
+  ];
 }
 
 /** The children of one job, by case, round and arm */

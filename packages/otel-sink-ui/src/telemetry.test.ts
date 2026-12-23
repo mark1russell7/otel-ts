@@ -113,6 +113,16 @@ describe("the telemetry of a query", () => {
     expect(points.map((p) => p.attributes)).toEqual([{ "db.system.name": "otel-sink", "db.operation.name": "services", "error.type": "TypeError" }]);
   });
 
+  it("gives the span, the log record and the metric one error type: the kind of the error", async () => {
+    const query = tracedQuery(async () => {
+      throw new TypeError("fetch failed", { cause: Object.assign(new Error("refused"), { code: "ECONNREFUSED" }) });
+    });
+    await expect(query("services", {})).rejects.toThrow("fetch failed");
+    expect((await capture.spans()).map((s) => s.attributes["error.type"])).toEqual(["unavailable"]);
+    expect((await capture.logRecords()).map((r) => r.attributes["error.type"])).toEqual(["unavailable"]);
+    expect((await capture.metricPoints()).map((p) => p.attributes["error.type"])).toEqual(["unavailable"]);
+  });
+
   it("also traces a page function that throws before its promise", async () => {
     const query = tracedQuery(() => {
       throw new RangeError("bad route");

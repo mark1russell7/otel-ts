@@ -9,7 +9,10 @@ function frame(fields: Record<string, string | number>, lines: readonly string[]
   return `<html><body><iframe></iframe><template id="demo-dom"><pre id="gate-report" hidden${data}>${lines.join("\n")}</pre><div ${parts}></div></template></body></html>`;
 }
 
-const FIT = { viewport: 390, client: 390, page: 390, wide: "", over: "" };
+/** The field of the text probe, as the page writes it */
+const layout = (under: readonly string[], overlap: readonly string[]): string => encodeURIComponent(JSON.stringify({ under, overlap }));
+
+const FIT = { viewport: 390, client: 390, page: 390, wide: "", over: "", layout: layout([], []) };
 
 describe("readGate", () => {
   it("passes a demo that fits its screen, with the accepted refusal of zod", () => {
@@ -32,13 +35,19 @@ describe("readGate", () => {
   });
 
   it("fails text that starts past the left edge of the screen", () => {
-    const problems = readGate(frame({ ...FIT, under: "span from -14" }, []), "x", 390).problems;
-    expect(problems).toEqual(["x: text starts past the left edge of the screen: span from -14"]);
+    const problems = readGate(frame({ ...FIT, layout: layout(['span "Level & <name>" from -14'], []) }, []), "x", 390).problems;
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(/^x: text starts past the left edge of the screen: span "Level & <name>" from -14\./);
   });
 
-  it("fails two boxes of text that overlap", () => {
-    const problems = readGate(frame({ ...FIT, overlap: "div.badge on span at 340,160" }, []), "x", 390).problems;
-    expect(problems).toEqual(["x: two boxes of text overlap: div.badge on span at 340,160"]);
+  it("fails two boxes of text that overlap, and names each pair", () => {
+    const problems = readGate(frame({ ...FIT, layout: layout([], ['div.badge "error" on span "10 ms" at 340,160', 'a "x" on b "y" at 1,2']) }, []), "x", 390).problems;
+    expect(problems).toHaveLength(2);
+    expect(problems[0]).toMatch(/^x: two texts overlap: div\.badge "error" on span "10 ms" at 340,160\./);
+  });
+
+  it("fails a report with no read of the text probe", () => {
+    expect(readGate(frame({ ...FIT, layout: "" }, []), "x", 390).problems).toEqual(["x: the report has no read of the text probe"]);
   });
 
   it("fails a form control wider than its box", () => {

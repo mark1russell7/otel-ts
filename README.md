@@ -296,6 +296,11 @@ The rules:
   - `"all"`: the trace and the baggage, for a caller that passed its check.
   - `"trace"` (the default): the trace only. The baggage of the caller goes, and each key that a propagator of the program read from the headers goes too. The sampler of `/node` does not follow the sampled flag of this caller (see below).
   - `"none"`: nothing. The call starts a new trace, for a public edge.
+  - A program can have no registered propagator for `traceparent` or `baggage`. Then `incomingContext()` reads the header itself, with the same trust rules. A registered propagator that reads the header keeps its decision.
+- The W3C codec reads and writes the trace context and the baggage as text, with `@opentelemetry/api` only. A client library uses it when `propagation.fields()` does not have the field:
+  - `extractW3cTraceContext(from, traceparent, tracestate)` and `injectW3cTraceContext(from, carrier)` for the trace context.
+  - `encodeW3cBaggage()`, `decodeW3cBaggage()` and `injectW3cBaggage(from, carrier)` for the baggage, with the limits of W3C. They do not read the mark of an internal call. Call `injectW3cBaggage()` only for a destination that can get the baggage.
+  - `allowedBaggage(baggage)` keeps only the entries of the defined internal keys.
 - `runInIncomingSpan(name, headers, fn, { trust, tracer, attributes })` of the entry `@mark1russell7/otel-ts/incoming-span` starts `fn` in a span of the kind SERVER. The parent of the span is `incomingContext(headers, { trust })`, so the span continues the trace of the caller. Use it for a route that no instrumentation covers, for example a raw route of `node:http`. The entry is apart from `/context`, so `/node/context` does not load it. The span ends when `fn` returns or its promise settles. An error of `fn` gives the span the status ERROR and passes through.
 - A caller that is not trusted cannot force sampling. With trust `"trace"`, the sampler of `/node` with export on decides as for a new trace of the service, with its ratio (`OTEL_TRACES_SAMPLER_ARG`). The span keeps the trace id of the caller. The flag `00` does not stop the sampling. The ratio does not come from the trace id of the caller, because the caller chooses that id. To follow the decision of a caller, give it trust `"all"`. This rule does not cover a server that reads the headers with `propagation.extract`, for example the HTTP instrumentation of OpenTelemetry. `/node/context` has no ratio: it samples each new trace, and it follows the flag of each caller.
 
@@ -519,6 +524,7 @@ health.liveMark?.action("zoom"); // a short token, never typed text
 - An error record comes from `errorRecord()`, with the trace and span id of the active context. A stack stays out, unless you give `stacks: true`.
 - The capture limits each message to 300 characters and each load to 20 records. A repeat of an error is not a new record.
 - The path of a record has no query string and no hash. The message of an error is the text of the page itself, with the known secrets removed.
+- A crash, a discard or a hang has the trace id and the span id of the last active span of its load. Thus its log record opens the trace. The live mark keeps these ids from the first version of `page-lifecycle-tracker` with the option `trace` (later than 0.1.3). A page that makes its spans with no SDK gives the ids with `liveMark: { trace: () => ({ traceId, spanId }) }`.
 - The time of a crash, a discard or a hang is the last beat of its mark. The observed time is the time of the report.
 - The watch looks for stale marks one time, at its start. A load that becomes stale later is found by a later load.
 - `toOtlpLogs(records, resource)` gives the body of `POST /v1/logs` in OTLP/HTTP JSON. `@mark1russell7/otel-sink` stores it, and `GET /api/events?name=otel_ts.page.*` finds it.
@@ -836,7 +842,7 @@ export const telemetry = startNodeContext({
 
 - `preloadOtlpExporters()` loads the OTLP exporters that the variables name with `import()`. Without it, the synchronous functions load each exporter with `require()`. In an ES module program, that load adds a CommonJS copy of the exporter and of its OpenTelemetry dependencies.
 - The processors are those of `/node`: the context processor, then one processor for each exporter of `OTEL_TRACES_EXPORTER` (`otlp`, `console` or `none`), with the protocol of `OTEL_EXPORTER_OTLP_PROTOCOL`.
-- Each batch processor of `/node` and `/node/export` counts the records that it loses, on the meter provider of the program. The counters are `otel.sdk.processor.span.processed` and `otel.sdk.processor.log.processed`. A record that a full queue drops has `error.type` `queue_full`, and a record of a failed export has the name of the error. Thus an alert on `error.type` finds telemetry that is lost. A program that loses no record gets no point from them.
+- Each batch processor of `/node`, `/node/export` and the browser entries counts the records that it loses, on the meter provider of the program. In a browser that is the meter provider of `init()`. The counters are `otel.sdk.processor.span.processed` and `otel.sdk.processor.log.processed`. A record that a full queue drops has `error.type` `queue_full`, and a record of a failed export has the name of the error. Thus an alert on `error.type` finds telemetry that is lost. A program that loses no record gets no point from them.
 - With no value in `OTEL_EXPORTER_OTLP_ENDPOINT`, `exportSpanProcessors()` gives no processor. The option `exporter` exports to an exporter of the program.
 - The meter provider has the resource of the spans and the views of `/node`: a point gets `service.version` and the context keys with `cardinality: "low"`, and no key with `cardinality: "high"`. It has one periodic reader for each exporter of `OTEL_METRICS_EXPORTER`, each `OTEL_METRIC_EXPORT_INTERVAL` ms (default 60000).
 - With no value in `OTEL_EXPORTER_OTLP_ENDPOINT`, `exportMeterProvider()` gives `undefined`, and the meters of the API record nothing. The option `exporter` exports to a metric exporter of the program.
@@ -966,9 +972,10 @@ await profiles?.stop();
 - `captureCpuProfile()` gives one capture, and `cpuProfileToOtlp()` converts a CPU profile of V8 to OTLP profiles.
 - A heap profile has the type `alloc_space` in `bytes`: the bytes that the code allocated in the window, also the objects that the garbage collector freed. `heap: { kind: "inuse" }` gives `inuse_space`: the bytes that are alive at the end of the window. The default is one sample for each 512 KiB.
 - `cpu: false` with `heap: true` captures only heap profiles. An error of one kind of capture does not stop the other.
+- `spans: true` gives each CPU sample the id of the span that it ran in. The collector records the active span only during a capture, and it needs a context manager on `AsyncLocalStorage` (`@mark1russell7/otel-ts/node` has one). The record costs time for each callback and each continuation of a promise, so the default is `false`. A sample outside a span, or in a span that is not sampled, has no id.
 - `captureHeapProfile()` gives one heap capture, and `heapProfileToOtlp()` converts a sampling heap profile of V8 to OTLP profiles.
 
-The profiles signal of OpenTelemetry is in development, so a later version of the format can change. The format here is that of opentelemetry-proto 1.12.0. The collector links no sample to a span. The sink links the samples to the spans of the service by the time of each CPU sample. A heap sample has no time, so the sink links it by the window of its profile.
+The profiles signal of OpenTelemetry is in development, so a later version of the format can change. The format here is that of opentelemetry-proto 1.12.0. Without the option `spans`, the collector links no sample to a span. The sink then links the samples to the spans of the service by time. A heap sample has no time, so the sink links it by the window of its profile.
 
 ### Make sure that the spans arrive
 
@@ -1004,3 +1011,5 @@ pnpm test
 - `node`: The tests in `test/node/`. Node.js gives async-browser-context the native `AsyncLocalStorage`.
 
 `pnpm run build` writes `dist/`. Git ignores `dist/`: the release workflow builds it from `src/` for each npm version (`RELEASING.md`).
+
+The build has two steps for the root package. `tsc -b` writes the declarations with their doc comments. `tsc -p tsconfig.js.json` then writes the JavaScript with no comments, because Node.js keeps the source text of each loaded module on the heap.

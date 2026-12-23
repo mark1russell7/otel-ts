@@ -3,7 +3,8 @@
  * and a later version of the format can change. Thus this module is the only module that reads the format: a new
  * version changes this module, not the store or the queries.
  *
- * Each profile is one row, with one sample row for each stack of the profile. A stack is a list of frames, the leaf
+ * Each profile is one row, with one sample row for each stack of the profile. When the samples have links to spans, a
+ * stack has one sample row for each span. A stack is a list of frames, the leaf
  * frame first, with the content hash of its frames. The store keeps each stack once.
  *
  * The path of a frame holds no home folder. A path in the working folder of the process is relative to that folder. A
@@ -11,7 +12,7 @@
  */
 
 import { canonicalJson, sha256Hex } from "@mark1russell7/rigor-generators";
-import type { OtlpProfile, OtlpProfileFunction, OtlpProfileLocation, OtlpProfilesDictionary, ProfilesExport } from "@mark1russell7/otel-ts/otlp";
+import type { OtlpProfile, OtlpProfileFunction, OtlpProfileLink, OtlpProfileLocation, OtlpProfilesDictionary, ProfilesExport } from "@mark1russell7/otel-ts/otlp";
 import { OtlpShapeError, resourceOf, scopeOf, type RowContext } from "./otlp.ts";
 
 export type { ProfilesExport } from "@mark1russell7/otel-ts/otlp";
@@ -31,9 +32,17 @@ export interface StackRow {
   readonly frames: string;
 }
 
-/** The samples of one stack in one profile */
+/** The span that a sample ran in: its trace id (32 hex digits) and its span id (16 hex digits), in lower case */
+export interface SampleSpan {
+  readonly traceId: string;
+  readonly spanId: string;
+}
+
+/** The samples of one stack in one profile, or of one stack in one span */
 export interface SampleRow {
   readonly stack: StackRow;
+  /** The span of the samples. It is not present when the export gives the samples no link to a span. */
+  readonly span?: SampleSpan;
   /** The count of the occurrences of the stack */
   readonly count: number;
   /** The sum of the values of the occurrences, in the unit of the profile. For a CPU profile, the CPU time in nanoseconds. */
@@ -159,15 +168,29 @@ const profileIdOf = (base64: string | undefined): string | null => {
   return /^0*$/.test(hex) ? null : hex;
 };
 
-/** This function gives the samples of one profile, one row for each stack. Two samples of one stack give one row. */
+/** The id of a link in lower case. An id that is not hex is an error of the shape. An id with another length or of zeros is no id. */
+const linkIdOf = (text: string | undefined, digits: number, what: string): string | undefined => {
+  if (text === undefined || text === "") return undefined;
+  if (typeof text !== "string" || !/^[0-9a-f]+$/i.test(text)) throw new OtlpShapeError(`${what} is not hex: ${String(text)}`);
+  return text.length !== digits || /^0+$/.test(text) ? undefined : text.toLowerCase();
+};
+
+/** The span of a link of the dictionary, or undefined for no link and for a link with no valid ids */
+const spanOfLink = (link: OtlpProfileLink | undefined): SampleSpan | undefined => {
+  const traceId = linkIdOf(link?.traceId, 32, "linkTable.traceId");
+  const spanId = linkIdOf(link?.spanId, 16, "linkTable.spanId");
+  return traceId === undefined || spanId === undefined ? undefined : { traceId, spanId };
+};
+
+/** This function gives the samples of one profile, one row for each stack and span. Two samples of one stack in one span give one row. */
 const samplesOf = (
   profile: OtlpProfile,
-  dictionary: Required<Pick<OtlpProfilesDictionary, "functionTable" | "stringTable" | "mappingTable" | "locationTable" | "stackTable">>,
+  dictionary: Required<Pick<OtlpProfilesDictionary, "functionTable" | "stringTable" | "mappingTable" | "locationTable" | "stackTable" | "linkTable">>,
   workingDirectory: string | undefined,
   timeNs: bigint,
   period: bigint,
 ): SampleRow[] => {
-  const byStack = new Map<string, { stack: StackRow; count: number; total: bigint; offsets: number[] | null }>();
+  const byStack = new Map<string, { stack: StackRow; span: SampleSpan | undefined; count: number; total: bigint; offsets: number[] | null }>();
   for (const sample of list(profile.samples, "samples")) {
     const stack = entry(dictionary.stackTable, sample.stackIndex, "stackIndex");
     const frames = list(stack?.locationIndices, "locationIndices").flatMap((index) => {
@@ -175,22 +198,25 @@ const samplesOf = (
       return location === undefined ? [] : framesOf(location, dictionary, workingDirectory);
     });
     const framesText = canonicalJson(frames, { form: "json" });
+    const span = spanOfLink(entry(dictionary.linkTable, sample.linkIndex, "linkIndex"));
+    const key = `${span?.traceId ?? ""}/${span?.spanId ?? ""}/${framesText}`;
     const values = list(sample.values, "values").map((value) => whole(value, "values"));
     const times = list(sample.timestampsUnixNano, "timestampsUnixNano").map((time) => whole(time, "timestampsUnixNano"));
     const count = Math.max(values.length, times.length, 1);
     const total = values.length > 0 ? values.reduce((sum, value) => sum + value, 0n) : BigInt(count) * period;
-    const known = byStack.get(framesText);
+    const known = byStack.get(key);
     const offsets = times.length === 0 ? null : times.map((time) => Number((time - timeNs) / 1000n));
     if (known === undefined) {
-      byStack.set(framesText, { stack: { hash: sha256Hex(framesText), frames: framesText }, count, total, offsets });
+      byStack.set(key, { stack: { hash: sha256Hex(framesText), frames: framesText }, span, count, total, offsets });
       continue;
     }
     known.count += count;
     known.total += total;
     known.offsets = known.offsets === null || offsets === null ? (known.offsets ?? offsets) : [...known.offsets, ...offsets];
   }
-  return [...byStack.values()].map(({ stack, count, total, offsets }) => ({
+  return [...byStack.values()].map(({ stack, span, count, total, offsets }) => ({
     stack,
+    ...(span === undefined ? {} : { span }),
     count,
     total: Number(total),
     offsetsUs: offsets === null ? null : JSON.stringify(offsets.sort((a, b) => a - b)),
@@ -199,7 +225,7 @@ const samplesOf = (
 
 /**
  * This function gives a row for each profile of an export of profiles, with its resource, its scope and the samples of
- * each stack. It throws an `OtlpShapeError` when an index is not in its table or a number is not a whole number.
+ * each stack and span. It throws an `OtlpShapeError` when an index is not in its table or a number is not a whole number.
  */
 export const profileRows = (body: ProfilesExport): ProfileRow[] => {
   const given = body.dictionary ?? {};
@@ -209,6 +235,7 @@ export const profileRows = (body: ProfilesExport): ProfileRow[] => {
     mappingTable: list(given.mappingTable, "mappingTable"),
     locationTable: list(given.locationTable, "locationTable"),
     stackTable: list(given.stackTable, "stackTable"),
+    linkTable: list(given.linkTable, "linkTable"),
   };
   const text = (index: number | undefined): string => entry(dictionary.stringTable, index, "a string index") ?? "";
   const rows: ProfileRow[] = [];

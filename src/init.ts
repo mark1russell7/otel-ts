@@ -15,6 +15,7 @@ import {
 } from "./context-manager.js";
 import { setupMetrics } from "./metrics.js";
 import { setupLogs } from "./logs.js";
+import { lossMeters } from "./loss-meters.js";
 import { setupFaro } from "./faro.js";
 import { registerLifecycleHandlers } from "./lifecycle.js";
 import { createBeforeFlushListeners } from "./before-flush.js";
@@ -153,9 +154,14 @@ function startInstance(
   const faroUrl =
     resolved.faro && hasDom() ? resolved.faroCollectorUrl : undefined;
 
+  // The batch processors count the records that they lose on the meter
+  // provider of this instance. It starts after the tracing, and a loss comes
+  // only after a record, so the provider is read at the first loss.
+  const losses = lossMeters(() => meterProvider);
+
   if (contextManager) {
     providers.push(
-      setupTracing(resource, resolved, getSessionId, contextManager, faroUrl),
+      setupTracing(resource, resolved, getSessionId, contextManager, losses, faroUrl),
     );
   }
 
@@ -166,7 +172,7 @@ function startInstance(
   providers.push(meterProvider);
 
   const loggerProvider = resolved.logs
-    ? setupLogs(resource, resolved, getSessionId)
+    ? setupLogs(resource, resolved, getSessionId, losses)
     : new LoggerProvider();
 
   providers.push(loggerProvider);

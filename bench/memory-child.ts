@@ -1,13 +1,14 @@
 /**
  * One child of the memory gate. The child loads one entry of the built package, starts it, makes one span, and prints
- * one JSON line: its time, the live heap after a full GC and the resident set. Start it with the Node flags
- * `--expose-gc` and `--single-threaded`.
+ * one JSON line: its time, the live heap after the GCs of `settledHeap()` and the resident set. Start it with the Node
+ * flags `--expose-gc` and `--single-threaded`.
  *
  * The cases: `api` loads only `@opentelemetry/api` (the baseline), `context` starts `startNodeContext()`, and `node`
  * starts `startNodeTelemetry()` with export off.
  */
 import { heapAfterGc, processMemory } from "@mark1russell7/rigor-bench/fresh";
 import { createPrinter } from "@mark1russell7/text/print";
+import { settledHeap } from "./settled-heap.ts";
 
 /**
  * The built files that the child loads. The paths are values and not literals, so the typecheck does not need a build.
@@ -34,7 +35,7 @@ if (kind === "context") {
 }
 trace.getTracer("memory-gate").startSpan("one").end();
 const ms = performance.now() - at;
-const heap = heapAfterGc();
+const heap = settledHeap(heapAfterGc);
 const { rss } = processMemory();
 createPrinter({ out: process.stdout, err: process.stderr }).line(JSON.stringify({ ms, heap, rss }));
 await stop();

@@ -38,3 +38,19 @@ export const stubLayout = (width: number): void => {
     },
   );
 };
+
+/** The longest delay of a timer of the tooltip of @grafana/ui (`TooltipPlugin2`), in milliseconds */
+export const TOOLTIP_TIMER_MS = 100;
+
+/**
+ * This function removes the stubs. Call it in an `afterAll` of the file, after the pages are gone.
+ *
+ * The tooltip of @grafana/ui does not stop its timer when its chart goes. Then React reads `window` at the end of the
+ * timer, also after vitest removed happy-dom. So this function first waits until each such timer ended: Node.js ends
+ * the timers of one delay in the order of their starts.
+ */
+export const restoreLayout = async (): Promise<void> => {
+  await new Promise((ok) => setTimeout(ok, TOOLTIP_TIMER_MS));
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+};

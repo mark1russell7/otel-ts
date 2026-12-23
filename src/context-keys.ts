@@ -6,7 +6,7 @@
  * the calls that set a value. The context of an incoming call is in `incoming-context.ts`, and the rule of the metric
  * attributes is in `metric-keys.ts`: `/node/context` loads neither. The entries test holds this rule.
  */
-import { context, createContextKey, propagation, type Context } from "@opentelemetry/api";
+import { context, createContextKey, propagation, type Baggage, type Context } from "@opentelemetry/api";
 
 /*
  * The key of the owner of the registration on globalThis: the key that each start of otel-ts claims (claimContextRegistration()
@@ -217,6 +217,19 @@ function knownRule(key: string): ContextKeyRule {
 /** The rules of a defined key, or undefined. The processors and the propagator read them. */
 export function contextKeyRule(key: string): ContextKeyRule | undefined {
   return registry().get(key);
+}
+
+/**
+ * The baggage with only the defined internal keys, each value in the `maxLength` of its key, or undefined when no entry
+ * stays. An entry from outside with another key does not travel on.
+ */
+export function allowedBaggage(baggage: Baggage): Baggage | undefined {
+  let kept = baggage;
+  for (const [key, entry] of baggage.getAllEntries()) {
+    const rule = contextKeyRule(key);
+    if (rule?.propagate !== "internal" || entry.value.length > rule.maxLength) kept = kept.removeEntry(key);
+  }
+  return kept.getAllEntries().length > 0 ? kept : undefined;
 }
 
 /** The rules of each defined key */

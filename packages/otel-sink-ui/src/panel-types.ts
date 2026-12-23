@@ -4,6 +4,8 @@
  * records in a picker, and a catalog of components can point at them. The catalog has no React.
  */
 
+import { PROFILE_KIND_IDS } from "./profiles.ts";
+
 /** The JSON Schema of a value, as plain data */
 export type JsonSchema = Readonly<Record<string, unknown>>;
 
@@ -25,6 +27,8 @@ export const PANEL_TYPE_IDS = [
   "logs",
   "traces",
   "flamegraph",
+  "alertlist",
+  "dashlist",
   "text",
 ] as const;
 
@@ -33,9 +37,10 @@ export type PanelTypeId = (typeof PANEL_TYPE_IDS)[number];
 
 /**
  * The data that a panel type reads: series from PromQL or a LogQL metric query, log records from LogQL, traces from
- * the trace search, a flame graph from the profiles, or no data.
+ * the trace search, a flame graph from the profiles, the alert rules of the sink, the dashboards of the page, or no
+ * data.
  */
-export type PanelData = "series" | "logs" | "traces" | "flame" | "none";
+export type PanelData = "series" | "logs" | "traces" | "flame" | "alerts" | "dashboards" | "none";
 
 /** One record of the catalog of the panel types */
 export interface PanelType {
@@ -86,6 +91,12 @@ const MAPPINGS: JsonSchema = {
 const MIN: JsonSchema = { type: "number", description: "The smallest value of the scale" };
 const MAX: JsonSchema = { type: "number", description: "The largest value of the scale" };
 const LIMIT: JsonSchema = { type: "integer", minimum: 1, maximum: 1000, description: "The most rows of the panel" };
+
+/** The states that an alert list keeps: the firing ones, the firing and pending ones, or each state */
+export const ALERT_SHOWS = ["firing", "active", "all"] as const;
+
+/** The orders of an alert list: the worst state first, by the title of the rule, or the newest state first */
+export const ALERT_ORDERS = ["severity", "name", "newest"] as const;
 
 /** This function gives the JSON Schema of an object of options with no other keys. */
 const optionsSchema = (properties: Readonly<Record<string, JsonSchema>>): JsonSchema => ({
@@ -238,10 +249,37 @@ export const PANEL_TYPES: readonly PanelType[] = [
   {
     id: "flamegraph",
     name: "Flame graph",
-    hint: "The CPU profiles of the time range, as a flame graph",
+    hint: "The profiles of the time range, as a flame graph: the CPU, the allocations or the heap in use",
     data: "flame",
-    options: optionsSchema({}),
-    defaults: {},
+    options: optionsSchema({ profile: { enum: PROFILE_KIND_IDS, description: "The kind of profile: cpu for the time on the processor, alloc for the allocated bytes, or inuse for the bytes alive at the end of a profile" } }),
+    defaults: { profile: "cpu" },
+  },
+  {
+    id: "alertlist",
+    name: "Alert list",
+    hint: "The alerts of the sink with their states, the worst first",
+    data: "alerts",
+    options: optionsSchema({
+      limit: LIMIT,
+      show: { enum: ALERT_SHOWS, description: "The states that the list keeps: firing, active (firing and pending) or all" },
+      order: { enum: ALERT_ORDERS, description: "The order of the alerts" },
+      name: { type: "string", description: "A part of the title of the rule" },
+    }),
+    defaults: { limit: 20, show: "active", order: "severity" },
+  },
+  {
+    id: "dashlist",
+    name: "Dashboard list",
+    hint: "The dashboards of the page, the starred ones first",
+    data: "dashboards",
+    options: optionsSchema({
+      limit: LIMIT,
+      search: { type: "string", description: "The words of the title of a dashboard" },
+      starred: { type: "boolean", description: "True keeps only the starred dashboards" },
+      tags: { type: "array", items: { type: "string" }, description: "The tags that a dashboard must have" },
+      folder: { type: "string", description: "The uid of a folder. The list keeps only the dashboards of the folder" },
+    }),
+    defaults: { limit: 20 },
   },
   {
     id: "text",
