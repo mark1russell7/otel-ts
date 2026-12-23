@@ -1,5 +1,16 @@
 # @mark1russell7/otel-sink-ui
 
+## 0.2.1
+
+### Patch Changes
+
+- 8e2e2dd: The common context keys have two new keys: `otel_ts.workspace.id` (the id of the workspace of the work) and `client.address` (the address of the caller). Both have the rule `high` and `internal`: they go on spans and log records, no metric gets them, and they leave the program only on an internal call. MINOR: `extendContextKeys` now refuses a key of a program with one of these two names, which is a breaking change before 1.0.0.
+  
+  The details of a record in the views show the two keys with the other context keys.
+- 8e2e2dd: A dashboard has a live mode. The button Live of its title bar and the option `live` start it. The view polls the route `stats` of the sink each 2 s. A panel reads its data again only when the signal that it reads has new records, and its range then ends at that time. The panel keeps its draw while the next answer loads. The option `onLive` gets the mode, the option `clock` gives the clock, and a snapshot of the manager takes the range of the live panels. The root entry has `startLivePanels`, `panelSignals`, `liveRange`, `readLiveSizes`, `changedSignals` and `sampleStats`. PATCH: new options, before 1.0.0.
+- Updated dependencies [8e2e2dd]
+  - @mark1russell7/otel-ts@0.21.0
+
 ## 0.2.0
 
 ### Minor Changes

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.2
+
+### Patch Changes
+
+- Updated dependencies [8e2e2dd]
+  - @mark1russell7/otel-ts@0.21.0
+
 ## 0.7.1
 
 ### Patch Changes
