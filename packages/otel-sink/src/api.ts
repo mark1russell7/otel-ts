@@ -183,7 +183,8 @@ export const MAX_DISCARD_BYTES: number = 8 * MAX_BODY_BYTES;
  */
 const discard = (req: IncomingMessage, already = 0): Promise<void> =>
   new Promise((resolve) => {
-    if (req.readableEnded) return resolve();
+    // A closed request gives no more events
+    if (req.readableEnded || req.destroyed) return resolve();
     let size = already;
     req.removeAllListeners("data");
     req.on("data", (part: Buffer) => {
@@ -198,9 +199,14 @@ const discard = (req: IncomingMessage, already = 0): Promise<void> =>
     req.once("error", () => resolve());
   });
 
-/** This function reads a body up to `limit` bytes. Past that size, it drops the rest and rejects with a `TooLargeError`. */
+/**
+ * This function reads a body up to `limit` bytes. Past that size, it drops the rest and rejects with a `TooLargeError`.
+ * It also rejects for a request that closed before the read, for example in the wait for a request hook. Such a request
+ * gives no more events, so a wait for them has no end.
+ */
 const readBody = (req: IncomingMessage, limit = MAX_BODY_BYTES): Promise<Buffer> =>
   new Promise((resolve, reject) => {
+    if (req.destroyed) return reject(new Error("the client closed the request before its body arrived"));
     const declared = Number(req.headers["content-length"] ?? 0);
     if (declared > MAX_DISCARD_BYTES) {
       req.destroy();
