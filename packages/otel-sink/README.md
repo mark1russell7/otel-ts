@@ -443,7 +443,9 @@ Each series of the answer is one instance of the rule. Its labels are the labels
 
 The states `alerting`, `recovering`, `nodata` and `error` send notices. As in Grafana, a rule with no data sends a notice by default. To stop it, give the rule `noData: "normal"` or `noData: "keep"`.
 
-Each change of a state is a log record with the event name `otel_sink.alert.state`. Thus `GET /api/events?name=otel_sink.alert.*` gives the state history, and a chart can show it as events. After a restart, the worker reads the newest state of each instance from these records. Thus a firing instance does not send its alert again.
+Each change of a state is a log record with the event name `otel_sink.alert.state`. Thus `GET /api/events?name=otel_sink.alert.*` gives the state history, and a chart can show it as events. After a restart, the worker reads the newest state of each instance from these records. Thus a firing instance does not send its alert again, and a notice that failed before the restart goes again.
+
+When the store takes no write, the worker keeps the records of the states and of the notices in memory, at most 10,000 records. The next tick writes them first, so the state history has no hole.
 
 The policy tree (`NotificationPolicy`) sends the notices of an instance to contact points. A notice goes to the first child whose matchers select the labels of the instance. With `continue`, it also goes to the next children. With no such child, it goes to the contact point of the node. A firing instance sends an `alert`, then an `update` after each `repeatIntervalMs` (4 h by default), and a `cancel` at its end.
 
@@ -489,6 +491,10 @@ The sink itself sends nothing on the network. A function of the host sends each 
 - **Another service** reads the events of the name `otel_sink.alert.notification` with `GET /api/events`.
 
 The event of a notice has its result in `otel_sink.alert.delivery`: `sent`, `failed` with the cause in `otel_sink.alert.error`, or `none` when the sink has no function.
+
+A notice that failed goes again at a later tick. The first wait is 30 s, and each next wait is two times longer, up to the `repeatIntervalMs` of the contact point. The notice of an end goes 8 times at most. Each try has its own event.
+
+The delivery is at least once. A contact point that takes a notice and does not answer in the time limit gets the notice again. The fields `instance` and `cap.msgType` of the notice tell the contact point that it knows the notice.
 
 ```js
 // alert-delivery.mjs
@@ -566,7 +572,9 @@ An SLO with no measure gives no series. The rule does not use `rangeMs` and `ste
 
 ### The telemetry of the rules
 
-The metrics of the sink give `otel_sink.alert.instances` by state, `otel_sink.alert.evaluations` by outcome (`ok`, `error`, `timeout` and `skipped`) and `otel_sink.alert.notifications` by operation. Each evaluation of a rule is one span `otel_sink.alert.evaluate`.
+The metrics of the sink give `otel_sink.alert.instances` by state, `otel_sink.alert.evaluations` by outcome (`ok`, `error`, `timeout` and `skipped`) and `otel_sink.alert.notifications` by operation. The operation `failed` counts the failed deliveries. Each evaluation of a rule is one span `otel_sink.alert.evaluate`.
+
+Each delivery of a notice is one span `otel_sink.alert.deliver`, with the rule, the contact point and the operation. A failed delivery gives the span the status ERROR and the exception. The function of the host runs in this span, so its requests continue the trace.
 
 ## The full record
 
