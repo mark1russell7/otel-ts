@@ -802,14 +802,10 @@ const labelsText = (name: unknown, service: unknown, attributes: unknown, le: un
 
 /** The labels of a series, with the labels of a list from the other series. An empty label of the other series is no label. */
 const includeLabels = (labels: unknown, other: unknown, include: unknown): string => {
-  const own = JSON.parse(String(labels)) as Record<string, string>;
-  const from = JSON.parse(String(other)) as Record<string, string>;
-  for (const name of JSON.parse(String(include)) as string[]) {
-    const value = from[name];
-    if (value === undefined) delete own[name];
-    else own[name] = value;
-  }
-  return JSON.stringify(Object.fromEntries(Object.keys(own).sort().map((n) => [n, own[n]])));
+  const names = new Set(JSON.parse(String(include)) as string[]);
+  const own = Object.entries(JSON.parse(String(labels)) as Record<string, string>).filter(([name]) => !names.has(name));
+  const from = Object.entries(JSON.parse(String(other)) as Record<string, string>).filter(([name]) => names.has(name));
+  return JSON.stringify(Object.fromEntries([...own, ...from].sort(([x], [y]) => (x < y ? -1 : 1))));
 };
 
 const withFunctions = new WeakSet<DatabaseSync>();

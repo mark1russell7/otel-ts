@@ -574,7 +574,7 @@ An SLO with no measure gives no series. The rule does not use `rangeMs` and `ste
 
 The metrics of the sink give `otel_sink.alert.instances` by state, `otel_sink.alert.evaluations` by outcome (`ok`, `error`, `timeout` and `skipped`) and `otel_sink.alert.notifications` by operation. The operation `failed` counts the failed deliveries. Each evaluation of a rule is one span `otel_sink.alert.evaluate`.
 
-Each delivery of a notice is one span `otel_sink.alert.deliver`, with the rule, the contact point and the operation. A failed delivery gives the span the status ERROR and the exception. The function of the host runs in this span, so its requests continue the trace.
+Each delivery of a notice is one span `otel_sink.alert.deliver`, with the rule, the contact point and the operation. A failed delivery gives the span the status ERROR and the exception. This span is the parent of the spans of the host function, so its requests continue the trace.
 
 ## The full record
 
