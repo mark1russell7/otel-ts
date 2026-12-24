@@ -27,6 +27,7 @@ import {
 } from "@mark1russell7/service/host";
 import type { Printer } from "@mark1russell7/text/print";
 import { LAUNCHER_FILE, launchRecordOf, launchState, removeLauncher, writeLauncher, type LaunchState } from "./launch.ts";
+import { lookUntil } from "./look-until.ts";
 
 /** This name is the name of the task and of the unit. */
 export const SERVICE_NAME = "otel-sink";
@@ -97,16 +98,19 @@ const restart = async (spec: ServiceSpec, instance: { readonly discovery: string
   if (stopped.kind !== "done") return report("restart (stop)", stopped, printer);
   const started = await startService(spec, ports);
   if (started.kind !== "done") return report("restart (start)", started, printer);
-  const wait = (ms: number): Promise<void> => new Promise((resolve) => void ports.clock.after(ms, resolve));
-  let last: Health | null = null;
-  for (let waited = 0; waited <= RESTART_LIMIT_MS; waited += RESTART_POLL_MS) {
-    last = await healthOf(port, ports);
-    const fresh = last !== null && last.pid !== before?.pid;
-    if (fresh && last !== null && (program.version === undefined || last.version === program.version)) {
-      printer.status("ok", `${SERVICE_NAME} restart: old pid ${before?.pid ?? "none"}, new pid ${last.pid}, version ${last.version ?? "unknown"}`);
-      return 0;
-    }
-    await wait(RESTART_POLL_MS);
+  let last = null as Health | null;
+  const since = ports.clock.now();
+  const fresh = await lookUntil<Health | "late">(
+    async () => {
+      last = await healthOf(port, ports);
+      if (last !== null && last.pid !== before?.pid && (program.version === undefined || last.version === program.version)) return last;
+      return ports.clock.now() - since >= RESTART_LIMIT_MS ? "late" : undefined;
+    },
+    { name: "otel-sink.restart", everyMs: RESTART_POLL_MS, clock: ports.clock },
+  );
+  if (fresh !== "late") {
+    printer.status("ok", `${SERVICE_NAME} restart: old pid ${before?.pid ?? "none"}, new pid ${fresh.pid}, version ${fresh.version ?? "unknown"}`);
+    return 0;
   }
   const seen = last === null ? `no sink answers on port ${port}` : `the sink answers with pid ${last.pid} and version ${last.version ?? "unknown"}`;
   printer.status("fail", `${SERVICE_NAME} restart: after ${RESTART_LIMIT_MS / 1000} s, ${seen}. Expected a pid other than ${before?.pid ?? "none"} and version ${program.version ?? "any"}.`);

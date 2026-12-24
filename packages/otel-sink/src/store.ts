@@ -35,9 +35,10 @@ import { sqliteTrace } from "@mark1russell7/sqlite/otel";
 import { context } from "@opentelemetry/api";
 import { suppressTracing } from "@opentelemetry/core";
 import { resolve } from "node:path";
-import { setImmediate as turn, setTimeout as sleep } from "node:timers/promises";
+import { setImmediate as turn } from "node:timers/promises";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { startLogStarter, type LogStarter } from "./log-start.ts";
+import { lookUntil } from "./look-until.ts";
 import type { LogRow, PointRow, ResourceRow, RowContext, ScopeRow, SpanLinkRow, SpanRow } from "./otlp.ts";
 import type { ProfileRow, SampleRow, StackRow } from "./profile-otlp.ts";
 import { DEFAULT_RETENTION, eventRuleOf, metricRuleOf, profileRuleOf, retentionProblems, SIGNALS, type EventRule, type MetricRule, type RetentionRules, type Signal } from "./retention.ts";
@@ -920,10 +921,6 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     // A count of -1 comes from a checkpoint of the worker at the same time: the read gives no count.
     return counts.log < 0 || counts.checkpointed < 0 ? undefined : Math.max(0, counts.log - counts.checkpointed);
   };
-  // The hold waits on real timers, thus it measures its time on the real clock, not on the clock of the prunes.
-  const wait = async (ms: number, signal: AbortSignal | undefined): Promise<void> => {
-    await sleep(ms, undefined, { signal }).catch(() => undefined);
-  };
   let worker: CheckpointWorker | undefined;
   let checkpointsReady = Promise.resolve();
   let markClosed = (): void => undefined;
@@ -1144,6 +1141,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     checkpointBehind: behind,
     async holdForCheckpoints({ maxMs = HOLD_MAX_MS, signal } = {}) {
       if (!(maxMs >= 0 && Number.isFinite(maxMs))) throw new RangeError(`maxMs must be a finite number of 0 or more: ${maxMs}`);
+      // The hold waits on real timers, thus it measures its time on the real clock, not on the clock of the prunes.
       const start = performance.now();
       const end = (cause: HoldEnd): Hold => {
         const ms = performance.now() - start;
@@ -1151,7 +1149,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         holds.ms += ms;
         return { ms, end: cause };
       };
-      for (;;) {
+      const look = async (): Promise<Hold | undefined> => {
         const current = worker;
         if (closed || current === undefined || checkpointing.place !== "worker") return end("none");
         if (signal?.aborted === true) return end("abort");
@@ -1168,11 +1166,10 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         if (outcome.kind === "fault") return end("fault");
         if (outcome.log - outcome.checkpointed <= HOLD_PAGES) return end("caught-up");
         // A reader of the store stopped the copy at its snapshot. The next round copies past it when the read ends. An
-        // abort ends the wait, and the next pass of the loop ends the hold.
-        const left = maxMs - (performance.now() - start);
-        if (left <= 0) return end("limit");
-        await wait(Math.min(HOLD_READ_MS, left), signal);
-      }
+        // abort ends the wait, and the next look ends the hold.
+        return performance.now() - start >= maxMs ? end("limit") : undefined;
+      };
+      return lookUntil(look, { name: "otel-sink.hold", everyMs: HOLD_READ_MS, signal });
     },
     async pruneStep(nowMs, limits, { maxHoldMs, signal } = {}) {
       const current = checkpointing.place === "worker" ? worker : undefined;
