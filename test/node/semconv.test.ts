@@ -7,7 +7,8 @@
  * with the file. `UPDATE_SEMCONV_SAMPLES=1` writes the file. It also holds the gate of the exceptions. Each name
  * of the registry outside the namespaces `otel_ts.`, `otel_sink.` and `lag.` has an exception with a reason and an end,
  * and no new name gets one: a name of our own takes our own namespace. The service runner owns the namespaces `loop.`,
- * `pool.` and `service.part.`, and only its file `service.yaml` can define a name in them.
+ * `pool.` and `service.part.`, and only its file `service.yaml` can define a name in them. The estimates of a network
+ * path have the namespace `netdiag.` in the file `netdiag.yaml` in the same way.
  * The samples of `init()` and of the Node entries have their own tests (`semconv-init.test.ts`,
  * `semconv-entries.test.ts`).
  */
@@ -148,11 +149,11 @@ function definitions(): { readonly file: string; readonly name: string }[] {
 }
 
 /**
- * This function tells if a name is in the namespace of its owner. The namespaces of the service runner count only in its
- * file, which a test of otel-sink compares with the instruments of the runner.
+ * This function tells if a name is in the namespace of its owner. The namespaces of the service runner and of netdiag
+ * count only in their own files, which two tests of otel-sink compare with the installed packages.
  */
 const inOwnNamespace = ({ file, name }: { readonly file: string; readonly name: string }): boolean =>
-  /^(otel_ts|otel_sink|lag)\./.test(name) || (file === "service.yaml" && /^(loop|pool|service\.part)\./.test(name));
+  /^(otel_ts|otel_sink|lag)\./.test(name) || (file === "service.yaml" && /^(loop|pool|service\.part)\./.test(name)) || (file === "netdiag.yaml" && name.startsWith("netdiag."));
 
 /**
  * The largest count of names of each exception, by the roadmap item that ends it. A rename lowers a count. No name joins:
@@ -181,6 +182,12 @@ describe("the exceptions of the registry", () => {
     expect(defined.some(({ file, name }) => file === "service.yaml" && name === "loop.rounds")).toBe(true);
     expect(inOwnNamespace({ file: "signals.yaml", name: "loop.rounds" })).toBe(false);
     expect(inOwnNamespace({ file: "service.yaml", name: "service.restarts" })).toBe(false);
+  });
+
+  it("let only the file of the network estimates define a name in the namespace of netdiag", () => {
+    expect(defined.filter(({ file }) => file === "netdiag.yaml").map(({ name }) => name)).toEqual(expect.arrayContaining(["netdiag.delay", "netdiag.loss"]));
+    expect(inOwnNamespace({ file: "signals.yaml", name: "netdiag.loss" })).toBe(false);
+    expect(inOwnNamespace({ file: "netdiag.yaml", name: "loss" })).toBe(false);
   });
 
   it("take no new name", () => {
