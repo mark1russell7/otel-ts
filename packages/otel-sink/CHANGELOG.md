@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.5
+
+### Patch Changes
+
+- c615655: A write of a note or of a silence ends when its client closes the connection during the request hook. Before, the sink waited without an end for the body. That request had no span and no duration, and it stayed in memory.
+- c615655: `rate`, `irate` and `increase` of PromQL count the first value of a counter. The store keeps the start time that the sender gives with a cumulative counter or histogram. The range has a value of 0 at that time. Before, a series with one point in the range gave no value. Three failures with three statuses were 0 in an error budget, not 3. A restart whose first value is higher than the last value before it counts in full. The types `OtlpNumberPoint` and `OtlpHistogramPoint` have the optional field `startTimeUnixNano`, and the histogram of `OtlpMetric` has `aggregationTemporality`. PATCH: a bug fix and optional fields, with no break before 1.0.0.
+- c615655: The gate of `SINK_COVERAGE` takes `limits`. A limit reads the traces with child spans, the traces across services or the spans with a missing parent. It also reads the records that a sender lost and the lag of its exports. The check of the coverage reads each limit, and gives a WARN log record for each one that does not hold. The metric `otel_sink.limit.breaks` counts them, and the answer of `GET /api/coverage/floors` has `limits` and `limitBreaks`. The saved view "Coverage" shows each limit with its value and its state.
+- c615655: The restart command and the hold of a prune wait on the loop of `@mark1russell7/service`. Before, each one had a loop and a timer of its own. The times and the answers are the same. PATCH: no change to the API.
+- Updated dependencies [c615655]
+  - @mark1russell7/otel-ts@0.21.2
+
 ## 0.7.4
 
 ### Patch Changes
