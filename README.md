@@ -540,8 +540,10 @@ The folder `semconv/model` is the registry of the telemetry of otel-ts and otel-
 
 - The tests make the samples from the real record builders, from `init()` in a page and from the Node entries, and pin them. `UPDATE_SEMCONV_SAMPLES=1` writes them again after a change of the telemetry.
 - `semconv/model/lag.yaml` has the names of the monitors of lag. A test makes it from the catalog of lag.
+- `semconv/model/service.yaml` has the metrics of the service runner `@mark1russell7/service`: the loops, the worker pools and the restarts of the parts. A test of otel-sink makes it, and compares it with the instruments of the installed runner.
 - A test fails on a captured name that the registry does not have, before CI starts Weaver.
 - `semconv/exceptions.json` lists each name that is outside the namespaces `otel_ts.`, `otel_sink.` and `lag.`. Each exception has the rule that it breaks, the reason and the roadmap item that ends it. A test refuses a name with no exception, and it refuses a new exception.
+- The service runner owns the namespaces `loop.`, `pool.` and `service.part.`. Only `service.yaml` can define a name in them.
 - The entry `@mark1russell7/otel-ts/weaver` gives the samples of Weaver from OTLP JSON bodies of logs, traces and metrics. Thus an app can check its own telemetry in the same way:
 
 ```ts

@@ -6,7 +6,8 @@
  * This file pins the samples of otel-ts to the code: it makes them from the real record builders and compares them
  * with the file. `UPDATE_SEMCONV_SAMPLES=1` writes the file. It also holds the gate of the exceptions. Each name
  * of the registry outside the namespaces `otel_ts.`, `otel_sink.` and `lag.` has an exception with a reason and an end,
- * and no new name gets one: a name of our own takes our own namespace.
+ * and no new name gets one: a name of our own takes our own namespace. The service runner owns the namespaces `loop.`,
+ * `pool.` and `service.part.`, and only its file `service.yaml` can define a name in them.
  * The samples of `init()` and of the Node entries have their own tests (`semconv-init.test.ts`,
  * `semconv-entries.test.ts`).
  */
@@ -135,16 +136,23 @@ interface Exception {
 }
 
 /** The names that the YAML files of the registry define: attributes, events and metrics (not the references) */
-function definedNames(): string[] {
-  const names: string[] = [];
+function definitions(): { readonly file: string; readonly name: string }[] {
+  const names: { file: string; name: string }[] = [];
   for (const file of readdirSync(join(semconv, "model")).filter((name) => name.endsWith(".yaml") && name !== "manifest.yaml")) {
     for (const line of readFileSync(join(semconv, "model", file), "utf8").split(/\r?\n/)) {
       const match = /^ {6}- id: (\S+)$/.exec(line) ?? /^ {4}(?:name|metric_name): (\S+)$/.exec(line);
-      if (match?.[1]) names.push(match[1]);
+      if (match?.[1]) names.push({ file, name: match[1] });
     }
   }
   return names;
 }
+
+/**
+ * This function tells if a name is in the namespace of its owner. The namespaces of the service runner count only in its
+ * file, which a test of otel-sink compares with the instruments of the runner.
+ */
+const inOwnNamespace = ({ file, name }: { readonly file: string; readonly name: string }): boolean =>
+  /^(otel_ts|otel_sink|lag)\./.test(name) || (file === "service.yaml" && /^(loop|pool|service\.part)\./.test(name));
 
 /**
  * The largest count of names of each exception, by the roadmap item that ends it. A rename lowers a count. No name joins:
@@ -156,16 +164,23 @@ const MOST_EXCEPTED_NAMES: Readonly<Record<string, number>> = { S4: 12, S5: 79, 
 describe("the exceptions of the registry", () => {
   const exceptions = JSON.parse(readFileSync(join(semconv, "exceptions.json"), "utf8")) as Exception[];
   const roadmap = readFileSync(join(root, "docs", "ROADMAP.md"), "utf8");
-  const names = definedNames();
+  const defined = definitions();
+  const names = defined.map(({ name }) => name);
 
   it("the registry defines names", () => {
     expect(names).toContain("otel_ts.page.error");
     expect(names).toContain("otel_sink.store.rows");
   });
 
-  it("cover each name outside the namespaces otel_ts., otel_sink. and lag.", () => {
+  it("cover each name outside the namespace of its owner", () => {
     const excepted = new Set(exceptions.flatMap((exception) => exception.names));
-    expect(names.filter((name) => !/^(otel_ts|otel_sink|lag)\./.test(name) && !excepted.has(name))).toEqual([]);
+    expect(defined.filter((definition) => !inOwnNamespace(definition) && !excepted.has(definition.name))).toEqual([]);
+  });
+
+  it("let only the file of the service runner define a name in the namespaces of the runner", () => {
+    expect(defined.some(({ file, name }) => file === "service.yaml" && name === "loop.rounds")).toBe(true);
+    expect(inOwnNamespace({ file: "signals.yaml", name: "loop.rounds" })).toBe(false);
+    expect(inOwnNamespace({ file: "service.yaml", name: "service.restarts" })).toBe(false);
   });
 
   it("take no new name", () => {

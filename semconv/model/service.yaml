@@ -1,0 +1,225 @@
+# The metrics of the service runner, @mark1russell7/service. packages/otel-sink/src/semconv-service.test.ts makes this
+# file and compares it with the instruments of the installed runner. Do not edit it. UPDATE_SEMCONV_SAMPLES=1 writes it.
+imports:
+  metrics:
+    - http.server.request.duration
+    - http.client.request.duration
+groups:
+  - id: registry.service
+    type: attribute_group
+    display_name: Service runner attributes
+    brief: The attributes of the metrics of the service runner.
+    attributes:
+      - id: loop.name
+        type: string
+        stability: development
+        brief: "The name of the loop. For a worker of a service it is the name of the worker."
+        examples: ["feed"]
+      - id: loop.lane
+        type: int
+        stability: development
+        brief: "The lane of the loop, from 0. A loop with a concurrency of more than one has more lanes."
+        examples: [0]
+      - id: loop.skip.cause
+        type: string
+        stability: development
+        brief: "The cause of a round that a closed gate refused."
+        examples: ["busy"]
+      - id: pool.name
+        type: string
+        stability: development
+        brief: "The name of the pool of workers."
+        examples: ["pages"]
+      - id: pool.job.outcome
+        type: string
+        stability: development
+        brief: "The end of the job: done, failed, refused or cut."
+        examples: ["done"]
+      - id: service.part.group
+        type: string
+        stability: development
+        brief: "The group of the part that a supervisor holds."
+        examples: ["demo"]
+      - id: service.part.name
+        type: string
+        stability: development
+        brief: "The name of the part in its group."
+        examples: ["db"]
+      - id: service.part.restart.cause
+        type: string
+        stability: development
+        brief: "The cause of the start again: exit, not ready, not alive, start failed or held."
+        examples: ["exit"]
+      - ref: http.route
+      - ref: url.scheme
+
+  - id: metric.loop.rounds
+    type: metric
+    metric_name: loop.rounds
+    stability: development
+    brief: "The rounds of a loop that started."
+    instrument: counter
+    unit: "{round}"
+    attributes:
+      - ref: loop.name
+        requirement_level: required
+      - ref: loop.lane
+        requirement_level: required
+
+  - id: metric.loop.failures
+    type: metric
+    metric_name: loop.failures
+    stability: development
+    brief: "The rounds of a loop that failed, with the rounds past their timeout."
+    instrument: counter
+    unit: "{round}"
+    attributes:
+      - ref: loop.name
+        requirement_level: required
+      - ref: loop.lane
+        requirement_level: required
+      - ref: error.type
+        requirement_level: required
+
+  - id: metric.loop.skipped
+    type: metric
+    metric_name: loop.skipped
+    stability: development
+    brief: "The rounds of a loop that did not occur."
+    instrument: counter
+    unit: "{round}"
+    attributes:
+      - ref: loop.name
+        requirement_level: required
+      - ref: loop.lane
+        requirement_level: required
+      - ref: loop.skip.cause
+        requirement_level: recommended
+
+  - id: metric.loop.deferred
+    type: metric
+    metric_name: loop.deferred
+    stability: development
+    brief: "The rounds of a loop that waited for the window of the budget."
+    instrument: counter
+    unit: "{round}"
+    attributes:
+      - ref: loop.name
+        requirement_level: required
+      - ref: loop.lane
+        requirement_level: required
+
+  - id: metric.loop.lateness
+    type: metric
+    metric_name: loop.lateness
+    stability: development
+    brief: "The real start of a round minus its planned start."
+    instrument: histogram
+    unit: "s"
+    attributes:
+      - ref: loop.name
+        requirement_level: required
+      - ref: loop.lane
+        requirement_level: required
+
+  - id: metric.loop.round.duration
+    type: metric
+    metric_name: loop.round.duration
+    stability: development
+    brief: "The end of a round minus its start."
+    instrument: histogram
+    unit: "s"
+    attributes:
+      - ref: loop.name
+        requirement_level: required
+      - ref: loop.lane
+        requirement_level: required
+      - ref: error.type
+        requirement_level: recommended
+
+  - id: metric.loop.inflight
+    type: metric
+    metric_name: loop.inflight
+    stability: development
+    brief: "The rounds of a loop whose scope did not close yet."
+    instrument: updowncounter
+    unit: "{round}"
+    attributes:
+      - ref: loop.name
+        requirement_level: required
+      - ref: loop.lane
+        requirement_level: required
+
+  - id: metric.pool.queue.length
+    type: metric
+    metric_name: pool.queue.length
+    stability: development
+    brief: "The jobs that wait for a worker of a pool."
+    instrument: gauge
+    unit: "{job}"
+    attributes:
+      - ref: pool.name
+        requirement_level: required
+
+  - id: metric.pool.jobs.active
+    type: metric
+    metric_name: pool.jobs.active
+    stability: development
+    brief: "The jobs that the workers of a pool do at this time."
+    instrument: gauge
+    unit: "{job}"
+    attributes:
+      - ref: pool.name
+        requirement_level: required
+
+  - id: metric.pool.size
+    type: metric
+    metric_name: pool.size
+    stability: development
+    brief: "The most jobs that a pool does at one time."
+    instrument: gauge
+    unit: "{job}"
+    attributes:
+      - ref: pool.name
+        requirement_level: required
+
+  - id: metric.pool.wait.duration
+    type: metric
+    metric_name: pool.wait.duration
+    stability: development
+    brief: "The wait of a job for a worker of its pool."
+    instrument: histogram
+    unit: "s"
+    attributes:
+      - ref: pool.name
+        requirement_level: required
+
+  - id: metric.pool.job.duration
+    type: metric
+    metric_name: pool.job.duration
+    stability: development
+    brief: "The time that a worker of a pool took for a job."
+    instrument: histogram
+    unit: "s"
+    attributes:
+      - ref: pool.name
+        requirement_level: required
+      - ref: pool.job.outcome
+        requirement_level: required
+      - ref: error.type
+        requirement_level: recommended
+
+  - id: metric.service.part.restarts
+    type: metric
+    metric_name: service.part.restarts
+    stability: development
+    brief: "The parts that a supervisor started again."
+    instrument: counter
+    unit: "{restart}"
+    attributes:
+      - ref: service.part.group
+        requirement_level: required
+      - ref: service.part.name
+        requirement_level: required
+      - ref: service.part.restart.cause
+        requirement_level: required
