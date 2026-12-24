@@ -86,6 +86,7 @@ The views have the page frame, the logs view, the traces view, the metrics view 
 - the saved view "Coverage" of the traces view: the newest check of the context of the telemetry. It comes from the route
   `coverage/floors` of the sink. Each floor shows the share of the records of a service that carry a key, with its limit
   and its state. An example is `trace_id` on the logs. A metric with more series than its budget shows with both counts.
+  A limit shows the traces, the lost records or the export lag of a service, with its value and its state.
   The problems come first. The view shows the age of the check, and marks it stale after 2 hours and 5 minutes.
 - the saved view "Service graph" of the traces view: the service graph of the time range from the route `service-graph` of the
   sink. Each service is a box with its count of spans and errors. Each call from one service to another is an arrow.

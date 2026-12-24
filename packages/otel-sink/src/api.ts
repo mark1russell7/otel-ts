@@ -87,6 +87,8 @@ export interface ApiOptions {
   readonly alerts?: AlertEngine | undefined;
   /** This function gives the answer of `GET /api/coverage/floors`: the floors and their newest check. The default is no floor. */
   readonly coverage?: (() => CoverageGate) | undefined;
+  /** This function gets the rows of each stored export and the time of its arrival. The check of the coverage reads the lags from it. */
+  readonly onRows?: ((rows: Rows, nowMs: number) => void) | undefined;
   /** This record is the answer of `GET /api/health`. The default has no version, the process ID and the time of the attach. */
   readonly identity?: SinkIdentity | undefined;
   /** This hook gives the principal of a write of a note. With no hook, the sink refuses each write of a note with 403. */
@@ -788,7 +790,12 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   const trust = options.trustBaggage;
   const lag = exportLag();
   const intake = createIntake();
-  http.mount(receiver(store, (rows) => lag.note(rows, now()), intake));
+  const arrived = (rows: Rows): void => {
+    const nowMs = now();
+    lag.note(rows, nowMs);
+    options.onRows?.(rows, nowMs);
+  };
+  http.mount(receiver(store, arrived, intake));
   http.mount(query("GET /api/slowest", (window) => slowest(store().db, window), now, trust));
   http.mount(query("GET /api/errors", (window, req) => errors(store().db, { ...errorWindowOf(req.url, 0), ...window }), now, trust));
   http.mount(query("GET /api/services", (window) => services(store().db, window), now, trust));

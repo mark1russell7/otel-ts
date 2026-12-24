@@ -130,6 +130,7 @@ LINKS: dist/links.d.ts#LINKS
 LINK_ATTRIBUTES: dist/annotations.d.ts#LINK_ATTRIBUTES
 LINK_SIGNALS: dist/links.d.ts#LINK_SIGNALS
 LINK_WINDOW_MS: dist/links.d.ts#LINK_WINDOW_MS
+LOSS_METRICS: dist/signal-limits.d.ts#LOSS_METRICS
 type LabelMatcher: dist/matchers.d.ts#LabelMatcher
 Link: dist/links.d.ts#Link
 LinkKey: dist/links.d.ts#LinkKey
@@ -173,6 +174,7 @@ MAX_RETIRE_REASON_LENGTH: dist/shape-retire.d.ts#MAX_RETIRE_REASON_LENGTH
 MAX_RETIRE_SERVICE_LENGTH: dist/shape-retire.d.ts#MAX_RETIRE_SERVICE_LENGTH
 MAX_SERIES: dist/alerting.d.ts#MAX_SERIES
 MAX_SERVICE_GRAPH_MS: dist/service-graph.d.ts#MAX_SERVICE_GRAPH_MS
+MAX_SIGNAL_LIMITS: dist/signal-limits.d.ts#MAX_SIGNAL_LIMITS
 MAX_SILENCES: dist/silences.d.ts#MAX_SILENCES
 MAX_SILENCE_MATCHERS: dist/silences.d.ts#MAX_SILENCE_MATCHERS
 MAX_SILENCE_MS: dist/silences.d.ts#MAX_SILENCE_MS
@@ -264,6 +266,7 @@ SHAPE_CHECK_WINDOW_MS: dist/shape-check.d.ts#SHAPE_CHECK_WINDOW_MS
 SHAPE_RECORD_KEEP: dist/shape-check.d.ts#SHAPE_RECORD_KEEP
 SHAPE_RECORD_RUNS: dist/shape-check.d.ts#SHAPE_RECORD_RUNS
 SIGNALS: dist/retention.d.ts#SIGNALS
+SIGNAL_MEASURES: dist/signal-limits.d.ts#SIGNAL_MEASURES
 SILENCE_KEEP_MS: dist/silences.d.ts#SILENCE_KEEP_MS
 SILENCE_REFUSAL_ATTRIBUTE: dist/silence-writers.d.ts#SILENCE_REFUSAL_ATTRIBUTE
 SILENCE_ROUTES: dist/routes.d.ts#SILENCE_ROUTES
@@ -295,6 +298,10 @@ ShapeRecord: dist/shape-check.d.ts#ShapeRecord
 type ShapeRetirement: dist/shape-retire.d.ts#ShapeRetirement
 type ShapeRetirementInput: dist/shape-retire.d.ts#ShapeRetirementInput
 Signal: dist/retention.d.ts#Signal
+SignalLimit: dist/signal-limits.d.ts#SignalLimit
+SignalLimitReading: dist/signal-limits.d.ts#SignalLimitReading
+SignalLimitWindow: dist/signal-limits.d.ts#SignalLimitWindow
+SignalMeasure: dist/signal-limits.d.ts#SignalMeasure
 SignalPrune: dist/store.d.ts#SignalPrune
 SignalRule: dist/retention.d.ts#SignalRule
 SignalSize: dist/store.d.ts#SignalSize
@@ -507,6 +514,8 @@ shapeRecord: dist/shape-check.d.ts#shapeRecord
 shapeRetirementProblems: dist/shape-retire.d.ts#shapeRetirementProblems
 shapeRetirements: dist/shape-retire.d.ts#shapeRetirements
 shapeRuns: dist/shape-check.d.ts#shapeRuns
+signalLimitProblems: dist/signal-limits.d.ts#signalLimitProblems
+signalLimitReadings: dist/signal-limits.d.ts#signalLimitReadings
 silenceApi: dist/api.d.ts#silenceApi
 silenceRouteOf: dist/api.d.ts#silenceRouteOf
 silenceWritersOf: dist/silence-writers.d.ts#silenceWritersOf
@@ -1085,6 +1094,7 @@ export interface ApiOptions {
     readonly slos?: readonly Slo[] | undefined;
     readonly alerts?: AlertEngine | undefined;
     readonly coverage?: (() => CoverageGate) | undefined;
+    readonly onRows?: ((rows: Rows, nowMs: number) => void) | undefined;
     readonly identity?: SinkIdentity | undefined;
     readonly noteWriter?: NoteWriter | undefined;
     readonly silenceWriter?: SilenceWriter | undefined;
@@ -1228,6 +1238,8 @@ export declare const COVERAGE_CHECK_ATTRIBUTES: {
     readonly metric: "otel_sink.cardinality.metric";
     readonly series: "otel_sink.cardinality.series";
     readonly budget: "otel_sink.cardinality.budget";
+    readonly limitBreaks: "otel_sink.limit.break.count";
+    readonly measure: "otel_sink.limit.measure";
 };
 
 ### dist/coverage-check.d.ts#COVERAGE_CHECK_SPAN
@@ -1243,6 +1255,8 @@ export interface CoverageCheck {
     readonly readings: readonly CoverageFloorReading[];
     readonly breaks: readonly CoverageFloorReading[];
     readonly overruns: readonly SeriesOverrun[];
+    readonly limits: readonly SignalLimitReading[];
+    readonly limitBreaks: readonly SignalLimitReading[];
 }
 
 ### dist/coverage-check.d.ts#CoverageGate
@@ -1257,7 +1271,7 @@ export declare const MAX_CHECKED_METRICS = 10000;
 export declare const MAX_OVERRUNS = 100;
 
 ### dist/coverage-check.d.ts#coverageCheck
-export declare const coverageCheck: (db: DatabaseSync, nowMs: number, gate: CoverageGateConfig) => CoverageCheck;
+export declare const coverageCheck: (db: DatabaseSync, nowMs: number, gate: CoverageGateConfig, lags?: readonly ExportLagReading[]) => CoverageCheck;
 
 ### dist/coverage-floor.d.ts#CoverageFloor
 export interface CoverageFloor {
@@ -1280,6 +1294,7 @@ export interface CoverageFloorReading {
 export interface CoverageGateConfig {
     readonly floors: readonly CoverageFloor[];
     readonly budgets?: readonly SeriesBudget[] | undefined;
+    readonly limits?: readonly SignalLimit[] | undefined;
     readonly windowMs?: number | undefined;
 }
 
@@ -1706,6 +1721,7 @@ export declare const SINK_METRICS: {
     readonly coverageShare: "otel_sink.coverage.share";
     readonly coverageAge: "otel_sink.coverage.age";
     readonly cardinalityOverruns: "otel_sink.cardinality.overruns";
+    readonly limitBreaks: "otel_sink.limit.breaks";
     readonly receiveLag: "otel_sink.receive.lag";
     readonly receiveLagLongest: "otel_sink.receive.longest";
 };
@@ -2739,6 +2755,54 @@ export declare const traceShape: (db: DatabaseSync, window: Window, options?: Tr
 
 ### dist/shape.d.ts#traceShapeReadings
 export declare const traceShapeReadings: (shape: TraceShape, measures?: readonly TraceShapeMeasure[]) => TraceShapeReading[];
+
+### dist/signal-limits.d.ts#LOSS_METRICS
+export declare const LOSS_METRICS: {
+    readonly "lost.spans": "otel.sdk.processor.span.processed";
+    readonly "lost.logs": "otel.sdk.processor.log.processed";
+};
+
+### dist/signal-limits.d.ts#MAX_SIGNAL_LIMITS
+export declare const MAX_SIGNAL_LIMITS = 200;
+
+### dist/signal-limits.d.ts#SIGNAL_MEASURES
+export declare const SIGNAL_MEASURES: readonly SignalMeasure[];
+
+### dist/signal-limits.d.ts#SignalLimit
+export interface SignalLimit {
+    readonly measure: string;
+    readonly service?: string | undefined;
+    readonly limit: number;
+}
+
+### dist/signal-limits.d.ts#SignalLimitReading
+export interface SignalLimitReading {
+    readonly limit: SignalLimit;
+    readonly unit: string;
+    readonly better: ShapeDirection;
+    readonly value: number | null;
+    readonly holds: boolean;
+}
+
+### dist/signal-limits.d.ts#SignalLimitWindow
+export interface SignalLimitWindow {
+    readonly sinceMs: number;
+    readonly untilMs: number;
+    readonly lags?: readonly ExportLagReading[] | undefined;
+}
+
+### dist/signal-limits.d.ts#SignalMeasure
+export interface SignalMeasure {
+    readonly id: string;
+    readonly unit: string;
+    readonly better: ShapeDirection;
+}
+
+### dist/signal-limits.d.ts#signalLimitProblems
+export declare const signalLimitProblems: (limits: unknown) => string[];
+
+### dist/signal-limits.d.ts#signalLimitReadings
+export declare const signalLimitReadings: (db: DatabaseSync, limits: readonly SignalLimit[], window: SignalLimitWindow) => SignalLimitReading[];
 
 ### dist/silence-writers.d.ts#SILENCE_REFUSAL_ATTRIBUTE
 export declare const SILENCE_REFUSAL_ATTRIBUTE = "otel_sink.silence.refusal";

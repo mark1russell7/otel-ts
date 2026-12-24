@@ -90,7 +90,7 @@ describe("the budgets of the series", () => {
       "budget 3: another budget names the same metric and service",
     ]);
     expect(coverageGateOf(`{"floors":[],"budgets":[{"series":100}]}`)).toEqual({ floors: [], budgets: [{ series: 100 }] });
-    expect(coverageGateProblems({ floors: [], budgets: [] })).toEqual(["floors or budgets must have one entry or more"]);
+    expect(coverageGateProblems({ floors: [], budgets: [] })).toEqual(["floors, budgets or limits must have one entry or more"]);
     expect(coverageGateProblems({ floors: [], budgets: [{ series: -1 }] })).toEqual(["budget 0: series must be a whole number from 0"]);
   });
 });

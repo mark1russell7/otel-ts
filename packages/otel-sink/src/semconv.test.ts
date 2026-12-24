@@ -50,7 +50,7 @@ describe("the samples of otel-sink for Weaver", () => {
         notifications: { alert: 0, update: 0, cancel: 0, silenced: 0, failed: 0 },
       };
       const floor: CoverageFloor = { service: "api", signal: "spans", key: "enduser.id", share: 1 };
-      const covered: CoverageCheck = { atMs: T0, sinceMs: T0, readings: [{ floor, records: 1, share: 0, holds: false }], breaks: [], overruns: [] };
+      const covered: CoverageCheck = { atMs: T0, sinceMs: T0, readings: [{ floor, records: 1, share: 0, holds: false }], breaks: [], overruns: [], limits: [], limitBreaks: [] };
       const { resourceMetrics, errors } = await sinkMetrics(() => store, Date.now, () => alerts, () => covered, () => [{ service: "api", signal: "spans", lastMs: 0, longestMs: 0 }], () => createIntake().counts()).reader.collect();
       expect(errors).toEqual([]);
       const otlp: OtlpMetric[] = resourceMetrics.scopeMetrics.flatMap((scope) =>
