@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.4
+
+### Patch Changes
+
+- 65ae7aa: A notice of an alert that a contact point did not take goes again. Before, a failed alert waited for the repeat interval (4 hours by default), and a failed end was lost. The first wait is 30 seconds, and each next wait is two times longer. A restart keeps the notices that did not go out. When the store takes no write, the records of the states and of the notices wait. The next tick writes them, so the state history has no hole. Each delivery is a span `otel_sink.alert.deliver`.
+- 65ae7aa: An export at the time of the log start of a prune no longer stops the event loop. The thread of the log start holds the write lock for the sync of the log header, up to 217 ms in CI. An insert at that time waited for the lock on the main thread. The receiver waits for the new method `writable` of the store first, and the event loop goes on.
+- 65ae7aa: PromQL runs operations between two vectors: arithmetic and comparisons with `on`, `ignoring`, `group_left` and `group_right`, the operators `and`, `or` and `unless`, and the function `vector`. Thus an alert rule can read the rest of an error budget, for example `1 - sum(increase(errors[3d])) / (sum(increase(requests[3d])) * 0.05)`. Before, the sink refused each operation between two vectors, so such a rule had the state `error`. An `offset` in an operation is for the selector before it.
+
 ## 0.7.3
 
 ### Patch Changes
