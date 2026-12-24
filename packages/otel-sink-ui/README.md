@@ -177,7 +177,7 @@ otel-sink that reads the label `trace_id` as the trace id of a record.
 
 The marks need the route `/api/exemplars` of the sink and a sender that records exemplars. The two exact links between
 traces and profiles need a span id on each CPU sample: the option `spans: true` of `startNodeProfiles`. Without these ids,
-the flame graph of a span is empty and tells the reason, and the list of the spans of a function gives the spans by time.
+the flame graph of a span is empty and tells the reason. The list of the spans of a function gives the spans by time.
 
 The root entry has the map of the links (`CORRELATIONS`) and the functions that give each link as a `ViewLink`.
 

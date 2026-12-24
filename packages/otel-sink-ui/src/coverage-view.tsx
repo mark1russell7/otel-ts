@@ -1,7 +1,7 @@
 /**
  * The saved view "Coverage" of the traces tab. It shows the newest check of the context of the telemetry: the share of
- * the records of each service that carry a key, against its floor, each metric with more series than its budget, and the
- * traces, the lost records and the lags of the exports against their limits.
+ * the records of each service that carry a key, against its floor, and each metric with more series than its budget. It
+ * also shows the traces, the lost records and the lags of the exports against their limits.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
 import { Badge, type BadgeColor, EmptyState } from "@grafana/ui";

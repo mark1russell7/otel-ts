@@ -590,8 +590,8 @@ const numberText = (value: number): string => {
 
 /**
  * The TraceQL literal of a duration, for example `1.5ms`: the largest unit that divides it with no rest. It stays here,
- * and not in `@mark1russell7/quantity`: that package writes a rounded text with a space for a person, and TraceQL reads
- * no such text back.
+ * and not in `@mark1russell7/quantity`. That package writes a
+ * rounded text with a space for a person, and TraceQL reads no such text back.
  */
 const durationText = (nanos: number): string => {
   const size = Math.abs(nanos);

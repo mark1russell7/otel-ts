@@ -115,8 +115,8 @@ const readLimit = (value: unknown): LimitReading | undefined => {
 };
 
 /**
- * This function decodes the answer of the route `coverage/floors`. It skips a reading with no floor or no result, an
- * overrun with no metric or no budget, and a limit with no measure or no result. A sink with no gate gives no floor, no
+ * This function decodes the answer of the route `coverage/floors`. It skips a reading with no floor or no result, and
+ * an overrun with no metric or no budget. It also skips a limit with no measure or no result. A sink with no gate gives no floor, no
  * budget and no limit. A sink of an earlier version gives no limit.
  */
 export const readCoverageRecord = (answer: unknown): CoverageRecord => {

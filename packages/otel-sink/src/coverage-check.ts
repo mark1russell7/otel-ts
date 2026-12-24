@@ -2,8 +2,8 @@
  * The check of the coverage of the context keys against its floors. Each check reads the coverage of the newest window
  * and compares it with the floors (`coverage-floor.ts`). The floors are fixed limits, so the check keeps no record in
  * the store: the service keeps the newest check in memory for the API and for the metrics. The check also reads the
- * count of the series of the metrics against the budgets of the gate (`cardinality.ts`), and the traces, the lost records
- * and the lags of the exports against its limits (`signal-limits.ts`).
+ * count of the series of the metrics against the budgets of the gate (`cardinality.ts`). It reads the traces,
+ * the lost records and the lags of the exports against the limits of the gate (`signal-limits.ts`).
  *
  * Each check is one span `coverage check` in a new trace, as the check of the shape. The reads of the store are its
  * child spans. Each broken floor, each overrun of a budget and each broken limit gives one WARN log record. A failed check gives an ERROR log record, and its span fails.

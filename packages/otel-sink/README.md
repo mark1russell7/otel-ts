@@ -19,7 +19,7 @@ The environment gives these values. The value in parentheses is the value withou
 - `SINK_DB` (`otel-sink.db` in the home folder): the SQLite file. The sink makes its folder when the folder is not there.
 - `SINK_RETENTION` (the default rules): the path of a JSON file with the retention rules. Refer to [Retention](#retention).
 - `SINK_SLO` (no SLO): the path of a JSON file with a list of SLOs. Refer to [SLOs and error budgets](#slos-and-error-budgets).
-- `SINK_COVERAGE` (no floor): the path of a JSON file with the floors of the coverage of the context keys, the budgets of the series of the metrics and the limits of the telemetry. Refer to [The floors of the coverage](#the-floors-of-the-coverage).
+- `SINK_COVERAGE` (no floor): the path of a JSON file with the gate of the coverage. It has the floors of the context keys, the budgets of the series and the limits of the telemetry. Refer to [The floors of the coverage](#the-floors-of-the-coverage).
 - `SINK_NOTES` (no writer): the path of a JSON file with the writers of the notes. Refer to [The writers of the notes](#the-writers-of-the-notes).
 - `SINK_ALERTS` (no alert rule): the path of a JSON file with the alert rules, the contact points, the policy tree and the silences. Refer to [Alert rules](#alert-rules).
 - `SINK_ALERT_DELIVERY` (no delivery): the module that delivers each notice. Refer to [The delivery of the notices](#the-delivery-of-the-notices).
@@ -313,7 +313,7 @@ The sink refuses other parts of PromQL with 400. For example, it refuses `topk`,
 
 Each query is one client span `promql points` with the names of the semantic conventions of databases. The span has the count of the series and the points, the step and `truncated`. For a refused query, the span has the status ERROR, the attribute `error.type` and the position of the problem in `otel_sink.promql.error_position`.
 
-The store keeps the start time of each cumulative counter and histogram (`startTimeUnixNano` of OTLP). When that time is in the range, `rate`, `irate` and `increase` read a value of 0 there. Prometheus does the same with a created timestamp. For example, three runs of a program that each count one failure and stop give an increase of 3. A series that has a point at its start time gets no such 0, because an observable counter of the SDK starts with its first reading. A point with no start time, and a point from before version 0.7.5, also gets none.
+The store keeps the start time of each cumulative counter and histogram (`startTimeUnixNano` of OTLP). When that time is in the range, `rate`, `irate` and `increase` read a value of 0 there. Prometheus does the same with a created timestamp. For example, three runs of a program that each count one failure and stop give an increase of 3. A series that has a point at its start time gets no such 0. An observable counter of the SDK starts with its first reading. A point with no start time, and a point from before version 0.7.5, also gets none.
 
 The store does not keep the temporality of a sum. Thus `rate`, `irate` and `increase` think that each sum is cumulative. When a service sends deltas, use the values of the points.
 
@@ -689,7 +689,7 @@ A metric has one series for each set of its attributes. An attribute with a valu
 
 ### The limits of the telemetry
 
-A service can lose its telemetry with no error: its traces have one span, its spans name a parent that no store has, its queue drops spans, or its exports arrive late. A limit finds such a loss. The file of `SINK_COVERAGE` gives the limits next to the floors:
+A service can lose its telemetry with no error. Its traces have one span, or its spans name a parent that no store has. Its queue drops spans, or its exports arrive late. A limit finds such a loss. The file of `SINK_COVERAGE` gives the limits next to the floors:
 
 ```json
 {

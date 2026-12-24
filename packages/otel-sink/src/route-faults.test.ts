@@ -202,7 +202,7 @@ describe("the routes of the service graph, the notes, the alerts and the links b
       hookMs = wait;
       const outcome = await through(sink.port, BODY_LOST, ...write.request(name, id));
       expect(outcome).toEqual({ status: null, body: "", error: "ECONNRESET", faults: ["reset"] });
-      // A request that never ends has no span, holds its memory, and holds the stop of the service
+      // A request with no end has no span, holds its memory, and holds the stop of the service
       expect((await settled(route, spans + 1)).slice(spans)).toEqual([400]);
       hookMs = 0;
       expect(await stateOf(write, name)).toEqual(write.before(name));

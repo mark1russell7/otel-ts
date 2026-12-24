@@ -200,7 +200,7 @@ export interface Options {
   readonly onShapeCheck?: ((check: ShapeCheck) => void) | undefined;
   /** This function gets each failure of a check of the shape. The default does nothing: the next check tries again after its backoff. */
   readonly onShapeCheckError?: ((error: unknown, failures: number) => void) | undefined;
-  /** These floors of the coverage of the context keys, these budgets of the series and these limits of the telemetry give the worker of the check and the answer of `GET /api/coverage/floors`. The default is no floor and no worker. */
+  /** This gate has the floors of the context keys, the budgets of the series and the limits of the telemetry. It gives the worker of the check and the answer of `GET /api/coverage/floors`. The default is no floor and no worker. */
   readonly coverage?: CoverageGateConfig | undefined;
   /** This time is the sleep of the worker of the check of the coverage between two checks, in seconds. The default is 3600. */
   readonly coverageCheckEverySeconds?: number | undefined;

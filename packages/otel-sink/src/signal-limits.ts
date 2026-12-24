@@ -1,6 +1,7 @@
 /**
- * The limits of the telemetry of the telemetry, as data: the traces of a service with child spans, the traces across
- * services, the spans with a missing parent, the records that a sender lost and the lag of its exports. The check of
+ * The limits of the telemetry of the telemetry, as data. A limit reads the traces of a service with child spans, the
+ * traces across services or the spans with a missing parent. It also reads the records that a sender lost and the lag
+ * of its exports. The check of
  * the coverage (`coverage-check.ts`) reads each limit against the store, next to the floors of the context keys. Thus
  * one gate finds a service that sends less telemetry than before, also when no record tells it.
  */
@@ -15,7 +16,7 @@ import { nanosOf } from "./tables.ts";
 
 /**
  * The counters of the batch processors of the SDK. Each one counts the records of a sender, and a record with the
- * attribute `error.type` is lost: a full queue dropped it, or its export failed.
+ * attribute `error.type` is lost. A full queue dropped it, or its export failed.
  */
 export const LOSS_METRICS = {
   "lost.spans": "otel.sdk.processor.span.processed",
@@ -105,7 +106,7 @@ export const signalLimitProblems = (limits: unknown): string[] => {
  * This function gives the records that a service lost in the window, from one counter of `LOSS_METRICS`. The increase of
  * a series is the sum of the steps between its points. A point with no point before it, with a new start or with a
  * smaller value counts from 0. The query looks for the point before the window in one more window. A sender that was
- * silent for that time counts its old losses one more time: the gate then finds too much, never too little.
+ * silent for that time counts its old losses one more time: the gate then finds too much, not too little.
  */
 const lostIn = (db: DatabaseSync, metric: string, service: string, sinceMs: number, untilMs: number): number => {
   const row = db

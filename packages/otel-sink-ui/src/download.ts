@@ -26,8 +26,8 @@ export interface ViewFile {
 
 /**
  * The first characters that can make a spreadsheet read a text as a formula. The rule is the one of `formulaSafe` of
- * `@procedures/json/csv`. It stays local, because that package depends on `@procedures/client`: the lockfile of this
- * repository then gets 12 packages more, and one of them is an older `@mark1russell7/otel-ts`.
+ * `@procedures/json/csv`. It stays local, because that package
+ * depends on `@procedures/client`. The lockfile of this repository then gets 12 packages more. One of them is an older `@mark1russell7/otel-ts`.
  */
 const FORMULA_START = /^[=+\-@\t\r\n]/;
 
@@ -121,7 +121,7 @@ export const flameTable = (graph: FlameGraph): Table => {
   return { columns: ["depth", "function", "file", "self", "total", "unit"], rows };
 };
 
-/** This function gives the table of a check of the coverage: one row for each floor, for each limit and for each metric over its budget. */
+/** This function gives the table of a check of the coverage: one row for each floor, each limit and each overrun of a budget. */
 export const coverageTable = (record: CoverageRecord): Table => {
   const at = record.lastMs === null ? null : timeCell(record.lastMs);
   return {
