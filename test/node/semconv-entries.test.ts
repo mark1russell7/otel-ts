@@ -58,6 +58,12 @@ async function work(): Promise<void> {
   });
 }
 
+/** This function holds the event loop for `ms` milliseconds. */
+const block = (ms: number): void => {
+  const end = performance.now() + ms;
+  while (performance.now() < end);
+};
+
 /** The samples of `startNodeContext()` with the exporters of `/node/export` and the runtime metrics of `/node/env` */
 async function captureContext(): Promise<void> {
   const meterProvider = await meterProviderFromEnv();
@@ -75,6 +81,9 @@ async function captureContext(): Promise<void> {
     // Time and garbage for the metrics of the event loop and of the collections of the heap
     for (let round = 0; round < 50; round += 1) new Array<number>(100_000).fill(round);
     await new Promise((resolve) => setTimeout(resolve, 100));
+    // One real block of the event loop. Without it, only a slow computer records the two metrics of a block.
+    block(120);
+    await new Promise((resolve) => setTimeout(resolve, 50));
     expect(context.active()).toBeDefined();
   } finally {
     await started.shutdown();
@@ -123,7 +132,7 @@ describe("the samples of the Node entries for Weaver", () => {
     expect(pinnedMetrics).toEqual(expect.arrayContaining(shapes.filter((sample) => "metric" in sample).map(text)));
     expect(namesOfResources(file)).toEqual(expect.arrayContaining(namesOfResources(shapes)));
     // The paths are in the capture, not only allowed by it
-    expect(shapes.flatMap((sample) => ("metric" in sample ? sample.metric.name : []))).toEqual(expect.arrayContaining(["nodejs.eventloop.utilization", "v8js.memory.heap.used"]));
+    expect(shapes.flatMap((sample) => ("metric" in sample ? sample.metric.name : []))).toEqual(expect.arrayContaining(["lag.event_loop.block.duration", "lag.event_loop.blocks", "nodejs.eventloop.utilization", "v8js.memory.heap.used"]));
     expect(namesOfResources(shapes)).toEqual(expect.arrayContaining(["process.pid", "process.runtime.version", "telemetry.sdk.version"]));
   }, 40_000);
 });

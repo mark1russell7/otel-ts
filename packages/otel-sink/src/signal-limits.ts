@@ -7,12 +7,13 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { isRecord } from "@mark1russell7/optional/read";
+import { ATTR_ERROR_TYPE } from "@mark1russell7/otel-ts/semconv";
 import type { ExportLagReading } from "./export-lag.ts";
 import { MAX_LIMIT } from "./query.ts";
 import { type ShapeDirection, traceShape } from "./shape.ts";
 import { SHAPE_CHECK_LAG_MS } from "./shape-check.ts";
 import { CROSS_SERVICE_TRACES, TRACE_SHAPE_FLOOR_MEASURES } from "./shape-floor.ts";
-import { nanosOf } from "./tables.ts";
+import { jsonPathOf, nanosOf } from "./tables.ts";
 
 /**
  * The counters of the batch processors of the SDK. Each one counts the records of a sender, and a record with the
@@ -113,11 +114,11 @@ const lostIn = (db: DatabaseSync, metric: string, service: string, sinceMs: numb
     .prepare(
       `SELECT COALESCE(SUM(CASE WHEN start_ns IS NULL OR before IS NULL OR value < before OR start_ns IS NOT start_before THEN value ELSE value - before END), 0) AS lost
        FROM (SELECT time_ns, value, start_ns, LAG(value) OVER series AS before, LAG(start_ns) OVER series AS start_before
-             FROM points WHERE metric = ? AND service = ? AND time_ns >= ? AND time_ns < ? AND json_extract(attributes, '$."error.type"') IS NOT NULL
+             FROM points WHERE metric = ? AND service = ? AND time_ns >= ? AND time_ns < ? AND json_extract(attributes, ?) IS NOT NULL
              WINDOW series AS (PARTITION BY attributes, resource_id ORDER BY time_ns, rowid))
        WHERE time_ns >= ?`,
     )
-    .get(metric, service, nanosOf(sinceMs - (untilMs - sinceMs)), nanosOf(untilMs), nanosOf(sinceMs));
+    .get(metric, service, nanosOf(sinceMs - (untilMs - sinceMs)), nanosOf(untilMs), jsonPathOf(ATTR_ERROR_TYPE), nanosOf(sinceMs));
   return Number(row?.["lost"] ?? 0);
 };
 
