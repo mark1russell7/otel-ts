@@ -5,8 +5,8 @@
 # the same in the two stores. Time on a shared computer tells nothing, thus the measure runs in CI only.
 #
 # The gate: the median time of each query on the large store is at most 300 ms, and the two stores give the same answer.
-# The growth claim (the large store against the small store) has a margin from 5 runs: a query that reads each row of a
-# table takes approximately 9 times more in the large store. On a pull request, the job
+# The growth claim (the large store against the small store) has the margin GROWTH_MARGIN of queries-gate.ts, from
+# 47 runs: a query that reads each row of a table takes approximately 9 times more in the large store. On a pull request, the job
 # Measure Queries OK of gates.yml gives the result.
 name: Measure Queries
 
@@ -92,9 +92,4 @@ jobs:
           path: queries/
       - name: Read the queries over the five runs
         working-directory: packages/otel-sink
-        # The margin of the growth claim comes from the 5 jobs of run 48951566092 (12-12): the worst log ratio (0.0218)
-        # plus the spread (0.0052) gives a log limit of 0.027, a ratio of 1.0274. The old statements gave 8.9 to 11.4 for
-        # the trace search and 1.46 to 7.4 for the names in the flip run 48951314124.
-        env:
-          QUERIES_GROWTH_MARGIN: "1.0274"
         run: node bench/queries.ts verdict "$GITHUB_WORKSPACE/queries"
