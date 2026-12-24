@@ -404,6 +404,12 @@ export interface Store {
   /** This method writes the rows in one transaction. Then it prunes each signal that is past its size. */
   insert(rows: Rows): void;
   /**
+   * This promise resolves when no write of the store on its thread holds the write lock (refer to `pruneStep`). At each
+   * other time, it resolves at once. An insert is synchronous, so an insert at the time of that write stops the event
+   * loop. The receiver and the alert engine wait here before each insert, thus the loop goes on.
+   */
+  writable(): Promise<void>;
+  /**
    * This method deletes the rows past the age of each signal at `nowMs`, then the oldest rows past each size. Each
    * delete is one transaction of at most `batch` rows. The prune stops at its limits (no bound by default), and then
    * `done` is false. A number is the limit `batches`. With a time budget, the prune sizes each delete from the measured
@@ -441,7 +447,7 @@ export interface Store {
    * After a full copy, the next write starts the log again, and SQLite syncs the new header on the thread of that write.
    * Thus the step does a small write first, on a thread of its own, and the event loop goes on in the time of that sync.
    * The time of the sync is no part of the budget of the prune, and no part of the measured cost of a row. An insert at
-   * the time of that write waits for its write lock.
+   * the time of that write stops the event loop until the write ends. Thus a caller first waits for `writable`.
    *
    * A store with its checkpoints at a commit only prunes.
    */
@@ -970,6 +976,8 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
 
   /** The thread that starts the log before a prune. The first step with a worker of checkpoints makes it. */
   let logStarter: LogStarter | undefined;
+  /** The write of the thread that runs now. It resolves also when the write fails. */
+  let logStarting: Promise<void> | undefined;
   /**
    * This function does the smallest write that adds a page to the log (`log-start.ts`). When the worker copied the full
    * log, this write starts the log again. The thread does the write, so the sync of the header does not stop the event
@@ -977,8 +985,13 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
    */
   const startLog = async (starter: LogStarter): Promise<number> => {
     let start = clock();
+    const started = starter.start();
+    const settled = (): void => {
+      logStarting = undefined;
+    };
+    logStarting = started.then(settled, settled);
     try {
-      await starter.start();
+      await started;
     } catch {
       start = clock();
       transaction(db, () => {
@@ -1071,6 +1084,10 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         if ((rows.profiles?.length ?? 0) > 0) cap(profilePart, unbounded());
         for (const part of touched) if (part !== undefined) cap(part, unbounded());
       });
+    },
+    async writable() {
+      // A next write can start when the wait ends, so the method looks again.
+      while (logStarting !== undefined) await logStarting;
     },
     prune(nowMs, limits = {}) {
       const { batches = Number.POSITIVE_INFINITY, budgetMs = Number.POSITIVE_INFINITY } = typeof limits === "number" ? { batches: limits } : limits;

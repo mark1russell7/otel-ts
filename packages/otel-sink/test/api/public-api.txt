@@ -88,6 +88,7 @@ ExportLag: dist/export-lag.d.ts#ExportLag
 ExportLagReading: dist/export-lag.d.ts#ExportLagReading
 FAST_BURN: dist/slo.d.ts#FAST_BURN
 FIRST_DELETE_ROWS: dist/store.d.ts#FIRST_DELETE_ROWS
+FIRST_RESEND_MS: dist/alerting.d.ts#FIRST_RESEND_MS
 FLAME_ROOT: dist/profiles.d.ts#FLAME_ROOT
 FLAME_SPAN_LOOKBACK_MS: dist/profiles.d.ts#FLAME_SPAN_LOOKBACK_MS
 FlameNode: dist/profiles.d.ts#FlameNode
@@ -149,6 +150,7 @@ LogqlWindow: dist/logql.d.ts#LogqlWindow
 type LogsExport: @mark1russell7/otel-ts/otlp#LogsExport (external)
 MAX_ALERT_RANGE_MS: dist/alerting.d.ts#MAX_ALERT_RANGE_MS
 MAX_BODY_BYTES: dist/api.d.ts#MAX_BODY_BYTES
+MAX_CANCEL_TRIES: dist/alerting.d.ts#MAX_CANCEL_TRIES
 MAX_CHECKED_METRICS: dist/coverage-check.d.ts#MAX_CHECKED_METRICS
 MAX_COVERAGE_KEYS: dist/coverage.d.ts#MAX_COVERAGE_KEYS
 MAX_COVERAGE_KEY_LENGTH: dist/coverage.d.ts#MAX_COVERAGE_KEY_LENGTH
@@ -178,6 +180,7 @@ MAX_SILENCE_TEXT: dist/silences.d.ts#MAX_SILENCE_TEXT
 MAX_TAG: dist/annotations.d.ts#MAX_TAG
 MAX_TAGS: dist/annotations.d.ts#MAX_TAGS
 MAX_TEXT: dist/query.d.ts#MAX_TEXT
+MAX_UNWRITTEN: dist/alerting.d.ts#MAX_UNWRITTEN
 MIGRATIONS: dist/store.d.ts#MIGRATIONS
 Measure: dist/slo.d.ts#Measure
 MetricRule: dist/retention.d.ts#MetricRule
@@ -691,6 +694,7 @@ export interface AlertStore {
     insert(rows: {
         readonly logs: readonly LogRow[];
     }): void;
+    writable?(): Promise<void>;
 }
 
 ### dist/alerting.d.ts#AlertingConfig
@@ -760,6 +764,9 @@ export interface DeliveryContext {
     readonly contactPoint: ContactPoint;
 }
 
+### dist/alerting.d.ts#FIRST_RESEND_MS
+export declare const FIRST_RESEND_MS = 30000;
+
 ### dist/alerting.d.ts#InstanceState
 export interface InstanceState {
     readonly state: AlertState;
@@ -782,8 +789,14 @@ export interface InstanceView extends InstanceState {
 ### dist/alerting.d.ts#MAX_ALERT_RANGE_MS
 export declare const MAX_ALERT_RANGE_MS: number;
 
+### dist/alerting.d.ts#MAX_CANCEL_TRIES
+export declare const MAX_CANCEL_TRIES = 8;
+
 ### dist/alerting.d.ts#MAX_SERIES
 export declare const MAX_SERIES = 500;
+
+### dist/alerting.d.ts#MAX_UNWRITTEN
+export declare const MAX_UNWRITTEN = 10000;
 
 ### dist/alerting.d.ts#NotificationPolicy
 export interface NotificationPolicy {
@@ -3121,6 +3134,7 @@ export interface Store {
     readonly db: DatabaseSync;
     readonly rules: RetentionRules;
     insert(rows: Rows): void;
+    writable(): Promise<void>;
     prune(nowMs: number, limits?: number | PruneLimits): Pruned;
     pruneStats(): PruneStats;
     readonly checkpointsReady: Promise<void>;

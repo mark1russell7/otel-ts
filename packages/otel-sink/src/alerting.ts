@@ -23,7 +23,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { isRecord } from "@mark1russell7/optional/read";
 import { canonicalJson, sha256Hex } from "@mark1russell7/rigor-generators";
-import { SpanStatusCode, trace } from "@opentelemetry/api";
+import { context, SpanStatusCode, trace } from "@opentelemetry/api";
 import { logql, MAX_POINTS, type SeriesView } from "./logql.ts";
 import { matcherProblems, matchesAll, type LabelMatcher } from "./matchers.ts";
 import { promql } from "./promql.ts";
@@ -180,6 +180,15 @@ export const DEFAULT_RULE_TIMEOUT_MS = 10_000;
 export const DEFAULT_TICK_BUDGET_MS = 30_000;
 /** The time that the view shows a silence of the store after its end: 7 days */
 const ENDED_SILENCE_VIEW_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** The wait before the engine sends a notice again after its first failed delivery: 30 seconds. Each next wait is two times longer. */
+export const FIRST_RESEND_MS = 30_000;
+
+/** The most deliveries of the notice of an end. After the last one, the engine drops the notice. */
+export const MAX_CANCEL_TRIES = 8;
+
+/** The most records of states and notices that wait for the store when it takes no write. The oldest records go first. */
+export const MAX_UNWRITTEN = 10_000;
 
 /** The time limit of one delivery of a notice when the options give none: 10 seconds */
 export const DEFAULT_DELIVERY_TIMEOUT_MS = 10_000;
@@ -487,6 +496,8 @@ export interface DeliveryContext {
 export interface AlertEngineOptions {
   /**
    * This function gets each notice. A throw counts as a failed delivery: the engine goes on, and the event records it.
+   * The engine sends the notice again at a later tick, after a wait that grows from `FIRST_RESEND_MS`. Thus a contact
+   * point can get a notice two times when it took the first one and its answer did not come.
    * The notices of one contact point go one after another, and the contact points go in parallel. With no function, the
    * event of the notice has the delivery `none`.
    */
@@ -574,9 +585,23 @@ const SEVERITY_NUMBER: Readonly<Record<AlertState, number>> = { normal: 9, pendi
 interface Instance {
   labels: Record<string, string>;
   state: InstanceState;
-  /** The time of the last notice to each contact point while it fires */
-  sent: Map<string, number>;
+  /** The last notice to each contact point that has an open notice */
+  sent: Map<string, LastSend>;
 }
+
+/** The last notice of an instance to one contact point */
+interface LastSend {
+  readonly atMs: number;
+  /** True when the contact point got a notice of this firing */
+  readonly got: boolean;
+  /** The failed deliveries after the last one that worked */
+  readonly failures: number;
+  /** True for the notice of the end */
+  readonly ending: boolean;
+}
+
+/** The wait before the engine sends a notice again, after the count of failed deliveries: 30 s, then two times more after each one */
+const resendMs = (failures: number): number => FIRST_RESEND_MS * 2 ** (failures - 1);
 
 interface RuleRun {
   instances: Map<string, Instance>;
@@ -615,6 +640,23 @@ function* newestStates(db: DatabaseSync, sinceMs: number): Generator<StateRow> {
   }
 }
 
+/** The newest notice of one instance to one contact point, from the events of the store */
+interface NoticeRow {
+  readonly timeMs: number;
+  readonly attributes: { readonly [key: string]: unknown };
+}
+
+/** This function gives the newest notice event of each instance and contact point from `sinceMs`. */
+function* newestNotices(db: DatabaseSync, sinceMs: number): Generator<NoticeRow> {
+  const rows = db
+    .prepare(
+      `SELECT MAX(time_ns) / 1000000 AS timeMs, attributes FROM ${ALL_LOGS}
+       WHERE event_name = ? AND time_ns >= ? GROUP BY json_extract(attributes, ?), json_extract(attributes, ?)`,
+    )
+    .iterate(ALERT_NOTIFICATION_EVENT, nanosOf(sinceMs), jsonPathOf(ALERT_ATTRIBUTES.instance), jsonPathOf(ALERT_ATTRIBUTES.contactPoint));
+  for (const row of rows) yield { timeMs: Number(row["timeMs"]), attributes: JSON.parse(String(row["attributes"])) as NoticeRow["attributes"] };
+}
+
 /** The alert engine of a sink */
 export interface AlertEngine {
   readonly config: AlertingConfig;
@@ -630,12 +672,15 @@ export interface AlertEngine {
 export interface AlertStore {
   readonly db: DatabaseSync;
   insert(rows: { readonly logs: readonly LogRow[] }): void;
+  /** The wait before an insert, when the store has one: no other write of the store holds the write lock after it */
+  writable?(): Promise<void>;
 }
 
 /**
  * This function makes the alert engine of a config. It throws a `RangeError` with the problems of a bad config. The
  * engine keeps the state of each instance in memory. At its first tick, it reads the newest state of each instance from
- * the events of the store. Thus a restart does not send the notices of a firing instance again.
+ * the events of the store. Thus a restart does not send the notices of a firing instance again, and it sends a notice
+ * that failed before the restart.
  */
 export const alertEngine = (config: AlertingConfig, store: () => AlertStore, options: AlertEngineOptions = {}): AlertEngine => {
   const problems = alertingProblems(config, options.slos);
@@ -644,6 +689,8 @@ export const alertEngine = (config: AlertingConfig, store: () => AlertStore, opt
   const evaluations = { ok: 0, error: 0, timeout: 0, skipped: 0 };
   const notices = { alert: 0, update: 0, cancel: 0, silenced: 0, failed: 0 };
   let restored = false;
+  /** The records of the ticks whose write failed. The next tick writes them first, so the state history has no hole. */
+  let unwritten: readonly LogRow[] = [];
 
   const contactPoints = new Map<string, ContactPoint>((config.contactPoints ?? []).map((point) => [point.name, point]));
   let known = new Map<string, StoredSilence["matchers"]>();
@@ -665,11 +712,24 @@ export const alertEngine = (config: AlertingConfig, store: () => AlertStore, opt
   let nextRule = 0;
 
   const restore = (db: DatabaseSync, nowMs: number): void => {
-    for (const row of newestStates(db, nowMs - (options.restoreMs ?? 7 * 24 * 60 * 60 * 1000))) {
+    const sinceMs = nowMs - (options.restoreMs ?? 7 * 24 * 60 * 60 * 1000);
+    const last = new Map<string, NoticeRow>();
+    /** The contact points whose notice of the end failed a short time ago, by instance */
+    const openEnds = new Map<string, NoticeRow[]>();
+    for (const row of newestNotices(db, sinceMs)) {
+      const instance = String(row.attributes[ALERT_ATTRIBUTES.instance]);
+      last.set(`${instance} ${String(row.attributes[ALERT_ATTRIBUTES.contactPoint])}`, row);
+      // An older one had its last try before the restart, or its news is too old.
+      const open = row.attributes[ALERT_ATTRIBUTES.operation] === "cancel" && row.attributes[ALERT_ATTRIBUTES.delivery] === "failed" && nowMs - row.timeMs < resendMs(MAX_CANCEL_TRIES);
+      if (open && contactPoints.has(String(row.attributes[ALERT_ATTRIBUTES.contactPoint]))) openEnds.set(instance, [...(openEnds.get(instance) ?? []), row]);
+    }
+    for (const row of newestStates(db, sinceMs)) {
       const a = row.attributes;
       const run = runs.get(String(a[ALERT_ATTRIBUTES.rule]));
       const state = String(a[ALERT_ATTRIBUTES.state]) as AlertState;
-      if (run === undefined || !ALERT_STATES.includes(state) || state === "normal") continue;
+      const id = String(a[ALERT_ATTRIBUTES.instance]);
+      const ends = openEnds.get(id) ?? [];
+      if (run === undefined || !ALERT_STATES.includes(state) || (state === "normal" && ends.length === 0)) continue;
       let labels: Record<string, string>;
       try {
         labels = JSON.parse(String(a[ALERT_ATTRIBUTES.labels])) as Record<string, string>;
@@ -683,9 +743,20 @@ export const alertEngine = (config: AlertingConfig, store: () => AlertStore, opt
         state: { state, sinceMs: row.timeMs, activeMs: typeof active === "number" ? active : null, value: typeof value === "number" ? value : null },
         sent: new Map(),
       };
-      // A firing instance sent its notices before the restart: the next one is a repeat after its interval.
-      if (isFiring(state)) for (const target of routesOf(labels, config.policy)) instance.sent.set(target.contactPoint, row.timeMs);
-      run.instances.set(String(a[ALERT_ATTRIBUTES.instance]), instance);
+      if (isFiring(state)) {
+        for (const { contactPoint } of routesOf(labels, config.policy)) {
+          const notice = last.get(`${id} ${contactPoint}`);
+          const operation = notice?.attributes[ALERT_ATTRIBUTES.operation];
+          const failed = notice?.attributes[ALERT_ATTRIBUTES.delivery] === "failed";
+          // The notice of the end of an earlier firing, or a silence at the firing: this firing sent nothing yet.
+          if (operation === "cancel" || (notice === undefined && a[ALERT_ATTRIBUTES.silenced] !== undefined)) continue;
+          // Each other firing instance sent its notice before the restart: the next one is a repeat after its interval.
+          instance.sent.set(contactPoint, { atMs: notice?.timeMs ?? row.timeMs, got: !failed || operation === "update", failures: failed ? 1 : 0, ending: false });
+        }
+      } else {
+        for (const end of ends) instance.sent.set(String(end.attributes[ALERT_ATTRIBUTES.contactPoint]), { atMs: end.timeMs, got: true, failures: 1, ending: true });
+      }
+      run.instances.set(id, instance);
     }
   };
 
@@ -799,26 +870,41 @@ export const alertEngine = (config: AlertingConfig, store: () => AlertStore, opt
     };
   };
 
-  /** The notices of one instance after its step, per contact point. A cancel goes to each contact point that had a notice. */
+  /**
+   * The notices of one instance after its step, per contact point. A cancel goes to each contact point that had a notice,
+   * also when its delivery failed: the contact point can have it. A notice that failed goes again after its wait.
+   */
   const noticesOf = (rule: AlertRule, id: string, instance: Instance, silenced: boolean, nowMs: number): AlertNotification[] => {
     const out: AlertNotification[] = [];
     if (!isFiring(instance.state.state)) {
-      for (const contactPoint of instance.sent.keys()) out.push(noticeOf(rule, id, instance, contactPoint, "cancel", nowMs));
-      instance.sent.clear();
+      for (const [contactPoint, last] of instance.sent) {
+        if (last.ending && nowMs - last.atMs < resendMs(last.failures)) continue;
+        instance.sent.set(contactPoint, { ...last, atMs: nowMs, failures: last.ending ? last.failures : 0, ending: true });
+        out.push(noticeOf(rule, id, instance, contactPoint, "cancel", nowMs));
+      }
       return out;
     }
     for (const target of routesOf(instance.labels, config.policy)) {
-      const last = instance.sent.get(target.contactPoint);
-      const type = last === undefined ? "alert" : nowMs - last >= target.repeatIntervalMs ? "update" : null;
-      if (type === null) continue;
+      const known = instance.sent.get(target.contactPoint);
+      // A new firing after an end starts with an alert, also when the notice of the end did not go out.
+      const last = known?.ending === true ? undefined : known;
+      if (last !== undefined && nowMs - last.atMs < (last.failures === 0 ? target.repeatIntervalMs : Math.min(resendMs(last.failures), target.repeatIntervalMs))) continue;
       if (silenced) {
         notices.silenced++;
         continue;
       }
-      instance.sent.set(target.contactPoint, nowMs);
-      out.push(noticeOf(rule, id, instance, target.contactPoint, type, nowMs));
+      instance.sent.set(target.contactPoint, { atMs: nowMs, got: last?.got ?? false, failures: last?.failures ?? 0, ending: false });
+      out.push(noticeOf(rule, id, instance, target.contactPoint, last?.got === true ? "update" : "alert", nowMs));
     }
     return out;
+  };
+
+  /** This function keeps the result of a delivery: a notice that failed stays open, and the engine sends it again. */
+  const settle = (instance: Instance, contactPoint: string, failed: boolean): void => {
+    const last = instance.sent.get(contactPoint);
+    if (last === undefined) return;
+    if (last.ending && (!failed || last.failures + 1 >= MAX_CANCEL_TRIES)) instance.sent.delete(contactPoint);
+    else instance.sent.set(contactPoint, failed ? { ...last, failures: last.failures + 1 } : { ...last, got: true, failures: 0 });
   };
 
   /** This function delivers one notice with the time limit. It gives the error, or undefined for a delivery that worked. */
@@ -827,21 +913,37 @@ export const alertEngine = (config: AlertingConfig, store: () => AlertStore, opt
     const contactPoint = contactPoints.get(notice.contactPoint);
     // The check of the config refuses a policy with an unknown contact point.
     if (send === undefined || contactPoint === undefined) return {};
+    // The work of the host is in this span, so a request of the host continues its trace.
+    const span = tracer().startSpan("otel_sink.alert.deliver", {
+      attributes: { [ALERT_ATTRIBUTES.rule]: notice.rule, [ALERT_ATTRIBUTES.contactPoint]: notice.contactPoint, [ALERT_ATTRIBUTES.operation]: notice.cap.msgType },
+    });
+    const fail = (error: Error): void => {
+      span.recordException(error);
+      span.setAttribute("error.type", error.name);
+      span.setStatus({ code: SpanStatusCode.ERROR, message: error.message });
+    };
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<"late">((resolve) => {
       timer = setTimeout(() => resolve("late"), deliveryTimeoutMs);
     });
     try {
-      const done = Promise.resolve().then(() => send(notice, { signal: controller.signal, contactPoint }));
+      const done = context.with(trace.setSpan(context.active(), span), async () => send(notice, { signal: controller.signal, contactPoint }));
       if ((await Promise.race([done, late])) === "late") {
-        controller.abort(new AlertTimeoutError(`the delivery took more than ${deliveryTimeoutMs} ms`));
-        return { error: `the delivery took more than ${deliveryTimeoutMs} ms`, late: true };
+        const error = new AlertTimeoutError(`the delivery took more than ${deliveryTimeoutMs} ms`);
+        controller.abort(error);
+        // The late answer of the host is no unhandled rejection.
+        done.catch(() => undefined);
+        fail(error);
+        return { error: error.message, late: true };
       }
       return {};
     } catch (thrown) {
-      return { error: thrown instanceof Error ? thrown.message : String(thrown) };
+      const error = thrown instanceof Error ? thrown : new Error(String(thrown));
+      fail(error);
+      return { error: error.message };
     } finally {
+      span.end();
       clearTimeout(timer);
     }
   };
@@ -883,6 +985,10 @@ export const alertEngine = (config: AlertingConfig, store: () => AlertStore, opt
       const silences = silencesFrom(opened.db, nowMs);
       const rows: LogRow[] = [];
       const sent: AlertNotification[] = [];
+      /** The instance of each notice, in the order of the notices */
+      const from: Instance[] = [];
+      /** The instances with nothing to keep when no notice of them is open after the deliveries */
+      const ended: { readonly run: RuleRun; readonly id: string; readonly instance: Instance }[] = [];
       const skipped: string[] = [];
       let changes = 0;
       const tickStarted = elapsed();
@@ -917,10 +1023,12 @@ export const alertEngine = (config: AlertingConfig, store: () => AlertStore, opt
             rows.push(stateRow(rule, id, instance, previous, silenced, nowMs));
             changes++;
           }
-          sent.push(...noticesOf(rule, id, instance, silenced.length > 0, nowMs));
-          // A normal instance with no series and no open notice has nothing to keep.
-          if (instance.state.state === "normal" && observed === undefined && instance.sent.size === 0) run.instances.delete(id);
-          else run.instances.set(id, instance);
+          for (const notice of noticesOf(rule, id, instance, silenced.length > 0, nowMs)) {
+            sent.push(notice);
+            from.push(instance);
+          }
+          run.instances.set(id, instance);
+          if (instance.state.state === "normal" && observed === undefined) ended.push({ run, id, instance });
         }
         run.evaluatedMs = nowMs;
         run.durationMs = performance.now() - started;
@@ -930,9 +1038,17 @@ export const alertEngine = (config: AlertingConfig, store: () => AlertStore, opt
         const error = errors[index];
         if (error === undefined) notices[notice.cap.msgType]++;
         else notices.failed++;
+        settle(from[index]!, notice.contactPoint, error !== undefined);
         rows.push(noticeRow(notice, error !== undefined ? "failed" : options.onNotification === undefined ? "none" : "sent", error));
       });
-      if (rows.length > 0) opened.insert({ logs: rows });
+      // A normal instance with no series and no open notice has nothing to keep.
+      for (const { run, id, instance } of ended) if (instance.sent.size === 0) run.instances.delete(id);
+      unwritten = [...unwritten, ...rows].slice(-MAX_UNWRITTEN);
+      if (unwritten.length > 0) {
+        await opened.writable?.();
+        opened.insert({ logs: unwritten });
+        unwritten = [];
+      }
       return { changes, notifications: sent, skipped };
     },
     view(nowMs) {

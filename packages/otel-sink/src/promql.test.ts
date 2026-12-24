@@ -193,6 +193,61 @@ const CASES: readonly Case[] = [
     query: "histogram_quantile(0.5, sum by (le) (rate(latency_bucket[1m])))",
     series: [{ labels: {}, points: [[60, 0.1 + (0.9 * 3) / 14]] }],
   },
+  // Operations between two vectors. With no modifier, two series make a pair when each label except the name is equal.
+  { query: 'queue_depth + latency_count', series: [{ labels: { service: "api" }, points: [[30, 11], [60, 15]] }] },
+  { query: "latency_sum / latency_count", series: [{ labels: { service: "api" }, points: [[30, 0.5], [60, 0.5]] }] },
+  // on: the result has the labels of the list only. A step with a point on one side only gives no point.
+  {
+    query: 'http_requests{route="/"} - on (service) queue_depth offset 20s',
+    series: [{ labels: { service: "api" }, points: [[30, 17], [60, 18]] }],
+  },
+  // An offset is for the selector before it, not for the operation.
+  { query: "queue_depth - queue_depth offset 20s", series: [{ labels: { service: "api" }, points: [[30, 4], [60, -2]] }, { labels: { service: "billing" }, points: [[60, 0]] }] },
+  { query: "1 - -queue_depth{service='api'} offset 20s", series: [{ labels: { service: "api" }, points: [[30, 4], [60, 8]] }] },
+  { query: "sum(queue_depth) / on () sum(latency_count)", series: [{ labels: {}, points: [[30, 4], [60, 1.4]] }] },
+  // ignoring: the result has the other labels.
+  { query: 'http_requests{route="/pay"} / ignoring (route, http_method) queue_depth', series: [{ labels: { service: "api" }, points: [[30, 120 / 7], [60, 30]] }] },
+  // group_left: many series of the left side for one series of the right side. The list adds labels of the right side.
+  {
+    query: 'http_requests{service="api"} * on (service) group_left queue_depth',
+    series: [
+      { labels: ROOT_RATE, points: [[30, 140], [60, 125]] },
+      { labels: PAY_RATE, points: [[30, 840], [60, 750]] },
+    ],
+  },
+  {
+    query: 'queue_depth{service="api"} - on (service) group_right (le) http_requests{route="/pay"}',
+    series: [{ labels: PAY_RATE, points: [[30, -113], [60, -145]] }],
+  },
+  {
+    query: 'queue_depth * on (service) group_left (le, http_method) latency_bucket{le="1"}',
+    series: [{ labels: { le: "1", service: "api" }, points: [[30, 21], [60, 40]] }],
+  },
+  // A comparison gives the value of the left side, and it keeps the name. With bool, it gives 1 or 0 with no name.
+  { query: "queue_depth > latency_count", series: [{ labels: QUEUE_API, points: [[30, 7]] }] },
+  { query: "queue_depth > bool latency_count", series: [{ labels: { service: "api" }, points: [[30, 1], [60, 0]] }] },
+  { query: "latency_count < on (service) group_right queue_depth", series: [{ labels: QUEUE_API, points: [[30, 4]] }] },
+  { query: "queue_depth > on (service) latency_count", series: [{ labels: { service: "api" }, points: [[30, 7]] }] },
+  // Set operators: many to many, and the left side keeps its labels and its values.
+  { query: "queue_depth and latency_count", series: [{ labels: QUEUE_API, points: [[30, 7], [60, 5]] }] },
+  { query: "queue_depth unless latency_count", series: [{ labels: QUEUE_BILLING, points: [[30, 9], [60, 9]] }] },
+  { query: "queue_depth and on () (latency_count > 5)", series: [{ labels: QUEUE_API, points: [[60, 5]] }, { labels: QUEUE_BILLING, points: [[60, 9]] }] },
+  {
+    query: "(queue_depth > 8) or latency_count",
+    series: [
+      { labels: { __name__: "latency_count", service: "api" }, points: [[30, 4], [60, 10]] },
+      { labels: QUEUE_BILLING, points: [[30, 9], [60, 9]] },
+    ],
+  },
+  { query: "sum(missing) or vector(0)", series: [{ labels: {}, points: [[30, 0], [60, 0]] }] },
+  // The rest of an error budget of 50 %: 1 - 20 / (30 * 0.5) = -1/3 at 30 s, and 1 - 25 / (30 * 0.5) = -2/3 at 60 s
+  {
+    query: '1 - sum(increase(http_requests{route="/"}[30s])) / (sum(increase(http_requests{route="/pay"}[30s])) * 0.5)',
+    series: [{ labels: {}, points: [[30, -1 / 3], [60, -2 / 3]] }],
+  },
+  // A division of 0 by 0 is no number, and a vector with no series gives no pair.
+  { query: "(queue_depth - queue_depth) / (queue_depth - queue_depth)", series: [] },
+  { query: "queue_depth / missing", series: [] },
   // A value with SQL in it is a parameter: it does not change the statement.
   { query: "queue_depth{service=\"x' OR 1=1 --\"}", series: [] },
 ];
@@ -289,9 +344,14 @@ describe("the guest cut", () => {
 const REFUSALS: readonly (readonly [string, number, RegExp])[] = [
   ["sum(x", 5, /not valid PromQL/],
   ["", 0, /not valid PromQL/],
-  ["x / y", 2, /"\/" between two vectors/],
-  ["x > on(a) y", 4, /"on"/],
-  ["x and y", 2, /"and"/],
+  ["x + on(a) 1", 4, /"on" needs a vector on each side/],
+  ["x + y offset 5m * z", 4, /put the selector and its offset in parentheses/],
+  ["x + sum(y) offset 5m", 4, /"sum"/],
+  ["x and 1", 2, /"and" needs a vector on each side/],
+  ["x and on(a) group_left y", 6, /"and" takes no group_left/],
+  ["x and bool y", 2, /bool is only for a comparison/],
+  ["x * on(a) group_left(a) y", 21, /the label "a" cannot be in the list of on/],
+  ["vector(x)", 6, /vector needs one argument/],
   ["x atan2 1", 2, /"atan2"/],
   ["topk(2, x)", 0, /"topk"/],
   ["quantile(0.5, x)", 0, /"quantile"/],
@@ -332,6 +392,35 @@ describe("PromQL refusals", () => {
       }
       expect(error).toBeInstanceOf(PromqlError);
       expect([(error as PromqlError).position, (error as PromqlError).message]).toEqual([position, expect.stringMatching(message)]);
+    });
+  }
+
+  // The labels of the store decide if a match is one to one, thus the error comes when the query runs.
+  for (const [query, position, message] of [
+    ['queue_depth / on (service) http_requests{service="api"}', 12, /the right side has more than one series for \{"service":"api"\}/],
+    ['http_requests{service="api"} / on (service) queue_depth', 29, /the left side has more than one series, and the query has no group_left, for \{"service":"api"\}/],
+    ['http_requests * on (service) group_right queue_depth', 14, /the left side has more than one series for/],
+    ['http_requests{service="api"} * on (service) group_left (route) latency_count', 29, undefined],
+    ['sum by (route, service) (http_requests{service="api"}) * on (service) group_left (route) latency_count', 55, /the labels of the group give more than one series for \{"service":"api"\}/],
+  ] as const) {
+    it(`refuses the match of ${query} when it runs`, () => {
+      const store = seeded();
+      try {
+        const read = () => promql(store.db, { ...WINDOW, query }, NOW);
+        // The two routes have the same method, so without the route the group has two equal series.
+        let error: unknown;
+        try {
+          read();
+        } catch (thrown) {
+          error = thrown;
+        }
+        expect(error).toBeInstanceOf(PromqlError);
+        expect([(error as PromqlError).position, (error as PromqlError).message]).toEqual([position, expect.stringMatching(message ?? /the labels of the group give more than one series/)]);
+        // The connection still runs the next query.
+        expect(promql(store.db, { ...WINDOW, query: "count(queue_depth)" }, NOW).series).toHaveLength(1);
+      } finally {
+        store.close();
+      }
     });
   }
 

@@ -63,6 +63,8 @@ type Expr = { readonly kind: "scalar"; readonly value: number } | { readonly kin
 interface Compile {
   readonly text: string;
   readonly ctes: SqlPart[];
+  /** The offset of a selector in an operation, by the position of the selector */
+  readonly offsets: Map<number, number>;
 }
 
 /** One matcher of a selector */
@@ -388,7 +390,13 @@ const rangeSelectorOf = (c: Compile, node: Node | undefined, call: Node): Select
   return { matchers: matchersOf(c, vector), offsetMs, rangeMs: durationOf(c, range, false) };
 };
 
-const FUNCTIONS: Readonly<Record<string, RangeFunction | "histogram_quantile">> = { Rate: "rate", Irate: "irate", Increase: "increase", HistogramQuantile: "histogram_quantile" };
+const FUNCTIONS: Readonly<Record<string, RangeFunction | "histogram_quantile" | "vector">> = {
+  Rate: "rate",
+  Irate: "irate",
+  Increase: "increase",
+  HistogramQuantile: "histogram_quantile",
+  Vector: "vector",
+};
 
 /**
  * This function adds `histogram_quantile`: the quantile of the buckets of each series, with the rules of Prometheus.
@@ -437,9 +445,28 @@ const functionOf = (c: Compile, node: Node): Expr => {
     if (v.kind !== "vector") throw new PromqlError("the second argument must be a vector", vNode.from);
     return quantileOf(c, q.value, v.from, qNode.from);
   }
+  if (fn === "vector") {
+    const number = args.length === 1 ? exprOf(c, args[0]!) : undefined;
+    if (number?.kind !== "scalar") throw new PromqlError("vector needs one argument: a number", body.from);
+    return { kind: "vector", from: add(c, "SELECT t, '{}' AS labels, ? AS value FROM steps", [number.value]) };
+  }
   if (args.length !== 1) throw new PromqlError(`${fn} needs one argument: a range selector`, body.from);
   return rangeFunctionOf(c, fn, rangeSelectorOf(c, args[0], node));
 };
+
+/**
+ * The labels of a series with only the given names. The keys are in the order of their names. A missing label gives no
+ * key, because `json_patch` drops each null.
+ */
+const onlyLabels = (labels: readonly string[]): SqlPart => {
+  const names = [...new Set(labels)].sort();
+  if (names.length === 0) return part("'{}'");
+  return part(`json_patch('{}', json_object(${names.map(() => "?, json_extract(labels, ?)").join(", ")}))`, ...names.flatMap((n) => [n, jsonPathOf(n)]));
+};
+
+/** The labels of a series without the given names. `from` is the column of the labels. */
+const withoutLabels = (labels: readonly string[], from = "labels"): SqlPart =>
+  labels.length === 0 ? part(from) : part(`json_remove(${from}, ${labels.map(() => "?").join(", ")})`, ...labels.map(jsonPathOf));
 
 const AGGREGATIONS: Readonly<Record<string, string>> = { Sum: "SUM", Avg: "AVG", Min: "MIN", Max: "MAX", Count: "COUNT" };
 
@@ -463,15 +490,7 @@ const aggregationOf = (c: Compile, node: Node): Expr => {
   if (op === undefined || body === undefined || args.length !== 1) throw unsupported(c, node);
   const inner = exprOf(c, args[0]!);
   if (inner.kind !== "vector") throw new PromqlError("an aggregation needs a vector", args[0]!.from);
-  let key = part("'{}'");
-  if (modifier?.by === true && modifier.labels.length > 0) {
-    // The keys of a JSON object in the order of their names, and no key for a missing label: json_patch drops each null.
-    const names = [...new Set(modifier.labels)].sort();
-    key = part(`json_patch('{}', json_object(${names.map(() => "?, json_extract(labels, ?)").join(", ")}))`, ...names.flatMap((n) => [n, jsonPathOf(n)]));
-  } else if (modifier?.by === false) {
-    const paths = [...modifier.labels.map(jsonPathOf), "$.__name__"];
-    key = part(`json_remove(labels, ${paths.map(() => "?").join(", ")})`, ...paths);
-  }
+  const key = modifier === undefined ? part("'{}'") : modifier.by ? onlyLabels(modifier.labels) : withoutLabels([...modifier.labels, "__name__"]);
   const value = op === "COUNT" ? "COUNT(*)" : `${op}(value)`;
   return { kind: "vector", from: add(c, `SELECT t, k AS labels, ${value} AS value FROM (SELECT t, ${key.sql} AS k, value FROM ${inner.from}) GROUP BY t, k`, key.params) };
 };
@@ -500,28 +519,131 @@ const arithmetic = (op: string, a: number, b: number): number => {
 const compareNumbers = (op: string, a: number, b: number): boolean =>
   op === "=" ? a === b : op === "!=" ? a !== b : op === ">" ? a > b : op === ">=" ? a >= b : op === "<" ? a < b : a <= b;
 
-/** This function compiles an operation of two scalars, or of a vector and a scalar. */
+const SET_OPERATORS: ReadonlySet<string> = new Set(["And", "Or", "Unless"]);
+
+/** How the series of two vectors make pairs. With no modifier, each label except the name must be equal. */
+interface Matching {
+  /** True for `on`: only the labels of the list must be equal. False for `ignoring`: each other label must be equal. */
+  readonly on: boolean;
+  readonly labels: readonly string[];
+  /** The side that can have many series for one series of the other side, or null when each pair is one to one */
+  readonly many: "left" | "right" | null;
+  /** The labels that the result takes from the side with one series */
+  readonly include: readonly string[];
+}
+
+/** This function reads the modifier of an operation: `on` or `ignoring`, then `group_left` or `group_right`. */
+const matchingOf = (c: Compile, clause: Node | undefined): Matching => {
+  const matching = { on: false, labels: [] as string[], many: null as Matching["many"], include: [] as string[] };
+  for (const child of clause === undefined ? [] : childrenOf(clause)) {
+    if (child.name === "On" || child.name === "Ignoring") matching.on = child.name === "On";
+    else if (child.name === "GroupLeft" || child.name === "GroupRight") matching.many = child.name === "GroupLeft" ? "left" : "right";
+    else if (child.name === "GroupingLabels") {
+      const names = childrenOf(child);
+      for (const name of names) {
+        const label = labelOf(c, name);
+        if (matching.many !== null && matching.on && matching.labels.includes(label)) throw new PromqlError(`the label "${label}" cannot be in the list of on and in the list of the group`, name.from);
+        (matching.many === null ? matching.labels : matching.include).push(label);
+      }
+    } else throw unsupported(c, child);
+  }
+  return matching;
+};
+
+/** The key of a series in a matching: two series make a pair when their keys are equal */
+const matchKey = (matching: Matching): SqlPart => (matching.on ? onlyLabels(matching.labels) : withoutLabels([...matching.labels, "__name__"]));
+
+/** This function compiles `and`, `or` and `unless`. The points of the left side keep their labels and their values. */
+const setOperationOf = (c: Compile, op: string, left: string, right: string, matching: Matching): Expr => {
+  const key = matchKey(matching);
+  const pick = (from: string, not: string, other: string): SqlPart =>
+    part(`SELECT t, labels, value FROM ${from} WHERE (t, ${key.sql}) ${not}IN (SELECT t, ${key.sql} FROM ${other})`, ...key.params, ...key.params);
+  if (op !== "Or") {
+    const picked = pick(left, op === "Unless" ? "NOT " : "", right);
+    return { kind: "vector", from: add(c, picked.sql, picked.params) };
+  }
+  // The query reads the left side two times, so the side is a table.
+  const first = add(c, `SELECT t, labels, value FROM ${left}`, [], true);
+  const rest = pick(right, "NOT ", first);
+  return { kind: "vector", from: add(c, `SELECT t, labels, value FROM ${first} UNION ALL ${rest.sql}`, rest.params) };
+};
+
+/**
+ * This function compiles an operation between two vectors with the rules of Prometheus. At each step, a series of one side
+ * makes a pair with the series of the other side that has the same key. A series with no pair gives no point. A key with
+ * two series on the side of one is an error of the query: `promql_many` throws it when the query runs.
+ */
+const vectorPairsOf = (c: Compile, opNode: Node, left: string, right: string, matching: Matching, isBool: boolean): Expr => {
+  const arith = ARITHMETIC[opNode.name];
+  const compare = COMPARISONS[opNode.name];
+  const key = matchKey(matching);
+  const [manySide, oneSide] = matching.many === "right" ? [right, left] : [left, right];
+  const single = (group: string, problem: string): SqlPart => part(`COUNT(*) = 1 OR promql_many(${group}, ?, ?)`, problem, opNode.from);
+  const oneIs = matching.many === "right" ? "left" : "right";
+  const unique = single("k", `the ${oneIs} side has more than one series for`);
+  const one = add(
+    c,
+    `SELECT t, k, MAX(labels) AS labels, MAX(value) AS value FROM (SELECT t, ${key.sql} AS k, labels, value FROM ${oneSide}) GROUP BY t, k HAVING ${unique.sql}`,
+    [...key.params, ...unique.params],
+    true,
+  );
+  const [a, b] = matching.many === "right" ? ["o.value", "m.value"] : ["m.value", "o.value"];
+  const pairs = add(
+    c,
+    `SELECT m.t AS t, m.k AS k, m.labels AS labels, o.labels AS other, ${a} AS a, ${b} AS b FROM (SELECT t, ${key.sql} AS k, labels, value FROM ${manySide}) m JOIN ${one} o ON o.t = m.t AND o.k = m.k`,
+    key.params,
+  );
+  const value = arith !== undefined ? part("promql_arith(?, a, b)", arith) : part(isBool ? `CASE WHEN a ${compare} b THEN 1.0 ELSE 0.0 END` : "a");
+  const where = arith === undefined && !isBool ? ` WHERE a ${compare} b` : "";
+  // Only a comparison without bool keeps the name of the metric.
+  const name = arith !== undefined || isBool ? ["__name__"] : [];
+  if (matching.many === null) {
+    // One to one: the result has the labels of the matching only.
+    const labels = matching.on ? withoutLabels(name, "k") : withoutLabels([...matching.labels, ...name]);
+    const alone = single("k", "the left side has more than one series, and the query has no group_left, for");
+    return {
+      kind: "vector",
+      from: add(c, `SELECT t, MAX(l) AS labels, MAX(value) AS value FROM (SELECT t, k, ${labels.sql} AS l, ${value.sql} AS value FROM ${pairs}${where}) GROUP BY t, k HAVING ${alone.sql}`, [...labels.params, ...value.params, ...alone.params]),
+    };
+  }
+  const base = withoutLabels(name);
+  const labels = matching.include.length === 0 ? base : part(`promql_include(${base.sql}, other, ?)`, ...base.params, JSON.stringify(matching.include));
+  const alone = single("l", "the labels of the group give more than one series for");
+  return {
+    kind: "vector",
+    from: add(c, `SELECT t, l AS labels, MAX(value) AS value FROM (SELECT t, ${labels.sql} AS l, ${value.sql} AS value FROM ${pairs}${where}) GROUP BY t, l HAVING ${alone.sql}`, [...labels.params, ...value.params, ...alone.params]),
+  };
+};
+
+/** This function compiles an operation of two scalars, of a vector and a scalar, or of two vectors. */
 const binaryOf = (c: Compile, node: Node): Expr => {
   const children = childrenOf(node);
   const [leftNode, opNode] = children;
   const rightNode = children[children.length - 1];
   if (leftNode === undefined || opNode === undefined || rightNode === undefined || children.length < 3) throw unsupported(c, node);
   const middle = children.slice(2, -1);
-  const matching = middle.find((n) => n.name === "MatchingModifierClause");
-  if (matching !== undefined) throw new PromqlError(`the sink does not support "${sourceText(c, matching).split(/[\s(]/)[0]}": it runs no operation between two vectors`, matching.from);
+  const clause = middle.find((n) => n.name === "MatchingModifierClause");
+  const matching = matchingOf(c, clause);
   const isBool = middle.some((n) => n.name === "BoolModifier");
+  const isSet = SET_OPERATORS.has(opNode.name);
   const arith = ARITHMETIC[opNode.name];
   const compare = COMPARISONS[opNode.name];
-  if (arith === undefined && compare === undefined) throw unsupported(c, opNode);
-  if (arith !== undefined && isBool) throw new PromqlError("bool is only for a comparison", opNode.from);
+  if (arith === undefined && compare === undefined && !isSet) throw unsupported(c, opNode);
+  if (compare === undefined && isBool) throw new PromqlError("bool is only for a comparison", opNode.from);
   const left = exprOf(c, leftNode);
   const right = exprOf(c, rightNode);
+  if (left.kind === "vector" && right.kind === "vector") {
+    if (!isSet) return vectorPairsOf(c, opNode, left.from, right.from, matching, isBool);
+    if (matching.many !== null) throw new PromqlError(`"${sourceText(c, opNode)}" takes no group_left and no group_right`, clause!.from);
+    return setOperationOf(c, opNode.name, left.from, right.from, matching);
+  }
+  if (isSet) throw new PromqlError(`"${sourceText(c, opNode)}" needs a vector on each side`, opNode.from);
+  if (clause !== undefined) throw new PromqlError(`"${sourceText(c, clause).split(/[\s(]/)[0]}" needs a vector on each side`, clause.from);
   if (left.kind === "scalar" && right.kind === "scalar") {
     if (arith !== undefined) return { kind: "scalar", value: arithmetic(arith, left.value, right.value) };
     if (!isBool) throw new PromqlError("a comparison of two numbers needs bool", opNode.from);
     return { kind: "scalar", value: compareNumbers(compare!, left.value, right.value) ? 1 : 0 };
   }
-  if (left.kind === "vector" && right.kind === "vector") throw new PromqlError(`the sink does not support "${sourceText(c, opNode)}" between two vectors`, opNode.from);
   const vector = left.kind === "vector" ? left.from : right.kind === "vector" ? right.from : "";
   const scalar = left.kind === "scalar" ? left.value : right.kind === "scalar" ? right.value : 0;
   const operands = left.kind === "vector" ? ["value", "?"] : ["?", "value"];
@@ -533,6 +655,12 @@ const binaryOf = (c: Compile, node: Node): Expr => {
   // Without bool, a comparison keeps the points that it holds for, with their values and labels.
   if (!isBool) return { kind: "vector", from: add(c, `SELECT t, labels, value FROM ${vector} WHERE ${condition}`, [scalar]) };
   return { kind: "vector", from: add(c, `SELECT t, json_remove(labels, '$.__name__') AS labels, CASE WHEN ${condition} THEN 1.0 ELSE 0.0 END AS value FROM ${vector}`, [scalar]) };
+};
+
+/** This function gives the last operand of an operation, for example `c` of `a + b * c`. */
+const lastOperandOf = (node: Node): Node => {
+  const last = childrenOf(node).at(-1);
+  return last !== undefined && (node.name === "BinaryExpr" || node.name === "UnaryExpr") ? lastOperandOf(last) : node;
 };
 
 /** This function compiles an expression to a scalar or to a table expression of a vector. */
@@ -554,10 +682,19 @@ const exprOf = (c: Compile, node: Node): Expr => {
       return { kind: "vector", from: add(c, `SELECT t, json_remove(labels, '$.__name__') AS labels, -value AS value FROM ${value.from}`) };
     }
     case "VectorSelector":
-      return { kind: "vector", from: instantOf(c, { matchers: matchersOf(c, node), offsetMs: 0, rangeMs: null }) };
+      return { kind: "vector", from: instantOf(c, { matchers: matchersOf(c, node), offsetMs: c.offsets.get(node.from) ?? 0, rangeMs: null }) };
     case "OffsetExpr": {
       const [inner, , duration] = childrenOf(node);
       if (inner?.name === "MatrixSelector") throw new PromqlError("a range selector must be the argument of rate, irate or increase", inner.from);
+      if (inner !== undefined && duration !== undefined && (inner.name === "BinaryExpr" || inner.name === "UnaryExpr")) {
+        // In PromQL, an offset is for the selector before it. The grammar gives the full operation, so the last operand takes it.
+        const last = lastOperandOf(inner);
+        if (last.name !== "VectorSelector") throw unsupported(c, last);
+        const parent = node.parent;
+        if (parent?.name === "BinaryExpr" && parent.firstChild?.from === node.from) throw new PromqlError("put the selector and its offset in parentheses", last.from);
+        c.offsets.set(last.from, durationOf(c, duration, true));
+        return exprOf(c, inner);
+      }
       if (inner?.name !== "VectorSelector" || duration === undefined) throw unsupported(c, node);
       return { kind: "vector", from: instantOf(c, { matchers: matchersOf(c, inner), offsetMs: durationOf(c, duration, true), rangeMs: null }) };
     }
@@ -596,7 +733,7 @@ export const compilePromql = (query: string): PromqlPlan => {
     },
   });
   if (bad !== undefined) throw new PromqlError("the query is not valid PromQL", bad);
-  const c: Compile = { text: query, ctes: [] };
+  const c: Compile = { text: query, ctes: [], offsets: new Map() };
   const top = childrenOf(tree.topNode);
   if (top.length !== 1) throw new PromqlError("the query is not valid PromQL", top[1]?.from ?? 0);
   const expr = exprOf(c, top[0]!);
@@ -663,6 +800,14 @@ const labelsText = (name: unknown, service: unknown, attributes: unknown, le: un
   return JSON.stringify(Object.fromEntries(names.map((n) => [n, labels[n]])));
 };
 
+/** The labels of a series, with the labels of a list from the other series. An empty label of the other series is no label. */
+const includeLabels = (labels: unknown, other: unknown, include: unknown): string => {
+  const names = new Set(JSON.parse(String(include)) as string[]);
+  const own = Object.entries(JSON.parse(String(labels)) as Record<string, string>).filter(([name]) => !names.has(name));
+  const from = Object.entries(JSON.parse(String(other)) as Record<string, string>).filter(([name]) => names.has(name));
+  return JSON.stringify(Object.fromEntries([...own, ...from].sort(([x], [y]) => (x < y ? -1 : 1))));
+};
+
 const withFunctions = new WeakSet<DatabaseSync>();
 
 /** This function adds the functions of PromQL to a connection, once. They run in SQL, thus the one SQL query keeps the aggregations. */
@@ -676,6 +821,10 @@ const addFunctions = (db: DatabaseSync): void => {
   });
   db.function("promql_labels", options, labelsText);
   db.function("promql_arith", options, (op, a, b) => (typeof op === "string" && typeof a === "number" && typeof b === "number" ? arithmetic(op, a, b) : null));
+  db.function("promql_include", options, includeLabels);
+  db.function("promql_many", options, (key, problem, position) => {
+    throw new PromqlError(`${String(problem)} ${String(key).slice(0, 200)}`, Number(position));
+  });
   withFunctions.add(db);
 };
 
@@ -783,7 +932,7 @@ const EXEMPLAR_BRANCHES: readonly { readonly suffix: string; readonly name: stri
  */
 const selectorsOf = (query: string): Matcher[][] => {
   compilePromql(query);
-  const c: Compile = { text: query, ctes: [] };
+  const c: Compile = { text: query, ctes: [], offsets: new Map() };
   const found: Matcher[][] = [];
   parser.parse(query).iterate({
     enter: (ref) => {
