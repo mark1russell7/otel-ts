@@ -1,5 +1,15 @@
 # @mark1russell7/otel-sink-ui
 
+## 0.2.3
+
+### Patch Changes
+
+- c615655: A span has the button "Flame graph". It opens the profiles view with the CPU samples of that span. The button "All samples" goes back to the samples of the time range. The new option `flameSpan` of `mount` and the key `flameSpan` of a link do the same, and `spanFlameLink` gives the link of a span.
+- c615655: The templates of the links are filled by `fillTemplate` of `@mark1russell7/text`, and the rates of the service graph are written by `formatOnScale` of `@mark1russell7/quantity`. A rate under one call per second shows as a rate per minute: `3/min` in place of `0.05/s`. A rate of 1000 or more has a comma.
+- c615655: The gate of `SINK_COVERAGE` takes `limits`. A limit reads the traces with child spans, the traces across services or the spans with a missing parent. It also reads the records that a sender lost and the lag of its exports. The check of the coverage reads each limit, and gives a WARN log record for each one that does not hold. The metric `otel_sink.limit.breaks` counts them, and the answer of `GET /api/coverage/floors` has `limits` and `limitBreaks`. The saved view "Coverage" shows each limit with its value and its state.
+- Updated dependencies [c615655]
+  - @mark1russell7/otel-ts@0.21.2
+
 ## 0.2.2
 
 ### Patch Changes
