@@ -1,0 +1,212 @@
+[
+  {
+    "metric": {
+      "name": "netdiag.delay",
+      "instrument": "gauge",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "netdiag.probe.id",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "netdiag.probe.id",
+              "value": "x"
+            },
+            {
+              "name": "netdiag.role",
+              "value": "target"
+            },
+            {
+              "name": "network.type",
+              "value": "ipv4"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "netdiag.jitter",
+      "instrument": "gauge",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "netdiag.probe.id",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "netdiag.probe.id",
+              "value": "x"
+            },
+            {
+              "name": "netdiag.role",
+              "value": "target"
+            },
+            {
+              "name": "network.type",
+              "value": "ipv4"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "netdiag.delay.variation",
+      "instrument": "gauge",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "netdiag.probe.id",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "netdiag.probe.id",
+              "value": "x"
+            },
+            {
+              "name": "netdiag.role",
+              "value": "target"
+            },
+            {
+              "name": "network.type",
+              "value": "ipv4"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "netdiag.loss",
+      "instrument": "gauge",
+      "unit": "1",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "netdiag.probe.id",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "netdiag.probe.id",
+              "value": "x"
+            },
+            {
+              "name": "netdiag.role",
+              "value": "target"
+            },
+            {
+              "name": "network.type",
+              "value": "ipv4"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "netdiag.rto",
+      "instrument": "gauge",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "netdiag.probe.id",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "netdiag.probe.id",
+              "value": "x"
+            },
+            {
+              "name": "netdiag.role",
+              "value": "target"
+            },
+            {
+              "name": "network.type",
+              "value": "ipv4"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "netdiag.bandwidth",
+      "instrument": "gauge",
+      "unit": "bit/s",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "netdiag.probe.id",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "netdiag.probe.id",
+              "value": "x"
+            },
+            {
+              "name": "netdiag.role",
+              "value": "target"
+            },
+            {
+              "name": "network.type",
+              "value": "ipv4"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  }
+]

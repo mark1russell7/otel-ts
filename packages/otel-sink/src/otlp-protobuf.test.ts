@@ -4,6 +4,7 @@
  */
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
 import { gzipSync } from "node:zlib";
 import { localDev } from "@mark1russell7/service";
 import protobuf from "protobufjs";
@@ -86,6 +87,8 @@ const sdkMetrics = async (): Promise<ResourceMetrics> => {
   meter.createGauge("no limit").record(Number.NEGATIVE_INFINITY);
   const duration = meter.createHistogram("duration", { advice: { explicitBucketBoundaries: [0.1, 1] } });
   for (const value of [0, 0.5, 2]) duration.record(value);
+  // The start of a counter is its first record in whole milliseconds, and it must be before the time of the point.
+  await delay(5);
   const { resourceMetrics, errors } = await reader.collect();
   expect(errors).toEqual([]);
   return resourceMetrics;
@@ -194,6 +197,11 @@ describe("the bodies of the real exporters", () => {
       ["no limit", null, null],
       ["duration", 2.5, '{"count":3,"explicitBounds":[0.1,1],"bucketCounts":[1,1,1]}'],
     ]);
+    // The SDK gives the time of the first record of a counter and of a histogram. The other metrics can go down.
+    const started = fromProtobuf.filter((row) => row.startNs !== undefined);
+    expect(started.map((row) => row.metric)).toEqual(expect.arrayContaining(["requests", "duration"]));
+    expect(started.map((row) => row.metric)).not.toEqual(expect.arrayContaining(["queue"]));
+    for (const row of started) expect(row.startNs).toBeLessThan(row.timeNs);
   });
 });
 

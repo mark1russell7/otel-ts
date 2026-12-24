@@ -123,9 +123,9 @@ describe("the service graph view", () => {
     expect(document.querySelector('[data-testid="graph-summary"]')?.textContent).toBe("3 services, 2 edges");
     expect([...document.querySelectorAll("[data-node]")].map((node) => node.getAttribute("data-node"))).toEqual(["web", "api", "db"]);
     expect([...document.querySelectorAll("[data-edge]")].map((edge) => edge.getAttribute("data-edge"))).toEqual(["api>db", "web>api"]);
-    // 36 calls in 1 hour is 0.01 calls each second. The durations of api to db are 10 to 45 ms: the linear p95 is 43.25 ms.
-    expect(cells("web>api")).toEqual(["web → api", "0.01/s", "0%", "40 ms", "40 ms"]);
-    expect(cells("api>db")).toEqual(["api → db", "0.01/s", "8.3%", "27.5 ms", "43.3 ms"]);
+    // 36 calls in 1 hour is 0.6 calls each minute. The durations of api to db are 10 to 45 ms: the linear p95 is 43.25 ms.
+    expect(cells("web>api")).toEqual(["web → api", "0.6/min", "0%", "40 ms", "40 ms"]);
+    expect(cells("api>db")).toEqual(["api → db", "0.6/min", "8.3%", "27.5 ms", "43.3 ms"]);
     // The arrow with errors is red, and the box of db, with errors, has a thick border.
     const red = document.querySelector('[data-edge="api>db"] path')?.getAttribute("stroke");
     expect(red).not.toBe(document.querySelector('[data-edge="web>api"] path')?.getAttribute("stroke"));

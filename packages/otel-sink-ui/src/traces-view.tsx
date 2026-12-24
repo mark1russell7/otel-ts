@@ -42,7 +42,7 @@ import { CoverageView } from "./coverage-view.tsx";
 import { DownloadButtons } from "./download-buttons.tsx";
 import { spanTable, traceTable } from "./download.ts";
 import { ServiceGraphPanel } from "./service-graph-view.tsx";
-import { spanLogsLink, spanSignalLink, traceLogsLink } from "./correlations.ts";
+import { spanFlameLink, spanLogsLink, spanSignalLink, traceLogsLink } from "./correlations.ts";
 import type { ViewLink } from "./link.ts";
 import { VirtualList } from "./virtual-list.tsx";
 import { ShapeView } from "./shape-view.tsx";
@@ -816,6 +816,9 @@ const SpanDetails = ({ span, offsetMs, theme, narrow, logs, here, stored, onFoll
           </Button>
           <Button size="sm" variant="secondary" icon="fire" onClick={() => onOpen(spanSignalLink(span, "profiles"))} title={`The profiles of ${span.service} at the time of this span`}>
             Profiles
+          </Button>
+          <Button size="sm" variant="secondary" icon="layer-group" onClick={() => onOpen(spanFlameLink(span))} title="The flame graph of the samples that ran in this span">
+            Flame graph
           </Button>
         </RelatedButtons>
       )}

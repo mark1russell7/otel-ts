@@ -80,6 +80,11 @@ describe("the CSV text", () => {
     ]);
   });
 
+  it.each(["=", "+", "-", "@", "\t", "\r", "\n"])("guards a cell and a column name that start with %j", (start) => {
+    const [names, cells] = rowsOf({ columns: [`${start}1+1`], rows: [[`${start}1+1`]] });
+    expect([names?.[0]?.slice(0, 1), cells?.[0]?.slice(0, 1)]).toEqual(["'", "'"]);
+  });
+
   it("writes an object as its JSON text, and no value as an empty field", () => {
     expect(rowsOf({ columns: ["a", "b", "c"], rows: [[{ k: "v" }, undefined, false]] })[1]).toEqual(['{"k":"v"}', "", "false"]);
   });

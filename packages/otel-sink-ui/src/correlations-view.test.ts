@@ -133,6 +133,16 @@ describe("the links between the signals", { timeout: 20_000 }, () => {
     expect(lastCall("flame")).toMatchObject({ service: "api", since: START - CORRELATION_WINDOW_MS, until: START + 400 + CORRELATION_WINDOW_MS });
   });
 
+  it("opens the flame graph of the samples of a span, and the Profiles button then has the samples of each span", async () => {
+    const root = await mounted({ tab: "traces", trace: TRACE });
+    await press((await openSpan(root, ROOT)).querySelector('[data-testid="related"]')!, "Flame graph");
+    expect([pageOf(root).dataset["tab"], pageOf(root).dataset["service"]]).toEqual(["profiles", "api"]);
+    expect(lastCall("flame")).toMatchObject({ span: ROOT, service: "api", since: START - CORRELATION_WINDOW_MS, until: START + 400 + CORRELATION_WINDOW_MS });
+    await press(root.querySelector('[role="tablist"], nav') ?? root, "Traces");
+    await press((await openSpan(root, ROOT)).querySelector('[data-testid="related"]')!, "Profiles");
+    expect(lastCall("flame")).not.toHaveProperty("span");
+  });
+
   it("opens the trace that a derived field finds in the body of a log record with no trace id", async () => {
     const root = await mounted({ tab: "logs" });
     const line = root.querySelector('ol[aria-label="Log records"] > li')!;

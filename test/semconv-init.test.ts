@@ -101,19 +101,19 @@ const RESOURCE = { ...NAVIGATION, entryType: "resource", name: "http://localhost
 const PINNED_EVENTS = new Set(["", "browser.web_vital", "lag.page_view.start", "lag.long_animation_frame", "lag.lifecycle.transition"]);
 const PINNED_SPANS = new Set(["documentFetch", "resourceFetch", "documentLoad", "work", "click", "longtask", "GET", "lag.long_animation_frame", "lag.page_view", "lag.page.hidden"]);
 const PINNED_METRICS = [
-  "lag_lifecycle_transitions",
-  "lag_web_vital_inp_histogram",
-  "lag_web_vital_cls_histogram",
-  "lag_web_vital_lcp_histogram",
-  "lag_web_vital_fcp_histogram",
-  "lag_web_vital_ttfb_histogram",
-  "lag_loaf_blocking_histogram",
-  "lag_loaf_duration_histogram",
-  "lag_event_duration_histogram",
-  "lag_event_input_delay_histogram",
-  "lag_event_processing_histogram",
-  "lag_event_presentation_delay_histogram",
-  "lag_layout_shift_histogram",
+  "lag.lifecycle.transitions",
+  "lag.web_vital.inp",
+  "lag.web_vital.cls",
+  "lag.web_vital.lcp",
+  "lag.web_vital.fcp",
+  "lag.web_vital.ttfb",
+  "lag.loaf.blocking",
+  "lag.loaf.duration",
+  "lag.event.duration",
+  "lag.event.input_delay",
+  "lag.event.processing",
+  "lag.event.presentation_delay",
+  "lag.layout_shift.score",
 ];
 
 const pinned = (sample: WeaverSample): boolean => {

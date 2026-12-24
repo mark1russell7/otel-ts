@@ -966,6 +966,19 @@
   },
   {
     "metric": {
+      "name": "otel_sink.limit.breaks",
+      "instrument": "gauge",
+      "unit": "{limit}",
+      "data_points": [
+        {
+          "attributes": [],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
       "name": "otel_sink.receive.lag",
       "instrument": "gauge",
       "unit": "s",

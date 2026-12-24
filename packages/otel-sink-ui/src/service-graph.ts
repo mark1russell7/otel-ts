@@ -3,7 +3,7 @@
  * calls between them. The model decodes the answer. The file `service-graph-layout.ts` gives the drawing.
  */
 import { arrayOf, booleanOf, numberOf, textOf } from "@mark1russell7/optional/read";
-import { format, quantity } from "@mark1russell7/quantity";
+import { format, formatOnScale, quantity, type Scale } from "@mark1russell7/quantity";
 import type { SinkParams, TimeRange } from "./model.ts";
 
 /** One service of the graph */
@@ -97,13 +97,21 @@ export const readServiceGraph = (answer: unknown): ServiceGraphView => {
   return { nodes: [...nodes, ...missing.map((service) => ({ service, spans: 0, errors: 0 }))], edges, truncated: booleanOf(answer, "truncated") ?? false };
 };
 
-/** This function gives the text of a rate, for example `0.05/s` or `12/s`. */
-export const rateText = (ratePerS: number): string => {
-  if (!Number.isFinite(ratePerS) || ratePerS <= 0) return "0/s";
-  if (ratePerS < 0.01) return `${Number((ratePerS * 60).toPrecision(2))}/min`;
-  if (ratePerS < 10) return `${Number(ratePerS.toPrecision(2))}/s`;
-  return `${Math.round(ratePerS)}/s`;
+/** The scale of a rate: a rate per minute under one per second, else a rate per second, with 2 digits */
+const RATE_SCALE: Scale = {
+  steps: [
+    { unit: "/min", digits: 2, significant: 2 },
+    { unit: "/s", digits: 1, significant: 2 },
+  ],
 };
+
+/**
+ * This function gives the text of a rate, for example `3/min` or `12/s`. The text comes from `formatOnScale` of
+ * `@mark1russell7/quantity`, with no space before the unit, because the label of an edge has little room. A rate that
+ * is not a positive number gives `0/s`.
+ */
+export const rateText = (ratePerS: number): string =>
+  Number.isFinite(ratePerS) && ratePerS > 0 ? formatOnScale(quantity(ratePerS, "/s"), RATE_SCALE).replace(" /", "/") : "0/s";
 
 /** This function gives the text of an error share as a percent, for example `33.3%`. */
 export const errorShareText = (share: number): string => format(quantity(Math.max(0, share) * 100, "%"), { digits: 1 });

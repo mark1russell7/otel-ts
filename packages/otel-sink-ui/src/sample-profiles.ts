@@ -14,6 +14,16 @@ const node = (name: string, file: string, selfMs: number, children: readonly Fla
   return { name, file, self, total: children.reduce((sum, child) => sum + child.total, self), children: [...children].sort((a, b) => b.total - a.total) };
 };
 
+/** This function gives the first function of the graph with the name, or undefined when the graph has none. */
+const find = (node: FlameNode, name: string): FlameNode | undefined => {
+  if (node.name === name) return node;
+  for (const child of node.children) {
+    const found = find(child, name);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+};
+
 const ROOT = node("(all)", "", 0, [
   node("processTimers", "node:internal/timers", 2, [
     node("listOnTimeout", "node:internal/timers", 1, [
@@ -33,12 +43,16 @@ const ROOT = node("(all)", "", 0, [
   node("(idle)", "", 40),
 ]);
 
+/** The samples of one span of the sample service: the path to the function that handles a request, and what it starts */
+const SPAN_SAMPLES = node("(all)", "", 0, ROOT.children.filter((child) => find(child, "handleRequest") !== undefined));
+
 /** The allocations of the sample service: the functions of the program, with no idle time and no garbage collector */
 const ALLOCATIONS = node("(all)", "", 0, ROOT.children.filter((child) => !child.name.startsWith("(")));
 
 /** This function gives the sample graph of the type and the unit of a query, or undefined when the demo has no such profile. */
 const graphOf = (params: SinkParams): FlameNode | undefined => {
   const kind = `${params["type"] ?? "cpu"} ${params["unit"] ?? "nanoseconds"}`;
+  if (params["span"] !== undefined) return kind === "cpu nanoseconds" ? SPAN_SAMPLES : undefined;
   return kind === "cpu nanoseconds" ? ROOT : kind === "alloc_space bytes" ? ALLOCATIONS : undefined;
 };
 
@@ -48,7 +62,7 @@ export const sampleFlame = (params: SinkParams): unknown => {
   return {
     sampleType: params["type"] ?? "cpu",
     sampleUnit: params["unit"] ?? "nanoseconds",
-    profiles: graph === undefined ? 0 : 6,
+    profiles: graph === undefined ? 0 : params["span"] === undefined ? 6 : 1,
     root: graph ?? node("(all)", "", 0),
   };
 };
@@ -56,17 +70,20 @@ export const sampleFlame = (params: SinkParams): unknown => {
 /** The length of a sample profile, in milliseconds: the length of a capture of the profile collector of otel-ts */
 const PROFILE_MS = 10_000;
 
-/** This function tells if the graph has a function with the name. */
-const has = (node: FlameNode, name: string): boolean => node.name === name || node.children.some((child) => has(child, name));
-
 /**
  * This function gives the answer of the route `flame/spans` in the demo: the spans of the range and the service that
- * overlap one of the 6 newest sample profiles, one in each minute.
+ * overlap one of the 6 newest sample profiles, one in each minute. With the parameter `span`, the list has only that
+ * span, with the exact time of the function in it.
  */
 export const sampleFlameSpans = (params: SinkParams, spans: readonly SpanRow[]): unknown => {
   const until = Number(params["until"]);
   const graph = graphOf(params);
-  const found = graph !== undefined && has(graph, String(params["name"]));
+  const target = graph === undefined ? undefined : find(graph, String(params["name"]));
+  const found = target !== undefined;
+  if (params["span"] !== undefined) {
+    const exact = found ? spans.filter((span) => span.spanId === params["span"]).map((span) => ({ ...span, overlapMs: span.durationMs, total: target.total })) : [];
+    return { name: params["name"], file: params["file"] ?? null, profiles: exact.length, read: exact.length, precision: "exact", linked: exact.length, windowMs: found ? PROFILE_MS : 0, spans: exact };
+  }
   const starts = found ? Array.from({ length: 6 }, (_, i) => until - (i + 1) * 60_000) : [];
   const rows = spans
     .filter((span) => params["service"] === undefined || span.service === params["service"])

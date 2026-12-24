@@ -1,7 +1,8 @@
 /**
  * The units of the series of a metric. A metric of OpenTelemetry has its unit in the form of UCUM, for example `s`,
  * `By` or `{request}`. The chart and the list of the series write each value with the unit formats of Grafana, so the
- * axis and the list agree. This module has no React and no browser API, so the tests run it in Node.js.
+ * axis and the list agree. This is the reason that the map of the units is here and not in `@mark1russell7/quantity`:
+ * the axis of a chart takes only an id of a Grafana format. This module has no React and no browser API, so the tests run it in Node.js.
  */
 import { formattedValueToString, getValueFormat } from "@grafana/data";
 import { valueText } from "./model.ts";

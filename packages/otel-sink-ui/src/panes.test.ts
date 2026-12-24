@@ -29,6 +29,13 @@ describe("the panes of the page", () => {
     expect(changePane(changed, 7, { tab: "logs" })).toBe(changed);
   });
 
+  it("keeps the span of the flame graph in the link, and has none at the start", () => {
+    const [plain] = firstPanes({ tab: "profiles" }, undefined);
+    expect(paneLink(plain).flameSpan).toBeUndefined();
+    const [left] = firstPanes({ flameSpan: "00f067aa0ba902b7" }, undefined);
+    expect([left.tab, paneLink(left).flameSpan]).toEqual(["profiles", "00f067aa0ba902b7"]);
+  });
+
   it("starts with the CPU profiles, and writes only another kind of profile", () => {
     const [cpu] = firstPanes({ tab: "profiles" }, undefined);
     expect([cpu.profile, paneLink(cpu).profile]).toEqual(["cpu", undefined]);

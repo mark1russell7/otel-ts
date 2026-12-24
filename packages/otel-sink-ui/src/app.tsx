@@ -88,6 +88,8 @@ export interface AppProps {
   readonly traceql?: string | undefined;
   /** The kind of profile that the profiles view opens first: `cpu`, `alloc` or `inuse`. When it is given and no other option selects a tab, the page opens the profiles. The default is the CPU. */
   readonly profile?: ProfileKindId | undefined;
+  /** The span whose samples the flame graph of the profiles view has first: 16 hexadecimal digits. When it is given and no other option selects a tab, the page opens the profiles. The default is all the samples of the time range. */
+  readonly flameSpan?: string | undefined;
   /** The first service filter. The default is all services. */
   readonly service?: string | undefined;
   /** The id of the first time range preset, for example `6h`. Or the id of a calendar range: `today`, `yesterday`, `day-before`, `week` or `last-week`. The default is `1h`. */
@@ -557,7 +559,7 @@ const paneOfView = (pane: PaneState, view: ViewLink): Partial<Omit<PaneState, "i
     service: view.service ?? "",
     ...(tab === "logs" ? { logql: view.logql } : {}),
     ...(tab === "metrics" ? { promql: view.promql } : {}),
-    ...(tab === "profiles" ? { profile: view.profile ?? "cpu" } : {}),
+    ...(tab === "profiles" ? { profile: view.profile ?? "cpu", flameSpan: view.flameSpan } : {}),
     ...(tab === "traces" ? { traceql: view.traceql, saved: firstSaved({ saved: view.saved, traceql: view.traceql }), trace: view.trace, span: view.trace === undefined ? undefined : view.span } : {}),
   };
 };
@@ -620,6 +622,11 @@ const Pane = ({ pane, query, range, theme, reload, now, fixed, setPanes, links, 
     },
     [change],
   );
+  // The flame graph then has the samples of the time range, and no longer the samples of one span.
+  const onAllSamples = useCallback(() => {
+    userAction("show all samples");
+    change({ flameSpan: undefined });
+  }, [change]);
   const onSaved = useCallback((saved: SavedView) => change({ saved }), [change]);
   // A link of a log record or of a span changes the open trace and the span whose details open first.
   const showTrace = useCallback(
@@ -712,7 +719,7 @@ const Pane = ({ pane, query, range, theme, reload, now, fixed, setPanes, links, 
         />
       ) : null}
       {tab === "metrics" ? <MetricsView key={jump} query={query} range={range} service={service} theme={theme} reload={reload} first={pane.promql} onRun={onPromql} onOpen={paneLinks.open} onTrace={openExemplar} /> : null}
-      {tab === "profiles" ? <ProfilesView query={query} range={range} service={service} theme={theme} reload={reload} kind={pane.profile} onKind={onProfile} onTrace={openProfileSpan} /> : null}
+      {tab === "profiles" ? <ProfilesView query={query} range={range} service={service} theme={theme} reload={reload} kind={pane.profile} onKind={onProfile} span={pane.flameSpan} onAllSamples={onAllSamples} onTrace={openProfileSpan} /> : null}
       {tab === "alerts" ? <AlertsView query={query} range={range} theme={theme} reload={reload} now={now} /> : null}
     </ChartEventsContext.Provider>
     </LinksContext.Provider>

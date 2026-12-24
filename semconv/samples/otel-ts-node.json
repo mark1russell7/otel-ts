@@ -85,6 +85,43 @@
   },
   {
     "metric": {
+      "name": "lag.event_loop.block.duration",
+      "instrument": "histogram",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "service.version",
+              "value": "x"
+            }
+          ],
+          "count": 1,
+          "sum": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "lag.event_loop.blocks",
+      "instrument": "counter",
+      "unit": "{block}",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "service.version",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
       "name": "nodejs.eventloop.delay.max",
       "instrument": "gauge",
       "unit": "s",

@@ -11,7 +11,7 @@
  * default rules. `SINK_SLO` is the path of a JSON file with a list of SLOs, for `GET /api/slo`. Without it, the sink has no SLO.
  * `SINK_ALERTS` is the path of a JSON file with the alert rules, the contact points, the policy tree and the silences
  * (`AlertingConfig`). Without it, the sink has no alert rule and no alerting worker. `SINK_COVERAGE` is the path of a JSON
- * file with the floors of the coverage of the context keys (`CoverageGateConfig`) and the budgets of the series. Without it, the sink checks no floor.
+ * file with the floors of the coverage of the context keys (`CoverageGateConfig`), the budgets of the series and the limits of the telemetry. Without it, the sink checks no floor.
  * `SINK_NOTES` is the path of a JSON file with the writers of the notes (`NoteWritersConfig`): each id with the SHA-256 of its token.
  * Without it, the sink refuses each write of a note. `SINK_SILENCES` is the path of a JSON file of the same format with the writers of the
  * silences (`SilenceWritersConfig`). Without it, the sink refuses each write of a silence. `SINK_ALERT_DELIVERY` names a module whose

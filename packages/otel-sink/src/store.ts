@@ -35,9 +35,10 @@ import { sqliteTrace } from "@mark1russell7/sqlite/otel";
 import { context } from "@opentelemetry/api";
 import { suppressTracing } from "@opentelemetry/core";
 import { resolve } from "node:path";
-import { setImmediate as turn, setTimeout as sleep } from "node:timers/promises";
+import { setImmediate as turn } from "node:timers/promises";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { startLogStarter, type LogStarter } from "./log-start.ts";
+import { lookUntil } from "./look-until.ts";
 import type { LogRow, PointRow, ResourceRow, RowContext, ScopeRow, SpanLinkRow, SpanRow } from "./otlp.ts";
 import type { ProfileRow, SampleRow, StackRow } from "./profile-otlp.ts";
 import { DEFAULT_RETENTION, eventRuleOf, metricRuleOf, profileRuleOf, retentionProblems, SIGNALS, type EventRule, type MetricRule, type RetentionRules, type Signal } from "./retention.ts";
@@ -46,7 +47,7 @@ import { DEFAULT_RETENTION, eventRuleOf, metricRuleOf, profileRuleOf, retentionP
  * The size that the store counts for a row: the bytes of its text, 8 bytes for each number, and 32 bytes for the row.
  * A row counts 8 bytes for the id of its resource and 8 for the id of its scope, not the bytes of the resource. The
  * table `resources` keeps each resource once. A span also counts its status message, its events and its links.
- * A metric point also counts its unit and its exemplars.
+ * A metric point also counts its unit, its exemplars and its start time.
  */
 export const ROW_OVERHEAD = 32;
 
@@ -206,6 +207,8 @@ export const MIGRATIONS: readonly Migration[] = [
    CREATE TRIGGER points_rule AFTER UPDATE OF rule ON points BEGIN
      UPDATE sizes SET rows = rows - 1, bytes = bytes - OLD.bytes WHERE signal = coalesce('metric:' || OLD.rule, 'points');
      UPDATE sizes SET rows = rows + 1, bytes = bytes + NEW.bytes WHERE signal = coalesce('metric:' || NEW.rule, 'points'); END;`,
+  // The time from which a counter or a histogram counts. The rows from before this step have none (null).
+  "ALTER TABLE points ADD COLUMN start_ns INTEGER;",
 ];
 
 /** The key of the size of the events of a rule in the table `sizes`: `event:` and the pattern of the rule */
@@ -560,7 +563,7 @@ const logBytes = (row: LogRow): number =>
   textBytes(row.eventName) +
   contextBytes(row);
 const pointBytes = (row: PointRow): number =>
-  ROW_OVERHEAD + 8 * 2 + textBytes(row.service) + textBytes(row.metric) + textBytes(row.attributes) + textBytes(row.histogram) + textBytes(row.unit ?? null) + textBytes(row.exemplars ?? null) + contextBytes(row);
+  ROW_OVERHEAD + 8 * 2 + textBytes(row.service) + textBytes(row.metric) + textBytes(row.attributes) + textBytes(row.histogram) + textBytes(row.unit ?? null) + textBytes(row.exemplars ?? null) + (row.startNs === undefined ? 0 : 8) + contextBytes(row);
 /**
  * A sample counts its numbers, its times and the ids of its span, not the bytes of its stack. The table `stacks` keeps each stack once, and
  * a stack counts its own bytes (`stackBytes`) one time, in the size of the profiles.
@@ -622,7 +625,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
   const insertLog = db.prepare(`INSERT INTO logs (${LOG_FIELDS}, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const insertEvent = db.prepare(`INSERT INTO events (${LOG_FIELDS}, rule, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const insertPoint = db.prepare(
-    "INSERT INTO points (time_ns, service, metric, attributes, value, histogram, unit, exemplars, resource_id, scope_id, rule, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO points (time_ns, service, metric, attributes, value, histogram, unit, exemplars, start_ns, resource_id, scope_id, rule, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   );
   const setNewest = db.prepare(
     "INSERT INTO service_newest (service, time_ns) VALUES (?, ?) ON CONFLICT (service) DO UPDATE SET time_ns = max(time_ns, excluded.time_ns)",
@@ -920,10 +923,6 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     // A count of -1 comes from a checkpoint of the worker at the same time: the read gives no count.
     return counts.log < 0 || counts.checkpointed < 0 ? undefined : Math.max(0, counts.log - counts.checkpointed);
   };
-  // The hold waits on real timers, thus it measures its time on the real clock, not on the clock of the prunes.
-  const wait = async (ms: number, signal: AbortSignal | undefined): Promise<void> => {
-    await sleep(ms, undefined, { signal }).catch(() => undefined);
-  };
   let worker: CheckpointWorker | undefined;
   let checkpointsReady = Promise.resolve();
   let markClosed = (): void => undefined;
@@ -1056,7 +1055,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
             const [resourceId, scopeId] = ids(r);
             sawRecord(r.service, r.timeNs);
             const rule = metricRules.length === 0 ? undefined : metricRuleOf(metricRules, r.metric)?.pattern;
-            insertPoint.run(r.timeNs, r.service, r.metric, r.attributes, r.value, r.histogram, r.unit ?? null, r.exemplars ?? null, resourceId, scopeId, rule ?? null, pointBytes(r));
+            insertPoint.run(r.timeNs, r.service, r.metric, r.attributes, r.value, r.histogram, r.unit ?? null, r.exemplars ?? null, r.startNs ?? null, resourceId, scopeId, rule ?? null, pointBytes(r));
             if (rule !== undefined) touched.add(metricPartOf.get(rule));
           }
           // The ids of the stacks of one insert stay in `stackIds`, so each stack costs one lookup for each insert
@@ -1144,6 +1143,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     checkpointBehind: behind,
     async holdForCheckpoints({ maxMs = HOLD_MAX_MS, signal } = {}) {
       if (!(maxMs >= 0 && Number.isFinite(maxMs))) throw new RangeError(`maxMs must be a finite number of 0 or more: ${maxMs}`);
+      // The hold waits on real timers, thus it measures its time on the real clock, not on the clock of the prunes.
       const start = performance.now();
       const end = (cause: HoldEnd): Hold => {
         const ms = performance.now() - start;
@@ -1151,7 +1151,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         holds.ms += ms;
         return { ms, end: cause };
       };
-      for (;;) {
+      const look = async (): Promise<Hold | undefined> => {
         const current = worker;
         if (closed || current === undefined || checkpointing.place !== "worker") return end("none");
         if (signal?.aborted === true) return end("abort");
@@ -1168,11 +1168,10 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         if (outcome.kind === "fault") return end("fault");
         if (outcome.log - outcome.checkpointed <= HOLD_PAGES) return end("caught-up");
         // A reader of the store stopped the copy at its snapshot. The next round copies past it when the read ends. An
-        // abort ends the wait, and the next pass of the loop ends the hold.
-        const left = maxMs - (performance.now() - start);
-        if (left <= 0) return end("limit");
-        await wait(Math.min(HOLD_READ_MS, left), signal);
-      }
+        // abort ends the wait, and the next look ends the hold.
+        return performance.now() - start >= maxMs ? end("limit") : undefined;
+      };
+      return lookUntil(look, { name: "otel-sink.hold", everyMs: HOLD_READ_MS, signal });
     },
     async pruneStep(nowMs, limits, { maxHoldMs, signal } = {}) {
       const current = checkpointing.place === "worker" ? worker : undefined;

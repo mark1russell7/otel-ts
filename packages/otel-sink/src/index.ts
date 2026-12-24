@@ -6,6 +6,7 @@ import { context, SpanStatusCode, trace, type Context } from "@opentelemetry/api
 import { alertEngine, type AlertEngine, type AlertEngineOptions, type AlertingConfig, type AlertNotification, type DeliveryContext } from "./alerting.ts";
 import { attachApi, type NoteWriter, type SilenceWriter, type SinkIdentity } from "./api.ts";
 import { type CoverageCheck, coverageCheck } from "./coverage-check.ts";
+import { exportLag } from "./export-lag.ts";
 import { coverageGateProblems, type CoverageGateConfig } from "./coverage-floor.ts";
 import { DEFAULT_RETENTION, type RetentionRules } from "./retention.ts";
 import { type ShapeCheck, type ShapeCheckOptions, shapeCheck } from "./shape-check.ts";
@@ -91,6 +92,7 @@ export {
   type ShapeRetirementInput,
 } from "./shape-retire.ts";
 export * from "./shape-floor.ts";
+export * from "./signal-limits.ts";
 export * from "./store.ts";
 
 const s = (value: number) => ({ value, unit: "s" });
@@ -198,7 +200,7 @@ export interface Options {
   readonly onShapeCheck?: ((check: ShapeCheck) => void) | undefined;
   /** This function gets each failure of a check of the shape. The default does nothing: the next check tries again after its backoff. */
   readonly onShapeCheckError?: ((error: unknown, failures: number) => void) | undefined;
-  /** These floors of the coverage of the context keys and these budgets of the series give the worker of the check and the answer of `GET /api/coverage/floors`. The default is no floor and no worker. */
+  /** This gate has the floors of the context keys, the budgets of the series and the limits of the telemetry. It gives the worker of the check and the answer of `GET /api/coverage/floors`. The default is no floor and no worker. */
   readonly coverage?: CoverageGateConfig | undefined;
   /** This time is the sleep of the worker of the check of the coverage between two checks, in seconds. The default is 3600. */
   readonly coverageCheckEverySeconds?: number | undefined;
@@ -288,6 +290,9 @@ export const declare = (options: Options): ServiceBuilder => {
   // The floors of the coverage, on a loop. The newest check stays in memory for the API and for the metrics. A throw is a
   // failure, and the loop waits its backoff: the age of the newest check then grows.
   let lastCoverage: CoverageCheck | null = null;
+  // The lags of the exports since the last good check. Each good check starts a new tally, so one slow export breaks a
+  // limit one time, not until the next start of the sink.
+  let lags = exportLag();
   const coverageLoop =
     gate === undefined
       ? undefined
@@ -302,7 +307,8 @@ export const declare = (options: Options): ServiceBuilder => {
           },
           {
             iteration: () => {
-              lastCoverage = coverageCheck(store().db, now(), gate);
+              lastCoverage = coverageCheck(store().db, now(), gate, lags.readings());
+              lags = exportLag();
               options.onCoverageCheck?.(lastCoverage);
               return undefined;
             },
@@ -379,6 +385,7 @@ export const declare = (options: Options): ServiceBuilder => {
     slos: options.slos,
     alerts,
     coverage: gate === undefined ? undefined : () => ({ ...gate, last: lastCoverage }),
+    onRows: gate?.limits === undefined ? undefined : (rows, nowMs) => lags.note(rows, nowMs),
     identity: options.identity,
     noteWriter: options.noteWriter,
     silenceWriter: options.silenceWriter,

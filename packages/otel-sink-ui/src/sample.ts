@@ -376,7 +376,7 @@ export const sampleQuery = (nowMs: number): SinkQuery => {
 
 /**
  * This function gives the sample answer of the route `coverage/floors`: a check of 20 minutes before `nowMs` with one
- * broken floor, one service with no logs and one metric over its budget.
+ * broken floor, one service with no logs, one metric over its budget and one service that loses spans.
  */
 export const sampleCoverage = (nowMs: number): unknown => {
   const atMs = nowMs - 20 * 60_000;
@@ -392,16 +392,33 @@ export const sampleCoverage = (nowMs: number): unknown => {
     reading("payments", "logs", "trace_id", 0.9, 0, null, false),
     reading("payments", "metrics", "user.id", 0, 960, 0, true, "lower"),
   ];
+  const limit = (service: string | undefined, measure: string, unit: string, better: string, most: number, value: number | null, holds: boolean) => ({
+    limit: { ...(service === undefined ? {} : { service }), measure, limit: most },
+    unit,
+    better,
+    value,
+    holds,
+  });
+  const limits = [
+    limit(undefined, "cross_service.traces", "{trace}", "higher", 50, 312, true),
+    limit("checkout", "deep.share", "1", "higher", 0.8, 0.94, true),
+    limit("checkout", "orphans.share", "1", "lower", 0.02, 0.004, true),
+    limit("payments", "lost.spans", "{span}", "lower", 0, 27, false),
+    limit("payments", "lag.spans", "s", "lower", 60, 6.5, true),
+  ];
   const budgets = [{ series: 200 }, { metric: "http.server.request.duration", series: 1000 }];
   return {
     floors: readings.map((one) => one.floor),
     budgets,
+    limits: limits.map((one) => one.limit),
     last: {
       atMs,
       sinceMs: atMs - 60 * 60_000,
       readings,
       breaks: readings.filter((one) => !one.holds),
       overruns: [{ service: "gateway", metric: "queue.depth", series: 318, points: 1204, budget: budgets[0] }],
+      limits,
+      limitBreaks: limits.filter((one) => !one.holds),
     },
   };
 };

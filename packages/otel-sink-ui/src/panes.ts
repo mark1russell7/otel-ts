@@ -30,6 +30,8 @@ export interface PaneState {
   readonly span: string | undefined;
   /** The kind of profile of the profiles view */
   readonly profile: ProfileKindId;
+  /** The span whose samples the flame graph has, or undefined for the samples of the time range */
+  readonly flameSpan: string | undefined;
 }
 
 /** The left pane, and the right pane of a split view */
@@ -47,6 +49,7 @@ export const paneOf = (id: number, first: PaneLink): PaneState => ({
   trace: first.trace,
   span: first.span,
   profile: first.profile ?? "cpu",
+  flameSpan: first.flameSpan,
 });
 
 /** This function gives the first panes: one pane, or two panes when `split` gives the right pane. */
@@ -63,6 +66,7 @@ export const paneLink = (pane: PaneState): PaneLink => ({
   trace: pane.trace,
   span: pane.trace === undefined ? undefined : pane.span,
   profile: pane.profile === "cpu" ? undefined : pane.profile,
+  flameSpan: pane.flameSpan,
 });
 
 /** This function adds a right pane: a copy of the left pane. A split view does not change. */

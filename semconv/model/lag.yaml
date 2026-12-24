@@ -451,20 +451,20 @@ groups:
       - ref: lag.page_view.id
         requirement_level: recommended
 
-  - id: metric.lag_drift_histogram
+  - id: metric.lag.drift.delay
     type: metric
-    metric_name: lag_drift_histogram
+    metric_name: lag.drift.delay
     stability: development
     brief: "The lag of one window (approximately 100 ms) of chained timeouts: its duration minus the idle duration of its steps. Each block of the main thread in the window adds to the lag. The attribute `source` marks a value of one long step of throttled timers: that value can be false, because one timer that wakes off the grid gives the same steps as a block."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
     attributes:
       - ref: source
         requirement_level: recommended
 
-  - id: metric.lag_drift_unread_steps
+  - id: metric.lag.drift.unread_steps
     type: metric
-    metric_name: lag_drift_unread_steps
+    metric_name: lag.drift.unread_steps
     stability: development
     brief: "The number of throttled steps that were too long for the grid and gave no value, by the reason. During the throttling, no value does not tell that no block occurred: this count tells that a step was not read. A block that ends before the next step of the grid changes no step, so this count does not see it."
     instrument: counter
@@ -475,9 +475,9 @@ groups:
       - ref: page
         requirement_level: recommended
 
-  - id: metric.lag_drift_throttle_starts
+  - id: metric.lag.drift.throttle_starts
     type: metric
-    metric_name: lag_drift_throttle_starts
+    metric_name: lag.drift.throttle_starts
     stability: development
     brief: "The number of times that DriftLag found throttled timers on a visible page. The attribute page is unchanged when no change was seen for 30 s or more (the document, animations, scroll and media). In Safari on macOS, such a page can get the grid of 1 s. It is changed after a more recent change, and not-read with no change clock."
     instrument: counter
@@ -486,25 +486,25 @@ groups:
       - ref: page
         requirement_level: recommended
 
-  - id: metric.lag_drift_baseline_histogram
+  - id: metric.lag.drift.baseline
     type: metric
-    metric_name: lag_drift_baseline_histogram
+    metric_name: lag.drift.baseline
     stability: development
     brief: "The idle duration of one timer step: the mean of the recent steps that are not blocks. An increase needs a probe that shows an idle thread. It is the timer granularity of the browser and the operating system. DriftLag subtracts it."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
 
-  - id: metric.lag_macrotask_histogram
+  - id: metric.lag.macrotask.delay
     type: metric
-    metric_name: lag_macrotask_histogram
+    metric_name: lag.macrotask.delay
     stability: development
     brief: "The time that a zero-delay timeout waits in the task queue. The monitor measures one sample every 5 seconds."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
 
-  - id: metric.lag_samples_discarded
+  - id: metric.lag.samples.discarded
     type: metric
-    metric_name: lag_samples_discarded
+    metric_name: lag.samples.discarded
     stability: development
     brief: "The number of samples that a monitor did not record because the measurement window was not valid."
     instrument: counter
@@ -513,9 +513,9 @@ groups:
       - ref: reason
         requirement_level: recommended
 
-  - id: metric.lag_stalls
+  - id: metric.lag.stalls
     type: metric
-    metric_name: lag_stalls
+    metric_name: lag.stalls
     stability: development
     brief: "The number of stall episodes: very long samples (5000 ms or more) of all monitors whose windows overlap count as one episode. A hang has no evidence of a suspend. A suspend has evidence that the system stopped."
     instrument: counter
@@ -524,44 +524,44 @@ groups:
       - ref: kind
         requirement_level: recommended
 
-  - id: metric.lag_stall_duration_histogram
+  - id: metric.lag.stall.duration
     type: metric
-    metric_name: lag_stall_duration_histogram
+    metric_name: lag.stall.duration
     stability: development
     brief: "The duration of each stall episode: its longest sample."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
     attributes:
       - ref: kind
         requirement_level: recommended
 
-  - id: metric.lag_worker_main_block_histogram
+  - id: metric.lag.worker.main_block
     type: metric
-    metric_name: lag_worker_main_block_histogram
+    metric_name: lag.worker.main_block
     stability: development
     brief: "The time that a worker heartbeat waited for the main thread. This is main-thread blocking, measured from outside the main thread."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
 
-  - id: metric.lag_worker_self_lag_histogram
+  - id: metric.lag.worker.self_lag
     type: metric
-    metric_name: lag_worker_self_lag_histogram
+    metric_name: lag.worker.self_lag
     stability: development
     brief: "The lateness of the heartbeat timer of the worker. A high value shows that the worker itself did not operate."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
 
-  - id: metric.lag_worker_clock_offset_histogram
+  - id: metric.lag.worker.clock_offset
     type: metric
-    metric_name: lag_worker_clock_offset_histogram
+    metric_name: lag.worker.clock_offset
     stability: development
     brief: "The absolute offset between the worker clock and the main-thread clock, from the clock synchronization exchange."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
 
-  - id: metric.lag_main_thread_hangs
+  - id: metric.lag.main_thread.hangs
     type: metric
-    metric_name: lag_main_thread_hangs
+    metric_name: lag.main_thread.hangs
     stability: development
     brief: "The number of main-thread hangs that the worker detected. In a hang, the main thread does not acknowledge heartbeats. The outcome `abandoned` means that the page closed or crashed during the hang. The next page of the origin reports it from the hang journal. Another open page of the origin, or the page itself at its close, can also report it (PeerHangWatch)."
     instrument: counter
@@ -570,99 +570,99 @@ groups:
       - ref: outcome
         requirement_level: recommended
 
-  - id: metric.lag_main_thread_hang_duration_histogram
+  - id: metric.lag.main_thread.hang.duration
     type: metric
-    metric_name: lag_main_thread_hang_duration_histogram
+    metric_name: lag.main_thread.hang.duration
     stability: development
     brief: "The duration of each main-thread hang. For an abandoned hang, the duration until the worker saw the hang for the last time. Without a record of the worker, it is the duration from the last heartbeat of the page to its end."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
     attributes:
       - ref: outcome
         requirement_level: recommended
 
-  - id: metric.lag_loaf_blocking_histogram
+  - id: metric.lag.loaf.blocking
     type: metric
-    metric_name: lag_loaf_blocking_histogram
+    metric_name: lag.loaf.blocking
     stability: development
     brief: "The blocking duration of each long animation frame."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
 
-  - id: metric.lag_loaf_duration_histogram
+  - id: metric.lag.loaf.duration
     type: metric
-    metric_name: lag_loaf_duration_histogram
+    metric_name: lag.loaf.duration
     stability: development
     brief: "The total duration of each long animation frame."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
 
-  - id: metric.lag_event_duration_histogram
+  - id: metric.lag.event.duration
     type: metric
-    metric_name: lag_event_duration_histogram
+    metric_name: lag.event.duration
     stability: development
     brief: "The duration of each interaction event of 16 ms or more, from input to the next paint."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
     attributes:
       - ref: interaction
         requirement_level: recommended
 
-  - id: metric.lag_event_input_delay_histogram
+  - id: metric.lag.event.input_delay
     type: metric
-    metric_name: lag_event_input_delay_histogram
+    metric_name: lag.event.input_delay
     stability: development
     brief: "The time from the input to the start of the event handlers."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
     attributes:
       - ref: interaction
         requirement_level: recommended
 
-  - id: metric.lag_event_processing_histogram
+  - id: metric.lag.event.processing
     type: metric
-    metric_name: lag_event_processing_histogram
+    metric_name: lag.event.processing
     stability: development
     brief: "The time that the event handlers used to process the event."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
     attributes:
       - ref: interaction
         requirement_level: recommended
 
-  - id: metric.lag_event_presentation_delay_histogram
+  - id: metric.lag.event.presentation_delay
     type: metric
-    metric_name: lag_event_presentation_delay_histogram
+    metric_name: lag.event.presentation_delay
     stability: development
     brief: "The time from the end of the event handlers to the next paint."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
     attributes:
       - ref: interaction
         requirement_level: recommended
 
-  - id: metric.lag_layout_shift_histogram
+  - id: metric.lag.layout_shift.score
     type: metric
-    metric_name: lag_layout_shift_histogram
+    metric_name: lag.layout_shift.score
     stability: development
     brief: "The score of each layout shift that did not follow user input."
     instrument: histogram
     unit: "1"
 
-  - id: metric.lag_web_vital_inp_histogram
+  - id: metric.lag.web_vital.inp
     type: metric
-    metric_name: lag_web_vital_inp_histogram
+    metric_name: lag.web_vital.inp
     stability: development
     brief: "Interaction to Next Paint (INP) for each page view."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
     attributes:
       - ref: navigation_type
         requirement_level: recommended
 
-  - id: metric.lag_web_vital_cls_histogram
+  - id: metric.lag.web_vital.cls
     type: metric
-    metric_name: lag_web_vital_cls_histogram
+    metric_name: lag.web_vital.cls
     stability: development
     brief: "Cumulative Layout Shift (CLS) for each page view, in browsers that have layout-shift entries."
     instrument: histogram
@@ -671,50 +671,50 @@ groups:
       - ref: navigation_type
         requirement_level: recommended
 
-  - id: metric.lag_web_vital_lcp_histogram
+  - id: metric.lag.web_vital.lcp
     type: metric
-    metric_name: lag_web_vital_lcp_histogram
+    metric_name: lag.web_vital.lcp
     stability: development
     brief: "Largest Contentful Paint (LCP) for each page view."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
     attributes:
       - ref: navigation_type
         requirement_level: recommended
 
-  - id: metric.lag_web_vital_fcp_histogram
+  - id: metric.lag.web_vital.fcp
     type: metric
-    metric_name: lag_web_vital_fcp_histogram
+    metric_name: lag.web_vital.fcp
     stability: development
     brief: "First Contentful Paint (FCP) for each page view."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
     attributes:
       - ref: navigation_type
         requirement_level: recommended
 
-  - id: metric.lag_web_vital_ttfb_histogram
+  - id: metric.lag.web_vital.ttfb
     type: metric
-    metric_name: lag_web_vital_ttfb_histogram
+    metric_name: lag.web_vital.ttfb
     stability: development
     brief: "Time to First Byte (TTFB) for each page view. A restore from the back/forward cache and a soft navigation have no network response and get 0, as in web-vitals. A page without a navigation entry gets no value."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
     attributes:
       - ref: navigation_type
         requirement_level: recommended
 
-  - id: metric.lag_frame_delta_histogram
+  - id: metric.lag.frame.delta
     type: metric
-    metric_name: lag_frame_delta_histogram
+    metric_name: lag.frame.delta
     stability: development
     brief: "The time between two animation frame callbacks."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
 
-  - id: metric.lag_frames
+  - id: metric.lag.frames
     type: metric
-    metric_name: lag_frames
+    metric_name: lag.frames
     stability: development
     brief: "The number of delivered frames and the estimated number of dropped frames."
     instrument: counter
@@ -723,25 +723,25 @@ groups:
       - ref: outcome
         requirement_level: recommended
 
-  - id: metric.lag_idle_time_remaining_histogram
+  - id: metric.lag.idle.time_remaining
     type: metric
-    metric_name: lag_idle_time_remaining_histogram
+    metric_name: lag.idle.time_remaining
     stability: development
     brief: "The idle time that was available when an idle callback started."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
 
-  - id: metric.lag_idle_gap_histogram
+  - id: metric.lag.idle.gap
     type: metric
-    metric_name: lag_idle_gap_histogram
+    metric_name: lag.idle.gap
     stability: development
     brief: "The time between two idle callbacks."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
 
-  - id: metric.lag_idle_callbacks
+  - id: metric.lag.idle.callbacks
     type: metric
-    metric_name: lag_idle_callbacks
+    metric_name: lag.idle.callbacks
     stability: development
     brief: "The number of idle callbacks. A callback that timed out started because no idle period came before its timeout."
     instrument: counter
@@ -750,33 +750,33 @@ groups:
       - ref: timed_out
         requirement_level: recommended
 
-  - id: metric.lag_scheduling_microtask_histogram
+  - id: metric.lag.scheduling.microtask
     type: metric
-    metric_name: lag_scheduling_microtask_histogram
+    metric_name: lag.scheduling.microtask
     stability: development
     brief: "The latency of a queueMicrotask callback. This value stays near 0 and is a baseline."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
 
-  - id: metric.lag_scheduling_macrotask_histogram
+  - id: metric.lag.scheduling.macrotask
     type: metric
-    metric_name: lag_scheduling_macrotask_histogram
+    metric_name: lag.scheduling.macrotask
     stability: development
     brief: "The latency of a zero-delay timeout."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
 
-  - id: metric.lag_scheduling_message_channel_histogram
+  - id: metric.lag.scheduling.message_channel
     type: metric
-    metric_name: lag_scheduling_message_channel_histogram
+    metric_name: lag.scheduling.message_channel
     stability: development
     brief: "The latency of a MessageChannel message."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
 
-  - id: metric.lag_memory_used_bytes_histogram
+  - id: metric.lag.memory.used
     type: metric
-    metric_name: lag_memory_used_bytes_histogram
+    metric_name: lag.memory.used
     stability: development
     brief: "The used heap memory of each sample."
     instrument: histogram
@@ -785,17 +785,17 @@ groups:
       - ref: source
         requirement_level: recommended
 
-  - id: metric.lag_memory_usage_ratio_histogram
+  - id: metric.lag.memory.usage
     type: metric
-    metric_name: lag_memory_usage_ratio_histogram
+    metric_name: lag.memory.usage
     stability: development
     brief: "The used heap divided by the heap limit. Only the legacy source supplies the limit."
     instrument: histogram
     unit: "1"
 
-  - id: metric.lag_pressure_state_histogram
+  - id: metric.lag.pressure.state
     type: metric
-    metric_name: lag_pressure_state_histogram
+    metric_name: lag.pressure.state
     stability: development
     brief: "The compute pressure state of each record: 0 nominal, 1 fair, 2 serious, 3 critical."
     instrument: histogram
@@ -804,17 +804,17 @@ groups:
       - ref: source
         requirement_level: recommended
 
-  - id: metric.lag_gc_events
+  - id: metric.lag.gc.events
     type: metric
-    metric_name: lag_gc_events
+    metric_name: lag.gc.events
     stability: development
     brief: "The number of garbage collections that the detector saw."
     instrument: counter
     unit: "{gc}"
 
-  - id: metric.lag_lifecycle_transitions
+  - id: metric.lag.lifecycle.transitions
     type: metric
-    metric_name: lag_lifecycle_transitions
+    metric_name: lag.lifecycle.transitions
     stability: development
     brief: "The number of page lifecycle transitions. A restore from the back/forward cache always counts, with the trigger pageshow, also when the state does not change (Chromium makes the page visible before pageshow)."
     instrument: counter
@@ -827,9 +827,9 @@ groups:
       - ref: trigger
         requirement_level: recommended
 
-  - id: metric.lag_timer_calibrations
+  - id: metric.lag.timer.calibrations
     type: metric
-    metric_name: lag_timer_calibrations
+    metric_name: lag.timer.calibrations
     stability: development
     brief: "The number of timer calibration rounds. A throttled round shows that the browser slowed the timers."
     instrument: counter
@@ -838,25 +838,25 @@ groups:
       - ref: throttled
         requirement_level: recommended
 
-  - id: metric.lag_clock_resolution_histogram
+  - id: metric.lag.clock.resolution
     type: metric
-    metric_name: lag_clock_resolution_histogram
+    metric_name: lag.clock.resolution
     stability: development
     brief: "The resolution of performance.now(). The checker measures it one time for each page."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
 
-  - id: metric.lag_clock_skew_histogram
+  - id: metric.lag.clock.skew
     type: metric
-    metric_name: lag_clock_skew_histogram
+    metric_name: lag.clock.skew
     stability: development
     brief: "The absolute difference between Date.now() and the absolute monotonic clock (timeOrigin from the start plus performance.now())."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
 
-  - id: metric.lag_clock_jumps
+  - id: metric.lag.clock.jumps
     type: metric
-    metric_name: lag_clock_jumps
+    metric_name: lag.clock.jumps
     stability: development
     brief: "The number of discontinuities between the wall clock and the monotonic clock: a suspend (the monotonic clock stopped while the device slept) or a step of the system clock."
     instrument: counter
@@ -867,9 +867,9 @@ groups:
       - ref: kind
         requirement_level: recommended
 
-  - id: metric.lag_browser_reports
+  - id: metric.lag.browser_reports
     type: metric
-    metric_name: lag_browser_reports
+    metric_name: lag.browser_reports
     stability: development
     brief: "The number of reports from the Reporting API, for example interventions and deprecations."
     instrument: counter
@@ -878,21 +878,37 @@ groups:
       - ref: type
         requirement_level: recommended
 
-  - id: metric.lag_liveness_block_histogram
+  - id: metric.lag.liveness.block
     type: metric
-    metric_name: lag_liveness_block_histogram
+    metric_name: lag.liveness.block
     stability: development
     brief: "The duration of each main-thread block that a worker saw through shared memory."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
 
-  - id: metric.lag_long_callback_duration_histogram
+  - id: metric.lag.long_callback.duration
     type: metric
-    metric_name: lag_long_callback_duration_histogram
+    metric_name: lag.long_callback.duration
     stability: development
     brief: "The duration of each long callback that the callback hook of async-browser-context measured (50 ms or more by default): a timer, a promise reaction, an event listener, an observer, a stream method, a lock callback, an animation frame callback or the step of an async function after an await. A callback that a long callback starts synchronously is in both durations. Only with the add-on @mark1russell7/lag/async-context."
     instrument: histogram
-    unit: "ms"
+    unit: "s"
     attributes:
       - ref: source_kind
         requirement_level: recommended
+
+  - id: metric.lag.event_loop.blocks
+    type: metric
+    metric_name: lag.event_loop.blocks
+    stability: development
+    brief: "The number of blocks of the event loop of Node.js: the long tasks of a service. A block is a gap between two ticks of the timer of the watch that is longer than the limit (50 ms by default). Only with the entry @mark1russell7/lag/node."
+    instrument: counter
+    unit: "{block}"
+
+  - id: metric.lag.event_loop.block.duration
+    type: metric
+    metric_name: lag.event_loop.block.duration
+    stability: development
+    brief: "The duration of each block of the event loop of Node.js, in seconds: the gap between the two ticks of the timer around it. A block of d s gives a value from d to d plus the resolution (10 ms by default). Only with the entry @mark1russell7/lag/node."
+    instrument: histogram
+    unit: "s"

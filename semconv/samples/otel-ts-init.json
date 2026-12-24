@@ -313,9 +313,9 @@
   },
   {
     "metric": {
-      "name": "lag_event_duration_histogram",
+      "name": "lag.event.duration",
       "instrument": "histogram",
-      "unit": "ms",
+      "unit": "s",
       "data_points": [
         {
           "attributes": [
@@ -340,9 +340,9 @@
   },
   {
     "metric": {
-      "name": "lag_event_input_delay_histogram",
+      "name": "lag.event.input_delay",
       "instrument": "histogram",
-      "unit": "ms",
+      "unit": "s",
       "data_points": [
         {
           "attributes": [
@@ -367,9 +367,9 @@
   },
   {
     "metric": {
-      "name": "lag_event_presentation_delay_histogram",
+      "name": "lag.event.presentation_delay",
       "instrument": "histogram",
-      "unit": "ms",
+      "unit": "s",
       "data_points": [
         {
           "attributes": [
@@ -394,9 +394,9 @@
   },
   {
     "metric": {
-      "name": "lag_event_processing_histogram",
+      "name": "lag.event.processing",
       "instrument": "histogram",
-      "unit": "ms",
+      "unit": "s",
       "data_points": [
         {
           "attributes": [
@@ -421,7 +421,7 @@
   },
   {
     "metric": {
-      "name": "lag_layout_shift_histogram",
+      "name": "lag.layout_shift.score",
       "instrument": "histogram",
       "unit": "1",
       "data_points": [
@@ -444,7 +444,7 @@
   },
   {
     "metric": {
-      "name": "lag_lifecycle_transitions",
+      "name": "lag.lifecycle.transitions",
       "instrument": "counter",
       "unit": "{transition}",
       "data_points": [
@@ -478,9 +478,9 @@
   },
   {
     "metric": {
-      "name": "lag_loaf_blocking_histogram",
+      "name": "lag.loaf.blocking",
       "instrument": "histogram",
-      "unit": "ms",
+      "unit": "s",
       "data_points": [
         {
           "attributes": [
@@ -501,9 +501,9 @@
   },
   {
     "metric": {
-      "name": "lag_loaf_duration_histogram",
+      "name": "lag.loaf.duration",
       "instrument": "histogram",
-      "unit": "ms",
+      "unit": "s",
       "data_points": [
         {
           "attributes": [
@@ -524,7 +524,7 @@
   },
   {
     "metric": {
-      "name": "lag_web_vital_cls_histogram",
+      "name": "lag.web_vital.cls",
       "instrument": "histogram",
       "unit": "1",
       "data_points": [
@@ -551,9 +551,9 @@
   },
   {
     "metric": {
-      "name": "lag_web_vital_fcp_histogram",
+      "name": "lag.web_vital.fcp",
       "instrument": "histogram",
-      "unit": "ms",
+      "unit": "s",
       "data_points": [
         {
           "attributes": [
@@ -578,9 +578,9 @@
   },
   {
     "metric": {
-      "name": "lag_web_vital_inp_histogram",
+      "name": "lag.web_vital.inp",
       "instrument": "histogram",
-      "unit": "ms",
+      "unit": "s",
       "data_points": [
         {
           "attributes": [
@@ -605,9 +605,9 @@
   },
   {
     "metric": {
-      "name": "lag_web_vital_lcp_histogram",
+      "name": "lag.web_vital.lcp",
       "instrument": "histogram",
-      "unit": "ms",
+      "unit": "s",
       "data_points": [
         {
           "attributes": [
@@ -632,9 +632,9 @@
   },
   {
     "metric": {
-      "name": "lag_web_vital_ttfb_histogram",
+      "name": "lag.web_vital.ttfb",
       "instrument": "histogram",
-      "unit": "ms",
+      "unit": "s",
       "data_points": [
         {
           "attributes": [

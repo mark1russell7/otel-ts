@@ -432,6 +432,14 @@ groups:
     instrument: gauge
     unit: "{metric}"
 
+  - id: metric.otel_sink.limit.breaks
+    type: metric
+    metric_name: otel_sink.limit.breaks
+    stability: development
+    brief: The limits of the traces, of the lost records and of the lags of the exports that do not hold in the newest check of the coverage.
+    instrument: gauge
+    unit: "{limit}"
+
   - id: metric.otel_sink.receive.lag
     type: metric
     metric_name: otel_sink.receive.lag

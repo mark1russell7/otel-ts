@@ -19,7 +19,7 @@ The environment gives these values. The value in parentheses is the value withou
 - `SINK_DB` (`otel-sink.db` in the home folder): the SQLite file. The sink makes its folder when the folder is not there.
 - `SINK_RETENTION` (the default rules): the path of a JSON file with the retention rules. Refer to [Retention](#retention).
 - `SINK_SLO` (no SLO): the path of a JSON file with a list of SLOs. Refer to [SLOs and error budgets](#slos-and-error-budgets).
-- `SINK_COVERAGE` (no floor): the path of a JSON file with the floors of the coverage of the context keys and the budgets of the series of the metrics. Refer to [The floors of the coverage](#the-floors-of-the-coverage).
+- `SINK_COVERAGE` (no floor): the path of a JSON file with the gate of the coverage. It has the floors of the context keys, the budgets of the series and the limits of the telemetry. Refer to [The floors of the coverage](#the-floors-of-the-coverage).
 - `SINK_NOTES` (no writer): the path of a JSON file with the writers of the notes. Refer to [The writers of the notes](#the-writers-of-the-notes).
 - `SINK_ALERTS` (no alert rule): the path of a JSON file with the alert rules, the contact points, the policy tree and the silences. Refer to [Alert rules](#alert-rules).
 - `SINK_ALERT_DELIVERY` (no delivery): the module that delivers each notice. Refer to [The delivery of the notices](#the-delivery-of-the-notices).
@@ -169,6 +169,7 @@ The person of a record is the attribute `enduser.id` of the record, or else of i
 | `otel_sink.coverage.share` | The share of the records with the key of each floor, with the attributes `otel_sink.coverage.service`, `otel_sink.coverage.signal` and `otel_sink.coverage.key`. A service with no record has no value. |
 | `otel_sink.coverage.age` | The time from the newest check of the coverage, in seconds |
 | `otel_sink.cardinality.overruns` | The metrics with more series than their budget in the newest check of the coverage |
+| `otel_sink.limit.breaks` | The limits of the telemetry that do not hold in the newest check of the coverage. Refer to [The limits of the telemetry](#the-limits-of-the-telemetry). |
 | `otel_sink.receive.lag` | The time from the end of the newest record of the newest export to its arrival, in seconds, with the attributes `otel_sink.receive.service` and `otel_sink.signal`. A negative lag tells that the clock of the sender is ahead. |
 | `otel_sink.receive.longest` | The longest lag of an export after the start of the sink, in seconds, with the same attributes. The two metrics cover the first 200 services. |
 
@@ -300,7 +301,7 @@ The sink reads the points as series of Prometheus:
 The sink supports these parts of PromQL:
 
 - **Selectors** with `=`, `!=`, `=~` and `!~` on the metric name, the service and the attributes. An instant selector gives the newest point of each series in the last 5 minutes before each step.
-- **Range functions** `rate`, `irate` and `increase`, with a range from 1 ms to 30 days. The range is the time after `t - range`, up to `t`. A drop of a value is a reset of the counter. `rate` and `increase` extrapolate to the ends of the range, as Prometheus does.
+- **Range functions** `rate`, `irate` and `increase`, with a range from 1 ms to 30 days. The range is the time after `t - range`, up to `t`. A drop of a value is a reset of the counter. `rate` and `increase` extrapolate to the ends of the range, as Prometheus does. A counter was 0 at the start time that its sender gives, thus the first value of a new series counts.
 - **Aggregations** `sum`, `avg`, `min`, `max` and `count`, with an optional `by (...)` or `without (...)`.
 - **`histogram_quantile(q, buckets)`** over the bucket series, for example `histogram_quantile(0.9, sum by (le) (rate(latency_bucket[5m])))`. `q` is a number from 0 to 1.
 - **Operators** between two vectors, a vector and a number, or two numbers: `+`, `-`, `*`, `/`, `%`, `^`, and the comparisons. A comparison keeps the points that it is true for. With `bool`, it gives 1 or 0. A comparison of two numbers needs `bool`.
@@ -311,6 +312,8 @@ The sink supports these parts of PromQL:
 The sink refuses other parts of PromQL with 400. For example, it refuses `topk`, `quantile`, `@`, subqueries and other functions. A query that is not valid PromQL also gets 400. An operation gets 400 when a key has more than one series on a side that must have one. The answer has the `problems` and the `position` of the problem in the query, from 0. A regular expression uses the syntax of RE2, as in Prometheus, and the sink runs it with `re2js`.
 
 Each query is one client span `promql points` with the names of the semantic conventions of databases. The span has the count of the series and the points, the step and `truncated`. For a refused query, the span has the status ERROR, the attribute `error.type` and the position of the problem in `otel_sink.promql.error_position`.
+
+The store keeps the start time of each cumulative counter and histogram (`startTimeUnixNano` of OTLP). When that time is in the range, `rate`, `irate` and `increase` read a value of 0 there. Prometheus does the same with a created timestamp. For example, three runs of a program that each count one failure and stop give an increase of 3. A series that has a point at its start time gets no such 0. An observable counter of the SDK starts with its first reading. A point with no start time, and a point from before version 0.7.5, also gets none.
 
 The store does not keep the temporality of a sum. Thus `rate`, `irate` and `increase` think that each sum is cumulative. When a service sends deltas, use the values of the points.
 
@@ -659,7 +662,7 @@ A floor is the least share of the records of a service and a signal that carry a
 - **The direction.** The default of `better` is `higher`: a smaller share breaks the floor. With `lower`, a larger share breaks it. Use `lower` with the share 0 for a key that no metric point must carry.
 - **A silent service.** A service with no record of the signal in the window breaks its floors. For a service with quiet hours, give a longer `windowMs`. The default is 1 hour (`COVERAGE_CHECK_WINDOW_MS`).
 - **The worker.** The worker `coverage-check` runs at the start and then each hour (`coverageCheckEverySeconds`). With no floors, the sink has no such worker.
-- **The answer.** `GET /api/coverage/floors` gives the newest check as `last`, with its `readings` and its `breaks`. The gate fails when `breaks` or `overruns` is not empty. Before the first check, `last` is null. The route reads no record, so a poll is cheap.
+- **The answer.** `GET /api/coverage/floors` gives the newest check as `last`, with its `readings` and its `breaks`. The gate fails when `breaks`, `overruns` or `limitBreaks` is not empty. Before the first check, `last` is null. The route reads no record, so a poll is cheap.
 - **The telemetry.** Each check is one span `coverage check` in a new trace, with the reads of the store as its child spans. Each break gives one WARN log record. A failed check gives an ERROR log record, and its span fails. The metrics are `otel_sink.coverage.breaks`, `otel_sink.coverage.share` and `otel_sink.coverage.age`.
 - **A bad file.** The sink does not start with a problem in the floors. `coverageGateProblems` gives the problems.
 - **As a library.** `coverageCheck(db, nowMs, gate)` does one check, and `coverageFloorReadings(rows, floors)` compares the rows of a coverage query with the floors.
@@ -683,6 +686,36 @@ A metric has one series for each set of its attributes. An attribute with a valu
 - **The window.** The check counts the series of the window of the floors (`windowMs`). A histogram counts as one series, not as one for each bucket.
 - **An overrun.** `overruns` of the newest check gives the metric, its count and its budget, at most 100 (`MAX_OVERRUNS`). Each overrun gives one WARN log record, and the metric is `otel_sink.cardinality.overruns`.
 - **Find the numbers.** `GET /api/cardinality` gives the count of each metric now. Use it to choose a budget.
+
+### The limits of the telemetry
+
+A service can lose its telemetry with no error. Its traces have one span, or its spans name a parent that no store has. Its queue drops spans, or its exports arrive late. A limit finds such a loss. The file of `SINK_COVERAGE` gives the limits next to the floors:
+
+```json
+{
+  "floors": [],
+  "limits": [
+    { "measure": "cross_service.traces", "limit": 10 },
+    { "service": "api", "measure": "deep.share", "limit": 0.8 },
+    { "service": "api", "measure": "orphans.share", "limit": 0.01 },
+    { "service": "api", "measure": "lost.spans", "limit": 0 },
+    { "service": "api", "measure": "lag.spans", "limit": 60 }
+  ]
+}
+```
+
+| Measure | What it reads in the window of the check |
+| --- | --- |
+| `cross_service.traces` | The least count of the traces with spans of 2 or more services. It has no `service`. |
+| `deep.share`, `orphans.share` and each other measure of `TRACE_SHAPE_FLOOR_MEASURES` | The share or the count of [the shape of the traces](#the-shape-of-the-traces). `deep.share` is the share of the traces with a child span, and `orphans.share` is the share of the spans with a missing parent. |
+| `lost.spans`, `lost.logs` | The most records that the service lost. The batch processors of `@mark1russell7/otel-ts` count each lost record with an `error.type`, and the sink reads the increase of these counters. |
+| `lag.spans`, `lag.logs`, `lag.metrics` | The longest lag of an export since the check before, in seconds |
+
+- **The direction.** Each measure has its own good direction. A limit is the least value of `cross_service.traces` and `deep.share`, and the most value of the others in this example. `SIGNAL_MEASURES` gives the direction of each measure.
+- **The window.** The window of the measures of the traces ends 5 minutes before the check, because a parent span arrives after its children.
+- **A silent service.** A service with no spans breaks its limits of the traces. A service with no export since the check before has no lag, so its limit of a lag holds. The sink keeps the lags in memory, thus a new start of the sink also has none.
+- **A lost counter.** A sender that cannot export its metrics cannot tell its losses. Use a floor or a limit of the traces for that fault.
+- **A break.** `limits` of the newest check gives each reading, and `limitBreaks` gives the readings that do not hold. Each break gives one WARN log record, and the metric is `otel_sink.limit.breaks`.
 
 ## The shape of the traces
 

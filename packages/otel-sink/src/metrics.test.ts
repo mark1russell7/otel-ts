@@ -50,6 +50,19 @@ describe("the deleted rows of the store", () => {
 });
 
 describe("the metrics of the sink", () => {
+  it("starts each counter at 0 for each of its attribute sets, so an increase counts the first event", async () => {
+    const store = openStore(":memory:", { rules: RULES });
+    try {
+      const first = await valuesOf(() => store);
+      const of = (name: string): [string, number][] => [...first.values].filter(([series]) => series === name || series.startsWith(`${name}{`));
+      // Two reasons for each of the four parts and the event rule; one series for each kind and each end
+      const counters: [string, number][] = [[SINK_METRICS.deleted, 10], [SINK_METRICS.prunes, 1], [SINK_METRICS.pruneTime, 1], [SINK_METRICS.checkpointNotes, CHECKPOINT_NOTE_KINDS.length], [SINK_METRICS.pruneHolds, HOLD_ENDS.length], [SINK_METRICS.pruneHoldTime, 1]];
+      for (const [name, series] of counters) expect([name, of(name).map(([, value]) => value)]).toEqual([name, Array.from({ length: series }, () => 0)]);
+    } finally {
+      store.close();
+    }
+  });
+
   it("reads the rows, the bytes, the file size and the deleted rows of the store at each collection", async () => {
     const store = openStore(":memory:", { rules: RULES });
     try {

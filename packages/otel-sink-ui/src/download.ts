@@ -24,7 +24,11 @@ export interface ViewFile {
   readonly json: () => unknown;
 }
 
-/** The first characters that can make a spreadsheet read a text as a formula */
+/**
+ * The first characters that can make a spreadsheet read a text as a formula. The rule is the one of `formulaSafe` of
+ * `@procedures/json/csv`. It stays local, because that package
+ * depends on `@procedures/client`. The lockfile of this repository then gets 12 packages more. One of them is an older `@mark1russell7/otel-ts`.
+ */
 const FORMULA_START = /^[=+\-@\t\r\n]/;
 
 /**
@@ -117,7 +121,7 @@ export const flameTable = (graph: FlameGraph): Table => {
   return { columns: ["depth", "function", "file", "self", "total", "unit"], rows };
 };
 
-/** This function gives the table of a check of the coverage: one row for each floor, and one for each metric over its budget. */
+/** This function gives the table of a check of the coverage: one row for each floor, each limit and each overrun of a budget. */
 export const coverageTable = (record: CoverageRecord): Table => {
   const at = record.lastMs === null ? null : timeCell(record.lastMs);
   return {
@@ -125,6 +129,7 @@ export const coverageTable = (record: CoverageRecord): Table => {
     rows: [
       ...record.overruns.map((o) => [at, "budget", o.service, "metrics", o.metric, o.series, o.budget, "lower", null, false]),
       ...record.readings.map((r) => [at, "floor", r.service, r.signal, r.key, r.share, r.floor, r.better, r.records, r.holds]),
+      ...record.limitReadings.map((r) => [at, "limit", r.service, null, r.measure, r.value, r.limit, r.better, null, r.holds]),
     ],
   };
 };

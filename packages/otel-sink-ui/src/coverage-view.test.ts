@@ -28,20 +28,39 @@ const show = async (answer: unknown, nowMs = NOW): Promise<HTMLElement> => {
 };
 
 describe("the view Coverage", () => {
-  it("shows the count of the problems, the overruns and the broken floors first", async () => {
+  it("shows the count of the problems, the overruns, and the broken limits and floors first", async () => {
     const view = await show(sampleCoverage(NOW));
     const summary = view.querySelector('[data-testid="coverage-summary"]')?.textContent;
-    expect(summary).toContain("3 problems");
+    expect(summary).toContain("4 problems");
     expect(summary).toContain("Checked 20 min ago");
-    expect(summary).toContain("4 floors, 2 budgets, a window of 60 min");
+    expect(summary).toContain("4 floors, 2 budgets, 5 limits, a window of 60 min");
     expect(summary).not.toContain("stale");
     expect([...view.querySelectorAll("[data-metric]")].map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent))).toEqual([["queue.depth · gateway", "318", "200"]]);
+    expect([...view.querySelectorAll("[data-limit]")].map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent))).toEqual([
+      ["lost.spans · payments", "27", "≤ 0", "broken"],
+      ["cross_service.traces · all services", "312", "≥ 50", "holds"],
+      ["deep.share · checkout", "94.0%", "≥ 80.0%", "holds"],
+      ["orphans.share · checkout", "0.4%", "≤ 2.0%", "holds"],
+      ["lag.spans · payments", "6.50 s", "≤ 60 s", "holds"],
+    ]);
     expect([...view.querySelectorAll("[data-floor]")].map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent))).toEqual([
       ["trace_id · logs of checkout", "412", "63.0%", "≥ 90.0%", "broken"],
       ["trace_id · logs of payments", "0", "–", "≥ 90.0%", "no records"],
       ["service.version · spans of checkout", "1840", "100.0%", "≥ 100.0%", "holds"],
       ["user.id · metrics of payments", "960", "0.0%", "≤ 0.0%", "holds"],
     ]);
+  });
+
+  it("tells a service with no export from a service with no spans, and shows no empty table of the limits", async () => {
+    const reading = (measure: string, unit: string, holds: boolean) => ({ limit: { service: "api", measure, limit: 1 }, unit, better: "lower", value: null, holds });
+    const limits = [reading("lag.logs", "s", true), reading("orphans.count", "{span}", false)];
+    const view = await show({ floors: [], limits: [{}, {}], last: { atMs: NOW, sinceMs: NOW - 1, limits } });
+    expect([...view.querySelectorAll("[data-limit]")].map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent))).toEqual([
+      ["orphans.count · api", "–", "≤ 1", "no spans"],
+      ["lag.logs · api", "–", "≤ 1 s", "no export"],
+    ]);
+    const old = await show({ floors: [{}], last: { atMs: NOW, sinceMs: NOW - 1, readings: [] } });
+    expect(old.querySelector('[data-testid="coverage-limits"]')).toBeNull();
   });
 
   it("marks an old check as stale", async () => {

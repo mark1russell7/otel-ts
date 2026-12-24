@@ -11,6 +11,7 @@ import {
   recordTrace,
   seriesLink,
   seriesService,
+  spanFlameLink,
   spanLogsLink,
   spanSignalLink,
   traceLogsLink,
@@ -40,10 +41,10 @@ describe("the map of the links between the signals", () => {
     expect(CORRELATIONS.every((c) => c.from !== c.to)).toBe(true);
   });
 
-  it("names the reason of each missing link, and the exact link that waits on a button", () => {
-    const missing = CORRELATIONS.filter((c) => c.state === "missing");
-    expect(missing.every((c) => c.note.startsWith("missing: "))).toBe(true);
-    expect(missing.map((c) => `${c.from}>${c.to}:${c.key}`).sort()).toEqual(["traces>profiles:span id on sample"]);
+  it("has no missing link, and the exact link between traces and profiles works in the two directions", () => {
+    expect(CORRELATIONS.filter((c) => c.state === "missing")).toEqual([]);
+    const exact = CORRELATIONS.filter((c) => c.key === "span id on sample").map((c) => `${c.from}>${c.to}`);
+    expect(exact.sort()).toEqual(["profiles>traces", "traces>profiles"]);
   });
 });
 
@@ -70,6 +71,10 @@ describe("the links of a trace and a span", () => {
     }
   });
 
+  it("opens the flame graph of the samples of a span: its span id in lower case, its service and its time", () => {
+    expect(spanFlameLink({ ...SPAN, spanId: SPAN.spanId.toUpperCase() })).toEqual({ ...spanSignalLink(SPAN, "profiles"), flameSpan: SPAN.spanId });
+  });
+
   it("quotes a service with a quote in the LogQL query", () => {
     expect(traceLogsQuery(TRACE, 'a "b"')).toBe(`{service="a \\"b\\""} | trace_id="${TRACE}"`);
   });
@@ -83,8 +88,8 @@ describe("the links of a trace and a span", () => {
       durationMs: fc.integer({ min: 0, max: 3_600_000 }),
     });
     fc.assert(
-      fc.property(spanArb, fc.constantFrom("logs", "metrics", "profiles"), (span, tab) => {
-        const link = tab === "logs" ? spanLogsLink(span) : spanSignalLink(span, tab);
+      fc.property(spanArb, fc.constantFrom("logs", "metrics", "profiles", "flame"), (span, tab) => {
+        const link = tab === "logs" ? spanLogsLink(span) : tab === "flame" ? spanFlameLink(span) : spanSignalLink(span, tab);
         const back = readLink(linkSearch(link));
         expect(back).toStrictEqual(link);
         // The window holds the whole span.

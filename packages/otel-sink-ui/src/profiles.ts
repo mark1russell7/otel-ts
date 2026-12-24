@@ -78,14 +78,18 @@ export const MAX_FLAME_DEPTH = 1024;
 /** The narrowest rectangle of the layout, as a part of the full width. A narrower node and its children are not drawn. */
 export const MIN_FLAME_WIDTH = 0.001;
 
-/** This function gives the parameters of the route `flame` for a time range, a service and the type of the values. */
-export const flameParams = (range: TimeRange, service = "", kind: { readonly type: string; readonly unit: string } = CPU_TYPE): SinkParams => ({
+/**
+ * This function gives the parameters of the route `flame` for a time range, a service and the type of the values. With
+ * `span`, the graph has only the samples of that span.
+ */
+export const flameParams = (range: TimeRange, service = "", kind: { readonly type: string; readonly unit: string } = CPU_TYPE, span?: string): SinkParams => ({
   since: Math.floor(range.fromMs),
   until: Math.ceil(range.toMs),
   limit: 1,
   type: kind.type,
   unit: kind.unit,
   ...(service === "" ? {} : { service }),
+  ...(span === undefined ? {} : { span }),
 });
 
 const readNode = (value: unknown, depth: number): FlameNode | undefined => {
@@ -202,8 +206,8 @@ export const functionAt = (root: FlameNode, path: readonly number[]): FlameNode 
 };
 
 /** This function gives the parameters of the route `flame/spans`: the ones of the flame graph, and the function with its file. */
-export const flameSpansParams = (node: Pick<FlameNode, "name" | "file">, range: TimeRange, service = "", kind: { readonly type: string; readonly unit: string } = CPU_TYPE): SinkParams => ({
-  ...flameParams(range, service, kind),
+export const flameSpansParams = (node: Pick<FlameNode, "name" | "file">, range: TimeRange, service = "", kind: { readonly type: string; readonly unit: string } = CPU_TYPE, span?: string): SinkParams => ({
+  ...flameParams(range, service, kind, span),
   limit: FLAME_SPANS_LIMIT,
   name: node.name,
   file: node.file,

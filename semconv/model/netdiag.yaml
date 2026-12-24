@@ -1,0 +1,108 @@
+# The estimates of a network path, from @mark1russell7/netdiag. packages/otel-sink/src/semconv-netdiag.test.ts makes
+# this file from the catalog of the installed package. Do not edit it. UPDATE_SEMCONV_SAMPLES=1 writes it.
+groups:
+  - id: registry.netdiag
+    type: attribute_group
+    display_name: Network path attributes
+    brief: The attributes of the estimates of a network path.
+    attributes:
+      - id: netdiag.probe.id
+        type: string
+        stability: development
+        brief: "The id of the probe that measured the path."
+        examples: ["icmp.ping", "path.tshark"]
+      - id: netdiag.role
+        type: string
+        stability: development
+        brief: "The role of the host in the check. No attribute names the host, because its name can be private."
+        examples: ["target", "reference", "gateway", "local"]
+
+  - id: metric.netdiag.delay
+    type: metric
+    metric_name: netdiag.delay
+    stability: development
+    brief: "The median of the round-trip times of one probe."
+    instrument: gauge
+    unit: "s"
+    attributes:
+      - ref: netdiag.probe.id
+        requirement_level: required
+      - ref: netdiag.role
+        requirement_level: recommended
+      - ref: network.type
+        requirement_level: recommended
+
+  - id: metric.netdiag.jitter
+    type: metric
+    metric_name: netdiag.jitter
+    stability: development
+    brief: "The interarrival jitter of RFC 3550."
+    instrument: gauge
+    unit: "s"
+    attributes:
+      - ref: netdiag.probe.id
+        requirement_level: required
+      - ref: netdiag.role
+        requirement_level: recommended
+      - ref: network.type
+        requirement_level: recommended
+
+  - id: metric.netdiag.delay.variation
+    type: metric
+    metric_name: netdiag.delay.variation
+    stability: development
+    brief: "The quantile 0.99 of the packet delay variation of RFC 5481."
+    instrument: gauge
+    unit: "s"
+    attributes:
+      - ref: netdiag.probe.id
+        requirement_level: required
+      - ref: netdiag.role
+        requirement_level: recommended
+      - ref: network.type
+        requirement_level: recommended
+
+  - id: metric.netdiag.loss
+    type: metric
+    metric_name: netdiag.loss
+    stability: development
+    brief: "The share of the lost packets of the round trip, from 0 to 1."
+    instrument: gauge
+    unit: "1"
+    attributes:
+      - ref: netdiag.probe.id
+        requirement_level: required
+      - ref: netdiag.role
+        requirement_level: recommended
+      - ref: network.type
+        requirement_level: recommended
+
+  - id: metric.netdiag.rto
+    type: metric
+    metric_name: netdiag.rto
+    stability: development
+    brief: "The retransmission timeout of RFC 6298."
+    instrument: gauge
+    unit: "s"
+    attributes:
+      - ref: netdiag.probe.id
+        requirement_level: required
+      - ref: netdiag.role
+        requirement_level: recommended
+      - ref: network.type
+        requirement_level: recommended
+
+  - id: metric.netdiag.bandwidth
+    type: metric
+    metric_name: netdiag.bandwidth
+    stability: development
+    brief: "The capacity of the narrowest link, from packet pairs."
+    instrument: gauge
+    unit: "bit/s"
+    attributes:
+      - ref: netdiag.probe.id
+        requirement_level: required
+      - ref: netdiag.role
+        requirement_level: recommended
+      - ref: network.type
+        requirement_level: recommended

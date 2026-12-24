@@ -9,6 +9,7 @@ export interface StartOptions {
   readonly promql?: string | undefined;
   readonly traceql?: string | undefined;
   readonly profile?: ProfileKindId | undefined;
+  readonly flameSpan?: string | undefined;
 }
 
 /** This function gives the first saved view: `saved`, or the TraceQL view for a TraceQL query, else the search. */
@@ -16,11 +17,11 @@ export const firstSaved = ({ saved, traceql }: StartOptions): SavedView => saved
 
 /**
  * This function gives the first tab: `tab`, or the metrics for a PromQL query, or the traces for a saved view other
- * than the search, or the profiles for a kind of profile, else the logs.
+ * than the search, or the profiles for a kind of profile or a span of the flame graph, else the logs.
  */
 export const firstTab = (options: StartOptions): TabId => {
   if (options.tab !== undefined) return options.tab;
   if (options.promql !== undefined) return "metrics";
   if (firstSaved(options) !== "search") return "traces";
-  return options.profile === undefined ? "logs" : "profiles";
+  return options.profile === undefined && options.flameSpan === undefined ? "logs" : "profiles";
 };
