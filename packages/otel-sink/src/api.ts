@@ -275,6 +275,8 @@ const receive = async (
       return refusal(400, error instanceof Error ? error.message : String(error));
     throw error;
   }
+  // The insert is synchronous. Thus the export waits for the write lock here, and the event loop goes on.
+  await store().writable();
   store().insert(rows);
   stored(bytes);
   onStored?.(rows);
