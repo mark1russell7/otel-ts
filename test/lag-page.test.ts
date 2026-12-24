@@ -86,12 +86,12 @@ const isIdKey = (key: string): boolean => /(^|[._])id$/i.test(key);
 
 /** The series that the acceptance names: main-thread lag, long frames, INP, LCP, CLS and the page lifecycle */
 const LAG_SERIES = [
-  "lag_drift_histogram",
-  "lag_loaf_blocking_histogram",
-  "lag_web_vital_inp_histogram",
-  "lag_web_vital_lcp_histogram",
-  "lag_web_vital_cls_histogram",
-  "lag_lifecycle_transitions",
+  "lag.drift.delay",
+  "lag.loaf.blocking",
+  "lag.web_vital.inp",
+  "lag.web_vital.lcp",
+  "lag.web_vital.cls",
+  "lag.lifecycle.transitions",
 ];
 
 let otel: OtelTsInstance | undefined;
@@ -149,7 +149,7 @@ describe("the monitors of lag in the page start", () => {
 
     // DriftLag records the lag of the main thread after its first window of timer steps
     await vi.waitFor(
-      async () => expect((await collect()).map((point) => point.name)).toContain("lag_drift_histogram"),
+      async () => expect((await collect()).map((point) => point.name)).toContain("lag.drift.delay"),
       { timeout: 15_000, interval: 100 },
     );
 
@@ -181,7 +181,7 @@ describe("the monitors of lag in the page start", () => {
     await vi.waitFor(() => expect(FakePerformanceObserver.observed()).toContain("long-animation-frame"), { timeout: 10_000 });
 
     FakePerformanceObserver.deliver({ entryType: "long-animation-frame", name: "long-animation-frame", startTime: 50, duration: 120, blockingDuration: 70, renderStart: 0, scripts: [] });
-    const points = (await collect()).filter((point) => point.name === "lag_loaf_blocking_histogram");
+    const points = (await collect()).filter((point) => point.name === "lag.loaf.blocking");
 
     expect(points).not.toEqual([]);
     for (const point of points) expect(point.attributes["url.template"]).toBe(ROUTE_OTHER);

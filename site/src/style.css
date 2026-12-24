@@ -707,7 +707,7 @@ th {
   font-weight: 600;
 }
 
-/* A long metric name, for example lag_lifecycle_transitions, breaks in its cell, so the table fits a narrow screen */
+/* A long metric name, for example lag.lifecycle.transitions, breaks in its cell, so the table fits a narrow screen */
 td code {
   overflow-wrap: anywhere;
 }

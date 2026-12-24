@@ -5,16 +5,10 @@ import { describe, expect, it } from "vitest";
 import { withRuntimeMetrics } from "../../src/node-env.js";
 
 // The same start as event-loop-blocks.test.ts, but with no mock: the installed lag records a real block of the event loop.
-// recordEventLoop() is in lag from 0.6.0. With an older lag, the real test has nothing to read, so it does not start. The
-// first test fails when a lag from 0.6.0 has no such function, thus the real test cannot stay off after the update.
+// recordEventLoop() is in lag from 0.6.0. The first test fails when the lockfile has an older copy.
 
 /** The duration of the block, in ms. A block is a gap of more than 50 ms between two ticks. */
 const BLOCK_MS = 120;
-
-const { version } = JSON.parse(readFileSync(new URL("../../node_modules/@mark1russell7/lag/package.json", import.meta.url), "utf8")) as { version: string };
-const [major = 0, minor = 0] = version.split(".").map(Number);
-const entry: object = await import("@mark1russell7/lag/node");
-const records = "recordEventLoop" in entry && typeof entry.recordEventLoop === "function";
 
 /** This function waits for `ms` milliseconds on a timer, so the event loop turns. */
 const turn = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -26,11 +20,14 @@ const block = (ms: number): void => {
 };
 
 describe("the blocks of the event loop with the installed lag", () => {
-  it("has recordEventLoop() in each lag from 0.6.0", () => {
-    expect(records).toBe(major > 0 || minor >= 6);
+  it("installs only a lag from 0.6.0", () => {
+    const lockfile = readFileSync(new URL("../../pnpm-lock.yaml", import.meta.url), "utf8");
+    const versions = [...lockfile.matchAll(/@mark1russell7\/lag@(\d+)\.(\d+)\.\d+/g)].map(([, major, minor]) => ({ major: Number(major), minor: Number(minor) }));
+    expect(versions).not.toEqual([]);
+    expect(versions.filter(({ major, minor }) => major === 0 && minor < 6)).toEqual([]);
   });
 
-  it.runIf(records)("records one real block of 120 ms as lag.event_loop.blocks and lag.event_loop.block.duration", async () => {
+  it("records one real block of 120 ms as lag.event_loop.blocks and lag.event_loop.block.duration", async () => {
     const capture = captureTelemetry();
     const unregister = capture.register();
     try {
