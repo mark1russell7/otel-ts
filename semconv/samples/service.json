@@ -1,0 +1,451 @@
+[
+  {
+    "metric": {
+      "name": "loop.rounds",
+      "instrument": "counter",
+      "unit": "{round}",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "loop.name",
+              "value": "x"
+            },
+            {
+              "name": "loop.lane",
+              "value": 0
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "loop.failures",
+      "instrument": "counter",
+      "unit": "{round}",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "loop.name",
+              "value": "x"
+            },
+            {
+              "name": "loop.lane",
+              "value": 0
+            },
+            {
+              "name": "error.type",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "loop.skipped",
+      "instrument": "counter",
+      "unit": "{round}",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "loop.name",
+              "value": "x"
+            },
+            {
+              "name": "loop.lane",
+              "value": 0
+            }
+          ],
+          "value": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "loop.name",
+              "value": "x"
+            },
+            {
+              "name": "loop.lane",
+              "value": 0
+            },
+            {
+              "name": "loop.skip.cause",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "loop.deferred",
+      "instrument": "counter",
+      "unit": "{round}",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "loop.name",
+              "value": "x"
+            },
+            {
+              "name": "loop.lane",
+              "value": 0
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "loop.lateness",
+      "instrument": "histogram",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "loop.name",
+              "value": "x"
+            },
+            {
+              "name": "loop.lane",
+              "value": 0
+            }
+          ],
+          "count": 1,
+          "sum": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "loop.round.duration",
+      "instrument": "histogram",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "loop.name",
+              "value": "x"
+            },
+            {
+              "name": "loop.lane",
+              "value": 0
+            }
+          ],
+          "count": 1,
+          "sum": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "loop.name",
+              "value": "x"
+            },
+            {
+              "name": "loop.lane",
+              "value": 0
+            },
+            {
+              "name": "error.type",
+              "value": "x"
+            }
+          ],
+          "count": 1,
+          "sum": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "loop.inflight",
+      "instrument": "updowncounter",
+      "unit": "{round}",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "loop.name",
+              "value": "x"
+            },
+            {
+              "name": "loop.lane",
+              "value": 0
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "pool.queue.length",
+      "instrument": "gauge",
+      "unit": "{job}",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "pool.name",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "pool.jobs.active",
+      "instrument": "gauge",
+      "unit": "{job}",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "pool.name",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "pool.size",
+      "instrument": "gauge",
+      "unit": "{job}",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "pool.name",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "pool.wait.duration",
+      "instrument": "histogram",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "pool.name",
+              "value": "x"
+            }
+          ],
+          "count": 1,
+          "sum": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "pool.job.duration",
+      "instrument": "histogram",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "pool.name",
+              "value": "x"
+            },
+            {
+              "name": "pool.job.outcome",
+              "value": "x"
+            }
+          ],
+          "count": 1,
+          "sum": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "pool.name",
+              "value": "x"
+            },
+            {
+              "name": "pool.job.outcome",
+              "value": "x"
+            },
+            {
+              "name": "error.type",
+              "value": "x"
+            }
+          ],
+          "count": 1,
+          "sum": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "service.part.restarts",
+      "instrument": "counter",
+      "unit": "{restart}",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "service.part.group",
+              "value": "x"
+            },
+            {
+              "name": "service.part.name",
+              "value": "x"
+            },
+            {
+              "name": "service.part.restart.cause",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "http.server.request.duration",
+      "instrument": "histogram",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "http.request.method",
+              "value": "x"
+            },
+            {
+              "name": "http.response.status_code",
+              "value": 0
+            },
+            {
+              "name": "http.route",
+              "value": "x"
+            },
+            {
+              "name": "url.scheme",
+              "value": "x"
+            }
+          ],
+          "count": 1,
+          "sum": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "http.request.method",
+              "value": "x"
+            },
+            {
+              "name": "http.response.status_code",
+              "value": 0
+            },
+            {
+              "name": "http.route",
+              "value": "x"
+            },
+            {
+              "name": "url.scheme",
+              "value": "x"
+            },
+            {
+              "name": "error.type",
+              "value": "x"
+            }
+          ],
+          "count": 1,
+          "sum": 0
+        }
+      ]
+    }
+  },
+  {
+    "metric": {
+      "name": "http.client.request.duration",
+      "instrument": "histogram",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "http.request.method",
+              "value": "x"
+            },
+            {
+              "name": "http.response.status_code",
+              "value": 0
+            },
+            {
+              "name": "server.address",
+              "value": "x"
+            },
+            {
+              "name": "server.port",
+              "value": 0
+            }
+          ],
+          "count": 1,
+          "sum": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "http.request.method",
+              "value": "x"
+            },
+            {
+              "name": "http.response.status_code",
+              "value": 0
+            },
+            {
+              "name": "server.address",
+              "value": "x"
+            },
+            {
+              "name": "server.port",
+              "value": 0
+            },
+            {
+              "name": "error.type",
+              "value": "x"
+            }
+          ],
+          "count": 1,
+          "sum": 0
+        }
+      ]
+    }
+  }
+]
