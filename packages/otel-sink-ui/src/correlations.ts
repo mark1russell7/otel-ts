@@ -34,7 +34,7 @@ export const CORRELATIONS: readonly Correlation[] = [
   { from: "metrics", to: "traces", key: "service and time", state: "works", note: "the Traces button of a series: the traces of its service near its largest value" },
   { from: "metrics", to: "traces", key: "exemplar", state: "works", note: "a click on a mark of a chart: the trace and the span of the exemplar" },
   { from: "traces", to: "profiles", key: "service and time", state: "works", note: "the Profiles button of a span: the profiles of its service at its time" },
-  { from: "traces", to: "profiles", key: "span id on sample", state: "missing", note: "missing: the route flame of the sink takes a span id, and no button of a span asks it yet" },
+  { from: "traces", to: "profiles", key: "span id on sample", state: "works", note: "the Flame graph button of a span: the samples that ran in the span, when the collector records the active span" },
   { from: "profiles", to: "traces", key: "service and time", state: "works", note: BY_TABS },
   { from: "profiles", to: "traces", key: "span id on sample", state: "works", note: "a click on a span of the list below the flame graph, when the collector records the active span" },
   { from: "logs", to: "metrics", key: "service and time", state: "works", note: "the Metrics button in the details of a record" },
@@ -104,6 +104,12 @@ export const spanSignalLink = (span: SpanPlace, tab: "metrics" | "profiles"): Vi
   ...serviceOf(span.service),
   ...windowOf(span.startMs, span.startMs + span.durationMs),
 });
+
+/**
+ * This function gives the link from a span to the flame graph of its own samples: the CPU samples with the id of the
+ * span. The time is the time of the span with the window, because a profile that holds the span can start before it.
+ */
+export const spanFlameLink = (span: SpanPlace): ViewLink => ({ ...spanSignalLink(span, "profiles"), flameSpan: span.spanId.toLowerCase() });
 
 /** This function gives the link from a log record to the metrics or the profiles of its service at its time. */
 export const logSignalLink = (row: Pick<LogRow, "service" | "timeMs">, tab: "metrics" | "profiles"): ViewLink => ({

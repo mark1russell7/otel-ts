@@ -38,6 +38,8 @@ export interface ViewLink {
   readonly span?: string | undefined;
   /** The kind of profile of the profiles view: `cpu`, `alloc` or `inuse`. An absent kind means the CPU. */
   readonly profile?: ProfileKindId | undefined;
+  /** The span whose samples the flame graph of the profiles view has: 16 hexadecimal digits. An absent span means the samples of the time range. */
+  readonly flameSpan?: string | undefined;
   /** The right pane of a split view. When it is given, the page opens two panes, and the other fields are the left pane. */
   readonly split?: PaneLink | undefined;
 }
@@ -46,7 +48,7 @@ export interface ViewLink {
 export type PaneLink = Omit<ViewLink, "range" | "from" | "to" | "refresh" | "zone" | "split">;
 
 /** The keys of a link in the search part of a URL, in the order of a written link */
-export const LINK_KEYS: readonly (keyof ViewLink)[] = ["tab", "service", "range", "from", "to", "refresh", "zone", "saved", "logql", "promql", "traceql", "trace", "span", "profile", "split"];
+export const LINK_KEYS: readonly (keyof ViewLink)[] = ["tab", "service", "range", "from", "to", "refresh", "zone", "saved", "logql", "promql", "traceql", "trace", "span", "profile", "flameSpan", "split"];
 
 const SAVED_VIEWS: readonly SavedView[] = ["search", "traceql", "shape", "coverage", "service-graph"];
 const TRACE_ID = /^[0-9a-f]{32}$/i;
@@ -75,6 +77,7 @@ const readPane = (params: URLSearchParams): PaneLink => {
   const text = (key: string): string | undefined => params.get(key) ?? undefined;
   const trace = params.get("trace");
   const span = params.get("span");
+  const flameSpan = params.get("flameSpan");
   const hasTrace = trace !== null && TRACE_ID.test(trace);
   const service = text("service");
   return given<PaneLink>({
@@ -87,6 +90,7 @@ const readPane = (params: URLSearchParams): PaneLink => {
     trace: hasTrace ? trace : undefined,
     span: hasTrace && span !== null && SPAN_ID.test(span) ? span : undefined,
     profile: oneOf<ProfileKindId>(PROFILE_KIND_IDS, params.get("profile")),
+    flameSpan: flameSpan !== null && SPAN_ID.test(flameSpan) ? flameSpan.toLowerCase() : undefined,
   });
 };
 

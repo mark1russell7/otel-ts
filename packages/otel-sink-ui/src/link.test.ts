@@ -25,6 +25,7 @@ const anyPane: fc.Arbitrary<PaneLink> = fc
       trace: hex(32),
       span: hex(16),
       profile: fc.constantFrom(...PROFILE_KIND_IDS),
+      flameSpan: fc.string({ unit: fc.constantFrom(..."0123456789abcdef"), minLength: 16, maxLength: 16 }),
     },
     { requiredKeys: [] },
   )
@@ -62,6 +63,12 @@ describe("the shareable link", () => {
     expect(link).toBe("service=api&profile=alloc");
     expect(firstTab(readLink(link))).toBe("profiles");
     expect(readLink("profile=goroutine")).toEqual({});
+  });
+
+  it("has the span of the flame graph, opens the profiles for it, and drops a value that is not a span id", () => {
+    expect(readLink("flameSpan=00F067AA0BA902B7")).toEqual({ flameSpan: "00f067aa0ba902b7" });
+    expect(firstTab(readLink("flameSpan=00f067aa0ba902b7"))).toBe("profiles");
+    expect(readLink("flameSpan=00f067aa")).toEqual({});
   });
 
   it("gives the same view back from the link of each view", () => {

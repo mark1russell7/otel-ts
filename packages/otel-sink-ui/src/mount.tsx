@@ -39,6 +39,8 @@ export interface MountOptions {
   readonly traceql?: string | undefined;
   /** The kind of profile that the profiles view opens first: `cpu`, `alloc` or `inuse`. When it is given and no other option selects a tab, the page opens the profiles. The default is the CPU. */
   readonly profile?: ProfileKindId | undefined;
+  /** The span whose samples the flame graph of the profiles view has first: 16 hexadecimal digits. When it is given and no other option selects a tab, the page opens the profiles. The default is all the samples of the time range. */
+  readonly flameSpan?: string | undefined;
   /** The first service filter. The default is all services. */
   readonly service?: string | undefined;
   /** The id of the first time range preset: `5m`, `15m`, `30m`, `1h`, `3h`, `6h`, `12h`, `24h`, `2d`, `7d` or `30d`. Or the id of a calendar range: `today`, `yesterday`, `day-before`, `week` or `last-week`. The default is `1h`. */
@@ -120,6 +122,7 @@ export const mount = (element: Element, options: MountOptions): (() => void) => 
         promql={first.promql}
         traceql={first.traceql}
         profile={first.profile}
+        flameSpan={first.flameSpan}
         service={first.service}
         range={first.range}
         refresh={first.refresh}

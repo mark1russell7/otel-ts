@@ -6,7 +6,8 @@
 import { act } from "react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { SinkParams, SinkQuery, SinkRoute } from "./model.ts";
-import { mount } from "./mount.tsx";
+import type { ViewLink } from "./link.ts";
+import { mount, type MountOptions } from "./mount.tsx";
 import { sampleQuery } from "./sample.ts";
 
 const NOW = Date.UTC(2026, 11, 7, 12);
@@ -33,8 +34,11 @@ const settle = async (): Promise<void> => {
   });
 };
 
-/** This function opens the profiles view of the service `gateway` over the demo. `spans` replaces the answer of the list. */
-const mounted = async (spans?: () => Promise<unknown>): Promise<HTMLElement> => {
+/**
+ * This function opens the profiles view of the service `gateway` over the demo. `spans` replaces the answer of the list,
+ * and `options` adds options to the page.
+ */
+const mounted = async (spans?: () => Promise<unknown>, options: Partial<MountOptions> = {}): Promise<HTMLElement> => {
   const sample = sampleQuery(NOW);
   const query: SinkQuery = (route, params) => {
     calls.push({ route, params });
@@ -43,7 +47,7 @@ const mounted = async (spans?: () => Promise<unknown>): Promise<HTMLElement> => 
   const element = document.createElement("div");
   document.body.append(element);
   await act(async () => {
-    unmount = mount(element, { query, now: () => NOW, tab: "profiles", service: "gateway", range: "1h" });
+    unmount = mount(element, { query, now: () => NOW, tab: "profiles", service: "gateway", range: "1h", ...options });
   });
   await settle();
   return element;
@@ -101,5 +105,36 @@ describe("the spans of a hot function", { timeout: 20_000 }, () => {
     await pick(root, "render");
     expect(root.querySelector('[role="tree"]')).not.toBeNull();
     expect(root.querySelector('[data-testid="function-spans"]')?.textContent).toContain("404 Not Found");
+  });
+});
+
+describe("the samples of one span", { timeout: 20_000 }, () => {
+  const SPAN = "00f067aa0ba902b7";
+  const flames = (): SinkParams[] => calls.filter((call) => call.route === "flame").map((call) => call.params);
+
+  it("fill the flame graph and its list of spans, and a button goes back to the samples of the time range", async () => {
+    let link: ViewLink = {};
+    const root = await mounted(undefined, { flameSpan: SPAN, onLink: (next) => (link = next) });
+    expect(flames().every((params) => params["span"] === SPAN)).toBe(true);
+    expect(link.flameSpan).toBe(SPAN);
+    const chip = root.querySelector<HTMLElement>('[data-testid="flame-span"]')!;
+    expect(chip.textContent).toContain(`Only the samples of the span ${SPAN}`);
+    const names = (): (string | null)[] => [...root.querySelectorAll('[role="treeitem"]')].map((item) => item.textContent);
+    expect(names()).toContain("render");
+    expect(names()).not.toContain("rankOffers");
+    await pick(root, "render");
+    expect(calls.filter((call) => call.route === "flame/spans").every((call) => call.params["span"] === SPAN)).toBe(true);
+    await act(async () => chip.querySelector("button")?.click());
+    await settle();
+    expect(flames().at(-1)).not.toHaveProperty("span");
+    expect(root.querySelector('[data-testid="flame-span"]')).toBeNull();
+    expect(link.flameSpan).toBeUndefined();
+    expect(names()).toContain("rankOffers");
+  });
+
+  it("tell how to get the span ids when no sample has the id of the span", async () => {
+    const root = await mounted(undefined, { flameSpan: SPAN, profile: "alloc" });
+    expect(root.textContent).toContain("No samples of the span");
+    expect(root.textContent).toContain("spans: true");
   });
 });

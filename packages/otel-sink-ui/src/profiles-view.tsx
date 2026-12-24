@@ -2,7 +2,8 @@
  * The profiles view: the flame graph of the CPU profiles or the heap profiles of the time range and the service. The root is at the top, and
  * each row below holds the functions that the row above starts. A click on a function fills the width with it. The
  * layout comes from `flameLayout` in `profiles.ts`. Below the graph, the view lists the spans that ran during the
- * profiles of the function, with the precision of that list. A click on a span opens its trace.
+ * profiles of the function, with the precision of that list. A click on a span opens its trace. The view can also have
+ * the samples of one span only: a button of a span in the traces view opens it that way.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
 import { Button, EmptyState, RadioButtonGroup } from "@grafana/ui";
@@ -40,17 +41,19 @@ interface ProfilesProps {
   readonly service: string;
   readonly theme: GrafanaTheme2;
   readonly reload: number;
+  /** The span whose samples the graph has, or undefined for the samples of the time range */
+  readonly span?: string | undefined;
   /** This function opens a trace with one of its spans. */
   readonly onTrace: (trace: string, span?: string) => void;
 }
 
 /** The spans that ran during the profiles of one function: the precision of the list, and one row for each span */
-const FunctionSpans = ({ node, kind, query, range, service, theme, reload, onTrace }: ProfilesProps & { readonly node: FlameNode; readonly kind: ProfileKind }): ReactNode => {
+const FunctionSpans = ({ node, kind, query, range, service, theme, reload, span: only, onTrace }: ProfilesProps & { readonly node: FlameNode; readonly kind: ProfileKind }): ReactNode => {
   const load = useLoad(async (): Promise<FlameSpans> => {
-    const found = readFlameSpans(await query("flame/spans", flameSpansParams(node, range, service, kind)));
+    const found = readFlameSpans(await query("flame/spans", flameSpansParams(node, range, service, kind, only)));
     if (found === undefined) throw new Error("The answer of the sink is not a list of spans.");
     return found;
-  }, [query, node.name, node.file, range.fromMs, range.toMs, service, reload, kind], "spans of a function");
+  }, [query, node.name, node.file, range.fromMs, range.toMs, service, reload, kind, only], "spans of a function");
   const timeText = useTimeText();
   const c = colorsOf(theme);
   const exact = load.state === "done" && load.data.precision === "exact";
@@ -131,20 +134,22 @@ interface ProfilesViewProps extends ProfilesProps {
   readonly kind: ProfileKindId;
   /** This function gets the kind of profile that a person chose */
   readonly onKind: (kind: ProfileKindId) => void;
+  /** This function changes the graph from the samples of one span to the samples of the time range. */
+  readonly onAllSamples: () => void;
 }
 
 /** The profiles view: the count of the profiles, the total, the flame graph, and the spans of the function in focus */
-export const ProfilesView = ({ query, range, service, theme, reload, kind: kindId, onKind, onTrace }: ProfilesViewProps): ReactNode => {
+export const ProfilesView = ({ query, range, service, theme, reload, kind: kindId, onKind, span, onAllSamples, onTrace }: ProfilesViewProps): ReactNode => {
   const [ref, width] = useWidth();
   const [focus, setFocus] = useState<readonly number[]>([]);
   const kind = profileKindOf(kindId);
   const load = useLoad(async (): Promise<FlameGraph> => {
-    const graph = readFlame(await query("flame", flameParams(range, service, kind)));
+    const graph = readFlame(await query("flame", flameParams(range, service, kind, span)));
     if (graph === undefined) throw new Error("The answer of the sink is not a flame graph.");
     return graph;
-  }, [query, range.fromMs, range.toMs, service, reload, kind], "flame graph");
+  }, [query, range.fromMs, range.toMs, service, reload, kind, span], "flame graph");
   // A new graph starts with no focus: a path into the old graph can name another function.
-  useEffect(() => setFocus([]), [range.fromMs, range.toMs, service, reload, kind]);
+  useEffect(() => setFocus([]), [range.fromMs, range.toMs, service, reload, kind, span]);
   const c = colorsOf(theme);
   const graph = load.state === "done" ? load.data : null;
   // A rectangle narrower than one pixel is not drawn.
@@ -160,7 +165,7 @@ export const ProfilesView = ({ query, range, service, theme, reload, kind: kindI
   };
   return (
     <div ref={ref} style={{ marginTop: 12 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 32, color: c.muted, fontSize: 13 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, minHeight: 32, color: c.muted, fontSize: 13 }}>
         <RadioButtonGroup aria-label="Kind of profile" options={KIND_OPTIONS} value={kindId} onChange={onKind} size="sm" />
         <span aria-live="polite">
           {load.state === "loading"
@@ -169,6 +174,14 @@ export const ProfilesView = ({ query, range, service, theme, reload, kind: kindI
               ? `${graph.profiles} ${graph.profiles === 1 ? "profile" : "profiles"} · ${profileValueText(graph.root.total, graph.sampleUnit)} of ${graph.sampleType || "values"}`
               : ""}
         </span>
+        {span === undefined ? null : (
+          <span data-testid="flame-span" style={{ display: "inline-flex", alignItems: "center", gap: 8, color: c.text }}>
+            Only the samples of the span {span}
+            <Button size="sm" variant="secondary" onClick={onAllSamples} title="Show the samples of all the spans of the time range">
+              All samples
+            </Button>
+          </span>
+        )}
         {focus.length > 0 ? (
           <Button size="sm" variant="secondary" onClick={() => setFocus([])}>
             Show all
@@ -178,10 +191,12 @@ export const ProfilesView = ({ query, range, service, theme, reload, kind: kindI
       {load.state === "failed" ? <LoadProblem tab="Profiles" title="The profiles query failed" load={load} theme={theme} /> : null}
       {graph !== null && graph.root.total === 0 ? (
         <div style={{ marginTop: 24 }}>
-          <EmptyState variant="not-found" message="No profiles in the time range">
-            {kindId === "cpu"
-              ? "A Node.js service sends its CPU profiles with startNodeProfiles of @mark1russell7/otel-ts/node/profile."
-              : `A Node.js service sends these profiles with startNodeProfiles of @mark1russell7/otel-ts/node/profile and the option ${kindId === "alloc" ? "heap: true" : 'heap: { kind: "inuse" }'}.`}
+          <EmptyState variant="not-found" message={span === undefined ? "No profiles in the time range" : "No samples of the span"}>
+            {span !== undefined
+              ? "The span ran on no sample, or the samples have no span ids. The option spans: true of startNodeProfiles of @mark1russell7/otel-ts/node/profile puts the span id on each CPU sample."
+              : kindId === "cpu"
+                ? "A Node.js service sends its CPU profiles with startNodeProfiles of @mark1russell7/otel-ts/node/profile."
+                : `A Node.js service sends these profiles with startNodeProfiles of @mark1russell7/otel-ts/node/profile and the option ${kindId === "alloc" ? "heap: true" : 'heap: { kind: "inuse" }'}.`}
           </EmptyState>
         </div>
       ) : null}
@@ -222,7 +237,7 @@ export const ProfilesView = ({ query, range, service, theme, reload, kind: kindI
           ))}
         </div>
       ) : null}
-      {hot === undefined ? null : <FunctionSpans node={hot} kind={kind} query={query} range={range} service={service} theme={theme} reload={reload} onTrace={onTrace} />}
+      {hot === undefined ? null : <FunctionSpans node={hot} kind={kind} span={span} query={query} range={range} service={service} theme={theme} reload={reload} onTrace={onTrace} />}
     </div>
   );
 };

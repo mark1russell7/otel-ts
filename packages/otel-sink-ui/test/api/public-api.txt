@@ -627,6 +627,7 @@ slicesOf: dist/panel-data.d.ts#slicesOf
 snapshotExpired: dist/dashboard-manage.d.ts#snapshotExpired
 snapshotQuery: dist/dashboard-manage.d.ts#snapshotQuery
 spanFields: dist/data-links.d.ts#spanFields
+spanFlameLink: dist/correlations.d.ts#spanFlameLink
 spanKey: dist/stitch.d.ts#spanKey
 spanLogsLink: dist/correlations.d.ts#spanLogsLink
 spanPerson: dist/traces.d.ts#spanPerson
@@ -1960,6 +1961,9 @@ export declare const seriesLink: (series: SeriesRow, stepMs: number, pageService
 ### dist/correlations.d.ts#seriesService
 export declare const seriesService: (labels: Readonly<Record<string, string>>, fallback?: string) => string;
 
+### dist/correlations.d.ts#spanFlameLink
+export declare const spanFlameLink: (span: SpanPlace) => ViewLink;
+
 ### dist/correlations.d.ts#spanLogsLink
 export declare const spanLogsLink: (span: SpanPlace) => ViewLink;
 
@@ -3100,6 +3104,7 @@ export interface ViewLink {
     readonly trace?: string | undefined;
     readonly span?: string | undefined;
     readonly profile?: ProfileKindId | undefined;
+    readonly flameSpan?: string | undefined;
     readonly split?: PaneLink | undefined;
 }
 
@@ -3614,6 +3619,7 @@ export interface MountOptions {
     readonly promql?: string | undefined;
     readonly traceql?: string | undefined;
     readonly profile?: ProfileKindId | undefined;
+    readonly flameSpan?: string | undefined;
     readonly service?: string | undefined;
     readonly range?: string | undefined;
     readonly refresh?: string | undefined;
