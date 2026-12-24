@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.1
+
+### Patch Changes
+
+- 40016d2: The README names the registry of the metrics of the service runner: the loops, the worker pools and the restarts of the parts. The code of the package does not change.
+
 ## 0.21.0
 
 ### Minor Changes
