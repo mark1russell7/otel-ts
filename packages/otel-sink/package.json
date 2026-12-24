@@ -104,7 +104,7 @@
     "re2js": "^2.10.0"
   },
   "devDependencies": {
-    "@mark1russell7/cue": "^2.0.0",
+    "@mark1russell7/cue": "^5.0.0",
     "@mark1russell7/netdiag": "^0.13.6",
     "@mark1russell7/rigor-bench": "^0.3.34",
     "@mark1russell7/rigor-testkit": "^0.2.7",
