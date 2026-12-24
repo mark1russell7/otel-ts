@@ -123,6 +123,12 @@ export interface PointRow extends RowContext {
    * time in a string. Null for no such exemplar.
    */
   readonly exemplars?: string | null | undefined;
+  /**
+   * The time from which a counter or a histogram counts, from its sender. The value was 0 at that time, so PromQL counts
+   * the first value of the series. A gauge, a sum that can go down and a delta have none. A start that is not before the
+   * time of the point says nothing, thus such a point also has none.
+   */
+  readonly startNs?: bigint;
 }
 
 /** The service name of a resource without `service.name`, as in the SDK of OpenTelemetry */
@@ -354,6 +360,16 @@ const exemplarsOf = (given: readonly OtlpExemplar[] | undefined): string | null 
   return kept.length === 0 ? null : JSON.stringify(spreadOf(kept));
 };
 
+/** The number of OTLP for the cumulative temporality: each value counts from the start time of its point */
+const CUMULATIVE = 2;
+
+/** This function gives the start of a cumulative point as the field `startNs` of its row, or no field. */
+const startOf = (cumulative: boolean, point: { readonly startTimeUnixNano?: Nanos; readonly timeUnixNano?: Nanos }): { readonly startNs?: bigint } => {
+  if (!cumulative || point.startTimeUnixNano === undefined) return {};
+  const startNs = ns(point.startTimeUnixNano, "startTimeUnixNano");
+  return startNs > 0n && startNs < ns(point.timeUnixNano, "timeUnixNano") ? { startNs } : {};
+};
+
 /** This function gives a row for each point of a sum, a gauge or a histogram of an export of metrics. */
 export const pointRows = (body: MetricsExport): PointRow[] => {
   const rows: PointRow[] = [];
@@ -363,8 +379,12 @@ export const pointRows = (body: MetricsExport): PointRow[] => {
       const scope = scopeOf(givenScope);
       for (const metric of list(metrics, "metrics")) {
         const unit = typeof metric.unit === "string" && metric.unit !== "" ? { unit: metric.unit } : {};
-        const numbers = [...list(metric.sum?.dataPoints, "sum.dataPoints"), ...list(metric.gauge?.dataPoints, "gauge.dataPoints")];
-        for (const point of numbers)
+        const counter = metric.sum?.isMonotonic === true && metric.sum.aggregationTemporality === CUMULATIVE;
+        const numbers = [
+          ...list(metric.sum?.dataPoints, "sum.dataPoints").map((point) => ({ point, start: startOf(counter, point) })),
+          ...list(metric.gauge?.dataPoints, "gauge.dataPoints").map((point) => ({ point, start: {} })),
+        ];
+        for (const { point, start } of numbers)
           rows.push({
             timeNs: ns(point.timeUnixNano, "timeUnixNano"),
             service,
@@ -373,6 +393,7 @@ export const pointRows = (body: MetricsExport): PointRow[] => {
             value: otlpNumber(point),
             histogram: null,
             ...unit,
+            ...start,
             exemplars: exemplarsOf(point.exemplars),
             resource,
             scope,
@@ -386,6 +407,7 @@ export const pointRows = (body: MetricsExport): PointRow[] => {
             value: doubleOf(point.sum),
             histogram: JSON.stringify({ count: Number(point.count ?? 0), explicitBounds: (point.explicitBounds ?? []).map(doubleOf), bucketCounts: (point.bucketCounts ?? []).map(Number) }),
             ...unit,
+            ...startOf(metric.histogram?.aggregationTemporality === CUMULATIVE, point),
             exemplars: exemplarsOf(point.exemplars),
             resource,
             scope,

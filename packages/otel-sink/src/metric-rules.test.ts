@@ -170,7 +170,7 @@ describe("a change of the metric rules", () => {
     const path = join(folder, "old.db");
     const old = openDatabase(path);
     const step = MIGRATIONS.findIndex((sql) => typeof sql === "string" && sql.includes("ALTER TABLE points ADD COLUMN rule"));
-    expect(step).toBe(MIGRATIONS.length - 1);
+    expect(step).toBeGreaterThan(0);
     migrate(old, MIGRATIONS.slice(0, step), { name: "otel-sink" });
     old.prepare("INSERT INTO points (time_ns, service, metric, attributes, value, bytes) VALUES (?, 'api', ?, '{}', 1, 70)").run(BigInt(T0) * 1_000_000n, MEMORY);
     old.close();

@@ -118,6 +118,8 @@ export interface OtlpExemplar {
 
 /** A point of a sum or a gauge, in the JSON of OTLP */
 export interface OtlpNumberPoint {
+  /** The time from which a cumulative sum counts: the value was 0 at that time */
+  readonly startTimeUnixNano?: Nanos;
   readonly timeUnixNano?: Nanos;
   readonly attributes?: readonly KeyValue[];
   readonly asDouble?: number;
@@ -127,6 +129,8 @@ export interface OtlpNumberPoint {
 
 /** A point of a histogram, in the JSON of OTLP */
 export interface OtlpHistogramPoint {
+  /** The time from which a cumulative histogram counts: the count was 0 at that time */
+  readonly startTimeUnixNano?: Nanos;
   readonly timeUnixNano?: Nanos;
   readonly attributes?: readonly KeyValue[];
   readonly count?: string | number;
@@ -145,7 +149,7 @@ export interface OtlpMetric {
   /** A sum. A monotonic sum is a counter, and a sum that is not monotonic is an up-down counter. */
   readonly sum?: { readonly dataPoints?: readonly OtlpNumberPoint[]; readonly isMonotonic?: boolean; readonly aggregationTemporality?: number };
   readonly gauge?: { readonly dataPoints?: readonly OtlpNumberPoint[] };
-  readonly histogram?: { readonly dataPoints?: readonly OtlpHistogramPoint[] };
+  readonly histogram?: { readonly dataPoints?: readonly OtlpHistogramPoint[]; readonly aggregationTemporality?: number };
 }
 
 /** The body of an export of metrics, in the JSON of OTLP */

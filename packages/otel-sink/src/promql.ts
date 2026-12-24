@@ -239,22 +239,22 @@ const matchersOf = (c: Compile, node: Node): Matcher[] => {
 
 /**
  * The points of the store as the series of Prometheus. Each branch gives the columns `time_ns`, `name`, `service`,
- * `attributes`, `le` and `value`. A bucket has the cumulative count of all the buckets up to its bound.
+ * `attributes`, `le`, `value` and `start_ns`. A bucket has the cumulative count of all the buckets up to its bound.
  */
 const BRANCHES: readonly { readonly suffix: string; readonly sql: string }[] = [
   {
     suffix: "",
-    sql: "SELECT p.time_ns AS time_ns, p.metric AS name, p.service AS service, p.attributes AS attributes, NULL AS le, p.value AS value FROM points p WHERE p.histogram IS NULL",
+    sql: "SELECT p.time_ns AS time_ns, p.metric AS name, p.service AS service, p.attributes AS attributes, NULL AS le, p.value AS value, p.start_ns AS start_ns FROM points p WHERE p.histogram IS NULL",
   },
   {
     suffix: "_count",
-    sql: "SELECT p.time_ns, p.metric || '_count', p.service, p.attributes, NULL, CAST(json_extract(p.histogram, '$.count') AS REAL) FROM points p WHERE p.histogram IS NOT NULL",
+    sql: "SELECT p.time_ns, p.metric || '_count', p.service, p.attributes, NULL, CAST(json_extract(p.histogram, '$.count') AS REAL), p.start_ns FROM points p WHERE p.histogram IS NOT NULL",
   },
-  { suffix: "_sum", sql: "SELECT p.time_ns, p.metric || '_sum', p.service, p.attributes, NULL, p.value FROM points p WHERE p.histogram IS NOT NULL" },
+  { suffix: "_sum", sql: "SELECT p.time_ns, p.metric || '_sum', p.service, p.attributes, NULL, p.value, p.start_ns FROM points p WHERE p.histogram IS NOT NULL" },
   {
     suffix: "_bucket",
     sql: `SELECT p.time_ns, p.metric || '_bucket', p.service, p.attributes, COALESCE(json_extract(p.histogram, printf('$.explicitBounds[%d]', b.key)), '+Inf'),
-      SUM(b.value) OVER (PARTITION BY p.rowid ORDER BY b.key) FROM points p, json_each(p.histogram, '$.bucketCounts') b WHERE p.histogram IS NOT NULL`,
+      SUM(b.value) OVER (PARTITION BY p.rowid ORDER BY b.key), p.start_ns FROM points p, json_each(p.histogram, '$.bucketCounts') b WHERE p.histogram IS NOT NULL`,
   },
 ];
 
@@ -304,13 +304,13 @@ const pointsOf = (c: Compile, selector: Selector, spanMs: number): string => {
     });
   }
   const labels = selector.matchers.filter((m) => !isName(m)).map(labelCondition);
-  const union = arms.length === 0 ? part("SELECT NULL AS time_ns, NULL AS name, NULL AS service, NULL AS attributes, NULL AS le, NULL AS value WHERE 0") : {
+  const union = arms.length === 0 ? part("SELECT NULL AS time_ns, NULL AS name, NULL AS service, NULL AS attributes, NULL AS le, NULL AS value, NULL AS start_ns WHERE 0") : {
     sql: arms.map((a) => a.sql).join(" UNION ALL "),
     params: arms.flatMap((a) => a.params),
   };
   return add(
     c,
-    `SELECT time_ns, labels, value FROM (SELECT time_ns, promql_labels(name, service, attributes, le) AS labels, value FROM (${union.sql}))
+    `SELECT time_ns, labels, value, start_ns FROM (SELECT time_ns, promql_labels(name, service, attributes, le) AS labels, value, start_ns FROM (${union.sql}))
        WHERE value IS NOT NULL${labels.map((l) => ` AND ${l.sql}`).join("")}`,
     [...union.params, ...labels.flatMap((l) => l.params)],
     true,
@@ -333,28 +333,42 @@ type RangeFunction = "rate" | "irate" | "increase";
 
 /**
  * This function adds a range function. At each step t, the range has the points in (t - range, t], moved back by the
- * offset. A series needs two points in the range. A drop of the value is a reset of the counter, as in Prometheus.
- * `rate` and `increase` extrapolate to the ends of the range with the rules of Prometheus.
+ * offset. A drop of the value is a reset of the counter, as in Prometheus. A counter was 0 at the start time that its
+ * sender gives. When that time is in the range, the range has a zero there, from the first step that has a point of that
+ * start. Prometheus does the same with a created timestamp. A series needs two points in the range, and the zero is one.
+ * `rate` and `increase` extrapolate to the ends of the range with the rules of Prometheus. The interval of the points
+ * comes from the points of the sender only, because the first point can come right after the start.
  */
 const rangeFunctionOf = (c: Compile, fn: RangeFunction, selector: Selector): Expr => {
   const rangeMs = selector.rangeMs!;
   const points = pointsOf(c, selector, rangeMs);
   const start = nanosOf(selector.offsetMs + rangeMs);
   const end = nanosOf(selector.offsetMs);
+  // `seen_ns` is the time from which a step can know the row: the first point of its start for a zero
+  // An observable counter of the SDK has its first point at its start. That point is not 0, so it gets no zero beside it.
+  const counted = add(
+    c,
+    `SELECT time_ns, time_ns AS seen_ns, labels, value, 0 AS zero FROM ${points}
+       UNION ALL SELECT start_ns, MIN(time_ns), labels, 0, 1 FROM ${points}
+         WHERE start_ns IS NOT NULL AND (labels, start_ns) NOT IN (SELECT labels, time_ns FROM ${points}) GROUP BY labels, start_ns`,
+    [],
+    true,
+  );
   const ranges = add(
     c,
-    `SELECT s.t AS t, b.labels AS labels, b.time_ns AS ts, b.value AS v, LAG(b.value) OVER w AS pv, LAG(b.time_ns) OVER w AS pt,
+    `SELECT s.t AS t, b.labels AS labels, b.zero AS zero, b.time_ns AS ts, b.value AS v, LAG(b.value) OVER w AS pv, LAG(b.time_ns) OVER w AS pt,
        ROW_NUMBER() OVER w AS ra, ROW_NUMBER() OVER (PARTITION BY s.t, b.labels ORDER BY b.time_ns DESC) AS rd
-       FROM steps s JOIN ${points} b ON b.time_ns > s.t - ? AND b.time_ns <= s.t - ?
+       FROM steps s JOIN ${counted} b ON b.time_ns > s.t - ? AND b.seen_ns <= s.t - ?
        WINDOW w AS (PARTITION BY s.t, b.labels ORDER BY b.time_ns)`,
     [start, end],
   );
   // The first and the last point, the sum of the values before each reset, and the point before the last point
   const sums = add(
     c,
-    `SELECT t, json_remove(labels, '$.__name__') AS labels, COUNT(*) AS n, MIN(ts) AS t1, MAX(ts) AS t2,
+    `SELECT t, json_remove(labels, '$.__name__') AS labels, MIN(ts) AS t1, MAX(ts) AS t2,
        MAX(CASE WHEN ra = 1 THEN v END) AS v1, MAX(CASE WHEN rd = 1 THEN v END) AS v2,
-       SUM(CASE WHEN v < pv THEN pv ELSE 0 END) AS resets, MAX(CASE WHEN rd = 1 THEN pv END) AS lv, MAX(CASE WHEN rd = 1 THEN pt END) AS lt
+       SUM(CASE WHEN v < pv THEN pv ELSE 0 END) AS resets, MAX(CASE WHEN rd = 1 THEN pv END) AS lv, MAX(CASE WHEN rd = 1 THEN pt END) AS lt,
+       SUM(1 - zero) AS m, MIN(CASE WHEN zero = 0 THEN ts END) AS s1
        FROM ${ranges} GROUP BY t, labels HAVING COUNT(*) >= 2`,
   );
   if (fn === "irate") return { kind: "vector", from: add(c, `SELECT t, labels, (CASE WHEN v2 < lv THEN v2 ELSE v2 - lv END) / ((t2 - lt) / 1e9) AS value FROM ${sums}`) };
@@ -367,7 +381,7 @@ const rangeFunctionOf = (c: Compile, fn: RangeFunction, selector: Selector): Exp
       c,
       `SELECT t, labels, d * (si + MIN(CASE WHEN ds0 >= av * 1.1 THEN av / 2 ELSE ds0 END, CASE WHEN d > 0 AND v1 >= 0 THEN si * v1 / d ELSE 9e999 END)
          + CASE WHEN de0 >= av * 1.1 THEN av / 2 ELSE de0 END) / si / ? AS value
-       FROM (SELECT t, labels, v1, v2 - v1 + resets AS d, (t2 - t1) / 1e9 AS si, (t2 - t1) / 1e9 / (n - 1) AS av,
+       FROM (SELECT t, labels, v1, v2 - v1 + resets AS d, (t2 - t1) / 1e9 AS si, CASE WHEN m > 1 THEN (t2 - s1) / 1e9 / (m - 1) ELSE 0 END AS av,
          (t1 - (t - ?)) / 1e9 AS ds0, ((t - ?) - t2) / 1e9 AS de0 FROM ${sums})`,
       [divisor, start, end],
     ),

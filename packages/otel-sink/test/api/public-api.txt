@@ -1767,6 +1767,7 @@ export interface PointRow extends RowContext {
     readonly histogram: string | null;
     readonly unit?: string;
     readonly exemplars?: string | null | undefined;
+    readonly startNs?: bigint;
 }
 
 ### dist/otlp.d.ts#ResourceRow

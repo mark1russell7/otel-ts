@@ -1533,6 +1533,7 @@ export interface OtlpExemplar {
 
 ### dist/otlp-json.d.ts#OtlpHistogramPoint
 export interface OtlpHistogramPoint {
+    readonly startTimeUnixNano?: Nanos;
     readonly timeUnixNano?: Nanos;
     readonly attributes?: readonly KeyValue[];
     readonly count?: string | number;
@@ -1577,11 +1578,13 @@ export interface OtlpMetric {
     };
     readonly histogram?: {
         readonly dataPoints?: readonly OtlpHistogramPoint[];
+        readonly aggregationTemporality?: number;
     };
 }
 
 ### dist/otlp-json.d.ts#OtlpNumberPoint
 export interface OtlpNumberPoint {
+    readonly startTimeUnixNano?: Nanos;
     readonly timeUnixNano?: Nanos;
     readonly attributes?: readonly KeyValue[];
     readonly asDouble?: number;

@@ -47,7 +47,7 @@ import { DEFAULT_RETENTION, eventRuleOf, metricRuleOf, profileRuleOf, retentionP
  * The size that the store counts for a row: the bytes of its text, 8 bytes for each number, and 32 bytes for the row.
  * A row counts 8 bytes for the id of its resource and 8 for the id of its scope, not the bytes of the resource. The
  * table `resources` keeps each resource once. A span also counts its status message, its events and its links.
- * A metric point also counts its unit and its exemplars.
+ * A metric point also counts its unit, its exemplars and its start time.
  */
 export const ROW_OVERHEAD = 32;
 
@@ -207,6 +207,8 @@ export const MIGRATIONS: readonly Migration[] = [
    CREATE TRIGGER points_rule AFTER UPDATE OF rule ON points BEGIN
      UPDATE sizes SET rows = rows - 1, bytes = bytes - OLD.bytes WHERE signal = coalesce('metric:' || OLD.rule, 'points');
      UPDATE sizes SET rows = rows + 1, bytes = bytes + NEW.bytes WHERE signal = coalesce('metric:' || NEW.rule, 'points'); END;`,
+  // The time from which a counter or a histogram counts. The rows from before this step have none (null).
+  "ALTER TABLE points ADD COLUMN start_ns INTEGER;",
 ];
 
 /** The key of the size of the events of a rule in the table `sizes`: `event:` and the pattern of the rule */
@@ -561,7 +563,7 @@ const logBytes = (row: LogRow): number =>
   textBytes(row.eventName) +
   contextBytes(row);
 const pointBytes = (row: PointRow): number =>
-  ROW_OVERHEAD + 8 * 2 + textBytes(row.service) + textBytes(row.metric) + textBytes(row.attributes) + textBytes(row.histogram) + textBytes(row.unit ?? null) + textBytes(row.exemplars ?? null) + contextBytes(row);
+  ROW_OVERHEAD + 8 * 2 + textBytes(row.service) + textBytes(row.metric) + textBytes(row.attributes) + textBytes(row.histogram) + textBytes(row.unit ?? null) + textBytes(row.exemplars ?? null) + (row.startNs === undefined ? 0 : 8) + contextBytes(row);
 /**
  * A sample counts its numbers, its times and the ids of its span, not the bytes of its stack. The table `stacks` keeps each stack once, and
  * a stack counts its own bytes (`stackBytes`) one time, in the size of the profiles.
@@ -623,7 +625,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
   const insertLog = db.prepare(`INSERT INTO logs (${LOG_FIELDS}, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const insertEvent = db.prepare(`INSERT INTO events (${LOG_FIELDS}, rule, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const insertPoint = db.prepare(
-    "INSERT INTO points (time_ns, service, metric, attributes, value, histogram, unit, exemplars, resource_id, scope_id, rule, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO points (time_ns, service, metric, attributes, value, histogram, unit, exemplars, start_ns, resource_id, scope_id, rule, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   );
   const setNewest = db.prepare(
     "INSERT INTO service_newest (service, time_ns) VALUES (?, ?) ON CONFLICT (service) DO UPDATE SET time_ns = max(time_ns, excluded.time_ns)",
@@ -1053,7 +1055,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
             const [resourceId, scopeId] = ids(r);
             sawRecord(r.service, r.timeNs);
             const rule = metricRules.length === 0 ? undefined : metricRuleOf(metricRules, r.metric)?.pattern;
-            insertPoint.run(r.timeNs, r.service, r.metric, r.attributes, r.value, r.histogram, r.unit ?? null, r.exemplars ?? null, resourceId, scopeId, rule ?? null, pointBytes(r));
+            insertPoint.run(r.timeNs, r.service, r.metric, r.attributes, r.value, r.histogram, r.unit ?? null, r.exemplars ?? null, r.startNs ?? null, resourceId, scopeId, rule ?? null, pointBytes(r));
             if (rule !== undefined) touched.add(metricPartOf.get(rule));
           }
           // The ids of the stacks of one insert stay in `stackIds`, so each stack costs one lookup for each insert

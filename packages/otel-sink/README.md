@@ -300,7 +300,7 @@ The sink reads the points as series of Prometheus:
 The sink supports these parts of PromQL:
 
 - **Selectors** with `=`, `!=`, `=~` and `!~` on the metric name, the service and the attributes. An instant selector gives the newest point of each series in the last 5 minutes before each step.
-- **Range functions** `rate`, `irate` and `increase`, with a range from 1 ms to 30 days. The range is the time after `t - range`, up to `t`. A drop of a value is a reset of the counter. `rate` and `increase` extrapolate to the ends of the range, as Prometheus does.
+- **Range functions** `rate`, `irate` and `increase`, with a range from 1 ms to 30 days. The range is the time after `t - range`, up to `t`. A drop of a value is a reset of the counter. `rate` and `increase` extrapolate to the ends of the range, as Prometheus does. A counter was 0 at the start time that its sender gives, thus the first value of a new series counts.
 - **Aggregations** `sum`, `avg`, `min`, `max` and `count`, with an optional `by (...)` or `without (...)`.
 - **`histogram_quantile(q, buckets)`** over the bucket series, for example `histogram_quantile(0.9, sum by (le) (rate(latency_bucket[5m])))`. `q` is a number from 0 to 1.
 - **Operators** between two vectors, a vector and a number, or two numbers: `+`, `-`, `*`, `/`, `%`, `^`, and the comparisons. A comparison keeps the points that it is true for. With `bool`, it gives 1 or 0. A comparison of two numbers needs `bool`.
@@ -311,6 +311,8 @@ The sink supports these parts of PromQL:
 The sink refuses other parts of PromQL with 400. For example, it refuses `topk`, `quantile`, `@`, subqueries and other functions. A query that is not valid PromQL also gets 400. An operation gets 400 when a key has more than one series on a side that must have one. The answer has the `problems` and the `position` of the problem in the query, from 0. A regular expression uses the syntax of RE2, as in Prometheus, and the sink runs it with `re2js`.
 
 Each query is one client span `promql points` with the names of the semantic conventions of databases. The span has the count of the series and the points, the step and `truncated`. For a refused query, the span has the status ERROR, the attribute `error.type` and the position of the problem in `otel_sink.promql.error_position`.
+
+The store keeps the start time of each cumulative counter and histogram (`startTimeUnixNano` of OTLP). When that time is in the range, `rate`, `irate` and `increase` read a value of 0 there. Prometheus does the same with a created timestamp. For example, three runs of a program that each count one failure and stop give an increase of 3. A series that has a point at its start time gets no such 0, because an observable counter of the SDK starts with its first reading. A point with no start time, and a point from before version 0.7.5, also gets none.
 
 The store does not keep the temporality of a sum. Thus `rate`, `irate` and `increase` think that each sum is cumulative. When a service sends deltas, use the values of the points.
 
