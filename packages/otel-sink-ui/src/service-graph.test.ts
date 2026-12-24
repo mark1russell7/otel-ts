@@ -130,7 +130,17 @@ describe("the model of the service graph", () => {
   });
 
   it("gives the text of a rate and of an error share", () => {
-    expect([rateText(0), rateText(0.001), rateText(0.05), rateText(2.345), rateText(123.4)]).toEqual(["0/s", "0.06/min", "0.05/s", "2.3/s", "123/s"]);
+    expect([0, 0.001, 0.05, 1 / 60, 0.9999, 2.345, 123.4, 1234.5, Number.NaN].map(rateText)).toEqual([
+      "0/s",
+      "0.06/min",
+      "3/min",
+      "1/min",
+      "1/s",
+      "2.3/s",
+      "123/s",
+      "1,235/s",
+      "0/s",
+    ]);
     expect([errorShareText(0), errorShareText(1 / 3), errorShareText(0.03)]).toEqual(["0%", "33.3%", "3%"]);
   });
 

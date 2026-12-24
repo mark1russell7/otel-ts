@@ -4,6 +4,7 @@
  * tab and the variables of the page. A link opens a URL, or another view of the page with a query (an internal link).
  * An internal link keeps the time range. It has no React and no browser API, so the tests run it in Node.js.
  */
+import { fillTemplate } from "@mark1russell7/text/template";
 import { linkSearch, readLink, withLink, type ViewLink } from "./link.ts";
 import { attributeEntries, RANGE_PRESETS, resourceEntries, type LogRow, type SavedView, type TabId, type TimeRange } from "./model.ts";
 import type { ProfileKindId } from "./profiles.ts";
@@ -120,9 +121,6 @@ export const DEFAULT_DATA_LINKS: readonly DataLink[] = [
 /** How a template writes a value with no format: as it is, or percent-encoded for a URL */
 export type FillMode = "raw" | "url";
 
-/** The names and formats of the variables of a template: `${name}` or `${name:format}` */
-const VARIABLE = /\$\{([A-Za-z_][\w.-]*)(?::([a-z]+(?::[a-z]+)?))?\}/g;
-
 /** This function gives the text of a time in a date format: `date` and `date:iso` give ISO 8601, `date:seconds` gives seconds. */
 const dateText = (ms: number, format: string): string | undefined => {
   if (format === "date" || format === "date:iso") return new Date(ms).toISOString();
@@ -145,24 +143,25 @@ const variableValue = (name: string, scope: TemplateScope): string | undefined =
  * `raw`, `percentencode`, `date`, `date:iso` and `date:seconds`. A value with no format is raw in the mode `raw`, and
  * percent-encoded in the mode `url`. `__url_time_range` gives `from=<ms>&to=<ms>`, never encoded. The function keeps
  * the text of an unknown name, of an unknown format and of a name with no value, so a mistake shows in the link.
- * This function is the one filler of the templates of the views. Each link of a value uses it with `safeUrl`, for
+ * `fillTemplate` of `@mark1russell7/text` finds and replaces the variables. This function gives their values, and it is
+ * the one filler of the templates of the views. Each link of a value uses it with `safeUrl`, for
  * example `safeUrl(linkText(url, { value }, "url"))`, and does not replace the names itself.
  */
 export const linkText = (template: string, scope: TemplateScope, mode: FillMode): string =>
-  template.replace(VARIABLE, (whole, name: string, format: string | undefined) => {
+  fillTemplate(template, ({ name, format }) => {
     const { range } = scope;
-    if (name === "__url_time_range") return format === undefined && range !== undefined ? `from=${range.fromMs}&to=${range.toMs}` : whole;
+    if (name === "__url_time_range") return format === undefined && range !== undefined ? `from=${range.fromMs}&to=${range.toMs}` : undefined;
     if (name === "__from" || name === "__to") {
-      if (range === undefined) return whole;
+      if (range === undefined) return undefined;
       const ms = name === "__from" ? range.fromMs : range.toMs;
       if (format === undefined || format === "raw" || format === "percentencode") return String(ms);
-      return dateText(ms, format) ?? whole;
+      return dateText(ms, format);
     }
     const value = variableValue(name, scope);
-    if (value === undefined) return whole;
+    if (value === undefined) return undefined;
     if (format === "raw") return value;
     if (format === "percentencode") return encodeURIComponent(value);
-    if (format !== undefined) return whole;
+    if (format !== undefined) return undefined;
     return mode === "url" ? encodeURIComponent(value) : value;
   });
 

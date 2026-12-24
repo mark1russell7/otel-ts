@@ -24,7 +24,11 @@ export interface ViewFile {
   readonly json: () => unknown;
 }
 
-/** The first characters that can make a spreadsheet read a text as a formula */
+/**
+ * The first characters that can make a spreadsheet read a text as a formula. The rule is the one of `formulaSafe` of
+ * `@procedures/json/csv`. It stays local, because that package depends on `@procedures/client`: the lockfile of this
+ * repository then gets 12 packages more, and one of them is an older `@mark1russell7/otel-ts`.
+ */
 const FORMULA_START = /^[=+\-@\t\r\n]/;
 
 /**
