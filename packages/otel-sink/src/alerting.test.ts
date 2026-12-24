@@ -344,6 +344,53 @@ describe("the alert engine on a store", () => {
   });
 });
 
+describe("a rule on the error budget of a workflow", () => {
+  const HOUR = 60 * MIN;
+  const LABELS = 'service="api", workflow_id="echo"';
+  const total = (metric: string) => `sum(increase({"${metric}", ${LABELS}}[72h]))`;
+  const BUDGET: AlertRule = {
+    id: "budget-spent",
+    title: "The error budget is spent",
+    // The rest of the budget: 1 is a full budget, and 0 is a spent budget. The target is 95 % good runs in 3 days.
+    query: { language: "promql", text: `1 - ${total("workflow.run.errors")} / (${total("workflow.runs")} * 0.05)` },
+    condition: { op: "<=", threshold: 1e-9 },
+    pendingMs: 0,
+    noData: "normal",
+  };
+  const runs = (atMs: number, metric: string, count: number, workflow = "echo"): PointRow => ({
+    timeNs: BigInt(atMs) * 1_000_000n,
+    service: "api",
+    metric,
+    attributes: JSON.stringify({ "workflow.id": workflow }),
+    value: count,
+    histogram: null,
+  });
+
+  it("gives an event and a notice when the errors spend the budget, and none before", async () => {
+    const store = openStore(":memory:");
+    const sent: AlertNotification[] = [];
+    try {
+      const engine = alertEngine({ ...CONFIG, rules: [BUDGET] }, () => store, { onNotification: (n) => void sent.push(n) });
+      // No run yet: a division of nothing is no data, thus the rule stays normal.
+      await engine.tick(T0);
+      expect(engine.view(T0).rules[0]?.instances.map((i) => i.state)).toEqual(["normal"]);
+      // 100 runs with 2 errors spend 40 % of a budget of 5 errors. The errors of another workflow do not count.
+      store.insert({ points: [0, 1, 2].flatMap((h) => [runs(T0 + h * HOUR, "workflow.runs", h * 50), runs(T0 + h * HOUR, "workflow.run.errors", h), runs(T0 + h * HOUR, "workflow.run.errors", h * 50, "other")]) });
+      await engine.tick(T0 + 2 * HOUR);
+      expect(engine.view(T0 + 2 * HOUR).rules[0]?.instances.map((i) => [i.state, Math.round(i.value! * 1000) / 1000])).toEqual([["normal", 0.6]]);
+      expect(sent).toEqual([]);
+      // 150 runs with 9 errors: the budget is 7.5 errors, thus the rest is -0.2.
+      store.insert({ points: [runs(T0 + 3 * HOUR, "workflow.runs", 150), runs(T0 + 3 * HOUR, "workflow.run.errors", 9)] });
+      await engine.tick(T0 + 3 * HOUR);
+      expect(stateEvents(store)).toEqual([[3 * HOUR, "normal", "alerting"]]);
+      expect(sent.map((n) => [n.rule, n.state, Math.round(n.value! * 1000) / 1000])).toEqual([["budget-spent", "alerting", -0.2]]);
+      expect(engine.counts().evaluations).toMatchObject({ ok: 3, error: 0 });
+    } finally {
+      store.close();
+    }
+  });
+});
+
 describe("the faults of the alert engine", () => {
   it("records a failed delivery and goes on with the next notice and the next tick", async () => {
     const store = openStore(":memory:");

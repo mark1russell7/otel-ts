@@ -303,10 +303,12 @@ The sink supports these parts of PromQL:
 - **Range functions** `rate`, `irate` and `increase`, with a range from 1 ms to 30 days. The range is the time after `t - range`, up to `t`. A drop of a value is a reset of the counter. `rate` and `increase` extrapolate to the ends of the range, as Prometheus does.
 - **Aggregations** `sum`, `avg`, `min`, `max` and `count`, with an optional `by (...)` or `without (...)`.
 - **`histogram_quantile(q, buckets)`** over the bucket series, for example `histogram_quantile(0.9, sum by (le) (rate(latency_bucket[5m])))`. `q` is a number from 0 to 1.
-- **Operators** between a series and a number, or between two numbers: `+`, `-`, `*`, `/`, `%`, `^`, and the comparisons. A comparison keeps the points that it is true for. With `bool`, it gives 1 or 0. A comparison of two numbers needs `bool`.
+- **Operators** between two vectors, a vector and a number, or two numbers: `+`, `-`, `*`, `/`, `%`, `^`, and the comparisons. A comparison keeps the points that it is true for. With `bool`, it gives 1 or 0. A comparison of two numbers needs `bool`.
+- **The match of two vectors.** Two series make a pair when all their labels except the name are equal. `on (...)` and `ignoring (...)` select the labels, and `group_left (...)` or `group_right (...)` lets one side have many series. For example, `1 - sum(increase(errors[3d])) / (sum(increase(requests[3d])) * 0.05)` gives the rest of an error budget of 5 %. A series with no pair gives no point.
+- **`and`, `or` and `unless`** between two vectors, with `on` or `ignoring`. **`vector(n)`** gives a number as a series with no labels, for example `sum(increase(errors[3d])) or vector(0)`.
 - **`offset`** on a selector, for example `rate(requests[5m] offset 1h)`.
 
-The sink refuses other parts of PromQL with 400. For example, it refuses operators between two series, `on`, `ignoring`, `and`, `or`, `topk`, `quantile`, `@`, subqueries and other functions. A query that is not valid PromQL also gets 400. The answer has the `problems` and the `position` of the problem in the query, from 0. A regular expression uses the syntax of RE2, as in Prometheus, and the sink runs it with `re2js`.
+The sink refuses other parts of PromQL with 400. For example, it refuses `topk`, `quantile`, `@`, subqueries and other functions. A query that is not valid PromQL also gets 400. An operation gets 400 when a key has more than one series on a side that must have one. The answer has the `problems` and the `position` of the problem in the query, from 0. A regular expression uses the syntax of RE2, as in Prometheus, and the sink runs it with `re2js`.
 
 Each query is one client span `promql points` with the names of the semantic conventions of databases. The span has the count of the series and the points, the step and `truncated`. For a refused query, the span has the status ERROR, the attribute `error.type` and the position of the problem in `otel_sink.promql.error_position`.
 
