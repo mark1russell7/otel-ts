@@ -66,6 +66,11 @@ groups:
         stability: development
         brief: A measure of the page at its last beat, for example the count of DOM nodes.
         examples: [1200]
+      - id: otel_ts.page.lag.profile
+        type: string
+        stability: development
+        brief: The profile of the monitors of lag in a page. The profile phone has fewer monitors.
+        examples: ["full", "phone"]
 
   - id: registry.otel_ts.usage
     type: attribute_group
