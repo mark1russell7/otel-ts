@@ -17,6 +17,7 @@ import { SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
 import type { RE2JS } from "re2js";
 import { MAX_PATTERN, MAX_POINTS, MAX_PROGRAM, MAX_QUERY, MAX_RANGE_MS, type LogqlSeries, type SeriesView, type SqlPart, type SqlValue } from "./logql.ts";
 import { windowProblems, type ExemplarView, type Window } from "./query.ts";
+import { labelNameOf } from "./label-name.ts";
 import { resourceLabelReader, resourceLabels } from "./resource-labels.ts";
 import { defaultStepMs, jsonPathOf, nanosOf, pointCount, re2Of } from "./tables.ts";
 
@@ -90,9 +91,6 @@ const part = (sql: string, ...params: SqlValue[]): SqlPart => ({ sql, params });
 
 /** The pattern of a label name of PromQL. Only such a name goes into a JSON path. */
 const LABEL_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-
-/** The label name of an attribute key: each character that is not a letter, a digit or `_` becomes `_` */
-const labelNameOf = (key: string): string => key.replace(/[^A-Za-z0-9_]/g, "_");
 
 const childrenOf = (node: Node): Node[] => {
   const list: Node[] = [];

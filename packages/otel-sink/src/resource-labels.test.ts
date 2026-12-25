@@ -10,6 +10,8 @@ import { nanos, spanId, traceId } from "./fixtures.test-util.ts";
 import { grafanaAnswer, type GrafanaRoute } from "./grafana.ts";
 import { pointRows } from "./otlp.ts";
 import { compilePromql, promql, promqlExemplars, type PromqlWindow } from "./promql.ts";
+import { MAX_LIMIT } from "./query.ts";
+import { resourceLabelNames, resourceLabelValues } from "./resource-label-lists.ts";
 import { labelsOfResource, MAX_RESOURCE_LABELS, resourceLabelProblems, resourceLabelReader, resourceLabelsOf } from "./resource-labels.ts";
 import { DEFAULT_RETENTION } from "./retention.ts";
 import { openStore, type Store } from "./store.ts";
@@ -20,13 +22,13 @@ const DAY = 24 * 60 * MINUTE;
 const WINDOW: PromqlWindow = { sinceMs: NOW - 60 * MINUTE, untilMs: NOW, limit: 100, query: "", timeMs: NOW };
 
 /** An export of the service `api` on one computer: the free memory, and a counter of requests with an exemplar */
-const exportOf = (host: string | null, timeMs: number, free: number, requests: number, attributes: Readonly<Record<string, string>> = {}): Parameters<typeof pointRows>[0] => {
+const exportOf = (host: string | null, timeMs: number, free: number, requests: number, attributes: Readonly<Record<string, string>> = {}, more: readonly { key: string; value: object }[] = []): Parameters<typeof pointRows>[0] => {
   const own = Object.entries(attributes).map(([key, value]) => ({ key, value: { stringValue: value } }));
   const exemplars = [{ timeUnixNano: nanos(timeMs), asDouble: 1, traceId: traceId(host === "a" ? 1 : 2), spanId: spanId(1) }];
   return {
     resourceMetrics: [
       {
-        resource: { attributes: [{ key: "service.name", value: { stringValue: "api" } }, ...(host === null ? [] : [{ key: "host.name", value: { stringValue: host } }])] },
+        resource: { attributes: [{ key: "service.name", value: { stringValue: "api" } }, ...(host === null ? [] : [{ key: "host.name", value: { stringValue: host } }]), ...more] },
         scopeMetrics: [
           {
             metrics: [
@@ -104,6 +106,21 @@ describe("the PromQL series of two computers with one service", () => {
     const plain = twoHosts();
     expect(grafana(plain.db, "GET /api/v1/labels")).toEqual(["__name__", "service"]);
     expect(grafana(plain.db, "GET /api/v1/label/{name}/values", "host_name")).toEqual([]);
+  });
+
+  it("give each value one time and at most the limit, for a label with a new value for each process", () => {
+    const store = openStore(":memory:", { resourceLabels: ["process.pid", "host.name", "up"] });
+    open.push(store);
+    store.insert({
+      points: Array.from({ length: MAX_LIMIT + 5 }, (_, i) => pointRows(exportOf(i % 2 === 0 ? "a" : "b", NOW, 1, 1, {}, [{ key: "process.pid", value: { intValue: i } }, { key: "up", value: { boolValue: true } }]))).flat(),
+    });
+    const [from, to] = [BigInt(NOW - 60_000) * 1_000_000n, BigInt(NOW + 60_000) * 1_000_000n];
+    expect(resourceLabelValues(store.db, "process_pid", from, to, MAX_LIMIT)).toHaveLength(MAX_LIMIT);
+    expect(resourceLabelValues(store.db, "host_name", from, to, MAX_LIMIT).sort()).toEqual(["a", "b"]);
+    expect(resourceLabelValues(store.db, "up", from, to, MAX_LIMIT)).toEqual(["true"]);
+    expect(resourceLabelValues(store.db, "service", from, to, MAX_LIMIT)).toEqual([]);
+    expect(resourceLabelNames(store.db, from, to)).toEqual(["process_pid", "host_name", "up"]);
+    expect(resourceLabelNames(store.db, 0n, 1n)).toEqual([]);
   });
 
   it("keep the attribute of a point, and have no label for a resource without the attribute", () => {

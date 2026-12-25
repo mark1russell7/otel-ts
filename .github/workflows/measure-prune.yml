@@ -14,6 +14,9 @@ name: Measure Prune
 on:
   # gates.yml calls this workflow on a pull request that changes an input of the measure.
   workflow_call:
+  # Each Thursday one read of main, so the newest run of main has a gate record. One day has one gate.
+  schedule:
+    - cron: "45 3 * * 4"
   # A person starts a run with more rounds: gh workflow run measure-prune.yml -f rounds=56
   workflow_dispatch:
     inputs:
@@ -113,3 +116,5 @@ jobs:
         if: always()
         with:
           mode: upload
+          # gates.yml calls more than one gate in one run, and the default name is then the same for each one.
+          name: prune

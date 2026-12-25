@@ -13,6 +13,9 @@ name: Measure memory
 on:
   # gates.yml calls this workflow on a pull request that changes an input of the measure.
   workflow_call:
+  # Each Wednesday one read of main, so the newest run of main has a gate record. One day has one gate.
+  schedule:
+    - cron: "31 3 * * 3"
   # A person starts a run with more rounds: gh workflow run measure-memory.yml -f rounds=20
   workflow_dispatch:
     inputs:
@@ -168,3 +171,5 @@ jobs:
         if: always()
         with:
           mode: upload
+          # gates.yml calls more than one gate in one run, and the default name is then the same for each one.
+          name: memory

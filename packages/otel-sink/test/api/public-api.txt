@@ -448,7 +448,7 @@ instanceLabels: dist/alerting.d.ts#instanceLabels
 isFiring: dist/alerting.d.ts#isFiring
 isOwnEndpoint: dist/index.d.ts#isOwnEndpoint
 junctionQuery: dist/junctions.d.ts#junctionQuery
-labelNameOf: dist/logql.d.ts#labelNameOf
+labelNameOf: dist/label-name.d.ts#labelNameOf
 labelPaths: dist/logql.d.ts#labelPaths
 labelsQuery: dist/query.d.ts#labelsQuery
 lastShapeRun: dist/shape-check.d.ts#lastShapeRun
@@ -1523,6 +1523,9 @@ export declare const stitchWindowProblems: (window: StitchWindow) => string[];
 ### dist/junctions.d.ts#stitchedTrace
 export declare const stitchedTrace: (db: DatabaseSync, window: StitchWindow) => StitchedAnswer;
 
+### dist/label-name.d.ts#labelNameOf
+export declare const labelNameOf: (key: string) => string;
+
 ### dist/links.d.ts#LINKS
 export declare const LINKS: readonly Link[];
 
@@ -1662,9 +1665,6 @@ export type SqlValue = string | number | bigint;
 
 ### dist/logql.d.ts#compileLogql
 export declare const compileLogql: (query: string) => LogqlPlan;
-
-### dist/logql.d.ts#labelNameOf
-export declare const labelNameOf: (key: string) => string;
 
 ### dist/logql.d.ts#labelPaths
 export declare const labelPaths: (name: string, position?: number) => readonly string[];

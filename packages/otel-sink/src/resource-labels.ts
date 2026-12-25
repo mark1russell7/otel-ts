@@ -9,7 +9,7 @@
  * the API, the Grafana routes and the alert rules.
  */
 import type { DatabaseSync } from "node:sqlite";
-import { labelNameOf } from "./logql.ts";
+import { labelNameOf } from "./label-name.ts";
 
 /** The labels that each series has from its own columns. No resource attribute can take one of these names. */
 const OWN_LABELS: readonly string[] = ["__name__", "service", "le"];
@@ -51,15 +51,17 @@ export const setResourceLabels = (db: DatabaseSync, keys: readonly string[]): vo
 /** This function gives the resource attributes that are labels on a connection. The default is none. */
 export const resourceLabels = (db: DatabaseSync): readonly string[] => settings.get(db) ?? [];
 
+/** This function gives the label text of a value, or `undefined` for a missing or an empty value. */
+export const resourceLabelText = (value: unknown): string | undefined => (value === undefined || value === null || value === "" ? undefined : typeof value === "string" ? value : JSON.stringify(value));
+
 /** This function gives the labels of one resource from the JSON text of its attributes. An attribute that the resource does not have, or an empty one, gives no label. */
 export const labelsOfResource = (keys: readonly string[], attributes: unknown): Readonly<Record<string, string>> => {
   const labels: Record<string, string> = {};
   if (typeof attributes !== "string") return labels;
   const parsed = JSON.parse(attributes) as Readonly<Record<string, unknown>>;
   for (const key of keys) {
-    const value = Object.hasOwn(parsed, key) ? parsed[key] : undefined;
-    if (value === undefined || value === null || value === "") continue;
-    labels[labelNameOf(key)] = typeof value === "string" ? value : JSON.stringify(value);
+    const value = resourceLabelText(Object.hasOwn(parsed, key) ? parsed[key] : undefined);
+    if (value !== undefined) labels[labelNameOf(key)] = value;
   }
   return labels;
 };
@@ -75,14 +77,4 @@ export const resourceLabelReader = (keys: readonly string[]): ((attributes: unkn
     known.set(attributes, labels);
     return labels;
   };
-};
-
-/** This function gives the labels of each resource with a point from `startNs` to `endNs`, for the lists of the Grafana routes. */
-export const resourceLabelsIn = (db: DatabaseSync, startNs: bigint, endNs: bigint): Readonly<Record<string, string>>[] => {
-  const keys = resourceLabels(db);
-  if (keys.length === 0) return [];
-  return db
-    .prepare("SELECT r.attributes AS attributes FROM resources r WHERE r.id IN (SELECT p.resource_id FROM points p WHERE p.time_ns >= ? AND p.time_ns <= ?)")
-    .all(startNs, endNs)
-    .map((row) => labelsOfResource(keys, row["attributes"]));
 };
