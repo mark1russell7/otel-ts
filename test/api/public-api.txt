@@ -289,8 +289,10 @@ PageErrorCapture: dist/page-health.d.ts#PageErrorCapture
 PageErrorCaptureOptions: dist/page-health.d.ts#PageErrorCaptureOptions
 PageErrorTarget: dist/page-health.d.ts#PageErrorTarget
 PageHealthBasis: dist/page-health.d.ts#PageHealthBasis
+PageHealthBufferEnv: dist/page-health.d.ts#PageHealthBufferEnv
 PageHealthEvent: dist/page-health.d.ts#PageHealthEvent
 PageHealthRecord: dist/page-health.d.ts#PageHealthRecord
+PageHealthSend: dist/page-health.d.ts#PageHealthSend
 PageHealthWatch: dist/page-health.d.ts#PageHealthWatch
 PageSpan: dist/page-health.d.ts#PageSpan
 PageSpanOptions: dist/page-health.d.ts#PageSpanOptions
@@ -1795,6 +1797,12 @@ export interface PageErrorTarget {
 ### dist/page-health.d.ts#PageHealthBasis
 export type PageHealthBasis = PageErrorBasis | StaleBasis | "revived";
 
+### dist/page-health.d.ts#PageHealthBufferEnv
+export interface PageHealthBufferEnv {
+    readonly nextTask: (task: () => void) => void;
+    readonly onLeave: (listener: () => void) => () => void;
+}
+
 ### dist/page-health.d.ts#PageHealthEvent
 export type PageHealthEvent = (typeof PAGE_HEALTH_EVENTS)[keyof typeof PAGE_HEALTH_EVENTS];
 
@@ -1817,6 +1825,11 @@ export interface PageHealthRecord {
     readonly actions?: readonly string[];
     readonly traceId?: string;
     readonly spanId?: string;
+}
+
+### dist/page-health.d.ts#PageHealthSend
+export interface PageHealthSend {
+    readonly last: boolean;
 }
 
 ### dist/page-health.d.ts#PageHealthWatch
@@ -1858,7 +1871,8 @@ export type PageTraceReader = () => PageTraceIds | undefined;
 
 ### dist/page-health.d.ts#WatchPageHealthOptions
 export interface WatchPageHealthOptions {
-    readonly send: (records: readonly PageHealthRecord[]) => unknown;
+    readonly send: (records: readonly PageHealthRecord[], info: PageHealthSend) => unknown;
+    readonly buffer?: boolean | PageHealthBufferEnv;
     readonly liveMark?: false | (Omit<LiveMarkOptions, "onRevived" | "trace"> & {
         readonly trace?: PageTraceReader;
     });

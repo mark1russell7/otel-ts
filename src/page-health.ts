@@ -577,13 +577,36 @@ export function toOtlpSpans(spans: readonly PageSpan[], options: PageSpanOptions
   };
 }
 
+/** The facts of one call of `send` of `watchPageHealth()` */
+export interface PageHealthSend {
+  /**
+   * True when the page hides or ends, or when the watch stops. The page can be gone before an answer comes, so a
+   * `fetch` of this call needs `keepalive`.
+   */
+  readonly last: boolean;
+}
+
+/** The timer and the events of the page that the buffer of `watchPageHealth()` uses */
+export interface PageHealthBufferEnv {
+  /** This function runs `task` in the next task of the page. The default is `setTimeout(task, 0)`. */
+  readonly nextTask: (task: () => void) => void;
+  /** This function calls `listener` when the page hides or ends. It gives the function that removes the listener. */
+  readonly onLeave: (listener: () => void) => () => void;
+}
+
 /** The options of `watchPageHealth()` */
 export interface WatchPageHealthOptions {
   /**
    * This function sends records. For example, it posts `toOtlpLogs(records, resource)` to a collector. An error or
    * a rejection of it does not stop the watch.
    */
-  readonly send: (records: readonly PageHealthRecord[]) => unknown;
+  readonly send: (records: readonly PageHealthRecord[], info: PageHealthSend) => unknown;
+  /**
+   * With `true`, the watch keeps the records of one task of the page, and sends them together in the next task. It
+   * sends them at once when the page hides or ends, and at `stop()`. Thus 20 errors in one task make one request, not
+   * 20. The default is `false`: each record goes to `send` at once. A test gives its own timer and events.
+   */
+  readonly buffer?: boolean | PageHealthBufferEnv;
   /**
    * The options of the live mark, or `false` for no live mark. The watch sets `onRevived`. The function `trace` gives
    * the ids of the active trace, and the mark keeps the last ones. The default gives the active span of OpenTelemetry. A
@@ -604,8 +627,60 @@ export interface PageHealthWatch {
   readonly errors: PageErrorCapture | undefined;
   /** This promise resolves after the watch sent the records of the stale marks. It never rejects. */
   readonly ready: Promise<void>;
-  /** This method stops the capture and the live mark. */
+  /** This method stops the capture and the live mark. It sends the records that wait in the buffer. */
   stop(): void;
+}
+
+/** The next task and the end of this page. A program with no `document` has no end of a page. */
+const PAGE_BUFFER_ENV: PageHealthBufferEnv = {
+  nextTask: (task) => void setTimeout(task, 0),
+  onLeave: (listener) => {
+    const page = globalThis as { document?: { visibilityState?: string } & Partial<EventTarget> } & Partial<EventTarget>;
+    const onHidden = (): void => {
+      if (page.document?.visibilityState === "hidden") listener();
+    };
+    page.document?.addEventListener?.("visibilitychange", onHidden);
+    page.addEventListener?.("pagehide", listener);
+    return () => {
+      page.document?.removeEventListener?.("visibilitychange", onHidden);
+      page.removeEventListener?.("pagehide", listener);
+    };
+  },
+};
+
+/** The records of one task of the page, which go to `send` together */
+interface RecordBuffer {
+  add(records: readonly PageHealthRecord[]): void;
+  /** This method sends the records that wait. */
+  flush(last: boolean): void;
+  stop(): void;
+}
+
+function recordBuffer(env: PageHealthBufferEnv, send: (records: readonly PageHealthRecord[], last: boolean) => void): RecordBuffer {
+  let waiting: PageHealthRecord[] = [];
+  let planned = false;
+  const flush = (last: boolean): void => {
+    const records = waiting;
+    waiting = [];
+    send(records, last);
+  };
+  const removeLeave = env.onLeave(() => flush(true));
+  return {
+    add(records) {
+      waiting.push(...records);
+      if (planned || waiting.length === 0) return;
+      planned = true;
+      env.nextTask(() => {
+        planned = false;
+        flush(false);
+      });
+    },
+    flush,
+    stop() {
+      removeLeave();
+      flush(true);
+    },
+  };
 }
 
 /**
@@ -614,19 +689,22 @@ export interface PageHealthWatch {
  * that continued after a report. It needs no SDK.
  *
  * The watch looks for stale marks one time, at its start. A load that becomes stale after that start is found by a
- * later load. Each record goes to `send` at once. Where there is no `document`, it registers nothing.
+ * later load. Each record goes to `send` at once, or with the records of its task when `buffer` is on. Where there is no
+ * `document`, it registers nothing.
  */
 export function watchPageHealth(options: WatchPageHealthOptions): PageHealthWatch {
   const now = options.now ?? (() => Date.now());
-  const deliver = (records: readonly PageHealthRecord[]): void => {
+  const sendNow = (records: readonly PageHealthRecord[], last: boolean): void => {
     if (records.length === 0) return;
     try {
-      const result = options.send(records);
+      const result = options.send(records, { last });
       if (typeof (result as { then?: unknown } | null | undefined)?.then === "function") (result as Promise<unknown>).then(undefined, () => {});
     } catch {
       // A failed send does not stop the watch
     }
   };
+  const buffer = options.buffer ? recordBuffer(options.buffer === true ? PAGE_BUFFER_ENV : options.buffer, sendNow) : undefined;
+  const deliver = (records: readonly PageHealthRecord[]): void => (buffer ? buffer.add(records) : sendNow(records, false));
 
   const startMark = (given: Exclude<WatchPageHealthOptions["liveMark"], false>): LiveMarkHandle | undefined => {
     // A value and not a literal: page-lifecycle-tracker 0.1.3 has no option `trace`, and it ignores the function.
@@ -645,7 +723,11 @@ export function watchPageHealth(options: WatchPageHealthOptions): PageHealthWatc
         });
   const ready = liveMark
     ? liveMark.collectStale().then(
-        (reports) => deliver(reports.map((report) => staleMarkRecord(report, now()))),
+        (reports) => {
+          deliver(reports.map((report) => staleMarkRecord(report, now())));
+          // `ready` tells that the watch sent the records, so they do not wait for the next task
+          buffer?.flush(false);
+        },
         () => {},
       )
     : Promise.resolve();
@@ -657,6 +739,7 @@ export function watchPageHealth(options: WatchPageHealthOptions): PageHealthWatc
     stop() {
       errors?.stop();
       liveMark?.stop();
+      buffer?.stop();
     },
   };
 }

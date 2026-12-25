@@ -22,6 +22,7 @@ import {
   type PageErrorTarget,
   type PageHealthRecord,
 } from "../src/page-health.js";
+import { resetVisibility, setVisibility } from "./support/page.js";
 
 beforeAll(() => {
   context.setGlobalContextManager(new AsyncContextManager().enable());
@@ -442,6 +443,86 @@ describe("watchPageHealth", () => {
     expect(() => fake.fire("error", { error: new Error("two") })).not.toThrow();
     expect(calls).toBe(2);
     watch.stop();
+  });
+
+  it("sends 20 errors of one task in one call with the buffer, and in 20 calls with no buffer", async () => {
+    const callsOf = async (buffer: boolean): Promise<[records: number, last: boolean][]> => {
+      const fake = fakeTarget();
+      const calls: [number, boolean][] = [];
+      const watch = watchPageHealth({ send: (records, { last }) => calls.push([records.length, last]), buffer, liveMark: false, errors: { target: fake.target } });
+      for (let n = 0; n < 20; n++) fake.fire("error", { error: new Error(`error ${n}`) });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      watch.stop();
+      return calls;
+    };
+    expect(await callsOf(true)).toEqual([[20, false]]);
+    expect(await callsOf(false)).toEqual(Array.from({ length: 20 }, () => [1, false]));
+  });
+
+  it("sends the records that wait when the page hides, when it ends and at stop, and each record one time", async () => {
+    for (const leave of [() => setVisibility("hidden"), () => window.dispatchEvent(new Event("pagehide")), undefined]) {
+      const fake = fakeTarget();
+      const calls: [string | undefined, boolean][] = [];
+      const watch = watchPageHealth({ send: (records, { last }) => calls.push(...records.map((record): [string | undefined, boolean] => [record.error?.message, last])), buffer: true, liveMark: false, errors: { target: fake.target } });
+      fake.fire("error", { error: new Error("late") });
+      expect(calls).toEqual([]);
+      (leave ?? watch.stop)();
+      expect(calls).toEqual([["late", true]]);
+      // The task of the buffer comes later and has no record
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      watch.stop();
+      window.dispatchEvent(new Event("pagehide"));
+      expect(calls).toEqual([["late", true]]);
+      setVisibility("visible");
+    }
+    resetVisibility();
+  });
+
+  it("sends each record one time and in order, for each sequence of errors, tasks and ends of the page", () => {
+    fc.assert(
+      fc.property(fc.array(fc.constantFrom("error", "task", "leave"), { maxLength: 40 }), (steps) => {
+        const fake = fakeTarget();
+        const tasks: (() => void)[] = [];
+        let leave = (): void => {};
+        const sent: string[] = [];
+        const calls: number[] = [];
+        const env = { nextTask: (task: () => void) => void tasks.push(task), onLeave: (listener: () => void) => ((leave = listener), () => (leave = () => {})) };
+        const send = (records: readonly PageHealthRecord[]): void => {
+          calls.push(records.length);
+          sent.push(...records.map((record) => record.error!.message));
+        };
+        const watch = watchPageHealth({ send, buffer: env, liveMark: false, errors: { target: fake.target, maxPerLoad: 100 } });
+        const fired: string[] = [];
+        for (const step of steps) {
+          if (step === "error") {
+            fired.push(`e${fired.length}`);
+            fake.fire("error", { error: new Error(fired.at(-1)) });
+          } else if (step === "task") tasks.shift()?.();
+          else leave();
+          // One task waits at most, so the buffer never grows the queue of the page
+          expect(tasks.length).toBeLessThanOrEqual(1);
+        }
+        watch.stop();
+        expect(sent).toEqual(fired);
+        expect(calls).not.toContain(0);
+      }),
+      { seed: seedOf("otel-ts page health: the buffer sends each record one time"), numRuns: 200 },
+    );
+  });
+
+  it("sends the records of the stale marks before `ready`, also with the buffer", async () => {
+    const local = fakeStorage();
+    const session = fakeStorage();
+    let id = 0;
+    const liveMark = () => ({ localStorage: local, sessionStorage: session, locks: null, openChannel: null, timers: fakeTimers().timers, randomId: () => `load-${++id}`, now: () => T0 + id * 1000 });
+    const one = watchPageHealth({ send: () => {}, liveMark: liveMark(), errors: false });
+    await one.ready;
+    const sent: string[] = [];
+    const two = watchPageHealth({ send: (records) => sent.push(...records.map((record) => record.event)), buffer: { nextTask: () => {}, onLeave: () => () => {} }, liveMark: liveMark(), errors: false });
+    await two.ready;
+    expect(sent).toEqual(["otel_ts.page.crash"]);
+    one.stop();
+    two.stop();
   });
 
   it("starts nothing with no live mark and no capture", async () => {

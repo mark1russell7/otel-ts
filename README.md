@@ -507,6 +507,7 @@ const health = watchPageHealth({
       body: JSON.stringify(toOtlpLogs(records, { "service.name": "web" })),
       keepalive: true,
     }),
+  buffer: true, // the records of one task go together
   liveMark: { sample: () => ({ domNodes: document.getElementsByTagName("*").length }) },
 });
 health.liveMark?.action("zoom"); // a short token, never typed text
@@ -524,6 +525,7 @@ health.liveMark?.action("zoom"); // a short token, never typed text
 - The live mark comes from `page-lifecycle-tracker/live-mark`. Its README tells the verdicts, the basis of each verdict and the probes.
 - Each record has the attribute `otel_ts.page.health.basis`: `error` or `unhandledrejection` for an error, the basis of the live mark for a crash.
 - An error record comes from `errorRecord()`, with the trace and span id of the active context. A stack stays out, unless you give `stacks: true`.
+- With `buffer: true`, the watch sends the records of one task of the page together, in the next task. It sends them at once when the page hides or ends, and at `stop()`. The second argument of `send` then has `last: true`. Thus 20 errors in one task make one request, not 20. The default is `false`: each record goes to `send` at once.
 - The capture limits each message to 300 characters and each load to 20 records. A repeat of an error is not a new record.
 - The path of a record has no query string and no hash. The message of an error is the text of the page itself, with the known secrets removed.
 - A crash, a discard or a hang has the trace id and the span id of the last active span of its load. Thus its log record opens the trace. The live mark keeps these ids from the first version of `page-lifecycle-tracker` with the option `trace` (later than 0.1.3). A page that makes its spans with no SDK gives the ids with `liveMark: { trace: () => ({ traceId, spanId }) }`.
