@@ -77,6 +77,7 @@ describe("traceShape", () => {
           secrets: 0,
           linked: count(0, 4),
           danglingLinks: NONE,
+          untypedErrors: NONE,
         },
         {
           service: "payments",
@@ -90,6 +91,7 @@ describe("traceShape", () => {
           secrets: 0,
           linked: count(0, 1),
           danglingLinks: NONE,
+          untypedErrors: NONE,
         },
         {
           service: "web",
@@ -104,6 +106,7 @@ describe("traceShape", () => {
           secrets: 2,
           linked: count(0, 2),
           danglingLinks: NONE,
+          untypedErrors: NONE,
         },
       ]);
     } finally {
@@ -133,6 +136,28 @@ describe("traceShape", () => {
       // The end of the window holds the links too: the child span and its link start after it
       const early = traceShape(store.db, { ...ALL, service: "worker", untilMs: T0 + 1001 }).services;
       expect(early.map((view) => [view.service, view.linked, view.danglingLinks])).toEqual([["worker", count(2, 2), count(1, 3)]]);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("counts the failed spans with no error.type, as a share of the failed spans of the service", () => {
+    const store = seeded([
+      { trace: 1, span: 1, startMs: T0, durationMs: 5, error: true },
+      { trace: 1, span: 2, parent: 1, startMs: T0 + 1, durationMs: 5, error: true, attributes: { "error.type": "busy" } },
+      { trace: 1, span: 3, parent: 1, startMs: T0 + 2, durationMs: 5, error: true, attributes: { "error.type": "" } },
+      // This span did not fail, so its missing type does not count
+      { trace: 1, span: 4, parent: 1, startMs: T0 + 3, durationMs: 5 },
+      { trace: 1, span: 5, parent: 1, startMs: T0 + 4, durationMs: 5, service: "typed", error: true, attributes: { "error.type": "timeout" } },
+      { trace: 1, span: 6, parent: 1, startMs: T0 + 5, durationMs: 5, service: "well" },
+    ]);
+    try {
+      const { services } = traceShape(store.db, ALL);
+      expect(services.map((view) => [view.service, view.untypedErrors])).toEqual([
+        ["api", count(2, 3)],
+        ["typed", count(0, 1)],
+        ["well", NONE],
+      ]);
     } finally {
       store.close();
     }
@@ -285,6 +310,8 @@ const drawSpans = (r: Random): SpanSpec[] => {
       id += 1;
       const parent = ids.length > 0 && r.chance(0.7) ? r.pick(ids) : r.chance(0.2) ? 100_000 + span : undefined;
       const attributes = Object.fromEntries(r.sample(POOL, r.int(0, 3)));
+      // An empty type is no type, and a type on a span that did not fail does not count
+      if (r.chance(0.4)) attributes["error.type"] = r.pick(["busy", "TypeError", ""]);
       const causes = r.chance(0.3) ? [...(earlier.length > 0 ? r.sample(earlier, r.int(0, Math.min(2, earlier.length))) : []), ...(r.chance(0.4) ? [{ trace: 900_000 + span, span }] : [])] : [];
       spans.push({
         trace,
@@ -295,6 +322,7 @@ const drawSpans = (r: Random): SpanSpec[] => {
         service: r.pick(["a", "b", "c"]),
         bare: true,
         attributes,
+        statusCode: r.pick([0, 1, 2]),
         ...(causes.length === 0 ? {} : { links: causes }),
       });
       ids.push(span);
@@ -318,6 +346,8 @@ const modelShape = (spans: readonly SpanSpec[], sinceMs: number): TraceShape => 
     const sizes = ids.map(sizeOf).toSorted((a, b) => a - b);
     const orphans = mine.filter((span) => span.parent !== undefined && !known.has(`${String(span.trace)}/${String(span.parent)}`)).length;
     const conventional = mine.filter((span) => Object.keys(span.attributes ?? {}).some((key) => CONVENTION_NAMESPACES.includes(key.split(".")[0] ?? ""))).length;
+    const failed = mine.filter((span) => span.statusCode === 2);
+    const untyped = failed.filter((span) => (span.attributes?.["error.type"] ?? "") === "").length;
     const links = mine.flatMap((span) => span.links ?? []);
     const dangling = links.filter((link) => !known.has(`${String(link.trace)}/${String(link.span)}`)).length;
     const secrets = mine.reduce(
@@ -336,6 +366,7 @@ const modelShape = (spans: readonly SpanSpec[], sinceMs: number): TraceShape => 
       secrets,
       linked: count(mine.filter((span) => (span.links ?? []).length > 0).length, mine.length),
       danglingLinks: links.length === 0 ? NONE : count(dangling, links.length),
+      untypedErrors: failed.length === 0 ? NONE : count(untyped, failed.length),
     };
   });
   return { traces: traceIds.length, crossService: traceIds.filter(crosses).length, services: views };

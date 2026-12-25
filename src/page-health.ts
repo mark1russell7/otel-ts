@@ -22,10 +22,15 @@
  * Each record carries the basis of its evidence. A record holds no query string and no hash. The message of an error is
  * the text of the page itself, with a limit on its length and with the known secrets removed.
  */
-import { isSpanContextValid, trace } from "@opentelemetry/api";
 import { cleanPath, startLiveMark, type LiveMark, type LiveMarkHandle, type LiveMarkOptions, type LiveMarkState, type StaleBasis, type StaleMarkReport, type StaleProbe } from "page-lifecycle-tracker/live-mark";
 import { errorLogAttributes, errorRecord, type ErrorCause, type ErrorRecord } from "./error-record.js";
-import type { AnyValue, KeyValue, LogsExport, OtlpLogRecord, OtlpSpan, TracesExport } from "./otlp-json.js";
+import type { KeyValue, LogsExport, OtlpLogRecord, OtlpSpan, TracesExport } from "./otlp-json.js";
+import { activeTrace, anyValue, keyValues, logsExport, nanos, PAGE_BUFFER_ENV, quietSend, recordBuffer, type AttributeValue, type PageBufferEnv, type PageTraceIds } from "./page-records.js";
+
+export type { PageTraceIds };
+
+/** The timer and the events of the page that the buffer of `watchPageHealth()` uses */
+export type PageHealthBufferEnv = PageBufferEnv;
 
 /** The event names of the records */
 export const PAGE_HEALTH_EVENTS = {
@@ -319,14 +324,6 @@ const VERDICT_EVENTS = {
   hang: PAGE_HEALTH_EVENTS.hang,
 } as const;
 
-/** The ids of a trace, as the live mark of a load keeps them */
-export interface PageTraceIds {
-  /** The trace id: 32 hex digits in lower case */
-  readonly traceId: string;
-  /** The span id: 16 hex digits in lower case */
-  readonly spanId?: string | undefined;
-}
-
 /** This function gives the ids of the active trace, or `undefined` when no span is active. */
 export type PageTraceReader = () => PageTraceIds | undefined;
 
@@ -341,12 +338,6 @@ function markTrace(mark: LiveMark): Pick<PageHealthRecord, "traceId" | "spanId">
   if (typeof traceId !== "string" || !/^(?!0+$)[0-9a-f]{32}$/.test(traceId)) return {};
   const spanId = given?.spanId;
   return typeof spanId === "string" && /^(?!0+$)[0-9a-f]{16}$/.test(spanId) ? { traceId, spanId } : { traceId };
-}
-
-/** The ids of the active span of OpenTelemetry. A page with no SDK has none. */
-function activeTrace(): PageTraceIds | undefined {
-  const active = trace.getActiveSpan()?.spanContext();
-  return active !== undefined && isSpanContextValid(active) ? { traceId: active.traceId, spanId: active.spanId } : undefined;
 }
 
 /** The facts of a mark that go into each record about its load */
@@ -393,28 +384,6 @@ const SEVERITY: Readonly<Record<PageHealthEvent, readonly [number, string]>> = {
   "otel_ts.page.crash.retracted": [9, "INFO"],
 };
 
-type AttributeValue = string | number | boolean | readonly (string | number | boolean | null | undefined)[] | null | undefined;
-
-function anyValue(value: string | number | boolean): AnyValue {
-  if (typeof value === "string") return { stringValue: value };
-  if (typeof value === "boolean") return { boolValue: value };
-  return Number.isSafeInteger(value) ? { intValue: value } : { doubleValue: value };
-}
-
-function keyValue(key: string, value: AttributeValue): KeyValue | undefined {
-  if (value === null || value === undefined) return undefined;
-  if (Array.isArray(value)) {
-    const values = (value as readonly unknown[]).filter((each): each is string | number | boolean => each !== null && each !== undefined).map(anyValue);
-    return { key, value: { arrayValue: { values } } };
-  }
-  return { key, value: anyValue(value as string | number | boolean) };
-}
-
-/** The time of `ms` in nanoseconds, as a string of digits, or `undefined` for a time that is not a finite number */
-function nanos(ms: number | undefined): string | undefined {
-  return typeof ms === "number" && Number.isFinite(ms) ? (BigInt(Math.trunc(ms)) * 1_000_000n).toString() : undefined;
-}
-
 function bodyOf(record: PageHealthRecord): string {
   if (record.error) return `${record.error.name}: ${record.error.message}`;
   if (record.notice !== undefined) return record.notice;
@@ -448,7 +417,6 @@ export function toOtlpLogRecord(record: PageHealthRecord): OtlpLogRecord {
     ...Object.entries(record.sample ?? {}).map(([key, value]): [string, AttributeValue] => [`otel_ts.page.sample.${key}`, value]),
     ...errorPairs(record.error),
   ];
-  const attributes = pairs.map(([key, value]) => keyValue(key, value)).filter((pair): pair is KeyValue => pair !== undefined);
   const time = nanos(record.timeMs);
   const observed = nanos(record.observedMs) ?? time;
   return {
@@ -460,7 +428,7 @@ export function toOtlpLogRecord(record: PageHealthRecord): OtlpLogRecord {
     body: { stringValue: bodyOf(record) },
     ...(record.traceId === undefined ? {} : { traceId: record.traceId }),
     ...(record.spanId === undefined ? {} : { spanId: record.spanId }),
-    attributes,
+    attributes: keyValues(pairs),
   };
 }
 
@@ -473,17 +441,7 @@ export const PAGE_HEALTH_SCOPE = "@mark1russell7/otel-ts/page-health";
  * number is left out, so one bad record does not stop the others.
  */
 export function toOtlpLogs(records: readonly PageHealthRecord[], resource: Readonly<Record<string, string | number | boolean>> = {}): LogsExport {
-  const attributes = Object.entries(resource)
-    .map(([key, value]) => keyValue(key, value))
-    .filter((pair): pair is KeyValue => pair !== undefined);
-  return {
-    resourceLogs: [
-      {
-        resource: { attributes },
-        scopeLogs: [{ scope: { name: PAGE_HEALTH_SCOPE }, logRecords: records.filter((record) => Number.isFinite(record.timeMs)).map(toOtlpLogRecord) }],
-      },
-    ],
-  };
+  return logsExport(PAGE_HEALTH_SCOPE, records.filter((record) => Number.isFinite(record.timeMs)).map(toOtlpLogRecord), resource);
 }
 
 /** One span of a page that has no SDK. It is plain JSON. */
@@ -564,9 +522,7 @@ function otlpSpan(span: PageSpan, allowed: ReadonlySet<string>): OtlpSpan[] {
  * time that is not a finite number is left out. The function does not check the ids: the caller does.
  */
 export function toOtlpSpans(spans: readonly PageSpan[], options: PageSpanOptions): TracesExport {
-  const attributes = Object.entries(options.resource ?? {})
-    .map(([key, value]) => keyValue(key, value))
-    .filter((pair): pair is KeyValue => pair !== undefined);
+  const attributes = keyValues(Object.entries(options.resource ?? {}));
   return {
     resourceSpans: [
       {
@@ -577,13 +533,28 @@ export function toOtlpSpans(spans: readonly PageSpan[], options: PageSpanOptions
   };
 }
 
+/** The facts of one call of `send` of `watchPageHealth()` */
+export interface PageHealthSend {
+  /**
+   * True when the page hides or ends, or when the watch stops. The page can be gone before an answer comes, so a
+   * `fetch` of this call needs `keepalive`.
+   */
+  readonly last: boolean;
+}
+
 /** The options of `watchPageHealth()` */
 export interface WatchPageHealthOptions {
   /**
    * This function sends records. For example, it posts `toOtlpLogs(records, resource)` to a collector. An error or
    * a rejection of it does not stop the watch.
    */
-  readonly send: (records: readonly PageHealthRecord[]) => unknown;
+  readonly send: (records: readonly PageHealthRecord[], info: PageHealthSend) => unknown;
+  /**
+   * With `true`, the watch keeps the records of one task of the page, and sends them together in the next task. It
+   * sends them at once when the page hides or ends, and at `stop()`. Thus 20 errors in one task make one request, not
+   * 20. The default is `false`: each record goes to `send` at once. A test gives its own timer and events.
+   */
+  readonly buffer?: boolean | PageHealthBufferEnv;
   /**
    * The options of the live mark, or `false` for no live mark. The watch sets `onRevived`. The function `trace` gives
    * the ids of the active trace, and the mark keeps the last ones. The default gives the active span of OpenTelemetry. A
@@ -604,7 +575,7 @@ export interface PageHealthWatch {
   readonly errors: PageErrorCapture | undefined;
   /** This promise resolves after the watch sent the records of the stale marks. It never rejects. */
   readonly ready: Promise<void>;
-  /** This method stops the capture and the live mark. */
+  /** This method stops the capture and the live mark. It sends the records that wait in the buffer. */
   stop(): void;
 }
 
@@ -614,19 +585,14 @@ export interface PageHealthWatch {
  * that continued after a report. It needs no SDK.
  *
  * The watch looks for stale marks one time, at its start. A load that becomes stale after that start is found by a
- * later load. Each record goes to `send` at once. Where there is no `document`, it registers nothing.
+ * later load. Each record goes to `send` at once, or with the records of its task when `buffer` is on. Where there is no
+ * `document`, it registers nothing.
  */
 export function watchPageHealth(options: WatchPageHealthOptions): PageHealthWatch {
   const now = options.now ?? (() => Date.now());
-  const deliver = (records: readonly PageHealthRecord[]): void => {
-    if (records.length === 0) return;
-    try {
-      const result = options.send(records);
-      if (typeof (result as { then?: unknown } | null | undefined)?.then === "function") (result as Promise<unknown>).then(undefined, () => {});
-    } catch {
-      // A failed send does not stop the watch
-    }
-  };
+  const sendNow = quietSend(options.send);
+  const buffer = options.buffer ? recordBuffer(options.buffer === true ? PAGE_BUFFER_ENV : options.buffer, sendNow) : undefined;
+  const deliver = (records: readonly PageHealthRecord[]): void => (buffer ? buffer.add(records) : sendNow(records, false));
 
   const startMark = (given: Exclude<WatchPageHealthOptions["liveMark"], false>): LiveMarkHandle | undefined => {
     // A value and not a literal: page-lifecycle-tracker 0.1.3 has no option `trace`, and it ignores the function.
@@ -645,7 +611,11 @@ export function watchPageHealth(options: WatchPageHealthOptions): PageHealthWatc
         });
   const ready = liveMark
     ? liveMark.collectStale().then(
-        (reports) => deliver(reports.map((report) => staleMarkRecord(report, now()))),
+        (reports) => {
+          deliver(reports.map((report) => staleMarkRecord(report, now())));
+          // `ready` tells that the watch sent the records, so they do not wait for the next task
+          buffer?.flush(false);
+        },
         () => {},
       )
     : Promise.resolve();
@@ -657,6 +627,7 @@ export function watchPageHealth(options: WatchPageHealthOptions): PageHealthWatc
     stop() {
       errors?.stop();
       liveMark?.stop();
+      buffer?.stop();
     },
   };
 }

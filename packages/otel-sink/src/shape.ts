@@ -1,17 +1,17 @@
 /**
  * The shape of the traces of each service: how deep the traces are, how many spans name a parent that is not in the
  * store, how many traces cross two or more services, how many spans follow the semantic conventions, and how many
- * strings of the attributes hold the shape of a token, and how many spans have a link to a cause and how many of those
- * links name a span that is not in the store. A gate on a live store reads these measures. Each measure has the
+ * strings of the attributes hold the shape of a token. It also counts the spans with a link to a cause, the links that
+ * name a span that is not in the store, and the failed spans with no `error.type`. A gate on a live store reads these measures. Each measure has the
  * direction of a gain, so a ratchet or a floor can hold it.
  */
 import type { DatabaseSync } from "node:sqlite";
-import { ATTR_DB_SYSTEM_NAME, ATTR_HTTP_REQUEST_METHOD, ATTR_MESSAGING_SYSTEM, ATTR_RPC_METHOD } from "@mark1russell7/otel-ts/semconv";
+import { ATTR_DB_SYSTEM_NAME, ATTR_ERROR_TYPE, ATTR_HTTP_REQUEST_METHOD, ATTR_MESSAGING_SYSTEM, ATTR_RPC_METHOD } from "@mark1russell7/otel-ts/semconv";
 import { quantileSorted } from "@mark1russell7/rigor-statistics";
 import { readTransaction } from "@mark1russell7/sqlite";
 import { findSecretShapesInValue, SECRET_SHAPES, type SecretShape } from "@mark1russell7/text/redact";
 import type { Window } from "./query.ts";
-import { containsOf, nanosOf, serviceFilter, serviceParam, sinceNs } from "./tables.ts";
+import { containsOf, jsonPathOf, nanosOf, serviceFilter, serviceParam, sinceNs } from "./tables.ts";
 
 /** A count of records, and that count divided by the count of all the records of its kind, from 0 to 1 */
 export interface ShapeCount {
@@ -42,6 +42,8 @@ export interface TraceShapeView {
   readonly linked: ShapeCount;
   /** The links of the spans of the service that name a span that is not in the store. The share is of the links of the service. */
   readonly danglingLinks: ShapeCount;
+  /** The spans of the service with the status error and with no `error.type`. The share is of the failed spans of the service. */
+  readonly untypedErrors: ShapeCount;
 }
 
 /** The shape of the traces of a window */
@@ -132,11 +134,15 @@ interface SpanRow {
   readonly spans: number;
   readonly orphans: number;
   readonly conventional: number;
+  /** The count of the spans with the status error */
+  readonly failed: number;
+  /** The count of the failed spans with no `error.type` */
+  readonly untyped: number;
 }
 
 /**
- * The spans of each service, the spans that name a parent that is not in the store, and the spans with an attribute
- * of the conventions. A parent counts when it is in the store, also before the window. The join reads the spans of
+ * The spans of each service, the spans that name a parent that is not in the store, the spans with an attribute of the
+ * conventions, and the failed spans with and without `error.type`. An empty `error.type` is no type. A parent counts when it is in the store, also before the window. The join reads the spans of
  * each trace one time, with no scan of a trace for each of its spans. Thus a trace with many spans costs a time that
  * grows as its count of spans, not as the square of that count.
  */
@@ -144,16 +150,26 @@ const spanRows = (db: DatabaseSync, window: Window, namespaces: readonly string[
   const rows = db
     .prepare(
       `WITH w AS MATERIALIZED (
-         SELECT trace_id, parent_id, service, ${conventionTest(namespaces)} AS conventional FROM spans WHERE start_ns >= ?${serviceFilter(window)}),
+         SELECT trace_id, parent_id, service, ${conventionTest(namespaces)} AS conventional, status = 2 AS failed,
+           status = 2 AND COALESCE(json_extract(attributes, ?), '') = '' AS untyped FROM spans WHERE start_ns >= ?${serviceFilter(window)}),
        known AS MATERIALIZED (
          SELECT DISTINCT trace_id, span_id FROM spans WHERE trace_id IN (SELECT trace_id FROM w WHERE parent_id IS NOT NULL))
        SELECT w.service AS service, COUNT(*) AS spans, SUM(w.parent_id IS NOT NULL AND known.span_id IS NULL) AS orphans,
-         SUM(w.conventional) AS conventional
+         SUM(w.conventional) AS conventional, SUM(w.failed) AS failed, SUM(w.untyped) AS untyped
        FROM w LEFT JOIN known ON known.trace_id = w.trace_id AND known.span_id = w.parent_id GROUP BY w.service`,
     )
-    .all(...conventionParams(namespaces), sinceNs(window), ...serviceParam(window));
+    .all(...conventionParams(namespaces), jsonPathOf(ATTR_ERROR_TYPE), sinceNs(window), ...serviceParam(window));
   return new Map(
-    rows.map((row) => [String(row["service"]), { spans: Number(row["spans"]), orphans: Number(row["orphans"]), conventional: Number(row["conventional"]) }]),
+    rows.map((row) => [
+      String(row["service"]),
+      {
+        spans: Number(row["spans"]),
+        orphans: Number(row["orphans"]),
+        conventional: Number(row["conventional"]),
+        failed: Number(row["failed"]),
+        untyped: Number(row["untyped"]),
+      },
+    ]),
   );
 };
 
@@ -236,6 +252,8 @@ const shareOf = (count: number, of: number): ShapeCount => ({ count, share: of =
  *   the count only, never the token.
  * - **The links.** A linked span has 1 or more links to a cause. A dangling link names a span with no row in the store,
  *   also before the window. A cause that does not export its spans makes dangling links, as a caller makes orphans.
+ * - **The errors with no type.** A failed span has the status error. A query cannot group a failed span that has no
+ *   `error.type`. `failSpan()` of the entry `/error-kind` of otel-ts sets it. A service with no failed span has 0.
  *
  * SQLite reads the spans of the window through the index on the time, and the spans of each trace through the index
  * on the trace. The four queries read one snapshot.
@@ -273,6 +291,7 @@ export const traceShape = (db: DatabaseSync, window: Window, options: TraceShape
         secrets: secrets.get(service) ?? 0,
         linked: shareOf(links.get(service)?.linked ?? 0, counts.spans),
         danglingLinks: shareOf(links.get(service)?.dangling ?? 0, links.get(service)?.links ?? 0),
+        untypedErrors: shareOf(counts.untyped, counts.failed),
       };
     });
   return { traces: totals?.traces ?? 0, crossService: totals?.crosses ?? 0, services: views };

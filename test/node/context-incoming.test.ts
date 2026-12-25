@@ -141,6 +141,12 @@ describe("incomingContext", () => {
       }
     });
 
+    it("reads the later names of request.id and record.id with trust all", () => {
+      const read = incomingContext({ baggage: "otel_ts.request.id=req-1,otel_ts.record.id=node-1" }, { trust: "all" });
+
+      expect([contextValue("request.id", read), contextValue("record.id", read)]).toEqual(["req-1", "node-1"]);
+    });
+
     it("keeps the trust rules: the trace only by default, and nothing with trust none", () => {
       const read = incomingContext(HEADERS);
       expect(trace.getSpanContext(read)?.spanId).toBe(SPAN_ID);

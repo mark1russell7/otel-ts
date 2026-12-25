@@ -12,6 +12,7 @@
  * junction to a trace with only such spans is in the answer with the state `closed`, not absent.
  */
 import type { DatabaseSync } from "node:sqlite";
+import { errorType } from "@mark1russell7/otel-ts/error-kind";
 import { ATTR_DB_COLLECTION_NAME, ATTR_DB_OPERATION_NAME, ATTR_DB_QUERY_SUMMARY, ATTR_DB_SYSTEM_NAME, ATTR_ERROR_TYPE, DB_SYSTEM_NAME_VALUE_SQLITE } from "@mark1russell7/otel-ts/semconv";
 import { ATTR_JUNCTION_LINK } from "@mark1russell7/otel-ts/spans";
 import { readTransaction } from "@mark1russell7/sqlite";
@@ -288,7 +289,7 @@ export const stitchedTrace = (db: DatabaseSync, window: StitchWindow): StitchedA
         });
         return answer;
       } catch (error) {
-        span.setAttribute(ATTR_ERROR_TYPE, error instanceof Error ? error.name : "Error");
+        span.setAttribute(ATTR_ERROR_TYPE, errorType(error));
         span.recordException(error instanceof Error ? error : String(error));
         span.setStatus({ code: SpanStatusCode.ERROR, message: error instanceof Error ? error.message : String(error) });
         throw error;

@@ -82,6 +82,26 @@ describe("ContextPropagator.extract", () => {
     expect(contextValue("p.flag", incoming)).toBeUndefined();
   });
 
+  it("reads the later names of request.id and record.id, and sends the names of this version", () => {
+    const incoming = propagator.extract(ROOT_CONTEXT, { baggage: "otel_ts.request.id=req-1,otel_ts.record.id=node-1,otel_ts.other.id=x" }, defaultTextMapGetter);
+
+    expect(contextValues(incoming)).toEqual({ "request.id": "req-1", "record.id": "node-1" });
+    // The next service can be of an earlier version, and it reads only the names of this version
+    expect(context.with(incoming, () => withInternalCall(() => send()))["baggage"]?.split(",").sort()).toEqual(["record.id=node-1", "request.id=req-1"]);
+  });
+
+  it("keeps the value of the name of this version when a caller sends both names, in each order", () => {
+    for (const baggage of ["request.id=now,otel_ts.request.id=later", "otel_ts.request.id=later,request.id=now"]) {
+      expect(propagation.getBaggage(propagator.extract(ROOT_CONTEXT, { baggage }, defaultTextMapGetter))?.getAllEntries()).toEqual([["request.id", { value: "now" }]]);
+    }
+  });
+
+  it("holds the limit of the key also for its later name", () => {
+    const incoming = propagator.extract(ROOT_CONTEXT, { baggage: `otel_ts.request.id=${"r".repeat(257)}` }, defaultTextMapGetter);
+
+    expect(propagation.getBaggage(incoming)).toBeUndefined();
+  });
+
   it("gives a context with no baggage when no entry is allowed", () => {
     const incoming = propagator.extract(ROOT_CONTEXT, { baggage: "someone.else=x" }, defaultTextMapGetter);
 

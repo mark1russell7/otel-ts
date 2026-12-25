@@ -261,6 +261,11 @@ describe("the module graph of each entry", () => {
     ]);
   });
 
+  it("@mark1russell7/otel-ts/page-usage imports the API only", () => {
+    // A site records its usage with no SDK and with no live mark, so it must cost no package
+    expect(runtimePackages("src/page-usage.ts")).toEqual(["@opentelemetry/api"]);
+  });
+
   it("@mark1russell7/otel-ts/inspector and /inspector-view import the API only, and no framework", () => {
     // Each page mounts the inspector, also a page with no SDK, so it must not bring an SDK or a framework
     expect(runtimePackages("src/inspector.ts")).toEqual(["@opentelemetry/api"]);
@@ -303,6 +308,7 @@ describe("the module graph of each entry", () => {
       "./call-trace": { types: "./dist/call-trace.d.ts", import: "./dist/call-trace.js", default: "./dist/call-trace.js" },
       "./otlp": { types: "./dist/otlp-json.d.ts", import: "./dist/otlp-json.js", default: "./dist/otlp-json.js" },
       "./page-health": { types: "./dist/page-health.d.ts", import: "./dist/page-health.js", default: "./dist/page-health.js" },
+      "./page-usage": { types: "./dist/page-usage.d.ts", import: "./dist/page-usage.js", default: "./dist/page-usage.js" },
       "./page": { types: "./dist/page.d.ts", import: "./dist/page.js", default: "./dist/page.js" },
       "./log": { types: "./dist/log.d.ts", import: "./dist/log.js", default: "./dist/log.js" },
       "./weaver": { types: "./dist/weaver.d.ts", import: "./dist/weaver.js", default: "./dist/weaver.js" },

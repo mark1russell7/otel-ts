@@ -62,13 +62,13 @@ const post: NonNullable<AlertEngineOptions["onNotification"]> = async (notice, {
 /** A delivery that fails while `down` is true */
 const switched = () => {
   const sent: AlertNotification[] = [];
-  const state = { down: true, tries: 0 };
+  const state = { down: true, tries: 0, error: new Error("the contact point is down") };
   return {
     sent,
     state,
     send: (notice: AlertNotification) => {
       state.tries++;
-      if (state.down) throw new Error("the contact point is down");
+      if (state.down) throw state.error;
       sent.push(notice);
     },
   };
@@ -189,11 +189,15 @@ describe("a contact point that fails", () => {
       const engine = alertEngine(configOf(), () => store, { onNotification: contact.send });
       store.insert({ points: [point(T0, 10)] });
       await engine.tick(T0);
-      contact.state.down = false;
+      // The next send fails with an error that has a kind: its type is the kind, not the name of the class
+      contact.state.error = Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:1"), { code: "ECONNREFUSED" });
       await engine.tick(T0 + MIN);
+      contact.state.down = false;
+      await engine.tick(T0 + 5 * MIN);
       const spans = (await capture.spans()).filter((span) => span.name === "otel_sink.alert.deliver");
       expect(spans.map((span) => [span.status.code, span.attributes["error.type"], span.attributes["otel_sink.alert.contact_point"], span.attributes["otel_sink.alert.operation"]])).toEqual([
         [SpanStatusCode.ERROR, "Error", "phone", "alert"],
+        [SpanStatusCode.ERROR, "unavailable", "phone", "alert"],
         [SpanStatusCode.UNSET, undefined, "phone", "alert"],
       ]);
     } finally {

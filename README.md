@@ -42,6 +42,7 @@ The package depends only on `@opentelemetry/api` and `@mark1russell7/text`. Each
 | `./otlp` | none |
 | `./page-health` | `page-lifecycle-tracker` |
 | `./page` | none |
+| `./page-usage` | none |
 | `./log` | none |
 | `./weaver` | none |
 | `./semconv` | none |
@@ -259,6 +260,8 @@ The common keys are always defined. `COMMON_CONTEXT_KEYS` holds them, and each p
 | `client.address` | The network address of the first caller (`ATTR_CLIENT_ADDRESS` of the semantic conventions). The edge sets it. |
 
 Each common key has `cardinality: "high"` and `propagate: "internal"`. Thus a span and a log record get it, a metric does not, and only an internal call sends it.
+
+A later version sends `request.id` and `record.id` as `otel_ts.request.id` and `otel_ts.record.id`. This version reads the two names in the baggage of a call, and it sends the names of the table. Thus a call between the two versions keeps its values.
 
 1. Run the code that knows the id in a context with it:
 
@@ -509,6 +512,7 @@ const health = watchPageHealth({
       body: JSON.stringify(toOtlpLogs(records, { "service.name": "web" })),
       keepalive: true,
     }),
+  buffer: true, // the records of one task go together
   liveMark: { sample: () => ({ domNodes: document.getElementsByTagName("*").length }) },
 });
 health.liveMark?.action("zoom"); // a short token, never typed text
@@ -526,6 +530,7 @@ health.liveMark?.action("zoom"); // a short token, never typed text
 - The live mark comes from `page-lifecycle-tracker/live-mark`. Its README tells the verdicts, the basis of each verdict and the probes.
 - Each record has the attribute `otel_ts.page.health.basis`: `error` or `unhandledrejection` for an error, the basis of the live mark for a crash.
 - An error record comes from `errorRecord()`, with the trace and span id of the active context. A stack stays out, unless you give `stacks: true`.
+- With `buffer: true`, the watch sends the records of one task of the page together, in the next task. It sends them at once when the page hides or ends, and at `stop()`. The second argument of `send` then has `last: true`. Thus 20 errors in one task make one request, not 20. The default is `false`: each record goes to `send` at once.
 - The capture limits each message to 300 characters and each load to 20 records. A repeat of an error is not a new record.
 - The path of a record has no query string and no hash. The message of an error is the text of the page itself, with the known secrets removed.
 - A crash, a discard or a hang has the trace id and the span id of the last active span of its load. Thus its log record opens the trace. The live mark keeps these ids from the first version of `page-lifecycle-tracker` with the option `trace` (later than 0.1.3). A page that makes its spans with no SDK gives the ids with `liveMark: { trace: () => ({ traceId, spanId }) }`.
@@ -536,11 +541,57 @@ health.liveMark?.action("zoom"); // a short token, never typed text
 - `capturePageErrors()` captures the errors only. Where there is no `document`, the entry registers nothing.
 - The entry `@mark1russell7/otel-ts/otlp` has the types of the OTLP JSON body of logs. The sink uses the same types.
 
+### The usage of a site with no third party
+
+The entry `@mark1russell7/otel-ts/page-usage` records which pages people open, how long they look at them, which actions they use, how fast the pages are, and where they fail. The records go to a collector of your own, for example `@mark1russell7/otel-sink` on the same computer. The entry needs no SDK, and it depends on `@opentelemetry/api` only.
+
+```ts
+import { toOtlpUsageLogs, watchPageUsage } from "@mark1russell7/otel-ts/page-usage";
+import { onCLS, onINP, onLCP } from "web-vitals";
+
+const usage = watchPageUsage({
+  routes: ["/", "/orders/", "/orders/{id}/"], // the closed set of the routes
+  route: () => location.pathname.replace(/^\/orders\/[^/]+\/$/, "/orders/{id}/"),
+  roles: ["owner", "member", "guest"],
+  role: () => document.documentElement.dataset.role,
+  actions: ["order.open", "order.pay"],
+  send: (records, { last }) =>
+    fetch("/v1/logs", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(toOtlpUsageLogs(records, { "service.name": "shop" })),
+      keepalive: last,
+    }),
+});
+for (const on of [onCLS, onINP, onLCP]) on((metric) => usage?.vital(metric));
+usage?.action("order.open"); // or a click on <button data-usage-action="order.open">
+```
+
+| Event | When | Its attributes |
+| --- | --- | --- |
+| `otel_ts.usage.view` | A person sees the page for the first time | `otel_ts.usage.view.navigation` |
+| `otel_ts.usage.view_time` | The page hides or ends, or the app starts a new view | `otel_ts.usage.view.visible_ms` |
+| `otel_ts.usage.action` | An action by its name | `otel_ts.usage.action.name` |
+| `otel_ts.usage.error` | An uncaught error or an unhandled rejection | `error.type` |
+| `browser.web_vital` | `vital()` gets a metric | The attributes `browser.web_vital.*` of the conventions |
+
+- Each record also has `url.template` (the route), `otel_ts.usage.view.id` (a random id of the view) and `otel_ts.usage.viewer.role`.
+- **No person.** The route, the role and the action come only from your lists. A route or a role that is not in its list becomes `_OTHER`. An action that is not in its list makes no record. An error gives its kind or the name of its class, and no message. A property test holds this for the names of persons and of their folders.
+- **The view time.** The sum of the `visible_ms` of a view is its view time. A hidden page adds no time.
+- **A new view.** A return from the cache of the browser starts a new view. An app with its own router calls `usage.view()` after each change of its route.
+- **The sends.** The records of one task go together, in the next task. When the page hides or ends, they go at once with `last: true`.
+- **The limit.** A view makes at most 200 records of actions, errors and Web Vitals. `usage.dropped` counts the ones that made no record.
+- The full record of an error, with its message and its trace, comes from `/page-health`. A page can use the two entries together.
+
+With otel-sink, `GET /api/events?name=otel_ts.usage.*` gives the records. This LogQL query of `GET /api/logql` counts the views of each route for each day:
+
+```text
+sum by (url_template) (count_over_time({service="shop"} |= "otel_ts.usage.view " [1d]))
+```
 ### The first script of a page
 
 The entry `@mark1russell7/otel-ts/page` has the parts that a page needs before its modules, with no SDK. It imports no package. A server puts the two scripts into the head of a page.
 
-```ts
 import { pageContextScript, startWatchScript } from "@mark1russell7/otel-ts/page";
 
 const head = `<script>
@@ -552,7 +603,6 @@ ${pageContextScript({
 window.sendReport = (report) => navigator.sendBeacon("/reports", JSON.stringify(report));
 ${startWatchScript({ name: "startWatch", report: "sendReport", prefix: "ui", sources: ["device", "server"] })}
 </script>`;
-```
 
 - `window.pageContext.attributes()` gives the attributes for each span of the page: `session.id`, `page.id` and each stored choice. The session is the session of the SDK, with the same storage key and the same idle time.
 - `window.pageContext.keys()` gives each key with its source, for an inspector. The keys Alt+Shift+C load the module `inspector` and call its `toggleInspector()`.

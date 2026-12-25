@@ -289,12 +289,14 @@ PageErrorCapture: dist/page-health.d.ts#PageErrorCapture
 PageErrorCaptureOptions: dist/page-health.d.ts#PageErrorCaptureOptions
 PageErrorTarget: dist/page-health.d.ts#PageErrorTarget
 PageHealthBasis: dist/page-health.d.ts#PageHealthBasis
+PageHealthBufferEnv: dist/page-health.d.ts#PageHealthBufferEnv
 PageHealthEvent: dist/page-health.d.ts#PageHealthEvent
 PageHealthRecord: dist/page-health.d.ts#PageHealthRecord
+PageHealthSend: dist/page-health.d.ts#PageHealthSend
 PageHealthWatch: dist/page-health.d.ts#PageHealthWatch
 PageSpan: dist/page-health.d.ts#PageSpan
 PageSpanOptions: dist/page-health.d.ts#PageSpanOptions
-PageTraceIds: dist/page-health.d.ts#PageTraceIds
+type PageTraceIds: dist/page-records.d.ts#PageTraceIds
 PageTraceReader: dist/page-health.d.ts#PageTraceReader
 WatchPageHealthOptions: dist/page-health.d.ts#WatchPageHealthOptions
 browserNotice: dist/page-health.d.ts#browserNotice
@@ -329,6 +331,24 @@ createStartWatch: dist/page.d.ts#createStartWatch
 pageContextScript: dist/page.d.ts#pageContextScript
 pageTracer: dist/page.d.ts#pageTracer
 startWatchScript: dist/page.d.ts#startWatchScript
+
+## ./page-usage (dist/page-usage.d.ts): names
+
+MAX_RECORDS_PER_VIEW: dist/page-usage.d.ts#MAX_RECORDS_PER_VIEW
+PAGE_USAGE_EVENTS: dist/page-usage.d.ts#PAGE_USAGE_EVENTS
+PAGE_USAGE_SCOPE: dist/page-usage.d.ts#PAGE_USAGE_SCOPE
+PageNavigation: dist/page-usage.d.ts#PageNavigation
+PageUsageEvent: dist/page-usage.d.ts#PageUsageEvent
+PageUsageRecord: dist/page-usage.d.ts#PageUsageRecord
+PageUsageWatch: dist/page-usage.d.ts#PageUsageWatch
+PageVital: dist/page-usage.d.ts#PageVital
+PageVitalName: dist/page-usage.d.ts#PageVitalName
+USAGE_ACTION_ATTRIBUTE: dist/page-usage.d.ts#USAGE_ACTION_ATTRIBUTE
+USAGE_OTHER: dist/page-usage.d.ts#USAGE_OTHER
+WatchPageUsageOptions: dist/page-usage.d.ts#WatchPageUsageOptions
+toOtlpUsageLogRecord: dist/page-usage.d.ts#toOtlpUsageLogRecord
+toOtlpUsageLogs: dist/page-usage.d.ts#toOtlpUsageLogs
+watchPageUsage: dist/page-usage.d.ts#watchPageUsage
 
 ## ./log (dist/log.d.ts): names
 
@@ -1820,6 +1840,9 @@ export interface PageErrorTarget {
 ### dist/page-health.d.ts#PageHealthBasis
 export type PageHealthBasis = PageErrorBasis | StaleBasis | "revived";
 
+### dist/page-health.d.ts#PageHealthBufferEnv
+export type PageHealthBufferEnv = PageBufferEnv;
+
 ### dist/page-health.d.ts#PageHealthEvent
 export type PageHealthEvent = (typeof PAGE_HEALTH_EVENTS)[keyof typeof PAGE_HEALTH_EVENTS];
 
@@ -1842,6 +1865,11 @@ export interface PageHealthRecord {
     readonly actions?: readonly string[];
     readonly traceId?: string;
     readonly spanId?: string;
+}
+
+### dist/page-health.d.ts#PageHealthSend
+export interface PageHealthSend {
+    readonly last: boolean;
 }
 
 ### dist/page-health.d.ts#PageHealthWatch
@@ -1872,18 +1900,13 @@ export interface PageSpanOptions {
     readonly scope?: string;
 }
 
-### dist/page-health.d.ts#PageTraceIds
-export interface PageTraceIds {
-    readonly traceId: string;
-    readonly spanId?: string | undefined;
-}
-
 ### dist/page-health.d.ts#PageTraceReader
 export type PageTraceReader = () => PageTraceIds | undefined;
 
 ### dist/page-health.d.ts#WatchPageHealthOptions
 export interface WatchPageHealthOptions {
-    readonly send: (records: readonly PageHealthRecord[]) => unknown;
+    readonly send: (records: readonly PageHealthRecord[], info: PageHealthSend) => unknown;
+    readonly buffer?: boolean | PageHealthBufferEnv;
     readonly liveMark?: false | (Omit<LiveMarkOptions, "onRevived" | "trace"> & {
         readonly trace?: PageTraceReader;
     });
@@ -1914,6 +1937,103 @@ export declare function toOtlpSpans(spans: readonly PageSpan[], options: PageSpa
 
 ### dist/page-health.d.ts#watchPageHealth
 export declare function watchPageHealth(options: WatchPageHealthOptions): PageHealthWatch;
+
+### dist/page-records.d.ts#PageTraceIds
+export interface PageTraceIds {
+    readonly traceId: string;
+    readonly spanId?: string | undefined;
+}
+
+### dist/page-usage.d.ts#MAX_RECORDS_PER_VIEW
+export declare const MAX_RECORDS_PER_VIEW = 200;
+
+### dist/page-usage.d.ts#PAGE_USAGE_EVENTS
+export declare const PAGE_USAGE_EVENTS: {
+    readonly view: "otel_ts.usage.view";
+    readonly time: "otel_ts.usage.view_time";
+    readonly action: "otel_ts.usage.action";
+    readonly error: "otel_ts.usage.error";
+    readonly vital: "browser.web_vital";
+};
+
+### dist/page-usage.d.ts#PAGE_USAGE_SCOPE
+export declare const PAGE_USAGE_SCOPE = "@mark1russell7/otel-ts/page-usage";
+
+### dist/page-usage.d.ts#PageNavigation
+export type PageNavigation = (typeof NAVIGATIONS)[number];
+
+### dist/page-usage.d.ts#PageUsageEvent
+export type PageUsageEvent = (typeof PAGE_USAGE_EVENTS)[keyof typeof PAGE_USAGE_EVENTS];
+
+### dist/page-usage.d.ts#PageUsageRecord
+export interface PageUsageRecord {
+    readonly event: PageUsageEvent;
+    readonly timeMs: number;
+    readonly viewId: string;
+    readonly route: string;
+    readonly role?: string;
+    readonly navigation?: PageNavigation;
+    readonly visibleMs?: number;
+    readonly action?: string;
+    readonly errorType?: string;
+    readonly vital?: {
+        readonly name: PageVitalName;
+        readonly value: number;
+        readonly delta: number;
+        readonly rating?: (typeof RATINGS)[number];
+    };
+    readonly traceId?: string;
+    readonly spanId?: string;
+}
+
+### dist/page-usage.d.ts#PageUsageWatch
+export interface PageUsageWatch {
+    view(): void;
+    action(name: string): void;
+    vital(metric: PageVital): void;
+    readonly dropped: number;
+    stop(): void;
+}
+
+### dist/page-usage.d.ts#PageVital
+export interface PageVital {
+    readonly name: string;
+    readonly value: number;
+    readonly rating?: string | undefined;
+}
+
+### dist/page-usage.d.ts#PageVitalName
+export type PageVitalName = (typeof VITALS)[number];
+
+### dist/page-usage.d.ts#USAGE_ACTION_ATTRIBUTE
+export declare const USAGE_ACTION_ATTRIBUTE = "data-usage-action";
+
+### dist/page-usage.d.ts#USAGE_OTHER
+export declare const USAGE_OTHER = "_OTHER";
+
+### dist/page-usage.d.ts#WatchPageUsageOptions
+export interface WatchPageUsageOptions {
+    readonly send: (records: readonly PageUsageRecord[], info: {
+        readonly last: boolean;
+    }) => unknown;
+    readonly routes: readonly string[];
+    readonly route?: () => string | undefined;
+    readonly roles?: readonly string[];
+    readonly role?: () => string | undefined;
+    readonly actions?: readonly string[];
+    readonly clicks?: boolean;
+    readonly errors?: boolean;
+    readonly now?: () => number;
+}
+
+### dist/page-usage.d.ts#toOtlpUsageLogRecord
+export declare function toOtlpUsageLogRecord(record: PageUsageRecord): OtlpLogRecord;
+
+### dist/page-usage.d.ts#toOtlpUsageLogs
+export declare function toOtlpUsageLogs(records: readonly PageUsageRecord[], resource?: Readonly<Record<string, string | number | boolean>>): LogsExport;
+
+### dist/page-usage.d.ts#watchPageUsage
+export declare function watchPageUsage(options: WatchPageUsageOptions): PageUsageWatch | undefined;
 
 ### dist/page.d.ts#PageContext
 export interface PageContext {

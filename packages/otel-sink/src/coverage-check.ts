@@ -10,6 +10,7 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { diagnostics } from "@mark1russell7/otel-ts/log";
+import { errorType } from "@mark1russell7/otel-ts/error-kind";
 import { ATTR_ERROR_TYPE } from "@mark1russell7/otel-ts/semconv";
 import { runInLinkedSpan } from "@mark1russell7/otel-ts/spans";
 import { trace } from "@opentelemetry/api";
@@ -164,7 +165,7 @@ export const coverageCheck = (db: DatabaseSync, nowMs: number, gate: CoverageGat
           });
         return check;
       } catch (error) {
-        span?.setAttribute(ATTR_ERROR_TYPE, error instanceof Error ? error.name : "Error");
+        span?.setAttribute(ATTR_ERROR_TYPE, errorType(error));
         log.error("The check of the coverage of the context keys failed. The loop of the check tries again after its backoff.", error);
         throw error;
       }

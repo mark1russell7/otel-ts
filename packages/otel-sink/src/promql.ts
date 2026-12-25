@@ -11,6 +11,7 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { parser } from "@prometheus-io/lezer-promql";
+import { errorType } from "@mark1russell7/otel-ts/error-kind";
 import { ATTR_DB_COLLECTION_NAME, ATTR_DB_OPERATION_NAME, ATTR_DB_QUERY_SUMMARY, ATTR_DB_SYSTEM_NAME, ATTR_ERROR_TYPE, DB_SYSTEM_NAME_VALUE_SQLITE } from "@mark1russell7/otel-ts/semconv";
 import { SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
 import type { RE2JS } from "re2js";
@@ -893,8 +894,7 @@ export const promql = (db: DatabaseSync, window: PromqlWindow, nowMs: number): P
         });
         return answer;
       } catch (error) {
-        const name = error instanceof Error ? error.name : "Error";
-        span.setAttribute(ATTR_ERROR_TYPE, name);
+        span.setAttribute(ATTR_ERROR_TYPE, errorType(error));
         // The position of a refused query is a number on the span, thus a view can point at the problem.
         if (error instanceof PromqlError) span.setAttribute("otel_sink.promql.error_position", error.position);
         span.recordException(error instanceof Error ? error : String(error));
@@ -1054,7 +1054,7 @@ export const promqlExemplars = (db: DatabaseSync, window: PromqlWindow, nowMs: n
         });
         return answer;
       } catch (error) {
-        span.setAttribute(ATTR_ERROR_TYPE, error instanceof Error ? error.name : "Error");
+        span.setAttribute(ATTR_ERROR_TYPE, errorType(error));
         if (error instanceof PromqlError) span.setAttribute("otel_sink.promql.error_position", error.position);
         span.recordException(error instanceof Error ? error : String(error));
         span.setStatus({ code: SpanStatusCode.ERROR, message: error instanceof Error ? error.message : String(error) });

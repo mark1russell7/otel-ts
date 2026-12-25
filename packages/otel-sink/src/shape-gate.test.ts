@@ -4,16 +4,16 @@
  * its own work in an INTERNAL span, and calls `back` with `tracedFetch`. Then it queues a job with `captureLink`, and
  * does the job after the reply in a CONSUMER span of a new trace with a link to the request (`runInLinkedSpan`). The
  * job calls `back` too. `back` continues the trace of the `traceparent` header in its SERVER span, and reads SQLite
- * through the trace of `@mark1russell7/sqlite`. The sink then gives the shape of its store (`GET /api/trace-shape`).
+ * through the trace of `@mark1russell7/sqlite`. The INTERNAL span of `front` fails, and `failSpan` gives it its `error.type`. The sink then gives the shape of its store (`GET /api/trace-shape`).
  * No value can be worse than its floor in `FLOORS`, and no value can be better: a gain fails until `FLOORS` gets it.
  *
  * Thus the gate fails when a part of the chain makes each trace one span, drops the trace between two processes, or
  * drops the link of a job: the context manager of the SDK, the CLIENT span and the `traceparent` header of
  * `tracedFetch`, the remote parent of the SERVER span, the parent of a SQLite statement, the link of
- * `runInLinkedSpan`, the OTLP exporter, the receiver of the sink, its table of links or the query of the shape. Four
+ * `runInLinkedSpan`, the OTLP exporter, the receiver of the sink, its table of links or the query of the shape. Five
  * controls show that the floors can fail: a `front` that calls with no `traceparent`, a `front` that names a parent
- * span that it does not export (the fault of a caller that does not export its spans), a job with no link, and a job
- * with a link to a span that no exporter sends.
+ * span that it does not export (the fault of a caller that does not export its spans), a job with no link, a job
+ * with a link to a span that no exporter sends, and a failed span with no `error.type`.
  *
  * The sink in this process registers no SDK, so it adds no span of its own to the store.
  */
@@ -49,15 +49,17 @@ const FLOORS: TraceShapeFloors = {
     ]),
     { service: "front", measure: "linked.count", limit: REQUESTS },
     { service: "front", measure: "dangling_links.count", limit: 0 },
+    { service: "front", measure: "untyped_errors.count", limit: 0 },
   ],
 };
 
 /**
  * How `front` works: `traced` calls `back` with `tracedFetch` and links each job to its request. `bare` calls with a
  * fetch with no `traceparent`. `orphan` calls with a `traceparent` of a span that it does not export. `unlinked` does
- * each job with no link. `dangling` links each job to a span that it does not export.
+ * each job with no link. `dangling` links each job to a span that it does not export. `untyped` sets the status of its
+ * failed span with no `error.type`.
  */
-type CallMode = "traced" | "bare" | "orphan" | "unlinked" | "dangling";
+type CallMode = "traced" | "bare" | "orphan" | "unlinked" | "dangling" | "untyped";
 
 /**
  * The program of one service. It reads its settings from the environment: `SERVICE` (the service name), `PORT`,
@@ -66,7 +68,8 @@ type CallMode = "traced" | "bare" | "orphan" | "unlinked" | "dangling";
  */
 const SERVICE_PROGRAM = `
 import { createServer } from "node:http";
-import { SpanKind, trace } from "@opentelemetry/api";
+import { SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
+import { failSpan, withErrorKind } from "@mark1russell7/otel-ts/error-kind";
 import { startNodeTelemetry } from "@mark1russell7/otel-ts/node";
 import { runInIncomingSpan } from "@mark1russell7/otel-ts/incoming-span";
 import { captureLink, runInLinkedSpan, tracedFetch } from "@mark1russell7/otel-ts/spans";
@@ -83,7 +86,13 @@ db.prepare("INSERT INTO stock (sku, count) VALUES (?, ?)").run("a", 3);
 const read = db.prepare("SELECT count FROM stock WHERE sku = ?");
 
 async function callBack() {
-  const price = tracer.startActiveSpan("price", (span) => { span.end(); return 12; });
+  const price = tracer.startActiveSpan("price", (span) => {
+    // The new price is not there, so the old price is the answer. The span of this work failed.
+    if (MODE === "untyped") span.setStatus({ code: SpanStatusCode.ERROR, message: "no new price" });
+    else failSpan(span, withErrorKind(new Error("no new price"), "not-found"));
+    span.end();
+    return 12;
+  });
   if (MODE !== "bare" && MODE !== "orphan") return [price, await (await tracedFetch(DOWNSTREAM)).text()];
   const headers = {};
   if (MODE === "orphan") {
@@ -236,5 +245,12 @@ describe("the shape of real traces across two processes", () => {
 
   it("breaks the floor of the dangling links when a job links to a span that no exporter sends", async () => {
     expect(brokenOf(await shapeOf("dangling"))).toEqual(["front dangling_links.count"]);
+  }, 60_000);
+
+  it("breaks the floor of the errors with no type when a failed span has no error.type", async () => {
+    const shape = await shapeOf("untyped");
+    expect(brokenOf(shape)).toEqual(["front untyped_errors.count"]);
+    // Each request and each job has one failed span
+    expect(shape.services.find((view) => view.service === "front")?.untypedErrors).toEqual({ count: 2 * REQUESTS, share: 1 });
   }, 60_000);
 });

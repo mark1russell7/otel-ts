@@ -18,6 +18,7 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { parser } from "@grafana/lezer-traceql";
+import { errorType } from "@mark1russell7/otel-ts/error-kind";
 import { ATTR_DB_COLLECTION_NAME, ATTR_DB_OPERATION_NAME, ATTR_DB_QUERY_SUMMARY, ATTR_DB_SYSTEM_NAME, ATTR_ERROR_TYPE, DB_SYSTEM_NAME_VALUE_SQLITE } from "@mark1russell7/otel-ts/semconv";
 import { type Fields, readRecord } from "@mark1russell7/optional/read";
 import { readTransaction } from "@mark1russell7/sqlite";
@@ -909,8 +910,7 @@ export const traceql = (db: DatabaseSync, window: TraceqlWindow): TraceqlAnswer 
         });
         return answer;
       } catch (error) {
-        const name = error instanceof Error ? error.name : "Error";
-        span.setAttribute(ATTR_ERROR_TYPE, name);
+        span.setAttribute(ATTR_ERROR_TYPE, errorType(error));
         span.recordException(error instanceof Error ? error : String(error));
         span.setStatus({ code: SpanStatusCode.ERROR, message: error instanceof Error ? error.message : String(error) });
         throw error;
