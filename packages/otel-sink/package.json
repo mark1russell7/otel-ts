@@ -106,7 +106,7 @@
   "devDependencies": {
     "@mark1russell7/cue": "^6.0.0",
     "@mark1russell7/netdiag": "^0.13.6",
-    "@mark1russell7/rigor-bench": "^0.5.1",
+    "@mark1russell7/rigor-bench": "^0.3.34",
     "@mark1russell7/rigor-chaos": "^0.5.1",
     "@mark1russell7/rigor-proxy": "^0.5.3",
     "@mark1russell7/rigor-testkit": "^0.2.7",

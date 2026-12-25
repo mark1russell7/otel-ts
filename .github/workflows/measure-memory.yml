@@ -137,8 +137,7 @@ jobs:
           # 90 jobs are within them. The stamp below is of these 18 runs.
           # The limits did not change on 2026-12-23. With rigor-bench 0.3.38, one GC left about 1320 bytes of garbage in 104
           # of the 400 children of the bare API. Run 51223378368 then had an A/A difference of 1080 bytes in one job, and no
-          # read. The children now read the settled heap, so the garbage is not in the read.
-          # The loop of that read is in heapAfterGc() of rigor-bench from 0.4.1. The limits did not change with the bump.
+          # read. The children now read the settled heap (bench/settled-heap.ts), so the garbage is not in the read.
           MEMORY_LIMIT_RUNS: >-
             50408602536 50410397347 50432965902 50437770792 50440298526 50442864840 50443225169 50458005918 50459931648
             50503416636 50507824905 50529755455 50529789605 50548571023 50550895430 50553852583 50554271048 50562305984
