@@ -12,7 +12,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { diagnostics } from "@mark1russell7/otel-ts/log";
 import { errorType } from "@mark1russell7/otel-ts/error-kind";
 import { ATTR_ERROR_TYPE } from "@mark1russell7/otel-ts/semconv";
-import { runInLinkedSpan } from "@mark1russell7/otel-ts/spans";
+import { captureLink, runInLinkedSpan } from "@mark1russell7/otel-ts/spans";
 import { trace } from "@opentelemetry/api";
 import { cardinality, type SeriesOverrun, seriesOverruns } from "./cardinality.ts";
 import { coverage } from "./coverage.ts";
@@ -133,7 +133,7 @@ const checkOnce = (db: DatabaseSync, nowMs: number, gate: CoverageGateConfig, la
 export const coverageCheck = (db: DatabaseSync, nowMs: number, gate: CoverageGateConfig, lags?: readonly ExportLagReading[]): CoverageCheck =>
   runInLinkedSpan(
     COVERAGE_CHECK_SPAN,
-    [],
+    [captureLink()],
     () => {
       const a = COVERAGE_CHECK_ATTRIBUTES;
       const span = trace.getActiveSpan();

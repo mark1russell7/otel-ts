@@ -784,7 +784,8 @@ export const attachApi = (svc: ServiceBuilder, options: ApiOptions): ServiceBuil
   const http = httpTransport(
     createServer(),
     { server_idle_close: s(65), server_idle_sweep_interval: s(1), server_retry_after: s(1) },
-    { listen: { port: options.port } },
+    // `served` makes the span of each query, and the receiver has none: a span for each export has no end. Thus the runner makes none.
+    { listen: { port: options.port }, callContext: false },
   );
   // Each export and each query goes through the service, with its own status. No handler writes a raw response.
   const trust = options.trustBaggage;

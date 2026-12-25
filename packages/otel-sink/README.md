@@ -186,6 +186,14 @@ Each query and each write of the API is one SERVER span with the name of its rou
 - **The gate.** The test `context-gate.test.ts` sends each context key through HTTP to the sink. It fails when a span or a log record loses the key, and when a metric point has it.
 - **The gate of the routes.** The test `route-telemetry.test.ts` has one case for each route of the entry `/routes`. It fails when a route has no case, no SERVER span in the trace of its caller, no duration, or a read of the store with no CLIENT span.
 
+## The telemetry of the workers
+
+The prune, the check of the shape, the check of the coverage and the alert rules are workers of the runner. The runner gives each round of a worker its telemetry.
+
+- **The trace.** Each round is one span in a new trace, for example `retention round`, with a link to the start of the sink. The deletes of a prune are child spans of their round. The check of the shape and the check of the coverage have a trace of their own, with a link to their round.
+- **The metrics.** `loop.rounds`, `loop.failures`, `loop.lateness` and `loop.round.duration` have the name of the worker in `loop.name`. A round that fails also has `error.type`. The registry `semconv/model/service.yaml` has each name.
+- **The gate.** The test `worker-rounds.test.ts` starts a sink. It fails when a delete of a prune is not in the trace of its round, and when a worker has no point of `loop.rounds`.
+
 ## Events
 
 An event is a log record with an event name (the field `eventName` of OTLP), for example `alerts.uptime.flip`.

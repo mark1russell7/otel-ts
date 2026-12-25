@@ -128,6 +128,8 @@ describe("the telemetry of a check", () => {
     const spans = await capture.spans();
     const check = spans.find((span) => span.name === COVERAGE_CHECK_SPAN);
     expect(check?.parentSpanContext).toBeUndefined();
+    const request = spans.find((span) => span.name === "request");
+    expect(check?.links.map((link) => link.context.spanId)).toEqual([request?.spanContext().spanId]);
     expect(check?.attributes).toMatchObject({ [a.floors]: 3, [a.breaks]: 2 });
     expect(spans.filter((span) => span.parentSpanContext?.spanId === check?.spanContext().spanId).length).toBeGreaterThan(0);
     const records = await capture.logRecords();

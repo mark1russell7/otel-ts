@@ -11,8 +11,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
-import * as runner from "@mark1russell7/service/otel";
-import type { Meter } from "@opentelemetry/api";
+import { channel, workerPool } from "@mark1russell7/service/channel";
+import { loopMetrics, runnerInstruments } from "@mark1russell7/service/otel";
 import { DataPointType, type MetricData } from "@opentelemetry/sdk-metrics";
 import { describe, expect, it } from "vitest";
 
@@ -134,32 +134,34 @@ const instrumentOf = (metric: MetricData): Row["instrument"] => {
   return "histogram";
 };
 
-/** The instruments of the pools and of the parts. The runner has them from 0.14, thus an older one gives undefined. */
-type RunnerInstruments = (meter: Meter) => {
-  job(pool: string, job: { waited: number; took: number; outcome: string; errorType?: string }): void;
-  restart(restart: { group: string; part: string; cause: string }): void;
-  stop(): void;
-};
-const runnerInstruments = (runner as { readonly runnerInstruments?: RunnerInstruments }).runnerInstruments;
-
-/** This function records one of each kind of event of the runner, and gives the metrics of the collection. */
+/** This function records one of each kind of event of the runner, and gives the metrics of the collection. The jobs come from a real pool of workers. */
 const collected = async (): Promise<MetricData[]> => {
   const capture = captureTelemetry();
   try {
     const meter = capture.meterProvider.getMeter("runner");
-    const { record } = runner.loopMetrics(meter);
+    const { record } = loopMetrics(meter);
     const on = { loop: "feed", lane: 0, round: 1, planned: 0 };
     record({ ...on, kind: "start", start: 1 });
     record({ ...on, kind: "end", start: 1, end: 2, outcome: "pass", timedOut: false, blocked: false, error: undefined });
     record({ ...on, kind: "end", start: 1, end: 2, outcome: "fail", timedOut: true, blocked: false, error: undefined });
     record({ kind: "skip", loop: "feed", lane: 0, count: 1 } as Parameters<typeof record>[0]);
     record({ kind: "defer", loop: "feed", lane: 0 } as Parameters<typeof record>[0]);
-    const parts = runnerInstruments?.(meter);
-    parts?.job("pages", { waited: 1, took: 1, outcome: "done" });
-    parts?.job("pages", { waited: 1, took: 1, outcome: "failed", errorType: "RangeError" });
-    parts?.restart({ group: "demo", part: "db", cause: "exit" });
+    const parts = runnerInstruments(meter);
+    const jobs = channel<number>(2);
+    const work = async (job: number): Promise<number> => {
+      if (job === 1) throw new RangeError("the job fails");
+      return job;
+    };
+    const failed = new Promise<void>((end) => {
+      workerPool(jobs, work, { name: "pages", metrics: parts, bufferSize: 1, onError: () => end() });
+    });
+    await jobs.send(0);
+    await jobs.send(1);
+    await failed;
+    parts.restart({ group: "demo", part: "db", cause: "exit" });
     const { resourceMetrics } = await capture.metricReader.collect();
-    parts?.stop();
+    jobs.close();
+    parts.stop();
     return resourceMetrics.scopeMetrics.flatMap((scope) => scope.metrics);
   } finally {
     await capture.shutdown();
@@ -179,8 +181,12 @@ describe("the registry of the service runner", () => {
 
   it("has each metric that the installed runner sends, with its instrument, its unit and its attributes", async () => {
     const sent = (await collected()).filter((metric) => metric.dataPoints.length > 0);
-    expect(sent.map((metric) => metric.descriptor.name)).toEqual(expect.arrayContaining(["loop.rounds", "loop.failures", "loop.skipped", "loop.deferred", "loop.lateness", "loop.round.duration", "loop.inflight"]));
-    if (runnerInstruments !== undefined) expect(sent.map((metric) => metric.descriptor.name)).toEqual(expect.arrayContaining(["pool.wait.duration", "pool.job.duration", "service.part.restarts"]));
+    expect(new Set(sent.map((metric) => metric.descriptor.name))).toEqual(new Set(OWN.map(({ name }) => name)));
+    const outcomes = sent.find((metric) => metric.descriptor.name === "pool.job.duration")?.dataPoints.map((point) => point.attributes);
+    expect(outcomes).toEqual([
+      { "pool.name": "pages", "pool.job.outcome": "done" },
+      { "pool.name": "pages", "pool.job.outcome": "failed", "error.type": "RangeError" },
+    ]);
     for (const metric of sent) {
       const { name, unit } = metric.descriptor;
       const row = OWN.find((each) => each.name === name);
