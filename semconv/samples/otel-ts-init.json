@@ -658,6 +658,32 @@
     }
   },
   {
+    "metric": {
+      "name": "otel_ts.page.lag.starts",
+      "instrument": "counter",
+      "unit": "{start}",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "otel_ts.page.lag.profile",
+              "value": "x"
+            },
+            {
+              "name": "service.version",
+              "value": "x"
+            },
+            {
+              "name": "url.template",
+              "value": "x"
+            }
+          ],
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
     "resource": {
       "attributes": [
         {

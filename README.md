@@ -788,6 +788,35 @@ init({
 
 Give `lagMonitors: false` to start no monitor, for example when the app starts the monitors itself.
 
+#### The profile of a phone
+
+The full monitor runs a callback in each animation frame and in each idle period, and a heartbeat each second. A phone pays for them with its battery. The option `profile` selects the monitors:
+
+```ts
+init({ serviceName: "checkout-web", lagMonitors: { routes: ["/", "/cart"], profile: "auto" } });
+```
+
+| Profile | Monitors |
+| --- | --- |
+| `full` (default) | Each monitor that the browser supports. |
+| `phone` | The lag of the main thread, the long animation frames, the Web Vitals, the lifecycle and one read of the memory each minute. The monitors of the frames, of the idle time, of the queues, of the CPU pressure and of the other tabs do not start. |
+| `auto` | `phone` on a phone, and `full` on each other device. |
+
+- The counter `otel_ts.page.lag.starts` has the profile of each start in `otel_ts.page.lag.profile`. Thus a dashboard knows how many pages send the smaller set of series.
+- `LAG_PROFILE_PARTS` of the entry `/lag` has the rule of each part, with its cost and its reason.
+- An app that starts the monitors itself gives its dependencies to `withLagProfile()`, with the profile of `lagProfileOf(window)`.
+- `lagCostGate()` compares a count of the callbacks and the writes of a page with limits. A test of an app can thus fail when the monitors cost more. The default limits are the limits of a phone.
+
+```ts
+import { lagCostGate, lagDeps, lagProfileOf, withLagProfile } from "@mark1russell7/otel-ts/lag";
+
+const monitors = setupAllMonitors(withLagProfile(createBrowserDeps(window, lagDeps(otel)), lagProfileOf(window)));
+
+// 20 seconds of a quiet page, with the counts of the test
+lagCostGate({ seconds: 20, animationFrames: 1200, idleCallbacks: 0, messages: 0, timers: 4040, peerCalls: 0, storageWrites: 0 });
+// { pass: false, failures: ["animationFrames"] }
+```
+
 #### Start the monitors yourself
 
 The entry `@mark1russell7/otel-ts/lag` connects the monitors of `@mark1russell7/lag` to an instance in one call. `lagDeps()` gives the meter, the logger, the event sink and the span sink of the instance, with the name `lag`. `connect()` adds the `onBeforeFlush()` listener of the example above.

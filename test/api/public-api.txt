@@ -179,10 +179,25 @@ startStubCollector: dist/node-testing.d.ts#startStubCollector
 
 ## ./lag (dist/lag.d.ts): names
 
+LAG_PHONE_COST_LIMITS: dist/lag-profile.d.ts#LAG_PHONE_COST_LIMITS
+LAG_PHONE_MEMORY_INTERVAL_MS: dist/lag-profile.d.ts#LAG_PHONE_MEMORY_INTERVAL_MS
+LAG_PROFILE_PARTS: dist/lag-profile.d.ts#LAG_PROFILE_PARTS
+type LagCost: dist/lag-profile.d.ts#LagCost
+type LagCostLimits: dist/lag-profile.d.ts#LagCostLimits
+type LagCostVerdict: dist/lag-profile.d.ts#LagCostVerdict
 LagDeps: dist/lag.d.ts#LagDeps
 LagDepsOptions: dist/lag.d.ts#LagDepsOptions
 LagFlushTarget: dist/lag.d.ts#LagFlushTarget
+type LagProfile: dist/lag-profile.d.ts#LagProfile
+type LagProfilePart: dist/lag-profile.d.ts#LagProfilePart
+type LagProfilePartName: dist/lag-profile.d.ts#LagProfilePartName
+type LagProfileRule: dist/lag-profile.d.ts#LagProfileRule
+type LagProfileWindow: dist/lag-profile.d.ts#LagProfileWindow
+PHONE_SHORT_SIDE_MAX: dist/lag-profile.d.ts#PHONE_SHORT_SIDE_MAX
+lagCostGate: dist/lag-profile.d.ts#lagCostGate
 lagDeps: dist/lag.d.ts#lagDeps
+lagProfileOf: dist/lag-profile.d.ts#lagProfileOf
+withLagProfile: dist/lag-profile.d.ts#withLagProfile
 
 ## ./pull (dist/pull.d.ts): names
 
@@ -1194,6 +1209,88 @@ export declare function readContext(options?: ReadContextOptions): ContextInspec
 
 ### dist/inspector.d.ts#recentSignals
 export declare function recentSignals(limit?: number): RecentSignals;
+
+### dist/lag-profile.d.ts#LAG_PHONE_COST_LIMITS
+export declare const LAG_PHONE_COST_LIMITS: LagCostLimits;
+
+### dist/lag-profile.d.ts#LAG_PHONE_MEMORY_INTERVAL_MS
+export declare const LAG_PHONE_MEMORY_INTERVAL_MS = 60000;
+
+### dist/lag-profile.d.ts#LAG_PROFILE_PARTS
+export declare const LAG_PROFILE_PARTS: Readonly<Record<LagProfilePartName, LagProfilePart>>;
+
+### dist/lag-profile.d.ts#LagCost
+export interface LagCost {
+    readonly seconds: number;
+    readonly animationFrames: number;
+    readonly idleCallbacks: number;
+    readonly messages: number;
+    readonly timers: number;
+    readonly peerCalls: number;
+    readonly storageWrites: number;
+}
+
+### dist/lag-profile.d.ts#LagCostLimits
+export interface LagCostLimits {
+    readonly animationFramesPerSecond: number;
+    readonly idleCallbacksPerSecond: number;
+    readonly messagesPerSecond: number;
+    readonly timersPerSecond: number;
+    readonly peerCallsPerSecond: number;
+    readonly storageWrites: number;
+}
+
+### dist/lag-profile.d.ts#LagCostVerdict
+export interface LagCostVerdict {
+    readonly pass: boolean;
+    readonly failures: readonly (keyof LagCost)[];
+}
+
+### dist/lag-profile.d.ts#LagProfile
+export type LagProfile = "full" | "phone";
+
+### dist/lag-profile.d.ts#LagProfilePart
+export interface LagProfilePart {
+    readonly cost: string;
+    readonly phone: LagProfileRule;
+    readonly why: string;
+    readonly omit: readonly (keyof AllMonitorDeps)[];
+}
+
+### dist/lag-profile.d.ts#LagProfilePartName
+export type LagProfilePartName = "drift" | "frame" | "idle" | "scheduling" | "hangJournal" | "peerWatch" | "memory" | "pressure";
+
+### dist/lag-profile.d.ts#LagProfileRule
+export type LagProfileRule = "keep" | "sample" | "off";
+
+### dist/lag-profile.d.ts#LagProfileWindow
+export interface LagProfileWindow {
+    readonly navigator?: {
+        readonly userAgent?: string;
+        readonly userAgentData?: {
+            readonly mobile?: boolean;
+        };
+    };
+    readonly screen?: {
+        readonly width?: number;
+        readonly height?: number;
+    };
+    matchMedia?(query: string): {
+        readonly matches: boolean;
+    };
+}
+
+### dist/lag-profile.d.ts#PHONE_SHORT_SIDE_MAX
+export declare const PHONE_SHORT_SIDE_MAX = 600;
+
+### dist/lag-profile.d.ts#lagCostGate
+export declare function lagCostGate(cost: LagCost, limits?: LagCostLimits): LagCostVerdict;
+
+### dist/lag-profile.d.ts#lagProfileOf
+export declare function lagProfileOf(window: LagProfileWindow): LagProfile;
+
+### dist/lag-profile.d.ts#withLagProfile
+export declare function withLagProfile(deps: AllMonitorDeps, profile: LagProfile): AllMonitorDeps;
 
 ### dist/lag.d.ts#LagDeps
 export interface LagDeps {
@@ -2536,6 +2633,7 @@ export type HistogramAggregation = "explicit" | "exponential";
 export interface LagMonitorsOptions {
     readonly routes?: readonly string[];
     readonly route?: () => string | undefined;
+    readonly profile?: "auto" | "full" | "phone";
 }
 
 ### dist/types.d.ts#MetricsTemporality

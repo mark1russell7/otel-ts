@@ -106,6 +106,19 @@ groups:
     brief: A load that a report called crashed came back, so the report was wrong.
     attributes: *stale
 
+  - id: metric.otel_ts.page.lag.starts
+    type: metric
+    metric_name: otel_ts.page.lag.starts
+    stability: development
+    brief: The starts of the monitors of lag in a page, by profile.
+    instrument: counter
+    unit: "{start}"
+    attributes:
+      - ref: otel_ts.page.lag.profile
+        requirement_level: required
+      - ref: url.template
+        requirement_level: required
+
   - id: event.otel_ts.usage.view
     type: event
     name: otel_ts.usage.view

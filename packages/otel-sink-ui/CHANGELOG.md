@@ -1,5 +1,13 @@
 # @mark1russell7/otel-sink-ui
 
+## 0.2.6
+
+### Patch Changes
+
+- bf0a077: The query function of a host with procedures (`procedureQuery`) knows the route `profiles` of the sink, and it gives the list of the profiles of a window. `SinkRoute` has the route too.
+- Updated dependencies [bf0a077]
+  - @mark1russell7/otel-ts@0.21.6
+
 ## 0.2.5
 
 ### Patch Changes

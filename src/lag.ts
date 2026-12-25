@@ -37,6 +37,24 @@ import {
 } from "@mark1russell7/lag";
 import type { OtelTsInstance } from "./types.js";
 
+export {
+  LAG_PHONE_COST_LIMITS,
+  LAG_PHONE_MEMORY_INTERVAL_MS,
+  LAG_PROFILE_PARTS,
+  PHONE_SHORT_SIDE_MAX,
+  lagCostGate,
+  lagProfileOf,
+  withLagProfile,
+  type LagCost,
+  type LagCostLimits,
+  type LagCostVerdict,
+  type LagProfile,
+  type LagProfilePart,
+  type LagProfilePartName,
+  type LagProfileRule,
+  type LagProfileWindow,
+} from "./lag-profile.js";
+
 /** The options of `lagDeps` */
 export interface LagDepsOptions {
   /** The name of the meter, the logger and the tracer. Default: `lag`. */
