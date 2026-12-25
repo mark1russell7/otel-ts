@@ -1,4 +1,5 @@
 import { firstArm, gateRecord, gateRecordMargin, type JobRecords, type PairedTime } from "@mark1russell7/rigor-bench";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CPU_ARMS, CPU_CASES, cpuMarginOf, cpuRead, cpuRecordCases, type CpuArm } from "../../bench/cpu-gate.ts";
 
@@ -82,6 +83,17 @@ describe("the arms of the gate", () => {
   it("only reports the arm of the spans until it has a margin of its own", () => {
     expect(cpuMarginOf(arm("spans"), { CPU_MARGIN: "1.1" })).toBeUndefined();
     expect(cpuMarginOf(arm("spans"), { SPANS_MARGIN: "1.3" })).toBeCloseTo(Math.log(1.3), 12);
+  });
+
+  it("have a margin of their own in the workflow, which blocks a cost that the budget of a CPU capture lets pass", () => {
+    const workflow = readFileSync(new URL("../../.github/workflows/measure-cpu.yml", import.meta.url), "utf8");
+    const env = Object.fromEntries([...workflow.matchAll(/^ +([A-Z]+_MARGIN): "([^"]*)"$/gm)].map(([, name, value]) => [name, value]));
+    const outcome = (id: CpuArm["id"], factor: number) => cpuRead(jobs(5, factor), cpuMarginOf(arm(id), env)).gate?.outcome;
+
+    expect(Object.keys(env).sort()).toEqual(CPU_ARMS.map((item) => item.marginEnv).sort());
+    // The worst job of the 20 jobs of the margins passes, and two times its cost is a block
+    expect([outcome("heap", 1.041), outcome("heap", 1.082)]).toEqual(["pass", "block"]);
+    expect([outcome("spans", 1.153), outcome("spans", 1.306)]).toEqual(["pass", "block"]);
   });
 
   it("refuses a margin that is no ratio above 1", () => {
