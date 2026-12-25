@@ -1,5 +1,16 @@
 # @mark1russell7/otel-sink-ui
 
+## 0.2.4
+
+### Patch Changes
+
+- f7b8c59: The new entry `./log-id` gives the id of a log record from its time and its content. It also gives the time of an id, and it finds the record of an id.
+- f7b8c59: The new entry `./procedure-query` gives the `query` and the `writeNote` of `mount` for a host that gives the sink as procedures. Each call has a span, a trace, a time limit and one error type.
+- f7b8c59: `TRANSFORMATIONS_SCHEMA` is the JSON Schema of the transformations of a panel. `readTransformations` also reads the short ids of a saved panel: `join`, `last`, `first` and the comparisons such as `gt`. The id `toString` no longer reads as a function of the prototype.
+- Updated dependencies [f7b8c59]
+- Updated dependencies [f7b8c59]
+  - @mark1russell7/otel-ts@0.21.3
+
 ## 0.2.3
 
 ### Patch Changes
