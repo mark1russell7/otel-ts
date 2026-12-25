@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.4
+
+### Patch Changes
+
+- da909d4: The baggage of an incoming call can also have the later names of `request.id` and `record.id`: `otel_ts.request.id` and `otel_ts.record.id`. The propagator and `incomingContext()` read them as `request.id` and `record.id`. An outgoing call keeps the names of this version.
+- da909d4: `watchPageHealth()` has the option `buffer`. With `true`, the records of one task of the page go to `send` together, in the next task. They go at once when the page hides or ends, and at `stop()`. Thus 20 errors in one task make one request, not 20. The second argument of `send` has `last: true` for a call at the end of the page. The default is `false`, so a page with no option sends as before.
+- da909d4: The new entry `/page-usage` records the usage of a site with no SDK and no third party. `watchPageUsage()` gives the page views, the view time, the actions, the Web Vitals and the errors, and `toOtlpUsageLogs()` gives their OTLP body. The routes, the roles and the actions are closed sets, so a record names no person.
+
 ## 0.21.3
 
 ### Patch Changes
