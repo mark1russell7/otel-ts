@@ -91,6 +91,9 @@ jobs:
         with:
           pattern: measure-cpu-${{ github.run_id }}-${{ github.run_attempt }}-*
           path: cpu/
+      - uses: mark1russell7/template/.github/actions/gate-record@8bbc0b200d4b11936f795e6bd9a972eeac422fd2 # main
+        with:
+          mode: start
       - name: Read the CPU time of a capture over the five runs
         env:
           # The margin is a ratio of CPU times, profile over plain. It comes from the 5 jobs of run 47746324232
@@ -108,3 +111,8 @@ jobs:
           SPANS_MARGIN: "1.1806"
           CPU_ENGINES_STAMP: "@mark1russell7/text@0.0.30#b0c28db10abd @opentelemetry/api@1.10.0#5c6e6fc938fb"
         run: node bench/cpu.ts verdict "$GITHUB_WORKSPACE/cpu"
+      # The gate record of the read, as the artifact gate-run-*. A read that blocks also keeps its record.
+      - uses: mark1russell7/template/.github/actions/gate-record@8bbc0b200d4b11936f795e6bd9a972eeac422fd2 # main
+        if: always()
+        with:
+          mode: upload

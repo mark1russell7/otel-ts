@@ -89,6 +89,9 @@ jobs:
         with:
           pattern: measure-memory-${{ github.run_id }}-${{ github.run_attempt }}-*
           path: memory/
+      - uses: mark1russell7/template/.github/actions/gate-record@8bbc0b200d4b11936f795e6bd9a972eeac422fd2 # main
+        with:
+          mode: start
       - name: Read the bytes of each entry over the five runs
         env:
           # The limits in bytes: the worst of the 15 jobs of runs 45890888717 (two attempts) and 45892067143, 2026-11-26,
@@ -160,3 +163,8 @@ jobs:
             @opentelemetry/semantic-conventions@1.45.0#fcc68d2f9ea5
             node@26.13.1
         run: node bench/memory.ts verdict "$GITHUB_WORKSPACE/memory"
+      # The gate record of the read, as the artifact gate-run-*. A read that blocks also keeps its record.
+      - uses: mark1russell7/template/.github/actions/gate-record@8bbc0b200d4b11936f795e6bd9a972eeac422fd2 # main
+        if: always()
+        with:
+          mode: upload

@@ -206,8 +206,8 @@ importers:
         specifier: ^0.5.22
         version: 0.5.40
       '@mark1russell7/conventions':
-        specifier: ^0.70.1
-        version: 0.70.1
+        specifier: ^0.74.9
+        version: 0.74.9(zod@4.6.7)
       '@mark1russell7/grafana-infra':
         specifier: github:mark1russell7/grafana-infra#618d1ab7042455f81a81e219af6d33022551305e
         version: https://codeload.github.com/mark1russell7/grafana-infra/tar.gz/618d1ab7042455f81a81e219af6d33022551305e
@@ -1342,6 +1342,11 @@ packages:
 
   '@mark1russell7/conventions@0.70.1':
     resolution: {integrity: sha512-JCVESbn7PTBB8ZLl4Enn/Eyyynh+ojjkRMxb41T0c+6O2PNlRPSnQ2Aq5geW3mA5LkOD8Ti9wjZJ862wAWDThw==}
+    engines: {node: '>=22'}
+    hasBin: true
+
+  '@mark1russell7/conventions@0.74.9':
+    resolution: {integrity: sha512-T8JzMLs5XQewcLkT1+4lBhYjRE4wBczK9yL7dUNVHpSsVGYXLm5qbBEwh00Av1nff02giXkMezhJqkaUi7NtOg==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -5140,7 +5145,7 @@ snapshots:
     dependencies:
       '@mark1russell7/algebra': 0.9.23(zod@4.6.7)
       '@mark1russell7/optional': 1.10.1
-      '@mark1russell7/rigor-statistics': 0.2.45
+      '@mark1russell7/rigor-statistics': 0.2.48
     transitivePeerDependencies:
       - zod
 
@@ -5150,6 +5155,19 @@ snapshots:
       '@mark1russell7/text': 0.0.40
       acorn: 8.19.2
       yaml: 2.9.1
+
+  '@mark1russell7/conventions@0.74.9(zod@4.6.7)':
+    dependencies:
+      '@mark1russell7/code-shape': 0.0.2
+      '@mark1russell7/collections': 0.12.5(zod@4.6.7)
+      '@mark1russell7/files': 0.0.13
+      '@mark1russell7/rigor-generators': 0.2.10
+      '@mark1russell7/text': 0.0.40
+      acorn: 8.19.2
+      semver: 7.8.6
+      yaml: 2.9.1
+    transitivePeerDependencies:
+      - zod
 
   '@mark1russell7/cue@7.0.0':
     dependencies:

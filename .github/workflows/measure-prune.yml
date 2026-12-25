@@ -95,6 +95,9 @@ jobs:
         with:
           pattern: measure-prune-${{ github.run_id }}-${{ github.run_attempt }}-*
           path: prune/
+      - uses: mark1russell7/template/.github/actions/gate-record@8bbc0b200d4b11936f795e6bd9a972eeac422fd2 # main
+        with:
+          mode: start
       - name: Read the prune over the five runs
         working-directory: packages/otel-sink
         # The margins of the time claims come from the 10 jobs of runs 48939861754 and 48942650638: the worst log ratio
@@ -105,3 +108,8 @@ jobs:
           PRUNE_STORE_MARGIN: "12.3357"
           PRUNE_BUDGET_MARGIN: "1.0377"
         run: node bench/prune.ts verdict "$GITHUB_WORKSPACE/prune"
+      # The gate record of the read, as the artifact gate-run-*. A read that blocks also keeps its record.
+      - uses: mark1russell7/template/.github/actions/gate-record@8bbc0b200d4b11936f795e6bd9a972eeac422fd2 # main
+        if: always()
+        with:
+          mode: upload

@@ -199,7 +199,7 @@ const expressionOf = (pattern: string): RegExp | null => {
 
 /** This function gives the outside address of a value, or undefined when the address is not `http:` or `https:`. */
 const hrefOf = (template: string, value: string): string | undefined => {
-  const text = template.replaceAll("${__value.raw}", encodeURIComponent(value));
+  const text = template.replaceAll("${__value.raw}", () => encodeURIComponent(value));
   try {
     const url = new URL(text);
     return url.protocol === "http:" || url.protocol === "https:" ? url.href : undefined;

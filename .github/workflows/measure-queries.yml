@@ -90,6 +90,14 @@ jobs:
         with:
           pattern: measure-queries-${{ github.run_id }}-${{ github.run_attempt }}-*
           path: queries/
+      - uses: mark1russell7/template/.github/actions/gate-record@8bbc0b200d4b11936f795e6bd9a972eeac422fd2 # main
+        with:
+          mode: start
       - name: Read the queries over the five runs
         working-directory: packages/otel-sink
         run: node bench/queries.ts verdict "$GITHUB_WORKSPACE/queries"
+      # The gate record of the read, as the artifact gate-run-*. A read that blocks also keeps its record.
+      - uses: mark1russell7/template/.github/actions/gate-record@8bbc0b200d4b11936f795e6bd9a972eeac422fd2 # main
+        if: always()
+        with:
+          mode: upload
