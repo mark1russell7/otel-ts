@@ -67,6 +67,37 @@ groups:
         brief: A measure of the page at its last beat, for example the count of DOM nodes.
         examples: [1200]
 
+  - id: registry.otel_ts.usage
+    type: attribute_group
+    display_name: Page usage attributes
+    brief: The attributes of the records of the usage of a page (the entry /page-usage of otel-ts).
+    attributes:
+      - id: otel_ts.usage.view.id
+        type: string
+        stability: development
+        brief: The random id of a view of a page. It does not tell which views are of one person.
+        examples: ["5f0c8f2e-5a0f-4f0e-9a51-0d5c0f2b7c11"]
+      - id: otel_ts.usage.view.navigation
+        type: string
+        stability: development
+        brief: The way that the view started.
+        examples: ["navigate", "reload", "back-forward", "back-forward-cache", "prerender", "soft-navigation"]
+      - id: otel_ts.usage.view.visible_ms
+        type: int
+        stability: development
+        brief: The time that the view was visible, after the record before it, in milliseconds.
+        examples: [12000]
+      - id: otel_ts.usage.viewer.role
+        type: string
+        stability: development
+        brief: The role of the viewer, from the closed set of the app. It never holds the name or the id of a person.
+        examples: ["owner", "member", "guest", "_OTHER"]
+      - id: otel_ts.usage.action.name
+        type: string
+        stability: development
+        brief: The name of an action, from the closed set of the app.
+        examples: ["order.open"]
+
   - id: registry.otel_ts.error
     type: attribute_group
     display_name: Error record attributes

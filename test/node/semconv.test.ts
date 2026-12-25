@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { ErrorRecord } from "../../src/error-record.js";
 import { revivedRecord, staleMarkRecord, toOtlpLogs, type PageHealthRecord } from "../../src/page-health.js";
+import { PAGE_USAGE_EVENTS, toOtlpUsageLogs, type PageUsageRecord } from "../../src/page-usage.js";
 import { browserAttributes } from "../../src/resource.js";
 import { weaverSamples, type WeaverSample } from "../../src/weaver.js";
 
@@ -70,6 +71,18 @@ const records = (): PageHealthRecord[] => [
   revivedRecord(mark("load-1", "visible"), NOW - 1000),
 ];
 
+/** One record of each event of page usage */
+const usage = (): PageUsageRecord[] => {
+  const view = { viewId: "5f0c8f2e-5a0f-4f0e-9a51-0d5c0f2b7c11", route: "/orders/{id}/", role: "guest" } as const;
+  return [
+    { ...view, event: PAGE_USAGE_EVENTS.view, timeMs: NOW - 5000, navigation: "back-forward-cache" },
+    { ...view, event: PAGE_USAGE_EVENTS.action, timeMs: NOW - 4000, action: "order.open", traceId: TRACE, spanId: SPAN },
+    { ...view, event: PAGE_USAGE_EVENTS.vital, timeMs: NOW - 3000, navigation: "back-forward-cache", vital: { name: "lcp", value: 912.5, delta: 912.5, rating: "good" } },
+    { ...view, event: PAGE_USAGE_EVENTS.error, timeMs: NOW - 2000, errorType: "TypeError" },
+    { ...view, event: PAGE_USAGE_EVENTS.time, timeMs: NOW - 1000, visibleMs: 4000 },
+  ];
+};
+
 /** The resource of a page in Chromium: the service and the browser attributes of the conventions */
 const resource = {
   "service.name": "web",
@@ -88,8 +101,8 @@ function pinSamples(file: string, samples: readonly WeaverSample[]): void {
 }
 
 describe("the samples of otel-ts for Weaver", () => {
-  it("are the samples of the records of page health, with the resource of a page", () => {
-    pinSamples(join(semconv, "samples", "otel-ts.json"), weaverSamples([toOtlpLogs(records(), resource)]));
+  it("are the samples of the records of page health and page usage, with the resource of a page", () => {
+    pinSamples(join(semconv, "samples", "otel-ts.json"), weaverSamples([toOtlpLogs(records(), resource), toOtlpUsageLogs(usage(), resource)]));
   });
 });
 

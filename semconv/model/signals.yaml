@@ -106,6 +106,66 @@ groups:
     brief: A load that a report called crashed came back, so the report was wrong.
     attributes: *stale
 
+  - id: event.otel_ts.usage.view
+    type: event
+    name: otel_ts.usage.view
+    stability: development
+    brief: A view of a page started, when a person saw the page for the first time (the entry /page-usage of otel-ts).
+    attributes:
+      - ref: url.template
+        requirement_level: required
+      - ref: otel_ts.usage.view.id
+        requirement_level: required
+      - ref: otel_ts.usage.view.navigation
+        requirement_level: required
+      - ref: otel_ts.usage.viewer.role
+        requirement_level: recommended
+
+  - id: event.otel_ts.usage.view_time
+    type: event
+    name: otel_ts.usage.view_time
+    stability: development
+    brief: The time that a view of a page was visible, after the record before it. The sum of the records is the view time.
+    attributes:
+      - ref: url.template
+        requirement_level: required
+      - ref: otel_ts.usage.view.id
+        requirement_level: required
+      - ref: otel_ts.usage.view.visible_ms
+        requirement_level: required
+      - ref: otel_ts.usage.viewer.role
+        requirement_level: recommended
+
+  - id: event.otel_ts.usage.action
+    type: event
+    name: otel_ts.usage.action
+    stability: development
+    brief: An action of a person on a page, by its name from a closed set.
+    attributes:
+      - ref: url.template
+        requirement_level: required
+      - ref: otel_ts.usage.view.id
+        requirement_level: required
+      - ref: otel_ts.usage.action.name
+        requirement_level: required
+      - ref: otel_ts.usage.viewer.role
+        requirement_level: recommended
+
+  - id: event.otel_ts.usage.error
+    type: event
+    name: otel_ts.usage.error
+    stability: development
+    brief: An uncaught error in a view of a page, with its type and with no message.
+    attributes:
+      - ref: url.template
+        requirement_level: required
+      - ref: otel_ts.usage.view.id
+        requirement_level: required
+      - ref: error.type
+        requirement_level: required
+      - ref: otel_ts.usage.viewer.role
+        requirement_level: recommended
+
   - id: event.otel_sink.alert.state
     type: event
     name: otel_sink.alert.state

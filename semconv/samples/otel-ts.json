@@ -300,5 +300,155 @@
         }
       ]
     }
+  },
+  {
+    "log": {
+      "event_name": "otel_ts.usage.view",
+      "severity_number": 9,
+      "severity_text": "INFO",
+      "body": "otel_ts.usage.view /orders/{id}/",
+      "attributes": [
+        {
+          "name": "url.template",
+          "value": "/orders/{id}/"
+        },
+        {
+          "name": "otel_ts.usage.view.id",
+          "value": "5f0c8f2e-5a0f-4f0e-9a51-0d5c0f2b7c11"
+        },
+        {
+          "name": "otel_ts.usage.viewer.role",
+          "value": "guest"
+        },
+        {
+          "name": "otel_ts.usage.view.navigation",
+          "value": "back-forward-cache"
+        }
+      ]
+    }
+  },
+  {
+    "log": {
+      "event_name": "otel_ts.usage.action",
+      "severity_number": 9,
+      "severity_text": "INFO",
+      "body": "otel_ts.usage.action /orders/{id}/",
+      "attributes": [
+        {
+          "name": "url.template",
+          "value": "/orders/{id}/"
+        },
+        {
+          "name": "otel_ts.usage.view.id",
+          "value": "5f0c8f2e-5a0f-4f0e-9a51-0d5c0f2b7c11"
+        },
+        {
+          "name": "otel_ts.usage.viewer.role",
+          "value": "guest"
+        },
+        {
+          "name": "otel_ts.usage.action.name",
+          "value": "order.open"
+        }
+      ]
+    }
+  },
+  {
+    "log": {
+      "event_name": "browser.web_vital",
+      "severity_number": 9,
+      "severity_text": "INFO",
+      "body": "browser.web_vital /orders/{id}/",
+      "attributes": [
+        {
+          "name": "url.template",
+          "value": "/orders/{id}/"
+        },
+        {
+          "name": "otel_ts.usage.view.id",
+          "value": "5f0c8f2e-5a0f-4f0e-9a51-0d5c0f2b7c11"
+        },
+        {
+          "name": "otel_ts.usage.viewer.role",
+          "value": "guest"
+        },
+        {
+          "name": "browser.web_vital.navigation_type",
+          "value": "back-forward-cache"
+        },
+        {
+          "name": "browser.web_vital.id",
+          "value": "5f0c8f2e-5a0f-4f0e-9a51-0d5c0f2b7c11-lcp"
+        },
+        {
+          "name": "browser.web_vital.name",
+          "value": "lcp"
+        },
+        {
+          "name": "browser.web_vital.value",
+          "value": 912.5
+        },
+        {
+          "name": "browser.web_vital.delta",
+          "value": 912.5
+        },
+        {
+          "name": "browser.web_vital.rating",
+          "value": "good"
+        }
+      ]
+    }
+  },
+  {
+    "log": {
+      "event_name": "otel_ts.usage.error",
+      "severity_number": 17,
+      "severity_text": "ERROR",
+      "body": "otel_ts.usage.error /orders/{id}/",
+      "attributes": [
+        {
+          "name": "url.template",
+          "value": "/orders/{id}/"
+        },
+        {
+          "name": "otel_ts.usage.view.id",
+          "value": "5f0c8f2e-5a0f-4f0e-9a51-0d5c0f2b7c11"
+        },
+        {
+          "name": "otel_ts.usage.viewer.role",
+          "value": "guest"
+        },
+        {
+          "name": "error.type",
+          "value": "TypeError"
+        }
+      ]
+    }
+  },
+  {
+    "log": {
+      "event_name": "otel_ts.usage.view_time",
+      "severity_number": 9,
+      "severity_text": "INFO",
+      "body": "otel_ts.usage.view_time /orders/{id}/",
+      "attributes": [
+        {
+          "name": "url.template",
+          "value": "/orders/{id}/"
+        },
+        {
+          "name": "otel_ts.usage.view.id",
+          "value": "5f0c8f2e-5a0f-4f0e-9a51-0d5c0f2b7c11"
+        },
+        {
+          "name": "otel_ts.usage.viewer.role",
+          "value": "guest"
+        },
+        {
+          "name": "otel_ts.usage.view.visible_ms",
+          "value": 4000
+        }
+      ]
+    }
   }
 ]
