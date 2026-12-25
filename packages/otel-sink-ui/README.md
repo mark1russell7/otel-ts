@@ -731,13 +731,20 @@ register no SDK, context manager or propagator. The page starts the SDK, for exa
 | --- | --- | --- |
 | Span, CLIENT | `sink <route>` | Each query, with `db.system.name` `otel-sink`, `db.operation.name` and `db.query.text` |
 | Span, CLIENT | `dashboard-store <operation>` | Each call of the store of the dashboards, with `db.system.name` `dashboard-store` |
-| Histogram | `db.client.operation.duration` | Each query and each call of the store, in seconds, with `error.type` for a failure |
 | Span | `draw <panel>` | Each load of a panel, until React shows its data or its problem |
 | Span | `draw dashboard panel` | Each load of a panel of a dashboard, with `otel_sink_ui.dashboard.panel` (its id) and `otel_sink_ui.dashboard.panel_type` |
 | Span | `open trace` | Each open of a trace from a log record, a span link or a list |
 | Span | `change tab`, `reload` | Each change of the tab and each reload |
 | Span | `refresh dashboard`, `edit panel`, `pick variable` | Each of these actions of a person on a dashboard |
 | Log record, ERROR | the message of the error | Each failed query or call of the store, each answer that a panel cannot read, and each draw of a panel of a dashboard that throws |
+
+The metrics of the views:
+
+| Metric | Kind | Unit | Attributes | Value |
+| --- | --- | --- | --- | --- |
+| `db.client.operation.duration` | histogram | `s` | `db.system.name`, `db.operation.name`, `error.type` | The duration of each query and of each call of the store |
+| `otel_sink_ui.view.renders` | counter | `{render}` | `otel_sink_ui.view`, `otel_sink_ui.render.cause`, `otel_sink_ui.render.state`, `error.type` | The renders of a catalog view. The host gives the meter. |
+| `otel_sink_ui.view.render.duration` | histogram | `s` | `otel_sink_ui.view`, `otel_sink_ui.render.cause`, `otel_sink_ui.render.state`, `error.type` | The time of one render of a catalog view. The host gives the meter. |
 
 The query function of the page runs in the span of its query. Thus the span of a traced fetch of the page is a child
 of that span. The queries of a panel are children of its draw. A failed read gives one error record of

@@ -143,35 +143,39 @@ The person of a record is the attribute `enduser.id` of the record, or else of i
 
 `GET /api/metrics` gives the metrics of the store as `{ readings, errors }`. Each reading has a `series`, an `at` time and a `value`. The series is the name of the metric with its attributes, for example `otel_sink.store.rows{otel_sink.signal="logs"}`. The reader collects at each request. It has no timer and no export, thus the sink sends no telemetry to itself.
 
-| Metric | Value |
-| --- | --- |
-| `otel_sink.intake.exports` | The exports of the receiver after the start, by the attribute `otel_sink.intake.outcome`: `stored`, `refused` (a 4xx answer) or `failed` (an error of the sink) |
-| `otel_sink.intake.body.size` | The bytes of the bodies of the stored exports after the start, as the sink received them |
-| `otel_sink.store.rows` | The rows of each signal, and of the events of each rule |
-| `otel_sink.store.bytes` | The bytes that the store counts for each signal, and for the events of each rule |
-| `otel_sink.store.file.size` | The size of the file in bytes, without its write-ahead log |
-| `otel_sink.store.deleted` | The rows that the store deleted after it opened, with the attribute `otel_sink.prune.reason`: `age` or `size` |
-| `otel_sink.prune.count` | The prunes after the store opened |
-| `otel_sink.prune.time` | The sum of the times of the prunes after the store opened, in seconds |
-| `otel_sink.prune.longest` | The longest prune after the store opened, in seconds: the longest stop of the intake by a prune |
-| `otel_sink.prune.log_start.longest` | The longest write that started the write-ahead log before a prune, in seconds. A thread of its own does this write, so the intake goes on. |
-| `otel_sink.prune.behind` | 1 when the last prune stopped at its limits with work left, else 0 |
-| `otel_sink.prune.row.cost` | The measured time of the delete of one row of each signal, in seconds: the work of its triggers and its indexes |
-| `otel_sink.checkpoint.worker` | 1 when only a worker thread does the checkpoints of the write-ahead log, else 0 |
-| `otel_sink.checkpoint.notes` | The notes of the worker of checkpoints after the store opened, by the attribute `otel_sink.checkpoint.note`: `behind`, `caught-up`, `slow` or `fault` |
-| `otel_sink.checkpoint.behind` | The pages of the write-ahead log that wait for a copy into the file. It has no value on a SQLite with no checkpoint mode `NOOP` (3.51.0). |
-| `otel_sink.prune.holds` | The holds of the prunes for the worker of checkpoints, by the attribute `otel_sink.prune.hold.end`: `none`, `caught-up`, `rounds`, `limit` or `abort` |
-| `otel_sink.prune.hold.time` | The sum of the times of the holds of the prunes, in seconds |
-| `otel_sink.shape.losses` | The measures of the shape that fail the gate in the record of the daily checks: the state `loss`, and each quiet measure of a service that stopped its traces |
-| `otel_sink.shape.retired` | The retired services that the gate of the shape skips. Refer to [Retire a service](#retire-a-service). |
-| `otel_sink.shape.age` | The time from the end of the window of the newest daily check, in seconds. It has no value before the first check. |
-| `otel_sink.coverage.breaks` | The floors of the coverage that do not hold in the newest check |
-| `otel_sink.coverage.share` | The share of the records with the key of each floor, with the attributes `otel_sink.coverage.service`, `otel_sink.coverage.signal` and `otel_sink.coverage.key`. A service with no record has no value. |
-| `otel_sink.coverage.age` | The time from the newest check of the coverage, in seconds |
-| `otel_sink.cardinality.overruns` | The metrics with more series than their budget in the newest check of the coverage |
-| `otel_sink.limit.breaks` | The limits of the telemetry that do not hold in the newest check of the coverage. Refer to [The limits of the telemetry](#the-limits-of-the-telemetry). |
-| `otel_sink.receive.lag` | The time from the end of the newest record of the newest export to its arrival, in seconds, with the attributes `otel_sink.receive.service` and `otel_sink.signal`. A negative lag tells that the clock of the sender is ahead. |
-| `otel_sink.receive.longest` | The longest lag of an export after the start of the sink, in seconds, with the same attributes. The two metrics cover the first 200 services. |
+| Metric | Kind | Unit | Attributes | Value |
+| --- | --- | --- | --- | --- |
+| `otel_sink.intake.exports` | counter | `{request}` | `otel_sink.signal`, `otel_sink.intake.outcome` | The exports of the receiver after the start, by outcome: `stored`, `refused` (a 4xx answer) or `failed` (an error of the sink) |
+| `otel_sink.intake.body.size` | counter | `By` | `otel_sink.signal` | The bytes of the bodies of the stored exports after the start, as the sink received them |
+| `otel_sink.store.rows` | gauge | `{row}` | `otel_sink.signal`, `otel_sink.retention.rule` | The rows of each signal, and of the events of each rule |
+| `otel_sink.store.bytes` | gauge | `By` | `otel_sink.signal`, `otel_sink.retention.rule` | The bytes that the store counts for each signal, and for the events of each rule |
+| `otel_sink.store.file.size` | gauge | `By` | none | The size of the file, without its write-ahead log |
+| `otel_sink.store.deleted` | counter | `{row}` | `otel_sink.signal`, `otel_sink.retention.rule`, `otel_sink.prune.reason` | The rows that the store deleted after it opened, by the reason `age` or `size` |
+| `otel_sink.prune.count` | counter | `{prune}` | none | The prunes after the store opened |
+| `otel_sink.prune.time` | counter | `s` | none | The sum of the times of the prunes after the store opened |
+| `otel_sink.prune.longest` | gauge | `s` | none | The longest prune after the store opened: the longest stop of the intake by a prune |
+| `otel_sink.prune.log_start.longest` | gauge | `s` | none | The longest write that started the write-ahead log before a prune. A thread of its own does this write, so the intake goes on. |
+| `otel_sink.prune.behind` | gauge | `1` | none | 1 when the last prune stopped at its limits with work left, else 0 |
+| `otel_sink.prune.row.cost` | gauge | `s` | `otel_sink.signal`, `otel_sink.retention.rule` | The measured time of the delete of one row of each signal: the work of its triggers and its indexes |
+| `otel_sink.checkpoint.worker` | gauge | `1` | none | 1 when only a worker thread does the checkpoints of the write-ahead log, else 0 |
+| `otel_sink.checkpoint.notes` | counter | `{note}` | `otel_sink.checkpoint.note` | The notes of the worker of checkpoints after the store opened: `behind`, `caught-up`, `slow` or `fault` |
+| `otel_sink.checkpoint.behind` | gauge | `{page}` | none | The pages of the write-ahead log that wait for a copy into the file. It has no value on a SQLite with no checkpoint mode `NOOP` (3.51.0). |
+| `otel_sink.prune.holds` | counter | `{hold}` | `otel_sink.prune.hold.end` | The holds of the prunes for the worker of checkpoints, by their end: `none`, `caught-up`, `fault`, `limit` or `abort` |
+| `otel_sink.prune.hold.time` | counter | `s` | none | The sum of the times of the holds of the prunes |
+| `otel_sink.shape.losses` | gauge | `{measure}` | none | The measures of the shape that fail the gate in the record of the daily checks: the state `loss`, and each quiet measure of a service that stopped its traces |
+| `otel_sink.shape.retired` | gauge | `{service}` | none | The retired services that the gate of the shape skips. Refer to [Retire a service](#retire-a-service). |
+| `otel_sink.shape.age` | gauge | `s` | none | The time from the end of the window of the newest daily check. It has no value before the first check. |
+| `otel_sink.coverage.breaks` | gauge | `{floor}` | none | The floors of the coverage that do not hold in the newest check |
+| `otel_sink.coverage.share` | gauge | `1` | `otel_sink.coverage.service`, `otel_sink.coverage.signal`, `otel_sink.coverage.key` | The share of the records with the key of each floor. A service with no record has no value. |
+| `otel_sink.coverage.age` | gauge | `s` | none | The time from the newest check of the coverage |
+| `otel_sink.cardinality.overruns` | gauge | `{metric}` | none | The metrics with more series than their budget in the newest check of the coverage |
+| `otel_sink.limit.breaks` | gauge | `{limit}` | none | The limits of the telemetry that do not hold in the newest check of the coverage. Refer to [The limits of the telemetry](#the-limits-of-the-telemetry). |
+| `otel_sink.receive.lag` | gauge | `s` | `otel_sink.receive.service`, `otel_sink.signal` | The time from the end of the newest record of the newest export to its arrival. A negative lag tells that the clock of the sender is ahead. |
+| `otel_sink.receive.longest` | gauge | `s` | `otel_sink.receive.service`, `otel_sink.signal` | The longest lag of an export after the start of the sink. The two metrics of the lag cover the first 200 services. |
+| `otel_sink.alert.instances` | gauge | `{instance}` | `otel_sink.alert.state` | The instances of the alert rules in each state: `normal`, `pending`, `alerting`, `recovering`, `nodata` or `error`. Refer to [The telemetry of the rules](#the-telemetry-of-the-rules). |
+| `otel_sink.alert.evaluations` | counter | `{evaluation}` | `otel_sink.alert.outcome` | The evaluations of the alert rules after the start, by outcome: `ok`, `error`, `timeout` or `skipped` |
+| `otel_sink.alert.notifications` | counter | `{notification}` | `otel_sink.alert.operation` | The notices of the alert rules after the start, by operation: `alert`, `update`, `cancel`, `silenced` or `failed` |
+| `http.server.request.duration` | histogram | `s` | `http.request.method`, `http.route`, `url.scheme`, `http.response.status_code`, `error.type` | The duration of each request. `GET /api/metrics` does not give it: it goes to the meter provider of the program. |
 
 The attribute `otel_sink.signal` is `spans`, `logs`, `points`, `profiles`, `events` or `metrics`. The metrics of the intake have no `events` and no `metrics`. The value `events` is the events of one event rule, and `metrics` is the points of one metric rule. These two have the attribute `otel_sink.retention.rule` with the pattern of their rule. The value `points` counts only the points with no metric rule. A failed read of the store adds 1 to `errors` and gives no readings of the store.
 
@@ -584,7 +588,7 @@ An SLO with no measure gives no series. The rule does not use `rangeMs` and `ste
 
 ### The telemetry of the rules
 
-The metrics of the sink give `otel_sink.alert.instances` by state, `otel_sink.alert.evaluations` by outcome (`ok`, `error`, `timeout` and `skipped`) and `otel_sink.alert.notifications` by operation. The operation `failed` counts the failed deliveries. Each evaluation of a rule is one span `otel_sink.alert.evaluate`.
+[The metrics of the sink](#the-metrics-of-the-sink) have the instances of the rules by state, their evaluations by outcome and their notices by operation. The operation `failed` counts the failed deliveries. Each evaluation of a rule is one span `otel_sink.alert.evaluate`.
 
 Each delivery of a notice is one span `otel_sink.alert.deliver`, with the rule, the contact point and the operation. A failed delivery gives the span the status ERROR and the exception. This span is the parent of the spans of the host function, so its requests continue the trace.
 
