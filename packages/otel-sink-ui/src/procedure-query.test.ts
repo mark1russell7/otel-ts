@@ -85,6 +85,8 @@ describe("the name and the input of a route", () => {
     expect(procedureBody("services", ["a"])).toEqual(["a"]);
     expect(procedureBody("services", { services: "a" })).toEqual({ services: "a" });
     expect(procedureBody("traces", { traces: [] })).toEqual({ traces: [] });
+    // The sink gives the profiles of a window as a list (GET /api/profiles)
+    expect(procedureBody("profiles", { profiles: [{ type: "cpu" }] })).toEqual([{ type: "cpu" }]);
   });
 });
 

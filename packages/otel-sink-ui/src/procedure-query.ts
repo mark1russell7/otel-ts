@@ -45,6 +45,7 @@ export const LIST_FIELDS: Readonly<Partial<Record<SinkRoute, string>>> = {
   slo: "budgets",
   logs: "logs",
   links: "links",
+  profiles: "profiles",
 };
 
 /** The parameters that are a list in one text, with the input field of the list: `name=a,b` of `chart-events` becomes `names: ["a", "b"]`. */
