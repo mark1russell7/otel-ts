@@ -29,8 +29,8 @@ const entries = Object.entries(manifest.publishConfig.exports).flatMap(([name, t
 });
 
 describe("the entries with no bundle", () => {
-  it("are the root, the checks of a query and the catalog", () => {
-    expect(entries.map((each) => each.name)).toEqual([".", "./query-check", "./catalog"]);
+  it("are the root, the checks of a query, the query over procedures, the id of a log record and the catalog", () => {
+    expect(entries.map((each) => each.name)).toEqual([".", "./query-check", "./procedure-query", "./log-id", "./catalog"]);
   });
 
   it.each(entries)("$name imports only the dependencies of the manifest", async ({ source }) => {
@@ -38,5 +38,11 @@ describe("the entries with no bundle", () => {
     // The checks of a query have no import. Each other entry has some, so an empty list there is an error of this test.
     expect(imported.length > 0).toBe(source !== "src/query-check.ts");
     expect(imported.filter((name) => !(name in manifest.dependencies))).toEqual([]);
+  });
+
+  it("the query over procedures and the id of a log record stay light", async () => {
+    // A page loads these two entries before the bundle, so a new import here needs a reason.
+    expect(await packagesOf("src/procedure-query.ts")).toEqual(["@mark1russell7/optional", "@mark1russell7/otel-ts", "@opentelemetry/api"]);
+    expect(await packagesOf("src/log-id.ts")).toEqual(["@mark1russell7/optional", "@mark1russell7/rigor-generators"]);
   });
 });

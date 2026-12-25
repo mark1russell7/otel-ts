@@ -321,7 +321,8 @@ The parts of the editor:
   stream selector. The sink still does the full parse. A `traces` panel with a TraceQL query reads the route `traceql`.
 - Transformations: `reduce`, `filterByValue`, `organize`, `groupBy`, `joinByField`, `calculateField`, `sortBy` and
   `limit`, with the ids of Grafana. The reader of a panel also reads the option shapes of Grafana (for example
-  `reducers`, `excludeByName`, `sort` and `limitField`), and it reports each part that it cannot use. Each transformation has a form. A switch turns a step off, and the arrows change the
+  `reducers`, `excludeByName`, `sort` and `limitField`), and it reports each part that it cannot use.
+  `TRANSFORMATIONS_SCHEMA` is the JSON Schema of the list, for the check of a panel in a host. Each transformation has a form. A switch turns a step off, and the arrows change the
   order. The series of a panel are the series after the transformations. A `table` shows the frame of the
   transformations.
 - Panel: the title, the description, the type and the options of the type, from the JSON Schema of the catalog.
@@ -511,6 +512,42 @@ import { checkQuery, traceFilter } from "@mark1russell7/otel-sink-ui/query-check
 
 checkQuery("promql", "sum(rate(x[5m])"); // [{ at: 3, message: "The bracket ( at 4 does not close." }]
 traceFilter('{ resource.service.name = "api" && duration > 500ms }'); // { filter: { service: "api", minMs: 500 } }
+```
+
+## A host that gives the sink as procedures
+
+The entry `./procedure-query` has the `query` of `mount` for a host with one procedure for each route of the sink. A
+procedure is a POST of one JSON input to `<base>sink/<name>`, with one JSON answer. The entry has none of the views.
+
+```ts
+import { mount } from "@mark1russell7/otel-sink-ui";
+import { procedureNoteWrite, procedureQuery } from "@mark1russell7/otel-sink-ui/procedure-query";
+
+const host = { base: "/api/", headers: () => ({ authorization: `Bearer ${token()}` }), timeoutMs: 30_000 };
+mount(element, { query: procedureQuery(host), writeNote: procedureNoteWrite(host) });
+```
+
+- The route `chart-events` goes to `sink/chartEvents`. A route with a slash has its own name in `PAGE_PROCEDURES`, for
+  example `logs/page` and `logsPage`. `procedureInput` makes numbers, flags and lists of the texts of a query string.
+- A failed call rejects with a `ProcedureProblem`. It has the problem, the code, the trace and the position of the fault
+  in a refused query. The views show the problem and mark the position.
+- The time limit runs to the end of the body, so a body that stops ends the call with the code `TIMEOUT`.
+- Each call has a CLIENT span and sends a `traceparent`. With no SDK in the page, each call has a new trace.
+- `procedureCall` gives the call of each other procedure of the host.
+- A host writes the message of a refused query with `refusalText(problems, position)`, and it adds its error record with
+  `withErrorRecord(message, record)`. The page reads the two again.
+
+## The id of a log record
+
+The sink gives no id to a log record. The entry `./log-id` makes one from the time and a hash of the content, so a link
+can name one record. It has no view, so a server finds the record with the same function.
+
+```ts
+import { findLogRecord, logIdTime, logRecordId } from "@mark1russell7/otel-sink-ui/log-id";
+
+const id = logRecordId(record); // "1700000000123-" and 16 hexadecimal digits, or undefined for another value
+logIdTime(id); // the time in milliseconds, for a read of the records of that time
+findLogRecord(records, id); // the record, or undefined
 ```
 
 ## Catalog components

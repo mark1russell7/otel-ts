@@ -20,6 +20,8 @@
     "./mount": "./src/mount.tsx",
     "./dashboards": "./src/dashboards.tsx",
     "./query-check": "./src/query-check.ts",
+    "./procedure-query": "./src/procedure-query.ts",
+    "./log-id": "./src/log-id.ts",
     "./catalog": "./src/catalog/index.ts",
     "./catalog/mount": "./src/catalog/mount.tsx",
     "./package.json": "./package.json"
@@ -55,6 +57,14 @@
       "./query-check": {
         "types": "./dist/query-check.d.ts",
         "default": "./dist/query-check.js"
+      },
+      "./procedure-query": {
+        "types": "./dist/procedure-query.d.ts",
+        "default": "./dist/procedure-query.js"
+      },
+      "./log-id": {
+        "types": "./dist/log-id.d.ts",
+        "default": "./dist/log-id.js"
       },
       "./catalog": {
         "types": "./dist/catalog/index.d.ts",
@@ -93,6 +103,7 @@
     "@mark1russell7/optional": "^1.6.0",
     "@mark1russell7/otel-ts": "workspace:^",
     "@mark1russell7/quantity": "^0.5.4",
+    "@mark1russell7/rigor-generators": "^0.2.10",
     "@mark1russell7/rigor-statistics": "^0.2.44",
     "@mark1russell7/text": "^0.0.49",
     "@opentelemetry/api": "^1.10.0",
@@ -103,7 +114,6 @@
     "@grafana/schema": "13.4.0",
     "@grafana/ui": "13.4.0",
     "@mark1russell7/cue": "^6.0.0",
-    "@mark1russell7/rigor-generators": "^0.2.10",
     "@mark1russell7/rigor-testkit": "^0.2.7",
     "@mark1russell7/site-pages": "^0.9.8",
     "@mark1russell7/splay": "^0.2.10",
