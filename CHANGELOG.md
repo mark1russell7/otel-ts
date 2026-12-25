@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.3
+
+### Patch Changes
+
+- f7b8c59: The new entry `./page` has the parts of a page that operate before its modules, with no SDK. They are the context of the page, the watch of its start and the scripts of the two. It also has `pageTracer`, the tracer port of a component on the span function of a page.
+- f7b8c59: `diagnostics()` has the option `withoutSpan`. It gives a record with no active span a span of its own, so each record has a trace id.
+
 ## 0.21.2
 
 ### Patch Changes
