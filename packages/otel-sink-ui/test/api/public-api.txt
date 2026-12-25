@@ -11,6 +11,7 @@ ALERT_ORDERS: dist/panel-types.d.ts#ALERT_ORDERS
 ALERT_SHOWS: dist/panel-types.d.ts#ALERT_SHOWS
 ALL: dist/variables.d.ts#ALL
 ALL_VALUE: dist/variables.d.ts#ALL_VALUE
+ATTR_VERSION_NEEDED: dist/too-old.d.ts#ATTR_VERSION_NEEDED
 AUTO: dist/variables.d.ts#AUTO
 AdhocFilter: dist/variables.d.ts#AdhocFilter
 AdhocFilterOp: dist/variables.d.ts#AdhocFilterOp
@@ -27,6 +28,7 @@ COLOR_MODES: dist/field-options.d.ts#COLOR_MODES
 CONTEXT_FIRST: dist/model.d.ts#CONTEXT_FIRST
 CORRELATIONS: dist/correlations.d.ts#CORRELATIONS
 CORRELATION_WINDOW_MS: dist/correlations.d.ts#CORRELATION_WINDOW_MS
+CPU_TYPE: dist/profiles.d.ts#CPU_TYPE
 CalendarRange: dist/range.d.ts#CalendarRange
 CallGraph: dist/panel-data.d.ts#CallGraph
 CardGroup: dist/dashboard-manage.d.ts#CardGroup
@@ -43,6 +45,7 @@ DEFAULT_DATA_LINKS: dist/data-links.d.ts#DEFAULT_DATA_LINKS
 DEFAULT_DERIVED_FIELDS: dist/correlations.d.ts#DEFAULT_DERIVED_FIELDS
 DEFAULT_INTERVALS: dist/variables.d.ts#DEFAULT_INTERVALS
 DEFAULT_LEGEND: dist/field-options.d.ts#DEFAULT_LEGEND
+DEFAULT_LOG_OPTIONS: dist/log-options.d.ts#DEFAULT_LOG_OPTIONS
 DEFAULT_TOOLTIP: dist/field-options.d.ts#DEFAULT_TOOLTIP
 DERIVED_LINK_LIMIT: dist/correlations.d.ts#DERIVED_LINK_LIMIT
 DERIVED_TEXT_LIMIT: dist/correlations.d.ts#DERIVED_TEXT_LIMIT
@@ -82,6 +85,7 @@ FIELD_KEYS: dist/panel-edit.d.ts#FIELD_KEYS
 FIELD_OPTION_IDS: dist/field-options.d.ts#FIELD_OPTION_IDS
 FILTERS_MAX: dist/variables.d.ts#FILTERS_MAX
 FILTER_OPS: dist/transformations.d.ts#FILTER_OPS
+FLAME_SPANS_LIMIT: dist/profiles.d.ts#FLAME_SPANS_LIMIT
 FORMATS: dist/variables.d.ts#FORMATS
 FieldCalc: dist/transformations.d.ts#FieldCalc
 FieldConfig: dist/field-options.d.ts#FieldConfig
@@ -94,6 +98,11 @@ FillValue: dist/variables.d.ts#FillValue
 FillValues: dist/variables.d.ts#FillValues
 FilterCondition: dist/transformations.d.ts#FilterCondition
 FilterOp: dist/transformations.d.ts#FilterOp
+FlameGraph: dist/profiles.d.ts#FlameGraph
+FlameNode: dist/profiles.d.ts#FlameNode
+FlameRect: dist/profiles.d.ts#FlameRect
+FlameSpanRow: dist/profiles.d.ts#FlameSpanRow
+FlameSpans: dist/profiles.d.ts#FlameSpans
 FormInput: dist/panel-edit.d.ts#FormInput
 FormKind: dist/panel-edit.d.ts#FormKind
 FrameField: dist/transformations.d.ts#FrameField
@@ -157,7 +166,10 @@ LivePanels: dist/live-panels.d.ts#LivePanels
 LivePanelsOptions: dist/live-panels.d.ts#LivePanelsOptions
 LiveSignal: dist/live-panels.d.ts#LiveSignal
 LiveSizes: dist/live-panels.d.ts#LiveSizes
+LogEntry: dist/log-options.d.ts#LogEntry
 LogFilter: dist/model.d.ts#LogFilter
+LogOptions: dist/log-options.d.ts#LogOptions
+LogOrder: dist/log-options.d.ts#LogOrder
 LogRow: dist/model.d.ts#LogRow
 LogqlExample: dist/model.d.ts#LogqlExample
 LogqlFilter: dist/model.d.ts#LogqlFilter
@@ -167,9 +179,11 @@ LogqlResult: dist/model.d.ts#LogqlResult
 LogqlSeriesResult: dist/model.d.ts#LogqlSeriesResult
 MARK_SIZE: dist/exemplars.d.ts#MARK_SIZE
 MATCHER_IDS: dist/field-options.d.ts#MATCHER_IDS
+MAX_FLAME_DEPTH: dist/profiles.d.ts#MAX_FLAME_DEPTH
 MAX_MARKS: dist/exemplars.d.ts#MAX_MARKS
 MAX_PER_ROW: dist/repeat.d.ts#MAX_PER_ROW
 METRIC_NAME_LIMIT: dist/metrics.d.ts#METRIC_NAME_LIMIT
+MIN_FLAME_WIDTH: dist/profiles.d.ts#MIN_FLAME_WIDTH
 MIN_RANGE_MS: dist/range.d.ts#MIN_RANGE_MS
 MappingResult: dist/field-options.d.ts#MappingResult
 MarkPlace: dist/chart-events.d.ts#MarkPlace
@@ -195,6 +209,8 @@ PANEL_UNITS: dist/field-options.d.ts#PANEL_UNITS
 PLAYLIST_MIN_MS: dist/dashboard-manage.d.ts#PLAYLIST_MIN_MS
 POINT_LIMIT: dist/metrics.d.ts#POINT_LIMIT
 POINT_METRICS: dist/metrics.d.ts#POINT_METRICS
+PROFILE_KINDS: dist/profiles.d.ts#PROFILE_KINDS
+PROFILE_KIND_IDS: dist/profiles.d.ts#PROFILE_KIND_IDS
 PROMQL_EXAMPLES: dist/metrics.d.ts#PROMQL_EXAMPLES
 PROMQL_FUNCTIONS: dist/query-check.d.ts#PROMQL_FUNCTIONS
 Page: dist/model.d.ts#Page
@@ -215,6 +231,8 @@ Playlist: dist/dashboard-manage.d.ts#Playlist
 PlaylistItem: dist/dashboard-manage.d.ts#PlaylistItem
 PointHistogram: dist/metrics.d.ts#PointHistogram
 PointRow: dist/metrics.d.ts#PointRow
+ProfileKind: dist/profiles.d.ts#ProfileKind
+ProfileKindId: dist/profiles.d.ts#ProfileKindId
 PromqlFilter: dist/metrics.d.ts#PromqlFilter
 QUERY_LANGS: dist/query-check.d.ts#QUERY_LANGS
 QUERY_MAX: dist/variables.d.ts#QUERY_MAX
@@ -245,6 +263,7 @@ SERIES_LIMIT: dist/metrics.d.ts#SERIES_LIMIT
 SERVICE_LABEL: dist/labels.d.ts#SERVICE_LABEL
 SEVERITY_LEVELS: dist/model.d.ts#SEVERITY_LEVELS
 SHAPE_STALE_MS: dist/shape.d.ts#SHAPE_STALE_MS
+SINK_TOO_OLD: dist/too-old.d.ts#SINK_TOO_OLD
 SLICES_MAX: dist/panel-data.d.ts#SLICES_MAX
 SNAPSHOT_DATA_MAX: dist/dashboard-manage.d.ts#SNAPSHOT_DATA_MAX
 SPAN_KINDS: dist/traces.d.ts#SPAN_KINDS
@@ -311,6 +330,7 @@ Threshold: dist/panel-data.d.ts#Threshold
 ThresholdStep: dist/field-options.d.ts#ThresholdStep
 Thresholds: dist/field-options.d.ts#Thresholds
 TimeRange: dist/model.d.ts#TimeRange
+TooOld: dist/too-old.d.ts#TooOld
 TooltipOptions: dist/field-options.d.ts#TooltipOptions
 TraceConditions: dist/query-check.d.ts#TraceConditions
 TraceConditionsRead: dist/query-check.d.ts#TraceConditionsRead
@@ -327,6 +347,7 @@ TransformOptions: dist/transformations.d.ts#TransformOptions
 Transformation: dist/transformations.d.ts#Transformation
 TransformationsRead: dist/transformations.d.ts#TransformationsRead
 TransformedAnswer: dist/dashboard.d.ts#TransformedAnswer
+UPGRADE_STEPS: dist/too-old.d.ts#UPGRADE_STEPS
 UTC_ZONE: dist/time-zone.d.ts#UTC_ZONE
 VARIABLE_KINDS: dist/variables.d.ts#VARIABLE_KINDS
 VARIABLE_NAME: dist/variables.d.ts#VARIABLE_NAME
@@ -424,14 +445,21 @@ filterMatchers: dist/variables.d.ts#filterMatchers
 filterOfText: dist/variables.d.ts#filterOfText
 filterText: dist/variables.d.ts#filterText
 fitValue: dist/variables.d.ts#fitValue
+flameLayout: dist/profiles.d.ts#flameLayout
+flameParams: dist/profiles.d.ts#flameParams
+flameSpansParams: dist/profiles.d.ts#flameSpansParams
+flameSpansText: dist/profiles.d.ts#flameSpansText
+flameValueText: dist/profiles.d.ts#flameValueText
 folderPath: dist/dashboard-manage.d.ts#folderPath
 formInputs: dist/panel-edit.d.ts#formInputs
 formText: dist/panel-edit.d.ts#formText
 formValue: dist/panel-edit.d.ts#formValue
 formatPanelUnit: dist/field-options.d.ts#formatPanelUnit
+frameHue: dist/profiles.d.ts#frameHue
 framesOfAnswer: dist/transformations.d.ts#framesOfAnswer
 framesToSeries: dist/transformations.d.ts#framesToSeries
 fromGrafana: dist/dashboard-grafana.d.ts#fromGrafana
+functionAt: dist/profiles.d.ts#functionAt
 graphLayout: dist/service-graph-layout.d.ts#graphLayout
 graphRangeClipped: dist/service-graph.d.ts#graphRangeClipped
 gridPosOf: dist/dashboard.d.ts#gridPosOf
@@ -465,6 +493,7 @@ linkText: dist/data-links.d.ts#linkText
 linkedTraces: dist/traces.d.ts#linkedTraces
 liveRange: dist/live-panels.d.ts#liveRange
 loadOrder: dist/variables.d.ts#loadOrder
+logEntries: dist/log-options.d.ts#logEntries
 logFields: dist/data-links.d.ts#logFields
 logParams: dist/model.d.ts#logParams
 logSignalLink: dist/correlations.d.ts#logSignalLink
@@ -517,6 +546,7 @@ pointParams: dist/metrics.d.ts#pointParams
 pointText: dist/metrics.d.ts#pointText
 positionOf: dist/model.d.ts#positionOf
 problemOf: dist/model.d.ts#problemOf
+profileKindOf: dist/profiles.d.ts#profileKindOf
 promqlParams: dist/metrics.d.ts#promqlParams
 promqlSeriesName: dist/metrics.d.ts#promqlSeriesName
 queryLogPage: dist/model.d.ts#queryLogPage
@@ -534,6 +564,8 @@ readDashboardResult: dist/dashboard-versions.d.ts#readDashboardResult
 readDashboards: dist/list-panels.d.ts#readDashboards
 readExemplars: dist/exemplars.d.ts#readExemplars
 readFieldOptions: dist/field-options.d.ts#readFieldOptions
+readFlame: dist/profiles.d.ts#readFlame
+readFlameSpans: dist/profiles.d.ts#readFlameSpans
 readFolder: dist/dashboard-manage.d.ts#readFolder
 readLabelRows: dist/labels.d.ts#readLabelRows
 readLink: dist/link.d.ts#readLink
@@ -621,6 +653,7 @@ shapeAge: dist/shape.d.ts#shapeAge
 shapeLosses: dist/shape.d.ts#shapeLosses
 shapeServices: dist/shape.d.ts#shapeServices
 shapeValueText: dist/shape.d.ts#shapeValueText
+shareText: dist/profiles.d.ts#shareText
 shiftRange: dist/range.d.ts#shiftRange
 shortId: dist/traces.d.ts#shortId
 shownEvents: dist/chart-events.d.ts#shownEvents
@@ -654,6 +687,7 @@ toGrafana: dist/dashboard-grafana.d.ts#toGrafana
 toLibraryPanel: dist/dashboard-manage.d.ts#toLibraryPanel
 toggleRow: dist/dashboard.d.ts#toggleRow
 toggled: dist/stitch.d.ts#toggled
+tooOldOf: dist/too-old.d.ts#tooOldOf
 tooltipOf: dist/field-options.d.ts#tooltipOf
 tooltipOrder: dist/field-options.d.ts#tooltipOrder
 traceFilter: dist/query-check.d.ts#traceFilter
@@ -3245,6 +3279,29 @@ export declare const logIdTime: (id: string) => number | undefined;
 ### dist/log-id.d.ts#logRecordId
 export declare const logRecordId: (record: unknown) => string | undefined;
 
+### dist/log-options.d.ts#DEFAULT_LOG_OPTIONS
+export declare const DEFAULT_LOG_OPTIONS: LogOptions;
+
+### dist/log-options.d.ts#LogEntry
+export interface LogEntry {
+    readonly row: LogRow;
+    readonly count: number;
+}
+
+### dist/log-options.d.ts#LogOptions
+export interface LogOptions {
+    readonly wrap: boolean;
+    readonly time: boolean;
+    readonly order: LogOrder;
+    readonly dedup: boolean;
+}
+
+### dist/log-options.d.ts#LogOrder
+export type LogOrder = "newest" | "oldest";
+
+### dist/log-options.d.ts#logEntries
+export declare const logEntries: (rows: readonly LogRow[], { order, dedup }: Pick<LogOptions, "order" | "dedup">) => LogEntry[];
+
 ### dist/metrics.d.ts#METRIC_NAME_LIMIT
 export declare const METRIC_NAME_LIMIT = 1000;
 
@@ -4096,6 +4153,121 @@ export declare const splitErrorRecord: (message: string) => {
 ### dist/procedure-query.d.ts#withErrorRecord
 export declare const withErrorRecord: (message: string, record: ErrorRecordFacts) => string;
 
+### dist/profiles.d.ts#CPU_TYPE
+export declare const CPU_TYPE: {
+    readonly type: "cpu";
+    readonly unit: "nanoseconds";
+};
+
+### dist/profiles.d.ts#FLAME_SPANS_LIMIT
+export declare const FLAME_SPANS_LIMIT = 50;
+
+### dist/profiles.d.ts#FlameGraph
+export interface FlameGraph {
+    readonly sampleType: string;
+    readonly sampleUnit: string;
+    readonly profiles: number;
+    readonly root: FlameNode;
+}
+
+### dist/profiles.d.ts#FlameNode
+export interface FlameNode {
+    readonly name: string;
+    readonly file: string;
+    readonly self: number;
+    readonly total: number;
+    readonly children: readonly FlameNode[];
+}
+
+### dist/profiles.d.ts#FlameRect
+export interface FlameRect {
+    readonly node: FlameNode;
+    readonly depth: number;
+    readonly x: number;
+    readonly width: number;
+    readonly path: readonly number[];
+    readonly focus: boolean;
+}
+
+### dist/profiles.d.ts#FlameSpanRow
+export interface FlameSpanRow extends SpanRow {
+    readonly overlapMs: number;
+    readonly total?: number;
+}
+
+### dist/profiles.d.ts#FlameSpans
+export interface FlameSpans {
+    readonly profiles: number;
+    readonly read: number;
+    readonly precision?: "exact" | "window";
+    readonly linked?: number;
+    readonly windowMs: number;
+    readonly spans: readonly FlameSpanRow[];
+}
+
+### dist/profiles.d.ts#MAX_FLAME_DEPTH
+export declare const MAX_FLAME_DEPTH = 1024;
+
+### dist/profiles.d.ts#MIN_FLAME_WIDTH
+export declare const MIN_FLAME_WIDTH = 0.001;
+
+### dist/profiles.d.ts#PROFILE_KINDS
+export declare const PROFILE_KINDS: readonly [ProfileKind, ...ProfileKind[]];
+
+### dist/profiles.d.ts#PROFILE_KIND_IDS
+export declare const PROFILE_KIND_IDS: readonly ProfileKindId[];
+
+### dist/profiles.d.ts#ProfileKind
+export interface ProfileKind {
+    readonly id: "cpu" | "alloc" | "inuse";
+    readonly label: string;
+    readonly type: string;
+    readonly unit: string;
+    readonly description: string;
+}
+
+### dist/profiles.d.ts#ProfileKindId
+export type ProfileKindId = ProfileKind["id"];
+
+### dist/profiles.d.ts#flameLayout
+export declare const flameLayout: (root: FlameNode, focus?: readonly number[], minWidth?: number) => FlameRect[];
+
+### dist/profiles.d.ts#flameParams
+export declare const flameParams: (range: TimeRange, service?: string, kind?: {
+    readonly type: string;
+    readonly unit: string;
+}, span?: string) => SinkParams;
+
+### dist/profiles.d.ts#flameSpansParams
+export declare const flameSpansParams: (node: Pick<FlameNode, "name" | "file">, range: TimeRange, service?: string, kind?: {
+    readonly type: string;
+    readonly unit: string;
+}, span?: string) => SinkParams;
+
+### dist/profiles.d.ts#flameSpansText
+export declare const flameSpansText: (found: FlameSpans) => string;
+
+### dist/profiles.d.ts#flameValueText
+export declare const flameValueText: (value: number, unit: string) => string;
+
+### dist/profiles.d.ts#frameHue
+export declare const frameHue: (name: string) => number;
+
+### dist/profiles.d.ts#functionAt
+export declare const functionAt: (root: FlameNode, path: readonly number[]) => FlameNode | undefined;
+
+### dist/profiles.d.ts#profileKindOf
+export declare const profileKindOf: (id: unknown) => ProfileKind;
+
+### dist/profiles.d.ts#readFlame
+export declare const readFlame: (answer: unknown) => FlameGraph | undefined;
+
+### dist/profiles.d.ts#readFlameSpans
+export declare const readFlameSpans: (answer: unknown) => FlameSpans | undefined;
+
+### dist/profiles.d.ts#shareText
+export declare const shareText: (value: number, whole: number) => string;
+
 ### dist/query-check.d.ts#LANG_TITLES
 export declare const LANG_TITLES: Readonly<Record<QueryLang, string>>;
 
@@ -4611,6 +4783,23 @@ export declare const zonedClock: (ms: number, choice?: ZoneChoice) => string;
 
 ### dist/time-zone.d.ts#zonedText
 export declare const zonedText: (ms: number, choice?: ZoneChoice) => string;
+
+### dist/too-old.d.ts#ATTR_VERSION_NEEDED
+export declare const ATTR_VERSION_NEEDED = "sink.version.needed";
+
+### dist/too-old.d.ts#SINK_TOO_OLD
+export declare const SINK_TOO_OLD = "SINK_TOO_OLD";
+
+### dist/too-old.d.ts#TooOld
+export interface TooOld {
+    readonly needs: string | undefined;
+}
+
+### dist/too-old.d.ts#UPGRADE_STEPS
+export declare const UPGRADE_STEPS: readonly string[];
+
+### dist/too-old.d.ts#tooOldOf
+export declare const tooOldOf: (error: unknown) => TooOld | undefined;
 
 ### dist/traceql.d.ts#TRACEQL_EXAMPLES
 export declare const TRACEQL_EXAMPLES: readonly QueryExample[];
