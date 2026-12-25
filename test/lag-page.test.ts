@@ -13,7 +13,7 @@ import type { MeterProvider } from "@opentelemetry/sdk-metrics";
 import { seedOf } from "@mark1russell7/rigor-generators";
 import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
 import { init, type OtelTsInstance } from "../src/index.js";
-import { ROUTE_OTHER, routeReader } from "../src/page-lag.js";
+import { PAGE_LAG_STARTS, ROUTE_OTHER, routeReader } from "../src/page-lag.js";
 import { resetVisibility, setVisibility } from "./support/page.js";
 
 /** The meter provider that the mock of `setupMetrics()` gives to `init()` */
@@ -104,6 +104,7 @@ afterEach(async () => {
   history.replaceState(null, "", "/");
   FakePerformanceObserver.observers.clear();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   trace.disable();
   context.disable();
   propagation.disable();
@@ -126,7 +127,13 @@ function capture() {
     }
     return points;
   };
-  return { collect };
+  /** This function gives the points of the counter of the starts, as pairs of the attributes and the value. */
+  const starts = async (): Promise<unknown[]> => {
+    const { resourceMetrics } = await telemetry.metricReader.collect();
+    const metrics = resourceMetrics.scopeMetrics.flatMap((scope) => scope.metrics).filter((metric) => metric.descriptor.name === PAGE_LAG_STARTS);
+    return metrics.flatMap((metric) => metric.dataPoints.map((point) => [point.attributes, point.value]));
+  };
+  return { collect, starts };
 }
 
 describe("the monitors of lag in the page start", () => {
@@ -172,6 +179,29 @@ describe("the monitors of lag in the page start", () => {
 
     await vi.waitFor(() => expect(FakePerformanceObserver.observed()).toContain("long-animation-frame"), { timeout: 10_000 });
     expect(FakePerformanceObserver.observed()).toEqual(expect.arrayContaining(["event", "layout-shift", "largest-contentful-paint"]));
+  }, 20_000);
+
+  it.each([
+    [undefined, "phone", "full"],
+    ["full", "phone", "full"],
+    ["phone", "desktop", "phone"],
+    ["auto", "phone", "phone"],
+    ["auto", "desktop", "full"],
+  ] as const)("with the profile %s on a %s, start the monitors of the profile %s and count the start", async (profile, device, expected) => {
+    const { starts } = capture();
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(device === "phone" ? "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)" : "Mozilla/5.0 (X11; Linux x86_64) Chrome/140.0.0.0");
+    const frames = vi.spyOn(globalThis, "requestAnimationFrame");
+    otel = init({ tracing: false, logs: false, faro: false, lagMonitors: { routes: ["/"], profile } });
+
+    // The start counts after each monitor started, also the monitor that asks for a callback in each frame
+    let points: unknown[] = [];
+    await vi.waitFor(async () => {
+      points = await starts();
+      expect(points).not.toEqual([]);
+    }, { timeout: 10_000 });
+    expect(points).toEqual([[{ "otel_ts.page.lag.profile": expected, "url.template": "/" }, 1]]);
+    expect(frames.mock.calls.length > 0).toBe(expected === "full");
+    expect(FakePerformanceObserver.observed()).toEqual(expect.arrayContaining(["long-animation-frame", "event", "layout-shift"]));
   }, 20_000);
 
   it("give _OTHER to a route that is not in the closed set", async () => {

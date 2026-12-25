@@ -101,6 +101,7 @@ const RESOURCE = { ...NAVIGATION, entryType: "resource", name: "http://localhost
 const PINNED_EVENTS = new Set(["", "browser.web_vital", "lag.page_view.start", "lag.long_animation_frame", "lag.lifecycle.transition"]);
 const PINNED_SPANS = new Set(["documentFetch", "resourceFetch", "documentLoad", "work", "click", "longtask", "GET", "lag.long_animation_frame", "lag.page_view", "lag.page.hidden"]);
 const PINNED_METRICS = [
+  "otel_ts.page.lag.starts",
   "lag.lifecycle.transitions",
   "lag.web_vital.inp",
   "lag.web_vital.cls",

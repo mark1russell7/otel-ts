@@ -215,6 +215,12 @@ export interface LagMonitorsOptions {
    * (`/users/:id`). Default: `location.pathname`.
    */
   readonly route?: () => string | undefined;
+  /**
+   * The monitors that run. `full` starts each monitor. `phone` stops the monitors that cost a callback in each frame,
+   * in each idle period or in each heartbeat, and it reads the memory each minute. `auto` gives `phone` to a phone and
+   * `full` to each other device. Default: `full`. The entry `/lag` has the rule of each part (`LAG_PROFILE_PARTS`).
+   */
+  readonly profile?: "auto" | "full" | "phone";
 }
 
 export interface ResolvedConfig {
