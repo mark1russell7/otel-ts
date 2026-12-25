@@ -848,11 +848,14 @@ The retention rules are data (`RetentionRules`). Each signal has a maximum age a
 - **The cost of the metric rules.** With metric rules, the file has one more index on the points. With no metric rule, the sink deletes that index at the start.
 - **A change of the rules.** At each start, the sink moves each event to the rule that it matches, or to the logs when no rule matches it. It gives each point the metric rule of its metric in the same way. A prune starts at the rule where the last prune stopped, so each rule gets its turn.
 
-The file of `SINK_RETENTION` gives the rules as JSON. Each signal that the file does not give keeps its default rule:
+The file of `SINK_RETENTION` gives the rules as JSON. Each signal that the file does not give keeps its default rule. The rule `otel_ts.page.*` keeps the crashes, the discards and the uncaught errors of the pages for 30 days:
 
 ```json
 {
-  "events": [{ "pattern": "alerts.uptime.*", "maxAgeMs": 2592000000, "maxBytes": 16777216 }],
+  "events": [
+    { "pattern": "alerts.uptime.*", "maxAgeMs": 2592000000, "maxBytes": 16777216 },
+    { "pattern": "otel_ts.page.*", "maxAgeMs": 2592000000, "maxBytes": 16777216 }
+  ],
   "metrics": [{ "pattern": "host.memory.*", "maxAgeMs": 2592000000, "maxBytes": 67108864 }]
 }
 ```

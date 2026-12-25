@@ -305,7 +305,7 @@ importers:
         specifier: ^21.0.4
         version: 21.0.4
       page-lifecycle-tracker:
-        specifier: ^0.1.3
+        specifier: ^0.1.4
         version: 0.1.4
       typescript:
         specifier: ^7.0.0
