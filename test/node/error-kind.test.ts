@@ -36,6 +36,18 @@ describe("errorKind", () => {
     expect(errorKind(coded("constructor"))).toBeUndefined();
   });
 
+  it.each([
+    ["EADDRINUSE", "conflict", "stop"],
+    ["EADDRNOTAVAIL", "unavailable", "retry"],
+    ["UND_ERR_CLOSED", "unavailable", "retry"],
+    ["UND_ERR_DESTROYED", "unavailable", "retry"],
+    ["EDQUOT", "exhausted", "report"],
+    ["ENFILE", "exhausted", "report"],
+    ["ERR_WORKER_OUT_OF_MEMORY", "exhausted", "report"],
+  ])("knows the code %s of a server, a full computer or a closed client", (code, kind, action) => {
+    expect(errorKind(coded(code))).toEqual({ kind, action });
+  });
+
   it("reads the error before its causes, and the kind of a library before the code of the platform", () => {
     const cause = withErrorKind(coded("ENOENT"), "corrupt");
     expect(errorKind(new TypeError("fetch failed", { cause }))).toEqual({ kind: "corrupt", action: "report" });
