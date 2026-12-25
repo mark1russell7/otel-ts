@@ -5,7 +5,7 @@ import { watchPageHealth, type PageTraceReader } from "../src/page-health.js";
 
 const { given } = vi.hoisted(() => ({ given: [] as { readonly trace?: unknown }[] }));
 
-// The live mark of the package, with a record of its options. The version of the lockfile can ignore the option `trace`.
+// The live mark of the package, with a record of its options
 vi.mock("page-lifecycle-tracker/live-mark", async (importOriginal) => {
   const actual = await importOriginal<typeof import("page-lifecycle-tracker/live-mark")>();
   return { ...actual, startLiveMark: (options: Parameters<typeof actual.startLiveMark>[0]) => (given.push(options as { trace?: unknown }), actual.startLiveMark(options)) };

@@ -3,8 +3,12 @@
 # capture of captureCpuProfile(), then turns the profile into OTLP profiles. The A/A pair is (plain, plain). The time of
 # each child is its CPU time, for all threads. Time on a shared computer tells nothing, thus the measure runs in CI only.
 #
-# The gate: a capture is not slower than the plain work by more than CPU_MARGIN (notSlowerVerdict of rigor-bench). The
-# margin is the worst of 5 runs plus their spread. A run with no margin only reports, and it prints the margin of its jobs.
+# The arm heap does an allocating work during a heap capture, and the arm spans does an awaiting work during a capture
+# with the span of each sample.
+#
+# The gate: a capture is not slower than the plain work by more than the margin of its arm (notSlowerVerdict of
+# rigor-bench): CPU_MARGIN, HEAP_MARGIN and SPANS_MARGIN. A margin is the worst of 5 jobs or more plus their spread. An arm
+# with no margin only reports, and it prints the margin of its jobs.
 # On a pull request, the job Measure CPU OK of gates.yml gives the result.
 name: Measure CPU
 
@@ -93,7 +97,14 @@ jobs:
           # (2026-12-07): the ratios were 1.081 to 1.091, and the A/A ratios were 0.999 to 1.004. The margin is the worst
           # log ratio plus the spread of the jobs. The arm profile samples during all of its work. A collector with the
           # default window of 10 s each minute thus adds about one sixth of this cost: about 1.4 %. To set the margin
-          # again, empty CPU_MARGIN: the read then prints the margin and the stamp of its runs.
+          # again, empty the margin of its arm: the read prints the margin of its jobs and the stamp.
           CPU_MARGIN: "1.0982"
+          # The margins of the two other arms come from the 20 jobs of the runs 51260429538, 51272477425, 51641413934 and
+          # 51648762764 (2026-12-23 to 2026-12-24), on the engines of the stamp below. Each one is runLimit() over the
+          # worst log ratio of each job: the worst value plus the range. A heap capture read 1.024 to 1.041 times the
+          # plain work, and a capture with the spans of the samples read 1.127 to 1.153. The same 20 jobs read 1.071 to
+          # 1.093 for the arm profile. That is within CPU_MARGIN, so its margin did not change.
+          HEAP_MARGIN: "1.0584"
+          SPANS_MARGIN: "1.1806"
           CPU_ENGINES_STAMP: "@mark1russell7/text@0.0.30#b0c28db10abd @opentelemetry/api@1.10.0#5c6e6fc938fb"
         run: node bench/cpu.ts verdict "$GITHUB_WORKSPACE/cpu"

@@ -321,7 +321,7 @@
     "esbuild": "^0.28.2",
     "fast-check": "^4.11.0",
     "happy-dom": "^21.0.4",
-    "page-lifecycle-tracker": "^0.1.3",
+    "page-lifecycle-tracker": "^0.1.4",
     "typescript": "^7.0.0",
     "vitest": "^5.0.0"
   },

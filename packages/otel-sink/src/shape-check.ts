@@ -4,7 +4,7 @@
  * The run keeps its readings in the table `shape_runs`. The ratchet of each measure then reads the record.
  *
  * Each check is one span `shape check` in a new trace: a tick of a loop is not a part of a request (the rule of a
- * parent and a link of otel-ts). The reads of the store are its child spans. A run with losses gives one WARN log
+ * parent and a link of otel-ts). The span has a link to the active span, for example the round of the loop. The reads of the store are its child spans. A run with losses gives one WARN log
  * record for each loss. A failed check gives an ERROR log record with its error record, and its span fails.
  *
  * A retired service (`shape-retire.ts`) has no series in the ratchet. A run keeps its readings again only when a span
@@ -14,7 +14,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { diagnostics } from "@mark1russell7/otel-ts/log";
 import { errorType } from "@mark1russell7/otel-ts/error-kind";
 import { ATTR_ERROR_TYPE } from "@mark1russell7/otel-ts/semconv";
-import { runInLinkedSpan } from "@mark1russell7/otel-ts/spans";
+import { captureLink, runInLinkedSpan } from "@mark1russell7/otel-ts/spans";
 import { transaction } from "@mark1russell7/sqlite";
 import { trace } from "@opentelemetry/api";
 import { MAX_LIMIT } from "./query.ts";
@@ -216,7 +216,7 @@ const logLosses = (check: ShapeCheck): void => {
 export const shapeCheck = (db: DatabaseSync, nowMs: number, options: ShapeCheckOptions = {}): ShapeCheck =>
   runInLinkedSpan(
     SHAPE_CHECK_SPAN,
-    [],
+    [captureLink()],
     () => {
       const span = trace.getActiveSpan();
       try {

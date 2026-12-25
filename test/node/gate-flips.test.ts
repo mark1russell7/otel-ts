@@ -32,16 +32,17 @@ describe("the flip tests of the measure gates", { timeout: 120_000 }, () => {
           ),
         );
       });
-    const gate = (lines: readonly Line[]): Started => verdict(CPU, lines, { CPU_MARGIN: "1.05", CPU_ENGINES_STAMP: "a test" });
+    const gate = (lines: readonly Line[]): Started => verdict(CPU, lines, { CPU_MARGIN: "1.05", SPANS_MARGIN: "1.18", CPU_ENGINES_STAMP: "a test" });
     expectFlip(
-      gate(records({ profile: 1.02, heap: 1.02 })),
+      gate(records({ profile: 1.02, heap: 1.02, spans: 1.14 })),
       {
-        profile: [gate(records({ profile: 1.2, heap: 1.02 })), /^gate profile: block\./m],
-        heap: [gate(records({ profile: 1.02, heap: 1.2 })), /^gate heap: block\./m],
-        noHeap: [gate(records({ profile: 1.02 })), /^gate heap: no read\./m],
+        profile: [gate(records({ profile: 1.2, heap: 1.02, spans: 1.14 })), /^gate profile: block\./m],
+        heap: [gate(records({ profile: 1.02, heap: 1.2, spans: 1.14 })), /^gate heap: block\./m],
+        spans: [gate(records({ profile: 1.02, heap: 1.02, spans: 1.3 })), /^gate spans: block\./m],
+        noHeap: [gate(records({ profile: 1.02, spans: 1.14 })), /^gate heap: no read\./m],
         lost: [gate([]), /^gate profile: no read\./m],
       },
-      [/^gate profile: pass\./m, /^gate heap: pass\./m],
+      [/^gate profile: pass\./m, /^gate heap: pass\./m, /^gate spans: pass\./m],
     );
   });
 

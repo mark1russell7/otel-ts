@@ -34,8 +34,9 @@ export interface CpuArm {
 }
 
 /**
- * The candidate arms. A heap capture has the budget of a CPU capture: it can add at most `CPU_MARGIN` until 5 jobs give
- * it a margin of its own. The arm `spans` is an option that is off by default, so without a margin it only reports.
+ * The candidate arms. The workflow gives each arm a margin of its own. Without `HEAP_MARGIN`, a heap capture has the
+ * budget of a CPU capture: it can add at most `CPU_MARGIN`. The arm `spans` is an option that is off by default, so without
+ * a margin it only reports.
  */
 export const CPU_ARMS: readonly CpuArm[] = [
   { id: "profile", cases: CPU_CASES, marginEnv: "CPU_MARGIN", capture: "a capture" },

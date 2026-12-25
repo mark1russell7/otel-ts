@@ -186,6 +186,14 @@ Each query and each write of the API is one SERVER span with the name of its rou
 - **The gate.** The test `context-gate.test.ts` sends each context key through HTTP to the sink. It fails when a span or a log record loses the key, and when a metric point has it.
 - **The gate of the routes.** The test `route-telemetry.test.ts` has one case for each route of the entry `/routes`. It fails when a route has no case, no SERVER span in the trace of its caller, no duration, or a read of the store with no CLIENT span.
 
+## The telemetry of the workers
+
+The prune, the check of the shape, the check of the coverage and the alert rules are workers of the runner. The runner gives each round of a worker its telemetry.
+
+- **The trace.** Each round is one span in a new trace, for example `retention round`, with a link to the start of the sink. The deletes of a prune are child spans of their round. The check of the shape and the check of the coverage have a trace of their own, with a link to their round.
+- **The metrics.** `loop.rounds`, `loop.failures`, `loop.lateness` and `loop.round.duration` have the name of the worker in `loop.name`. A round that fails also has `error.type`. The registry `semconv/model/service.yaml` has each name.
+- **The gate.** The test `worker-rounds.test.ts` starts a sink. It fails when a delete of a prune is not in the trace of its round, and when a worker has no point of `loop.rounds`.
+
 ## Events
 
 An event is a log record with an event name (the field `eventName` of OTLP), for example `alerts.uptime.flip`.
@@ -838,7 +846,7 @@ The retention rules are data (`RetentionRules`). Each signal has a maximum age a
 - **The size of a delete.** The store measures the time of the delete of one row of each signal. It sizes each delete so that the delete ends in the budget. The first delete of a prune always runs, and the first delete of a signal with no measure has 64 rows (`FIRST_DELETE_ROWS`). `Store.pruneStats()` gives the times of the prunes and the measured cost of a row.
 - **The measure of the cost.** The time of a small delete is mostly the fixed cost of its commit. Thus a delete of fewer than 16 rows sets the cost only when the signal has no measure. The first delete of 16 rows or more replaces that cost, and each later one adds to a moving mean. The first delete of a prune has 16 rows at least, so a cost that is too high cannot hold the deletes under 16 rows with no end.
 - **The file.** The file uses `auto_vacuum = INCREMENTAL`, and each prune gives the free pages back to the disk. A prune with a time budget frees pages only in its budget, and the next prune frees the rest.
-- **The ids.** The columns of the trace ids and the span ids hold 16 and 8 bytes, not 32 and 16 hex digits. Thus a row and its index are smaller, and the delete of a span row costs less. Each answer of the sink has the ids as lower-case hex digits. The first start of a version with this form writes the old rows again in one transaction. The sink takes no export in that time, and the file system needs free space of the size of the store for the write-ahead log. An older version of the sink cannot open the file after that start. A tool that reads the file with SQL gets the digits with `lower(hex(trace_id))`.
+- **The ids.** The columns of the trace ids and the span ids hold 16 and 8 bytes, not 32 and 16 hex digits. Thus a row and its index are smaller, and the delete of a span row costs less. Each answer of the sink has the ids as lower-case hex digits. The first start of a version with this form writes the old rows again in one transaction. In 5 jobs of CI, that step took 7.0 s to 8.8 s for a store of 713 MB with 849,000 spans and 1,107,000 log records. The write-ahead log then had 596 MB. The sink takes no export in that time, and the file system needs free space of the size of the store for the write-ahead log. An older version of the sink cannot open the file after that start. A tool that reads the file with SQL gets the digits with `lower(hex(trace_id))`.
 - **The checkpoints.** A worker thread copies the write-ahead log into the file (`startCheckpointWorker` of `@mark1russell7/sqlite`), and no commit does a checkpoint. Before, the commit that filled 1000 pages of the log copied the log and synced the file on the event loop. That one step stopped the intake for up to 450 ms in CI. The option `checkpoints` of `openStore` and of the sink selects the place: `worker` (the default of the sink) or `commit` (the default of `openStore`). When the worker does not start or ends, the commits do the checkpoints again. `Store.checkpointStats()` gives the place, the notes of the worker and the holds.
 - **The step of a prune.** A copy of the worker syncs the log and the file. In CI, a delete statement that ran in that time stopped the event loop for up to 287 ms. Thus the retention worker does each prune as a step (`Store.pruneStep()`). The prune runs in a pause of the worker of checkpoints, so no copy and no sync share the disk with a delete. Then each prune with work left holds (`Store.holdForCheckpoints()`). The hold asks the worker for a round, until the log has `HOLD_PAGES` (64) pages or fewer that wait for a copy. A hold ends after `HOLD_MAX_MS` (1 s) at most. Then a slow worker does not stop the retention. The log then starts again at its first page before each prune.
 - **The start of the log.** After a full copy, the next write starts the log again. SQLite then syncs the header of the log on the thread of that write, also in a pause of the worker. Thus each step does a small write first, on a thread of its own, and the event loop goes on in the time of the sync. Before, the sync stopped the event loop for up to 214 ms in CI. An export at that time waits for the write lock with `writable`, thus it does not stop the event loop. When the thread does not run, the step does the write on the event loop. The sync adds to no prune, and it is no part of the measured cost of a row. Before, a sync of 60 ms held each prune at 16 rows. `Store.pruneStats()` gives the longest start as `longestLogStartMs`.
@@ -848,11 +856,14 @@ The retention rules are data (`RetentionRules`). Each signal has a maximum age a
 - **The cost of the metric rules.** With metric rules, the file has one more index on the points. With no metric rule, the sink deletes that index at the start.
 - **A change of the rules.** At each start, the sink moves each event to the rule that it matches, or to the logs when no rule matches it. It gives each point the metric rule of its metric in the same way. A prune starts at the rule where the last prune stopped, so each rule gets its turn.
 
-The file of `SINK_RETENTION` gives the rules as JSON. Each signal that the file does not give keeps its default rule:
+The file of `SINK_RETENTION` gives the rules as JSON. Each signal that the file does not give keeps its default rule. The rule `otel_ts.page.*` keeps the crashes, the discards and the uncaught errors of the pages for 30 days:
 
 ```json
 {
-  "events": [{ "pattern": "alerts.uptime.*", "maxAgeMs": 2592000000, "maxBytes": 16777216 }],
+  "events": [
+    { "pattern": "alerts.uptime.*", "maxAgeMs": 2592000000, "maxBytes": 16777216 },
+    { "pattern": "otel_ts.page.*", "maxAgeMs": 2592000000, "maxBytes": 16777216 }
+  ],
   "metrics": [{ "pattern": "host.memory.*", "maxAgeMs": 2592000000, "maxBytes": 67108864 }]
 }
 ```

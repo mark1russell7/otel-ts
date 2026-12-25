@@ -413,6 +413,30 @@ describe("watchPageHealth", () => {
     two.stop();
   });
 
+  it("gives the crash of the last load the trace of its last action, through the live mark of the package", async () => {
+    const local = fakeStorage();
+    const session = fakeStorage();
+    let id = 0;
+    const liveMark = (timers: LiveMarkTimers) => ({ localStorage: local, sessionStorage: session, locks: null, openChannel: null, timers, randomId: () => `load-${++id}`, path: () => "/map", now: () => T0 + id * 1000 });
+    const first = fakeTimers();
+    const one = watchPageHealth({ send: () => {}, liveMark: liveMark(first.timers), errors: false });
+    const span = trace.wrapSpanContext({ traceId: TRACE, spanId: SPAN, traceFlags: 1 });
+    context.with(trace.setSpan(context.active(), span), () => one.liveMark?.action("zoom"));
+    // A beat of the timer has no active span, and it does not remove the ids
+    first.beat();
+
+    // The first load ends with no clean end: the second load of the tab finds its mark in the storage
+    const sent: PageHealthRecord[] = [];
+    const two = watchPageHealth({ send: (records) => sent.push(...records), liveMark: liveMark(fakeTimers().timers), errors: false });
+    await two.ready;
+    expect(sent.map((record) => [record.event, record.loadId, record.traceId, record.spanId])).toEqual([["otel_ts.page.crash", "load-1", TRACE, SPAN]]);
+    // The log record has the ids in the fields of OTLP, so a store opens the trace from the crash
+    const log = toOtlpLogs(sent).resourceLogs?.[0]?.scopeLogs?.[0]?.logRecords?.[0];
+    expect([log?.traceId, log?.spanId]).toEqual([TRACE, SPAN]);
+    one.stop();
+    two.stop();
+  });
+
   it("sends each uncaught error with the id of the current load", async () => {
     const sent: PageHealthRecord[] = [];
     const fake = fakeTarget();

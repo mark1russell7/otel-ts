@@ -197,6 +197,7 @@ describe("the telemetry of a check", () => {
     ]);
     const request = spans.find((span) => span.name === "request");
     expect(checks[0]?.spanContext().traceId).not.toBe(request?.spanContext().traceId);
+    expect(checks.map((span) => span.links.map((link) => link.context.spanId))).toEqual([[request?.spanContext().spanId], []]);
     expect(checks.map((span) => [span.attributes[a.kept], span.attributes[a.readings], span.attributes[a.runs], span.attributes[a.losses]])).toEqual([
       [true, TRACE_SHAPE_MEASURES.length, 1, 0],
       [false, 0, 1, 0],
