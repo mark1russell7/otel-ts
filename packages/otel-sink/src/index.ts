@@ -71,6 +71,7 @@ export * from "./pages.ts";
 export * from "./links.ts";
 export * from "./logql.ts";
 export * from "./promql.ts";
+export { MAX_RESOURCE_LABELS, resourceLabelProblems, resourceLabelsOf } from "./resource-labels.ts";
 export * from "./traceql.ts";
 export * from "./retention.ts";
 export * from "./slo.ts";
@@ -154,6 +155,11 @@ export interface Options {
   readonly path: string;
   /** These rules give the age and the size of each signal. The default is `DEFAULT_RETENTION`. */
   readonly rules?: RetentionRules | undefined;
+  /**
+   * These resource attributes are labels of each PromQL series (the option `resourceLabels` of `openStore`). With
+   * `["host.name"]`, two computers with the same service have two series. The default is none.
+   */
+  readonly resourceLabels?: readonly string[] | undefined;
   /** These SLOs give the answer of `GET /api/slo`. Each window must fit in the age of its records in the store. The default is no SLO. */
   readonly slos?: readonly Slo[] | undefined;
   /**
@@ -367,6 +373,7 @@ export const declare = (options: Options): ServiceBuilder => {
         opened = openStore(options.path, {
           rules: options.rules,
           checkpoints: options.checkpoints ?? "worker",
+          resourceLabels: options.resourceLabels,
         });
         await opened.checkpointsReady;
       },

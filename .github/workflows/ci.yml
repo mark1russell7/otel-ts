@@ -14,9 +14,10 @@ on:
 permissions:
   contents: read
 
-# A pull request has one group, and a newer push cancels its run. Each commit of main has its own group, so each one gets a result.
+# A pull request has one group, and a newer push cancels its run. The pushes to main share one
+# group: one run goes to its end, and only the newest push waits. A run that a release calls has the group of its commit.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: ci-${{ github.workflow }}-${{ (github.event_name == 'pull_request' || github.event_name == 'push' && github.workflow != 'Release') && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

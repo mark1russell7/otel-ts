@@ -17,6 +17,8 @@ import { SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
 import type { RE2JS } from "re2js";
 import { MAX_PATTERN, MAX_POINTS, MAX_PROGRAM, MAX_QUERY, MAX_RANGE_MS, type LogqlSeries, type SeriesView, type SqlPart, type SqlValue } from "./logql.ts";
 import { windowProblems, type ExemplarView, type Window } from "./query.ts";
+import { labelNameOf } from "./label-name.ts";
+import { resourceLabelReader, resourceLabels } from "./resource-labels.ts";
 import { defaultStepMs, jsonPathOf, nanosOf, pointCount, re2Of } from "./tables.ts";
 
 /** The lookback of an instant selector: the newest point of a series in the last 5 minutes, as in Prometheus */
@@ -66,6 +68,8 @@ interface Compile {
   readonly ctes: SqlPart[];
   /** The offset of a selector in an operation, by the position of the selector */
   readonly offsets: Map<number, number>;
+  /** True when the labels of a series also come from its resource */
+  readonly byResource: boolean;
 }
 
 /** One matcher of a selector */
@@ -87,9 +91,6 @@ const part = (sql: string, ...params: SqlValue[]): SqlPart => ({ sql, params });
 
 /** The pattern of a label name of PromQL. Only such a name goes into a JSON path. */
 const LABEL_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-
-/** The label name of an attribute key: each character that is not a letter, a digit or `_` becomes `_` */
-const labelNameOf = (key: string): string => key.replace(/[^A-Za-z0-9_]/g, "_");
 
 const childrenOf = (node: Node): Node[] => {
   const list: Node[] = [];
@@ -283,6 +284,15 @@ const labelCondition = (matcher: Matcher): SqlPart => {
 };
 
 /**
+ * The SQL of the text of the labels of a point. With `byResource`, the function also gets the attributes of the
+ * resource of the point. Without it, the SQL reads no resource, thus the setting has no cost when it is off.
+ */
+const labelsCall = (byResource: boolean, name: string, service: string, attributes: string, le: string, resourceId: string): string =>
+  byResource
+    ? `promql_resource_labels(${name}, ${service}, ${attributes}, ${le}, (SELECT r.attributes FROM resources r WHERE r.id = ${resourceId}))`
+    : `promql_labels(${name}, ${service}, ${attributes}, ${le})`;
+
+/**
  * This function adds the points of a selector: the points from `spanMs` before the first step to the last step. The offset
  * moves the two ends back. The service of the window and the metric name filter the table. The other matchers filter
  * the labels.
@@ -299,19 +309,20 @@ const pointsOf = (c: Compile, selector: Selector, spanMs: number): string => {
     const names = selector.matchers.filter(isName).map((m) => nameCondition(branch.suffix, m));
     if (names.includes(null)) continue;
     const conditions = names.filter((n): n is SqlPart => n !== null && n !== "none");
+    const read = c.byResource ? branch.sql.replace(" FROM points p", ", p.resource_id AS resource_id FROM points p") : branch.sql;
     arms.push({
-      sql: `${branch.sql}${times.sql}${conditions.map((n) => ` AND ${n.sql}`).join("")}`,
+      sql: `${read}${times.sql}${conditions.map((n) => ` AND ${n.sql}`).join("")}`,
       params: [...times.params, ...conditions.flatMap((n) => n.params)],
     });
   }
   const labels = selector.matchers.filter((m) => !isName(m)).map(labelCondition);
-  const union = arms.length === 0 ? part("SELECT NULL AS time_ns, NULL AS name, NULL AS service, NULL AS attributes, NULL AS le, NULL AS value, NULL AS start_ns WHERE 0") : {
+  const union = arms.length === 0 ? part("SELECT NULL AS time_ns, NULL AS name, NULL AS service, NULL AS attributes, NULL AS le, NULL AS value, NULL AS start_ns, NULL AS resource_id WHERE 0") : {
     sql: arms.map((a) => a.sql).join(" UNION ALL "),
     params: arms.flatMap((a) => a.params),
   };
   return add(
     c,
-    `SELECT time_ns, labels, value, start_ns FROM (SELECT time_ns, promql_labels(name, service, attributes, le) AS labels, value, start_ns FROM (${union.sql}))
+    `SELECT time_ns, labels, value, start_ns FROM (SELECT time_ns, ${labelsCall(c.byResource, "name", "service", "attributes", "le", "resource_id")} AS labels, value, start_ns FROM (${union.sql}))
        WHERE value IS NOT NULL${labels.map((l) => ` AND ${l.sql}`).join("")}`,
     [...union.params, ...labels.flatMap((l) => l.params)],
     true,
@@ -734,9 +745,10 @@ const exprOf = (c: Compile, node: Node): Expr => {
 
 /**
  * This function compiles a PromQL query to a plan: common table expressions of SQL. It throws a `PromqlError` with
- * the position of the problem in two cases: the query does not parse, or the sink cannot run the query.
+ * the position of the problem in two cases: the query does not parse, or the sink cannot run the query. With
+ * `byResource`, the labels of a series also come from its resource (`setResourceLabels`).
  */
-export const compilePromql = (query: string): PromqlPlan => {
+export const compilePromql = (query: string, byResource = false): PromqlPlan => {
   if (query.length > MAX_QUERY) throw new PromqlError(`the query must have at most ${MAX_QUERY} characters`, MAX_QUERY);
   const tree = parser.parse(query);
   let bad: number | undefined;
@@ -748,7 +760,7 @@ export const compilePromql = (query: string): PromqlPlan => {
     },
   });
   if (bad !== undefined) throw new PromqlError("the query is not valid PromQL", bad);
-  const c: Compile = { text: query, ctes: [], offsets: new Map() };
+  const c: Compile = { text: query, ctes: [], offsets: new Map(), byResource };
   const top = childrenOf(tree.topNode);
   if (top.length !== 1) throw new PromqlError("the query is not valid PromQL", top[1]?.from ?? 0);
   const expr = exprOf(c, top[0]!);
@@ -799,9 +811,12 @@ SELECT t / 1000000 AS timeMs, labels, value FROM r WHERE labels IN (SELECT DISTI
   };
 };
 
-/** The text of the labels of a point: the attributes, `le`, `service` and `__name__`, in the order of their names */
-const labelsText = (name: unknown, service: unknown, attributes: unknown, le: unknown): string => {
-  const labels: Record<string, string> = {};
+/**
+ * The text of the labels of a point: the attributes, `le`, `service` and `__name__`, in the order of their names.
+ * `base` has the labels of the resource. An attribute of the point wins over a label of the resource with the same name.
+ */
+const labelsText = (name: unknown, service: unknown, attributes: unknown, le: unknown, base: Readonly<Record<string, string>> = {}): string => {
+  const labels: Record<string, string> = { ...base };
   const parsed: unknown = typeof attributes === "string" ? JSON.parse(attributes) : {};
   for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
     const text = typeof value === "string" ? value : JSON.stringify(value);
@@ -834,7 +849,9 @@ const addFunctions = (db: DatabaseSync): void => {
     const re = re2Of(pattern, MAX_PATTERN, MAX_PROGRAM);
     return typeof re !== "string" && re.matches(text) ? 1 : 0;
   });
-  db.function("promql_labels", options, labelsText);
+  db.function("promql_labels", options, (name, service, attributes, le) => labelsText(name, service, attributes, le));
+  const ofResource = resourceLabelReader(resourceLabels(db));
+  db.function("promql_resource_labels", options, (name, service, attributes, le, resource) => labelsText(name, service, attributes, le, ofResource(resource)));
   db.function("promql_arith", options, (op, a, b) => (typeof op === "string" && typeof a === "number" && typeof b === "number" ? arithmetic(op, a, b) : null));
   db.function("promql_include", options, includeLabels);
   db.function("promql_many", options, (key, problem, position) => {
@@ -845,9 +862,15 @@ const addFunctions = (db: DatabaseSync): void => {
 
 const tracer = () => trace.getTracer("@mark1russell7/otel-sink");
 
+/** The span attribute with the resource attributes that are labels. A store with no such label has no attribute. */
+const resourceLabelAttribute = (db: DatabaseSync): { readonly "otel_sink.promql.resource_labels"?: string[] } => {
+  const keys = resourceLabels(db);
+  return keys.length === 0 ? {} : { "otel_sink.promql.resource_labels": [...keys] };
+};
+
 /** This function runs a PromQL query with no span. `promql` gives it its span. */
 const run = (db: DatabaseSync, window: PromqlWindow, nowMs: number): PromqlAnswer => {
-  const plan = compilePromql(window.query);
+  const plan = compilePromql(window.query, resourceLabels(db).length > 0);
   addFunctions(db);
   const { startMs, endMs } = spanOf(window, nowMs);
   const stepMs = window.timeMs === undefined ? (window.stepMs ?? defaultStepMs(startMs, endMs)) : 0;
@@ -890,6 +913,7 @@ export const promql = (db: DatabaseSync, window: PromqlWindow, nowMs: number): P
           "otel_sink.promql.series": answer.series.length,
           "otel_sink.promql.points": answer.series.reduce((sum, s) => sum + s.points.length, 0),
           "otel_sink.promql.step_ms": answer.stepMs,
+          ...resourceLabelAttribute(db),
           "otel_sink.promql.truncated": answer.truncated,
         });
         return answer;
@@ -946,7 +970,7 @@ const EXEMPLAR_BRANCHES: readonly { readonly suffix: string; readonly name: stri
  */
 const selectorsOf = (query: string): Matcher[][] => {
   compilePromql(query);
-  const c: Compile = { text: query, ctes: [], offsets: new Map() };
+  const c: Compile = { text: query, ctes: [], offsets: new Map(), byResource: false };
   const found: Matcher[][] = [];
   parser.parse(query).iterate({
     enter: (ref) => {
@@ -963,7 +987,7 @@ const selectorsOf = (query: string): Matcher[][] => {
  * the lookback, because a point comes after its exemplars. An exemplar is in the window from `since` to the end. The
  * order is the text of the labels of a series, then the time of an exemplar.
  */
-const exemplarSql = (selectors: readonly Matcher[][], window: PromqlWindow, nowMs: number): SqlPart => {
+const exemplarSql = (selectors: readonly Matcher[][], window: PromqlWindow, nowMs: number, byResource: boolean): SqlPart => {
   const { startMs, endMs } = spanOf(window, nowMs);
   const isName = (m: Matcher): boolean => m.label === "__name__" && (m.op === "=" || m.op === "!=");
   const service = window.service ?? "";
@@ -975,7 +999,7 @@ const exemplarSql = (selectors: readonly Matcher[][], window: PromqlWindow, nowM
       if (names.includes(null)) continue;
       const conditions = names.filter((n): n is SqlPart => n !== null && n !== "none");
       arms.push({
-        sql: `SELECT promql_labels(${branch.name}, p.service, p.attributes, ${branch.le}) AS labels, CAST(json_extract(e.value, '$.timeNs') AS INTEGER) AS time_ns,
+        sql: `SELECT ${labelsCall(byResource, branch.name, "p.service", "p.attributes", branch.le, "p.resource_id")} AS labels, CAST(json_extract(e.value, '$.timeNs') AS INTEGER) AS time_ns,
             json_extract(e.value, '$.value') AS value, json_extract(e.value, '$.traceId') AS trace_id, json_extract(e.value, '$.spanId') AS span_id,
             json_extract(e.value, '$.attributes') AS attributes
           FROM points p, json_each(p.exemplars) e
@@ -1003,7 +1027,7 @@ const exemplarSql = (selectors: readonly Matcher[][], window: PromqlWindow, nowM
 const readExemplars = (db: DatabaseSync, window: PromqlWindow, nowMs: number): PromqlExemplars => {
   const selectors = selectorsOf(window.query);
   addFunctions(db);
-  const sql = exemplarSql(selectors, window, nowMs);
+  const sql = exemplarSql(selectors, window, nowMs, resourceLabels(db).length > 0);
   const rows = db.prepare(sql.sql).all(...sql.params);
   const series: { labels: Record<string, string>; exemplars: ExemplarView[] }[] = [];
   let last: string | undefined;
@@ -1050,6 +1074,7 @@ export const promqlExemplars = (db: DatabaseSync, window: PromqlWindow, nowMs: n
         span.setAttributes({
           "otel_sink.promql.series": answer.series.length,
           "otel_sink.promql.exemplars": answer.series.reduce((sum, s) => sum + s.exemplars.length, 0),
+          ...resourceLabelAttribute(db),
           "otel_sink.promql.truncated": answer.truncated,
         });
         return answer;

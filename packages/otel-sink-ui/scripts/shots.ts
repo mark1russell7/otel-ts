@@ -196,7 +196,7 @@ const server = createServer((req, res) => {
     return;
   }
   let body = readFileSync(file);
-  if (file.endsWith("demo.html") || file.endsWith("dashboard.html")) body = Buffer.from(String(body).replace("<body>", `<body>${CATCHER}`));
+  if (file.endsWith("demo.html") || file.endsWith("dashboard.html")) body = Buffer.from(String(body).replace("<body>", () => `<body>${CATCHER}`));
   res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "content-security-policy": POLICY });
   res.end(body);
 });

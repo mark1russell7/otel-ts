@@ -13,6 +13,9 @@ name: Measure Queries
 on:
   # gates.yml calls this workflow on a pull request that changes an input of the measure.
   workflow_call:
+  # Each Friday one read of main, so the newest run of main has a gate record. One day has one gate.
+  schedule:
+    - cron: "39 3 * * 5"
   # A person starts a run with more rounds: gh workflow run measure-queries.yml -f rounds=48
   workflow_dispatch:
     inputs:
@@ -72,6 +75,8 @@ jobs:
 
   verdict:
     needs: measure
+    # A measure job that fails is no read, and the record says so. With no condition, GitHub skips this job.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -86,10 +91,22 @@ jobs:
           node-version: 26.13.1
           cache: pnpm
       - uses: mark1russell7/template/.github/actions/pnpm-install@a070787589834844e5be378eb61d7436ccdb615a # main
+      # With no artifact at all, the read finds an empty folder: no read.
+      - run: mkdir -p queries
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: measure-queries-${{ github.run_id }}-${{ github.run_attempt }}-*
           path: queries/
+      - uses: mark1russell7/template/.github/actions/gate-record@8bbc0b200d4b11936f795e6bd9a972eeac422fd2 # main
+        with:
+          mode: start
       - name: Read the queries over the five runs
         working-directory: packages/otel-sink
         run: node bench/queries.ts verdict "$GITHUB_WORKSPACE/queries"
+      # The gate record of the read, as the artifact gate-run-*. A read that blocks also keeps its record.
+      - uses: mark1russell7/template/.github/actions/gate-record@8bbc0b200d4b11936f795e6bd9a972eeac422fd2 # main
+        if: always()
+        with:
+          mode: upload
+          # gates.yml calls more than one gate in one run, and the default name is then the same for each one.
+          name: queries

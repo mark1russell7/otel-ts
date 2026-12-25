@@ -32,7 +32,7 @@ describe("the flip tests of the gates of the store", { timeout: 120_000 }, () =>
       ...TEXT_LINES,
     ];
     const gate = (lines: readonly Line[]): Started => verdict(QUERIES, lines);
-    expectFlip(gate(records(20, 20)), {
+    expectFlip(["otel-sink-queries"], gate(records(20, 20)), {
       budget: [gate(records(1.1 * BUDGET_MS, 1.1 * BUDGET_MS)), /block for 1 of 4 cases: budget\./],
       growth: [gate(records(20, 30)), /^growth: block\./m],
       answer: [gate(records(20, 20, (line) => (line["arm"] === "large" && line["case"] === "traces-1h" ? { ...line, answer: "another answer" } : line))), /block for 1 of 4 cases: same answer\./],
@@ -53,7 +53,7 @@ describe("the flip tests of the gates of the store", { timeout: 120_000 }, () =>
         ).flat(),
       );
     const gate = (lines: readonly Line[]): Started => verdict(PRUNE, lines, { PRUNE_STORE_MARGIN: "3", PRUNE_BUDGET_MARGIN: "1.1" });
-    expectFlip(gate(records({})), {
+    expectFlip(["otel-sink-prune"], gate(records({})), {
       stop: [gate(records({ stopMs: STOP_LIMIT_MS + 1 })), /block for 1 of 4 cases: longest stop\./],
       log: [gate(records({ walBytes: WAL_LIMIT_BYTES + 1 })), /block for 1 of 4 cases: log size\./],
       slower: [gate(records({ storeMs: 400 })), /^store: block\./m],

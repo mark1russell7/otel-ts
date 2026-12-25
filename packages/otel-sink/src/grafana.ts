@@ -16,6 +16,7 @@ import { labelNameOf, logql, LogqlError, logqlWindowProblems, MAX_POINTS, type S
 import { promql, promqlExemplars, PromqlError, promqlWindowProblems } from "./promql.ts";
 import { MAX_LIMIT, names, trace, TRACE_ID, type LogView } from "./query.ts";
 import type { Value } from "./otlp.ts";
+import { resourceLabelNames, resourceLabelValues } from "./resource-label-lists.ts";
 import { GRAFANA_ROUTES, QUERY_ROUTES } from "./routes.ts";
 import { traceByIdProto, traceProto, type ProtoBatch, type ProtoSpan } from "./tempo-proto.ts";
 import { jsonPathOf } from "./tables.ts";
@@ -324,14 +325,14 @@ const promWindow = (params: URLSearchParams, nowMs: number): { readonly startNs:
 /** The name of a metric as Prometheus writes it: each character that is not a letter, a digit, `_` or `:` becomes `_` */
 const promName = (metric: string): string => metric.replace(/[^A-Za-z0-9_:]/g, "_");
 
-/** `/api/v1/labels`: `__name__`, `service`, `le` for a histogram, and the label of each attribute key of the points */
+/** `/api/v1/labels`: `__name__`, `service`, `le` for a histogram, and the label of each attribute key of the points and of each resource label */
 const promLabels = (db: DatabaseSync, req: GrafanaRequest, nowMs: number): GrafanaReply => {
   const w = promWindow(req.params, nowMs);
   const rows = db
     .prepare(`SELECT DISTINCT j.key AS key FROM points p, json_each(p.attributes) j WHERE p.time_ns >= ? AND p.time_ns <= ? LIMIT ${MAX_LIMIT}`)
     .all(w.startNs, w.endNs);
   const histogram = db.prepare("SELECT 1 FROM points WHERE histogram IS NOT NULL AND time_ns >= ? AND time_ns <= ? LIMIT 1").get(w.startNs, w.endNs) !== undefined;
-  const labels = new Set(["__name__", "service", ...(histogram ? ["le"] : []), ...rows.map((row) => labelNameOf(String(row["key"])))]);
+  const labels = new Set(["__name__", "service", ...(histogram ? ["le"] : []), ...rows.map((row) => labelNameOf(String(row["key"]))), ...resourceLabelNames(db, w.startNs, w.endNs)]);
   return promData([...labels].sort());
 };
 
@@ -367,6 +368,7 @@ const promLabelValues = (db: DatabaseSync, req: GrafanaRequest, nowMs: number): 
       w.startNs,
       w.endNs,
     ).filter((v) => v !== "");
+    values.push(...resourceLabelValues(db, label, w.startNs, w.endNs, MAX_LIMIT));
   }
   return promData([...new Set(values)].sort().slice(0, MAX_LIMIT));
 };
