@@ -10,9 +10,11 @@ import { sampleCoverage } from "./sample.ts";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const NOW = Date.UTC(2026, 11, 5, 15, 0, 0);
-let root: Root | undefined;
-afterEach(() => {
-  act(() => root?.unmount());
+/** The roots of the running test. One test can show the view more than one time. */
+const roots: Root[] = [];
+// The async act also ends the work that the unmount starts, so no React work is left when happy-dom goes.
+afterEach(async () => {
+  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   document.body.replaceChildren();
 });
 
@@ -20,9 +22,10 @@ afterEach(() => {
 const show = async (answer: unknown, nowMs = NOW): Promise<HTMLElement> => {
   const container = document.createElement("div");
   document.body.append(container);
-  root = createRoot(container);
+  const root = createRoot(container);
+  roots.push(root);
   const query = async (route: string): Promise<unknown> => (route === "coverage/floors" ? answer : Promise.reject(new Error(`no route ${route}`)));
-  await act(async () => root?.render(createElement(CoverageView, { query, theme: createTheme(), reload: 0, now: () => nowMs, narrow: false })));
+  await act(async () => root.render(createElement(CoverageView, { query, theme: createTheme(), reload: 0, now: () => nowMs, narrow: false })));
   for (let i = 0; i < 100 && container.querySelector('[data-view="coverage"]') === null; i++) await act(() => new Promise((ok) => setTimeout(ok, 10)));
   return container.querySelector<HTMLElement>('[data-view="coverage"]') as HTMLElement;
 };

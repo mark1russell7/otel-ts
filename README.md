@@ -41,6 +41,7 @@ The package depends only on `@opentelemetry/api` and `@mark1russell7/text`. Each
 | `./trace-words` | none |
 | `./otlp` | none |
 | `./page-health` | `page-lifecycle-tracker` |
+| `./page` | none |
 | `./log` | none |
 | `./weaver` | none |
 | `./semconv` | none |
@@ -344,6 +345,7 @@ try {
 
 - Each record goes to the global logger provider of that moment, in the active context. Thus it has the trace id and the span id of the active span.
 - With no provider, a record goes to the no-op logger of the API.
+- A timer, a watch of files and the start of a process have no active span. The option `withoutSpan` gives their records a span, so each record has a trace id: `diagnostics(name, { withoutSpan: (emit) => runInLinkedSpan("my.log", [], emit) })`, with `runInLinkedSpan` of `@mark1russell7/otel-ts/spans`.
 - A library can make its logger when its module loads. The records also arrive after the program registers a provider, or replaces one.
 - `error()` puts the error record of the cause in the attributes: `exception.type`, `exception.message` and `otel_ts.error.record.id`. It gives the record. It does not mark the active span as failed, because the caller decides that.
 - Each text goes through the redaction of the error record.
@@ -533,6 +535,33 @@ health.liveMark?.action("zoom"); // a short token, never typed text
 - `toOtlpSpans(spans, { attributes, resource, scope })` gives the body of `POST /v1/traces` for the spans that a page made with no SDK. It keeps only the attributes that `attributes` lists, and `url.path` keeps no query string and no hash.
 - `capturePageErrors()` captures the errors only. Where there is no `document`, the entry registers nothing.
 - The entry `@mark1russell7/otel-ts/otlp` has the types of the OTLP JSON body of logs. The sink uses the same types.
+
+### The first script of a page
+
+The entry `@mark1russell7/otel-ts/page` has the parts that a page needs before its modules, with no SDK. It imports no package. A server puts the two scripts into the head of a page.
+
+```ts
+import { pageContextScript, startWatchScript } from "@mark1russell7/otel-ts/page";
+
+const head = `<script>
+${pageContextScript({
+  name: "pageContext",
+  stored: { team: { storageKey: "app-team", source: "the team switcher" } },
+  inspector: "/shared/inspector.js",
+})}
+window.sendReport = (report) => navigator.sendBeacon("/reports", JSON.stringify(report));
+${startWatchScript({ name: "startWatch", report: "sendReport", prefix: "ui", sources: ["device", "server"] })}
+</script>`;
+```
+
+- `window.pageContext.attributes()` gives the attributes for each span of the page: `session.id`, `page.id` and each stored choice. The session is the session of the SDK, with the same storage key and the same idle time.
+- `window.pageContext.keys()` gives each key with its source, for an inspector. The keys Alt+Shift+C load the module `inspector` and call its `toggleInspector()`.
+- The page calls `window.startWatch.useful("device")` after it drew its first useful content. The report `ui.start` has the times, the requests, the bytes and the long tasks until then. The report `ui.vitals` has the largest paint, the layout shift and the slowest input of the visit.
+- A visit that ends before the content gives a report with the source `none`. A page in a hidden tab gives no report.
+- `createPageContext()` and `createStartWatch()` are the same functions for a page with modules.
+- `pageTracer(span)` gives a component the function `startSpan()` of a tracer, on the span function of a page. The error of a failed span is its `error.type`, and the message of the status stays on the page.
+
+Load the entry from its files in the server. A build that renames functions breaks the source of the scripts.
 
 ## Semantic conventions
 

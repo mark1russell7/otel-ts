@@ -4,6 +4,7 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { RE2JS } from "re2js";
+import { idOfText, idText } from "./ids.ts";
 import type { LogView, ResourceView, ScopeView, SpanEventView, SpanLinkView, SpanView, TraceView, Window } from "./query.ts";
 
 /** This function gives the nanoseconds of a time in milliseconds, as an integer. */
@@ -83,8 +84,8 @@ export const ALL_LOGS =
   "(SELECT time_ns, service, severity, body, trace_id, span_id, attributes, event_name, resource_id, scope_id FROM logs UNION ALL SELECT time_ns, service, severity, body, trace_id, span_id, attributes, event_name, resource_id, scope_id FROM events)";
 
 /** The columns of a log record in a result. `logsOf` reads them. */
-export const LOG_COLUMNS =
-  "time_ns / 1000000 AS timeMs, service, severity, body, trace_id AS traceId, span_id AS spanId, attributes, event_name AS eventName, resource_id AS resourceId, scope_id AS scopeId";
+export const LOG_COLUMNS: string =
+  `time_ns / 1000000 AS timeMs, service, severity, body, ${idText("trace_id")} AS traceId, ${idText("span_id")} AS spanId, attributes, event_name AS eventName, resource_id AS resourceId, scope_id AS scopeId`;
 
 type Row = Record<string, unknown>;
 
@@ -174,11 +175,11 @@ export const tracesOf = (db: DatabaseSync, ids: readonly string[], hidden: reado
     `(SELECT ${column} FROM spans r WHERE r.trace_id = t.trace_id${rootCut.sql} ORDER BY r.parent_id IS NOT NULL, r.start_ns LIMIT 1)`;
   return db
     .prepare(
-      `SELECT t.trace_id AS traceId, ${root("service")} AS service, ${root("name")} AS name, MIN(t.start_ns) / 1000000 AS startMs,
+      `SELECT ${idText("t.trace_id")} AS traceId, ${root("service")} AS service, ${root("name")} AS name, MIN(t.start_ns) / 1000000 AS startMs,
          (MAX(t.end_ns) - MIN(t.start_ns)) / 1e6 AS durationMs, COUNT(*) AS spans, SUM(t.status = 2) AS failed,
          json_group_array(DISTINCT t.service) AS services,
          json_group_array(DISTINCT COALESCE(json_extract(t.attributes, '${ENDUSER_PATH}'), json_extract(rs.attributes, '${ENDUSER_PATH}'))) AS endusers
-       FROM spans t LEFT JOIN resources rs ON rs.id = t.resource_id WHERE t.trace_id IN (SELECT value FROM json_each(?))${cut.sql}
+       FROM spans t LEFT JOIN resources rs ON rs.id = t.resource_id WHERE t.trace_id IN (SELECT ${idOfText("value")} FROM json_each(?))${cut.sql}
        GROUP BY t.trace_id ORDER BY startMs DESC`,
     )
     .all(...rootCut.params, ...rootCut.params, JSON.stringify(ids), ...cut.params)
@@ -196,7 +197,7 @@ export const tracesOf = (db: DatabaseSync, ids: readonly string[], hidden: reado
 };
 
 /** The columns of a span, as `spansOf` reads them */
-export const SPAN_COLUMNS = `trace_id AS traceId, span_id AS spanId, parent_id AS parentId, service, name, kind,
+export const SPAN_COLUMNS: string = `${idText("trace_id")} AS traceId, ${idText("span_id")} AS spanId, ${idText("parent_id")} AS parentId, service, name, kind,
   start_ns / 1000000 AS startMs, (end_ns - start_ns) / 1e6 AS durationMs, status, attributes,
   status_message AS statusMessage, events, resource_id AS resourceId, scope_id AS scopeId`;
 
@@ -244,8 +245,8 @@ const linksOf = (db: DatabaseSync, rows: readonly Row[]): Map<string, SpanLinkVi
   const keys = JSON.stringify([...new Set(rows.map((row) => `${String(row["traceId"])}/${String(row["spanId"])}`))].map((key) => key.split("/")));
   const found = db
     .prepare(
-      `SELECT l.trace_id AS traceId, l.span_id AS spanId, l.linked_trace_id AS linkedTraceId, l.linked_span_id AS linkedSpanId, l.attributes AS attributes
-       FROM json_each(?) k CROSS JOIN span_links l ON l.trace_id = json_extract(k.value, '$[0]') AND l.span_id = json_extract(k.value, '$[1]')
+      `SELECT ${idText("l.trace_id")} AS traceId, ${idText("l.span_id")} AS spanId, ${idText("l.linked_trace_id")} AS linkedTraceId, ${idText("l.linked_span_id")} AS linkedSpanId, l.attributes AS attributes
+       FROM json_each(?) k CROSS JOIN span_links l ON l.trace_id = ${idOfText("json_extract(k.value, '$[0]')")} AND l.span_id = ${idOfText("json_extract(k.value, '$[1]')")}
        ORDER BY l.rowid`,
     )
     .all(keys);

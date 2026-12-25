@@ -3,6 +3,7 @@ import { context, isSpanContextValid, SeverityNumber, SpanStatusCode, trace } fr
 import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
 import { AsyncContextManager } from "async-browser-context/opentelemetry";
 import { DIAGNOSTIC_SEVERITY, diagnostics, type DiagnosticLevel } from "../../src/log.js";
+import { runInLinkedSpan } from "../../src/spans.js";
 
 // A library makes its logger when its module loads, before the program registers a provider
 const early = diagnostics("@example/early");
@@ -63,6 +64,40 @@ describe("diagnostics", () => {
     const [record] = await take();
     expect(isSpanContextValid(ids)).toBe(true);
     expect(record?.spanContext).toMatchObject({ traceId: ids.traceId, spanId: ids.spanId });
+  });
+
+  it("gives a record outside each span a span of its own, with the option withoutSpan", async () => {
+    const log = diagnostics("@example/timer", { withoutSpan: (emit) => runInLinkedSpan("timer.log", [], emit) });
+    log.info("the timer started");
+    const made = log.error("the timer failed", new TypeError("no file"));
+
+    const spans = (await capture.spans()).filter((span) => span.name === "timer.log");
+    const records = await take();
+    expect(records.map((record) => record.body)).toEqual(["the timer started", "the timer failed"]);
+    expect(records.map((record) => record.spanContext?.spanId)).toEqual(spans.map((span) => span.spanContext().spanId));
+    expect(new Set(records.map((record) => record.spanContext?.traceId)).size).toBe(2);
+    expect(made.traceId).toBe(records[1]?.spanContext?.traceId);
+  });
+
+  it("keeps the active span with the option withoutSpan, and starts no span for a record that goes nowhere", async () => {
+    let starts = 0;
+    const withoutSpan = <T>(emit: () => T): T => {
+      starts += 1;
+      return emit();
+    };
+    const log = diagnostics("@example/timer", { withoutSpan });
+    const ids = trace.getTracer("test").startActiveSpan("refresh", (span) => {
+      log.warn("in a span");
+      span.end();
+      return span.spanContext();
+    });
+    const [record] = await take();
+    expect(record?.spanContext).toMatchObject({ traceId: ids.traceId, spanId: ids.spanId });
+    diagnostics("@example/off", { withoutSpan, provider: { getLogger: () => ({ emit: () => undefined, enabled: () => false }) } }).info("nowhere");
+    expect(starts).toBe(0);
+    log.info("no span");
+    expect(starts).toBe(1);
+    await take();
   });
 
   it("sends the records of a logger made before the provider to the provider", async () => {

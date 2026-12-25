@@ -291,6 +291,7 @@ TAIL_POLL_MS: dist/tail.d.ts#TAIL_POLL_MS
 TRACEQL_EXAMPLES: dist/traceql.d.ts#TRACEQL_EXAMPLES
 TRACEQL_SPANS: dist/traceql.d.ts#TRACEQL_SPANS
 TRACE_LIMIT: dist/traces.d.ts#TRACE_LIMIT
+TRANSFORMATIONS_SCHEMA: dist/transformations-schema.d.ts#TRANSFORMATIONS_SCHEMA
 TRANSFORMS_MAX: dist/transformations.d.ts#TRANSFORMS_MAX
 TRANSFORM_FORMS: dist/panel-edit.d.ts#TRANSFORM_FORMS
 TRANSFORM_IDS: dist/transformations.d.ts#TRANSFORM_IDS
@@ -763,6 +764,40 @@ TraceConditions: dist/query-check.d.ts#TraceConditions
 TraceConditionsRead: dist/query-check.d.ts#TraceConditionsRead
 checkQuery: dist/query-check.d.ts#checkQuery
 traceFilter: dist/query-check.d.ts#traceFilter
+
+## ./procedure-query (dist/procedure-query.d.ts): names
+
+CallIds: dist/procedure-query.d.ts#CallIds
+ERROR_RECORD_MARK: dist/procedure-query.d.ts#ERROR_RECORD_MARK
+ErrorRecordFacts: dist/procedure-query.d.ts#ErrorRecordFacts
+LIST_FIELDS: dist/procedure-query.d.ts#LIST_FIELDS
+NoteCall: dist/procedure-query.d.ts#NoteCall
+PAGE_PROCEDURES: dist/procedure-query.d.ts#PAGE_PROCEDURES
+ProcedureCall: dist/procedure-query.d.ts#ProcedureCall
+ProcedureFacts: dist/procedure-query.d.ts#ProcedureFacts
+ProcedureOptions: dist/procedure-query.d.ts#ProcedureOptions
+ProcedureProblem: dist/procedure-query.d.ts#ProcedureProblem
+ProcedureQueryOptions: dist/procedure-query.d.ts#ProcedureQueryOptions
+ProcedureValue: dist/procedure-query.d.ts#ProcedureValue
+QueryRefusal: dist/procedure-query.d.ts#QueryRefusal
+TIMEOUT_CODE: dist/procedure-query.d.ts#TIMEOUT_CODE
+noteCall: dist/procedure-query.d.ts#noteCall
+procedureBody: dist/procedure-query.d.ts#procedureBody
+procedureCall: dist/procedure-query.d.ts#procedureCall
+procedureInput: dist/procedure-query.d.ts#procedureInput
+procedureName: dist/procedure-query.d.ts#procedureName
+procedureNoteWrite: dist/procedure-query.d.ts#procedureNoteWrite
+procedureQuery: dist/procedure-query.d.ts#procedureQuery
+readRefusal: dist/procedure-query.d.ts#readRefusal
+refusalText: dist/procedure-query.d.ts#refusalText
+splitErrorRecord: dist/procedure-query.d.ts#splitErrorRecord
+withErrorRecord: dist/procedure-query.d.ts#withErrorRecord
+
+## ./log-id (dist/log-id.d.ts): names
+
+findLogRecord: dist/log-id.d.ts#findLogRecord
+logIdTime: dist/log-id.d.ts#logIdTime
+logRecordId: dist/log-id.d.ts#logRecordId
 
 ## ./catalog (dist/catalog/index.d.ts): names
 
@@ -3201,6 +3236,15 @@ export declare const readLiveSizes: (answer: unknown) => LiveSizes;
 ### dist/live-panels.d.ts#startLivePanels
 export declare const startLivePanels: (options: LivePanelsOptions) => LivePanels;
 
+### dist/log-id.d.ts#findLogRecord
+export declare const findLogRecord: <T>(records: readonly T[], id: string) => T | undefined;
+
+### dist/log-id.d.ts#logIdTime
+export declare const logIdTime: (id: string) => number | undefined;
+
+### dist/log-id.d.ts#logRecordId
+export declare const logRecordId: (record: unknown) => string | undefined;
+
 ### dist/metrics.d.ts#METRIC_NAME_LIMIT
 export declare const METRIC_NAME_LIMIT = 1000;
 
@@ -3939,6 +3983,119 @@ export declare const optionNames: (id: PanelTypeId) => readonly string[];
 ### dist/panel-types.d.ts#panelType
 export declare const panelType: (id: PanelTypeId) => PanelType;
 
+### dist/procedure-query.d.ts#CallIds
+export interface CallIds {
+    readonly traceId: string;
+    readonly spanId: string;
+    readonly traceparent: string;
+}
+
+### dist/procedure-query.d.ts#ERROR_RECORD_MARK
+export declare const ERROR_RECORD_MARK = "\n[error-record] ";
+
+### dist/procedure-query.d.ts#ErrorRecordFacts
+export type ErrorRecordFacts = Readonly<Record<string, unknown>>;
+
+### dist/procedure-query.d.ts#LIST_FIELDS
+export declare const LIST_FIELDS: Readonly<Partial<Record<SinkRoute, string>>>;
+
+### dist/procedure-query.d.ts#NoteCall
+export interface NoteCall {
+    readonly name: "addNote" | "changeNote" | "deleteNote";
+    readonly input: Readonly<Record<string, unknown>>;
+}
+
+### dist/procedure-query.d.ts#PAGE_PROCEDURES
+export declare const PAGE_PROCEDURES: Readonly<Record<SlashRoute, string>>;
+
+### dist/procedure-query.d.ts#ProcedureCall
+export type ProcedureCall = (area: string, name: string, input: Readonly<Record<string, unknown>>) => Promise<unknown>;
+
+### dist/procedure-query.d.ts#ProcedureFacts
+export interface ProcedureFacts {
+    readonly code?: string;
+    readonly procedure?: string;
+    readonly trace?: CallIds;
+    readonly position?: number;
+    readonly record?: ErrorRecordFacts;
+}
+
+### dist/procedure-query.d.ts#ProcedureOptions
+export interface ProcedureOptions {
+    readonly base: string;
+    readonly headers?: Readonly<Record<string, string>> | (() => Readonly<Record<string, string>>) | undefined;
+    readonly fetch?: ((input: string | URL | Request, init?: RequestInit) => Promise<Response>) | undefined;
+    readonly timeoutMs?: number | undefined;
+    readonly host?: string | undefined;
+}
+
+### dist/procedure-query.d.ts#ProcedureProblem
+export declare class ProcedureProblem extends Error implements ProcedureFacts {
+    readonly name = "ProcedureProblem";
+    readonly problems: readonly string[];
+    readonly code?: string;
+    readonly procedure?: string;
+    readonly trace?: CallIds;
+    readonly position?: number;
+    readonly record?: ErrorRecordFacts;
+    constructor(problem: string, facts?: ProcedureFacts);
+}
+
+### dist/procedure-query.d.ts#ProcedureQueryOptions
+export interface ProcedureQueryOptions extends ProcedureOptions {
+    readonly area?: string | undefined;
+    readonly more?: ((name: string) => Readonly<Record<string, ProcedureValue>>) | undefined;
+    readonly onAnswer?: ((name: string, answer: unknown) => void) | undefined;
+}
+
+### dist/procedure-query.d.ts#ProcedureValue
+export type ProcedureValue = string | number | boolean | readonly string[];
+
+### dist/procedure-query.d.ts#QueryRefusal
+export interface QueryRefusal {
+    readonly problem: string;
+    readonly position: number | undefined;
+}
+
+### dist/procedure-query.d.ts#TIMEOUT_CODE
+export declare const TIMEOUT_CODE = "TIMEOUT";
+
+### dist/procedure-query.d.ts#noteCall
+export declare const noteCall: ({ method, path, body }: NoteRequest) => NoteCall;
+
+### dist/procedure-query.d.ts#procedureBody
+export declare const procedureBody: (route: string, answer: unknown) => unknown;
+
+### dist/procedure-query.d.ts#procedureCall
+export declare const procedureCall: (options: ProcedureOptions) => ProcedureCall;
+
+### dist/procedure-query.d.ts#procedureInput
+export declare const procedureInput: (route: string, params: SinkParams) => Record<string, ProcedureValue>;
+
+### dist/procedure-query.d.ts#procedureName
+export declare const procedureName: (route: string) => string | undefined;
+
+### dist/procedure-query.d.ts#procedureNoteWrite
+export declare const procedureNoteWrite: (options: ProcedureOptions & Pick<ProcedureQueryOptions, "area">) => NoteWrite;
+
+### dist/procedure-query.d.ts#procedureQuery
+export declare const procedureQuery: (options: ProcedureQueryOptions) => SinkQuery;
+
+### dist/procedure-query.d.ts#readRefusal
+export declare const readRefusal: (message: string) => QueryRefusal | undefined;
+
+### dist/procedure-query.d.ts#refusalText
+export declare const refusalText: (problems: readonly string[], position?: number) => string;
+
+### dist/procedure-query.d.ts#splitErrorRecord
+export declare const splitErrorRecord: (message: string) => {
+    readonly message: string;
+    readonly record?: ErrorRecordFacts;
+};
+
+### dist/procedure-query.d.ts#withErrorRecord
+export declare const withErrorRecord: (message: string, record: ErrorRecordFacts) => string;
+
 ### dist/query-check.d.ts#LANG_TITLES
 export declare const LANG_TITLES: Readonly<Record<QueryLang, string>>;
 
@@ -4669,6 +4826,9 @@ export declare const traceParams: (filter: TraceFilter) => SinkParams;
 
 ### dist/traces.d.ts#waterfall
 export declare const waterfall: (spans: readonly SpanRow[]) => Waterfall;
+
+### dist/transformations-schema.d.ts#TRANSFORMATIONS_SCHEMA
+export declare const TRANSFORMATIONS_SCHEMA: Schema;
 
 ### dist/transformations.d.ts#BINARY_OPS
 export declare const BINARY_OPS: readonly ["+", "-", "*", "/"];

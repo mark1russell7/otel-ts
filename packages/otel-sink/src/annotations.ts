@@ -15,6 +15,7 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { readTransaction } from "@mark1russell7/sqlite";
+import { idText } from "./ids.ts";
 import type { Value } from "./otlp.ts";
 import { MAX_LIMIT, windowProblems, type Window } from "./query.ts";
 import { inSpan } from "./table-span.ts";
@@ -235,7 +236,7 @@ export const annotations = (db: DatabaseSync, window: AnnotationWindow): Annotat
     const withNotes = window.notes !== false;
     const answer = readTransaction(db, () => {
       const eventRows = db
-        .prepare(`SELECT time_ns / 1000000 AS timeMs, service, body, trace_id AS traceId, span_id AS spanId, attributes, event_name AS eventName FROM ${ALL_LOGS} WHERE ${events.sql} ORDER BY time_ns DESC LIMIT ?`)
+        .prepare(`SELECT time_ns / 1000000 AS timeMs, service, body, ${idText("trace_id")} AS traceId, ${idText("span_id")} AS spanId, attributes, event_name AS eventName FROM ${ALL_LOGS} WHERE ${events.sql} ORDER BY time_ns DESC LIMIT ?`)
         .all(...events.params, read);
       const noteRows = withNotes ? db.prepare(`SELECT * FROM notes WHERE ${notes.sql} ORDER BY time_ms DESC LIMIT ?`).all(...notes.params, read) : [];
       const kindRows = db

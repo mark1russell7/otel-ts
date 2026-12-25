@@ -24,7 +24,6 @@ import { createPrinter } from "@mark1russell7/text/print";
 import { openStore } from "../src/store.ts";
 import {
   BASE_ARM,
-  blobIds,
   deletePlans,
   fixtureOf,
   fixtureSpans,
@@ -35,6 +34,7 @@ import {
   pruneCases,
   pruneRead,
   STOP_LIMIT_MS,
+  textIds,
   WAL_LIMIT_BYTES,
   type ChildRecord,
   type PruneArm,
@@ -66,11 +66,11 @@ function buildFixtures(folder: string): Map<string, string> {
     if (files.has(name)) continue;
     const arm: PruneArm = PRUNE_ARMS[id];
     const file = join(folder, `${name}.db`);
-    if (arm.ids === "blob") {
-      const blobs = openStore(file);
-      for (const spans of fixtureSpans()) blobs.insert({ spans: spans.map(blobIds) });
-      blobs.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-      blobs.close();
+    if (arm.ids === "text") {
+      const texts = openStore(file);
+      for (const spans of fixtureSpans()) texts.insert({ spans: spans.map(textIds) });
+      texts.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+      texts.close();
     } else copyFileSync(base, file);
     const db = openDatabase(file, { synchronous: "NORMAL" });
     for (const trigger of arm.triggers) db.exec(`DROP TRIGGER ${trigger}`);

@@ -11,6 +11,7 @@
  * The sink runs only its subset of each language. A query out of the subset gets 400 with the position of the problem.
  */
 import type { DatabaseSync } from "node:sqlite";
+import { idText, idValue } from "./ids.ts";
 import { labelNameOf, logql, LogqlError, logqlWindowProblems, MAX_POINTS, type SeriesView } from "./logql.ts";
 import { promql, promqlExemplars, PromqlError, promqlWindowProblems } from "./promql.ts";
 import { MAX_LIMIT, names, trace, TRACE_ID, type LogView } from "./query.ts";
@@ -520,8 +521,8 @@ export const traceBatches = (db: DatabaseSync, traceId: string): ProtoBatch[] =>
   const detail = trace(db, traceId);
   const times = new Map(
     db
-      .prepare("SELECT span_id AS spanId, CAST(start_ns AS TEXT) AS s, CAST(end_ns AS TEXT) AS e FROM spans WHERE trace_id = ?")
-      .all(traceId)
+      .prepare(`SELECT ${idText("span_id")} AS spanId, CAST(start_ns AS TEXT) AS s, CAST(end_ns AS TEXT) AS e FROM spans WHERE trace_id = ?`)
+      .all(idValue(traceId.toLowerCase()))
       .map((row) => [String(row["spanId"]), [BigInt(String(row["s"])), BigInt(String(row["e"]))] as const]),
   );
   const batches = new Map<string, { resource: { [key: string]: Value }; scope: ProtoBatch["scope"]; spans: ProtoSpan[] }>();

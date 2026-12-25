@@ -4,6 +4,7 @@
  * graph can have the samples of one trace or of one span only, when the samples have span ids. The paths of the frames hold no home folder: the converter of the export removes it.
  */
 import type { DatabaseSync } from "node:sqlite";
+import { idValue } from "./ids.ts";
 import { mergeRanges, overlapOf, type TimeSpan } from "./overlap.ts";
 import type { Frame } from "./profile-otlp.ts";
 import { readTransaction } from "@mark1russell7/sqlite";
@@ -89,9 +90,9 @@ export const flameWindowProblems = (window: FlameWindow): string[] => [
 ];
 
 /** The filter of the samples `s` by the trace and the span of a window, and its parameters */
-const sampleFilter = (window: FlameWindow): { readonly sql: string; readonly params: readonly string[] } => ({
+const sampleFilter = (window: FlameWindow): { readonly sql: string; readonly params: readonly (Uint8Array | string)[] } => ({
   sql: `${window.trace === undefined ? "" : " AND s.trace_id = ?"}${window.span === undefined ? "" : " AND s.span_id = ?"}`,
-  params: [window.trace, window.span].filter((id) => id !== undefined),
+  params: [window.trace, window.span].filter((id) => id !== undefined).map((id) => idValue(id)),
 });
 
 /** This function gives the profiles that start in the window, the newest first. */

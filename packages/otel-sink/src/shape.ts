@@ -201,7 +201,7 @@ const linkRows = (db: DatabaseSync, window: Window): Map<string, LinkRow> => {
          SELECT DISTINCT s.service AS service, l.trace_id AS trace_id, l.span_id AS span_id
          FROM span_links l JOIN spans s ON s.trace_id = l.trace_id AND s.span_id = l.span_id
          WHERE s.start_ns >= ?${serviceFilter(window, "s.start_ns")})
-       SELECT linked.service AS service, COUNT(DISTINCT linked.trace_id || ' ' || linked.span_id) AS linked, COUNT(*) AS links,
+       SELECT linked.service AS service, COUNT(DISTINCT hex(linked.trace_id) || ' ' || hex(linked.span_id)) AS linked, COUNT(*) AS links,
          SUM(NOT EXISTS (SELECT 1 FROM spans t WHERE t.trace_id = l.linked_trace_id AND t.span_id = l.linked_span_id)) AS dangling
        FROM linked JOIN span_links l ON l.trace_id = linked.trace_id AND l.span_id = linked.span_id GROUP BY linked.service`,
     )

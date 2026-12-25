@@ -12,7 +12,7 @@
  * This module depends on `@opentelemetry/api` and `@mark1russell7/text` only. Each text goes through the redaction of
  * the error record.
  */
-import { context, logs, SeverityNumber, type Logger, type LoggerProvider } from "@opentelemetry/api";
+import { context, isSpanContextValid, logs, SeverityNumber, trace, type Logger, type LoggerProvider } from "@opentelemetry/api";
 import { errorLogAttributes, errorRecord, redactText, type ErrorRecord, type ErrorRecordOptions } from "./error-record.js";
 
 /** The levels of a diagnostic */
@@ -38,6 +38,12 @@ export interface DiagnosticsOptions {
    * program that holds its own provider, and does not register it, gives it here.
    */
   readonly provider?: LoggerProvider;
+  /**
+   * The emit of a record with no active span: a timer, a watch of files or the start of a process. The function starts
+   * `emit` one time and gives its result. Give it a span, and each record has a trace id:
+   * `(emit) => runInLinkedSpan("my.log", [], emit)` of `@mark1russell7/otel-ts/spans`. Default: the record has no trace id.
+   */
+  readonly withoutSpan?: <T>(emit: () => T) => T;
 }
 
 /** The logger of the diagnostics of one library */
@@ -91,37 +97,43 @@ function loggerSource(name: string, { provider, version }: DiagnosticsOptions): 
  */
 export function diagnostics(name: string, options: DiagnosticsOptions = {}): Diagnostics {
   const current = loggerSource(name, options);
+  const inSpan = <T>(write: () => T): T => {
+    const active = trace.getSpanContext(context.active());
+    return options.withoutSpan === undefined || (active !== undefined && isSpanContextValid(active)) ? write() : options.withoutSpan(write);
+  };
   const enabled = (level: DiagnosticLevel): boolean =>
     current().enabled({ severityNumber: DIAGNOSTIC_SEVERITY[level].number, context: context.active() });
   const emit = (level: DiagnosticLevel, message: string, attributes: DiagnosticAttributes | undefined): void => {
-    const from = context.active();
-    const logger = current();
-    if (!logger.enabled({ severityNumber: DIAGNOSTIC_SEVERITY[level].number, context: from })) return;
-    logger.emit({
-      severityNumber: DIAGNOSTIC_SEVERITY[level].number,
-      severityText: DIAGNOSTIC_SEVERITY[level].text,
-      body: redactText(message),
-      ...(attributes === undefined ? {} : { attributes: redactAttributes(attributes) }),
-      context: from,
-    });
+    // The check comes before the span, so a record that goes nowhere makes no span.
+    if (!enabled(level)) return;
+    inSpan(() =>
+      current().emit({
+        severityNumber: DIAGNOSTIC_SEVERITY[level].number,
+        severityText: DIAGNOSTIC_SEVERITY[level].text,
+        body: redactText(message),
+        ...(attributes === undefined ? {} : { attributes: redactAttributes(attributes) }),
+        context: context.active(),
+      }),
+    );
   };
   return {
     name,
     debug: (message, attributes) => emit("debug", message, attributes),
     info: (message, attributes) => emit("info", message, attributes),
     warn: (message, attributes) => emit("warn", message, attributes),
-    error: (message, cause, attributes) => {
-      const from = context.active();
-      const record = errorRecord(cause === undefined ? new Error(message) : cause, { from, ...(attributes === undefined ? {} : { attributes }) });
-      current().emit({
-        severityNumber: SeverityNumber.ERROR,
-        severityText: DIAGNOSTIC_SEVERITY.error.text,
-        body: redactText(message),
-        attributes: errorLogAttributes(record),
-        context: from,
-      });
-      return record;
-    },
+    error: (message, cause, attributes) =>
+      inSpan(() => {
+        const from = context.active();
+        const record = errorRecord(cause === undefined ? new Error(message) : cause, { from, ...(attributes === undefined ? {} : { attributes }) });
+        current().emit({
+          severityNumber: SeverityNumber.ERROR,
+          severityText: DIAGNOSTIC_SEVERITY.error.text,
+          body: redactText(message),
+          attributes: errorLogAttributes(record),
+          context: from,
+        });
+        return record;
+      }),
     enabled,
   };
 }
