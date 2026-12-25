@@ -260,6 +260,8 @@ The common keys are always defined. `COMMON_CONTEXT_KEYS` holds them, and each p
 
 Each common key has `cardinality: "high"` and `propagate: "internal"`. Thus a span and a log record get it, a metric does not, and only an internal call sends it.
 
+A later version sends `request.id` and `record.id` as `otel_ts.request.id` and `otel_ts.record.id`. This version reads the two names in the baggage of a call, and it sends the names of the table. Thus a call between the two versions keeps its values.
+
 1. Run the code that knows the id in a context with it:
 
    ```ts

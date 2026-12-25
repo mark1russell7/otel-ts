@@ -226,14 +226,28 @@ export function contextKeyRule(key: string): ContextKeyRule | undefined {
 }
 
 /**
+ * The names that `request.id` and `record.id` get in a later version, and the names of this version. A service of the
+ * later version sends the new names, thus this version reads them too.
+ */
+const LATER_NAMES: ReadonlyMap<string, CommonContextKey> = new Map([
+  ["otel_ts.request.id", "request.id"],
+  ["otel_ts.record.id", "record.id"],
+]);
+
+/**
  * The baggage with only the defined internal keys, each value in the `maxLength` of its key, or undefined when no entry
- * stays. An entry from outside with another key does not travel on.
+ * stays. An entry from outside with another key does not travel on. An entry with a later name of a common key gets the
+ * name of this version. When the baggage has both names, the value of the name of this version stays.
  */
 export function allowedBaggage(baggage: Baggage): Baggage | undefined {
   let kept = baggage;
-  for (const [key, entry] of baggage.getAllEntries()) {
+  for (const [sent, entry] of baggage.getAllEntries()) {
+    const key = LATER_NAMES.get(sent) ?? sent;
     const rule = contextKeyRule(key);
-    if (rule?.propagate !== "internal" || entry.value.length > rule.maxLength) kept = kept.removeEntry(key);
+    const allowed = rule?.propagate === "internal" && entry.value.length <= rule.maxLength;
+    if (allowed && key === sent) continue;
+    kept = kept.removeEntry(sent);
+    if (allowed && baggage.getEntry(key) === undefined) kept = kept.setEntry(key, entry);
   }
   return kept.getAllEntries().length > 0 ? kept : undefined;
 }
