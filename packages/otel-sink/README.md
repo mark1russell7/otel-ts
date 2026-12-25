@@ -184,6 +184,7 @@ Each query and each write of the API is one SERVER span with the name of its rou
 - **The attributes.** The span has `http.request.method`, `http.route`, `url.path`, `url.scheme` and `http.response.status_code`. The query text of the URL is not on the span. A failure (a status of 500 or more) also has `error.type` and the status ERROR.
 - **The duration.** The histogram `http.server.request.duration` has the duration of each request in seconds, by route, method and status. It goes to the meter provider of the program.
 - **The gate.** The test `context-gate.test.ts` sends each context key through HTTP to the sink. It fails when a span or a log record loses the key, and when a metric point has it.
+- **The gate of the routes.** The test `route-telemetry.test.ts` has one case for each route of the entry `/routes`. It fails when a route has no case, no SERVER span in the trace of its caller, no duration, or a read of the store with no CLIENT span.
 
 ## Events
 
