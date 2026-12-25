@@ -431,7 +431,7 @@ describe("watchPageHealth", () => {
     await two.ready;
     expect(sent.map((record) => [record.event, record.loadId, record.traceId, record.spanId])).toEqual([["otel_ts.page.crash", "load-1", TRACE, SPAN]]);
     // The log record has the ids in the fields of OTLP, so a store opens the trace from the crash
-    const [log] = toOtlpLogs(sent).resourceLogs[0]!.scopeLogs[0]!.logRecords;
+    const log = toOtlpLogs(sent).resourceLogs?.[0]?.scopeLogs?.[0]?.logRecords?.[0];
     expect([log?.traceId, log?.spanId]).toEqual([TRACE, SPAN]);
     one.stop();
     two.stop();
