@@ -235,6 +235,12 @@ describe("the module graph of each entry", () => {
     expect(runtimePackages("src/call-trace.ts")).toEqual(["@opentelemetry/api"]);
   });
 
+  it("@mark1russell7/otel-ts/page imports no package", () => {
+    // A server makes the scripts of a page with it, and a page uses it before its import map
+    expect(runtimePackages("src/page.ts")).toEqual([]);
+    expect(runtimeFiles("src/page.ts")).toEqual(["constants.ts", "page.ts"]);
+  });
+
   it("@mark1russell7/otel-ts/otlp has types only", () => {
     // A page and the sink share the types of the OTLP JSON body, so the entry must load no code
     expect(runtimePackages("src/otlp-json.ts")).toEqual([]);
@@ -297,6 +303,7 @@ describe("the module graph of each entry", () => {
       "./call-trace": { types: "./dist/call-trace.d.ts", import: "./dist/call-trace.js", default: "./dist/call-trace.js" },
       "./otlp": { types: "./dist/otlp-json.d.ts", import: "./dist/otlp-json.js", default: "./dist/otlp-json.js" },
       "./page-health": { types: "./dist/page-health.d.ts", import: "./dist/page-health.js", default: "./dist/page-health.js" },
+      "./page": { types: "./dist/page.d.ts", import: "./dist/page.js", default: "./dist/page.js" },
       "./log": { types: "./dist/log.d.ts", import: "./dist/log.js", default: "./dist/log.js" },
       "./weaver": { types: "./dist/weaver.d.ts", import: "./dist/weaver.js", default: "./dist/weaver.js" },
       "./semconv": { types: "./dist/semconv.d.ts", import: "./dist/semconv.js", default: "./dist/semconv.js" },
