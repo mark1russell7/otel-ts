@@ -257,6 +257,35 @@ describe("the reader of the transformations", () => {
     ]);
   });
 
+  it("reads the short ids of a panel with the shape of this module", () => {
+    const read = readTransformations([
+      { id: "reduce", options: { calcs: ["last", "first", "max"] } },
+      { id: "join", options: { mode: "inner", field: "Time" } },
+      { id: "groupBy", options: { by: ["route"], aggregate: [{ field: "Value", calc: "last" }] } },
+      { id: "calculateField", options: { mode: "row", calc: "first", alias: "Total" } },
+      { id: "filterByValue", options: { type: "include", match: "any", conditions: ["gt", "gte", "lt", "lte", "eq", "ne", "null", "notNull"].map((op) => ({ field: "Value", op, value: 1 })) } },
+    ]);
+    expect(read.problems).toEqual([]);
+    expect(read.transformations.slice(0, 4)).toEqual([
+      { id: "reduce", options: { calcs: ["lastNotNull", "firstNotNull", "max"] } },
+      { id: "joinByField", options: { mode: "inner", field: "Time" } },
+      { id: "groupBy", options: { by: ["route"], aggregate: [{ field: "Value", calc: "lastNotNull" }] } },
+      { id: "calculateField", options: { mode: "row", calc: "firstNotNull", alias: "Total" } },
+    ]);
+    const filter = read.transformations[4];
+    expect(filter?.id === "filterByValue" && filter.options.conditions.map((c) => c.op)).toEqual(["greater", "greaterOrEqual", "lower", "lowerOrEqual", "equal", "notEqual", "isNull", "isNotNull"]);
+  });
+
+  it("does not read the reducer last of a Grafana panel as the last value that is not empty", () => {
+    const read = readTransformations([{ id: "reduce", options: { reducers: ["last", "max"] } }]);
+    expect(read.transformations).toEqual([{ id: "reduce", options: { calcs: ["max"] } }]);
+    expect(read.problems).toHaveLength(1);
+  });
+
+  it("does not take a name of the prototype for an old id", () => {
+    expect(readTransformations([{ id: "toString", options: {} }]).problems).toEqual(['transformation 1 has the id "toString", which is not in the list']);
+  });
+
   it("a Grafana panel gives the same frames as the shapes of this module", () => {
     const grafana = readTransformations([
       { id: "organize", options: { excludeByName: { Time: true }, renameByName: { Value: "Calls" } } },

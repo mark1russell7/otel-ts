@@ -5,7 +5,7 @@
  * Each job of CI runs the arms of `freshRun` of rigor-bench (`bench/prune.ts`) in the order `arms`. Each arm of each
  * round is a fresh child (`bench/prune-child.ts`) on a fresh copy of a fixture file. The base arm `bare` has no delete
  * trigger and no index of the spans but the index on the time. Each other arm takes away one part of the delete of a
- * span row, changes the form of the ids (`blob-ids`), or keeps all of them. Thus the difference of the times of two
+ * span row, changes the form of the ids (`text-ids`), or keeps all of them. Thus the difference of the times of two
  * arms in one round is the cost of one part.
  *
  * - The cost of a part is the median over the rounds of a job of (time of `store` - time of the arm) / rows. The
@@ -96,8 +96,8 @@ export const BUDGET_BATCHES = 20;
 export interface PruneArm {
   readonly triggers: readonly string[];
   readonly indexes: readonly string[];
-  /** The form of the trace ids and the span ids in its fixture: `text` (hex digits, as the store writes them) by default */
-  readonly ids?: "text" | "blob";
+  /** The form of the trace ids and the span ids in its fixture: `bytes` (as the store writes them) by default, or `text` */
+  readonly ids?: "bytes" | "text";
   /** The page cache of the connection in KiB, or the default of SQLite (2 MiB) */
   readonly cacheKib?: number;
   /** The place of the checkpoints of the write-ahead log (the option `checkpoints` of `openStore`): `commit` by default */
@@ -119,6 +119,8 @@ export interface PruneArm {
   readonly part?: string;
   /** The arm that has the part: the arm `store` by default */
   readonly against?: string;
+  /** The value is true when the arm adds the part, and the arm `against` does not have it. The cost is then the gain of the store. */
+  readonly adds?: boolean;
 }
 
 /** The triggers of a delete of a span: the size of the signal, the links, and the references of the resource and the scope */
@@ -135,10 +137,10 @@ export const PRUNE_ARMS = {
   // The part is mostly the delete of the links of 10 % of the spans, not the search for links of the other spans. Run
   // 51029900922 also had a column that marks the spans with links, so the trigger ran only for them. Its gain was 0.20 us
   // for a row, and 0.00 and 0.01 us in 2 of the 5 jobs. The A/A noise was 0.06 us, so the store has no such column.
-  // The ids as 16 and 8 bytes, not as 32 and 16 hex digits: the rows and the index spans_trace are smaller. The store
-  // does not write this form. The arm gives the gain of a change of the form. In run 51029900922, the gain was 3.11 us
-  // of the 13.73 us of a row, and 2.26 to 7.24 us in the 5 jobs.
-  "blob-ids": { triggers: [], indexes: [], ids: "blob", mode: "full", part: "the ids as text, not as bytes" },
+  // The ids as texts of 32 and 16 characters, not as 16 and 8 bytes: the rows and the index spans_trace are larger. The
+  // store wrote this form before the schema step to the bytes. In run 51029900922, the ids as text cost 3.11 us of the
+  // 13.73 us of a row, and 2.26 to 7.24 us in the 5 jobs.
+  "text-ids": { triggers: [], indexes: [], ids: "text", mode: "full", part: "the ids as text, not as bytes", adds: true },
   "no-refs": { triggers: ["spans_resource_delete", "spans_scope_delete"], indexes: [], mode: "full", part: "the triggers of the references" },
   // The trigger of the links finds the other copies of a span by the index spans_trace. Without the index, each span
   // with links scans the table. Thus this arm also drops the trigger of the links, and its pair is the arm `no-links`.
@@ -171,23 +173,24 @@ export const isPruneArm = (id: string): id is PruneArmId => Object.hasOwn(PRUNE_
 /** This function gives the name of the fixture file of an arm. The arms that drop nothing share the fixture `store`. */
 export const fixtureOf = (id: PruneArmId): string => {
   const arm: PruneArm = PRUNE_ARMS[id];
-  return arm.triggers.length + arm.indexes.length === 0 && arm.ids !== "blob" ? "store" : id;
+  return arm.triggers.length + arm.indexes.length === 0 && arm.ids !== "text" ? "store" : id;
 };
 
-/** This function gives the bytes of an id in hex. Their type is a text, because the type of a row has text ids. */
-const bytesOf = (hex: string): string => Buffer.from(hex, "hex") as unknown as string;
+/** The letters of a text id: one for each hex digit, and no letter is a hex digit */
+const LETTERS = "ghijklmnopqrstuv";
+const lettersOf = (hex: string): string => hex.replaceAll(/[0-9a-f]/g, (digit) => LETTERS.charAt(Number.parseInt(digit, 16)));
 
 /**
- * This function gives a span with its ids as bytes, for the fixture of the arm `blob-ids`. SQLite keeps a blob as it is
- * in a column of text, so the insert of the store writes the row with no other change. The type of a row has text ids:
- * only the bench writes this form.
+ * This function gives a span with its ids as texts of the same length with no hex digit, for the fixture of the arm
+ * `text-ids`. The store keeps an id that is not hex as text. Thus the insert writes the rows and the indexes as the
+ * store did before the ids were bytes.
  */
-export const blobIds = (span: SpanRow): SpanRow => ({
+export const textIds = (span: SpanRow): SpanRow => ({
   ...span,
-  traceId: bytesOf(span.traceId),
-  spanId: bytesOf(span.spanId),
-  parentId: span.parentId === null ? null : bytesOf(span.parentId),
-  links: span.links?.map((link) => ({ ...link, traceId: bytesOf(link.traceId), spanId: bytesOf(link.spanId) })),
+  traceId: lettersOf(span.traceId),
+  spanId: lettersOf(span.spanId),
+  parentId: span.parentId === null ? null : lettersOf(span.parentId),
+  links: span.links?.map((link) => ({ ...link, traceId: lettersOf(link.traceId), spanId: lettersOf(link.spanId) })),
 });
 
 /** The record of one child in `records.jsonl` */
@@ -411,7 +414,8 @@ export function pruneRead(children: readonly ChildRecord[], margins: PruneMargin
   add(partCost("the table, the index on the time and the transactions (bare)", jobs, BASE_ARM, BASE_ARM, (bare) => usPerRow(deleteMs(bare), bare.rows)));
   for (const [id, arm] of Object.entries(PRUNE_ARMS) as [PruneArmId, PruneArm][]) {
     if (arm.part === undefined) continue;
-    add(partCost(arm.part, jobs, arm.against ?? "store", id, (has, without) => usPerRow(deleteMs(has) - deleteMs(without), has.rows)));
+    const pair: readonly [string, string] = arm.adds === true ? [id, arm.against ?? "store"] : [arm.against ?? "store", id];
+    add(partCost(arm.part, jobs, ...pair, (has, without) => usPerRow(deleteMs(has) - deleteMs(without), has.rows)));
   }
   add(partCost("the free of the pages (store)", jobs, "store", "store", (store) => usPerRow(store.vacuumMs, store.rows)));
   add(partCost("the time budget: budget - store", jobs, "store", "budget", (store, budget) => usPerRow(budget.ms - store.ms, store.rows)));

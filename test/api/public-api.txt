@@ -308,6 +308,30 @@ toOtlpLogs: dist/page-health.d.ts#toOtlpLogs
 toOtlpSpans: dist/page-health.d.ts#toOtlpSpans
 watchPageHealth: dist/page-health.d.ts#watchPageHealth
 
+## ./page (dist/page.d.ts): names
+
+PageContext: dist/page.d.ts#PageContext
+PageContextEnv: dist/page.d.ts#PageContextEnv
+PageContextSettings: dist/page.d.ts#PageContextSettings
+PageInspector: dist/page.d.ts#PageInspector
+PageKeyPress: dist/page.d.ts#PageKeyPress
+PageKeyReading: dist/page.d.ts#PageKeyReading
+PagePortSpan: dist/page.d.ts#PagePortSpan
+PageSpanOf: dist/page.d.ts#PageSpanOf
+PageSpanValue: dist/page.d.ts#PageSpanValue
+PageTracer: dist/page.d.ts#PageTracer
+StartEnv: dist/page.d.ts#StartEnv
+StartReport: dist/page.d.ts#StartReport
+StartSource: dist/page.d.ts#StartSource
+StartWatch: dist/page.d.ts#StartWatch
+StartWatchSettings: dist/page.d.ts#StartWatchSettings
+StoredPageKey: dist/page.d.ts#StoredPageKey
+createPageContext: dist/page.d.ts#createPageContext
+createStartWatch: dist/page.d.ts#createStartWatch
+pageContextScript: dist/page.d.ts#pageContextScript
+pageTracer: dist/page.d.ts#pageTracer
+startWatchScript: dist/page.d.ts#startWatchScript
+
 ## ./page-usage (dist/page-usage.d.ts): names
 
 MAX_RECORDS_PER_VIEW: dist/page-usage.d.ts#MAX_RECORDS_PER_VIEW
@@ -1221,6 +1245,7 @@ export interface Diagnostics {
 export interface DiagnosticsOptions {
     readonly version?: string;
     readonly provider?: LoggerProvider;
+    readonly withoutSpan?: <T>(emit: () => T) => T;
 }
 
 ### dist/log.d.ts#diagnostics
@@ -2009,6 +2034,160 @@ export declare function toOtlpUsageLogs(records: readonly PageUsageRecord[], res
 
 ### dist/page-usage.d.ts#watchPageUsage
 export declare function watchPageUsage(options: WatchPageUsageOptions): PageUsageWatch | undefined;
+
+### dist/page.d.ts#PageContext
+export interface PageContext {
+    keys(): Readonly<Record<string, PageKeyReading>>;
+    attributes(): Record<string, string>;
+    log(records: readonly unknown[]): void;
+    logs(): readonly unknown[];
+    inspect(): Promise<void>;
+}
+
+### dist/page.d.ts#PageContextEnv
+export interface PageContextEnv {
+    readonly location?: {
+        readonly pathname?: string;
+    } | undefined;
+    readonly localStorage?: {
+        getItem(key: string): string | null;
+    } | undefined;
+    readonly sessionStorage?: {
+        getItem(key: string): string | null;
+        setItem(key: string, value: string): void;
+    } | undefined;
+    readonly crypto?: {
+        randomUUID?(): string;
+        getRandomValues?(array: Uint8Array): Uint8Array;
+    } | undefined;
+    readonly document?: {
+        addEventListener?(type: string, listener: (event: PageKeyPress) => void, capture?: boolean): void;
+    } | undefined;
+}
+
+### dist/page.d.ts#PageContextSettings
+export interface PageContextSettings {
+    readonly fixed?: Readonly<Record<string, PageKeyReading>> | undefined;
+    readonly stored?: Readonly<Record<string, StoredPageKey>> | undefined;
+    readonly sessionKey?: string | undefined;
+    readonly sessionIdleMs?: number | undefined;
+    readonly logsMax?: number | undefined;
+    readonly inspectKey?: string | undefined;
+}
+
+### dist/page.d.ts#PageInspector
+export interface PageInspector {
+    toggleInspector(): void;
+}
+
+### dist/page.d.ts#PageKeyPress
+export interface PageKeyPress {
+    readonly code?: string;
+    readonly altKey?: boolean;
+    readonly shiftKey?: boolean;
+    readonly ctrlKey?: boolean;
+    readonly metaKey?: boolean;
+    readonly repeat?: boolean;
+    preventDefault?(): void;
+}
+
+### dist/page.d.ts#PageKeyReading
+export interface PageKeyReading {
+    readonly value: string | null;
+    readonly source: string;
+}
+
+### dist/page.d.ts#PagePortSpan
+export interface PagePortSpan {
+    setAttribute(key: string, value: PageSpanValue): void;
+    setStatus(status: {
+        readonly code: number;
+        readonly message?: string;
+    }): void;
+    end(): void;
+}
+
+### dist/page.d.ts#PageSpanOf
+export type PageSpanOf = (name: string, attributes?: Readonly<Record<string, PageSpanValue>>) => {
+    end(result?: {
+        readonly error?: string;
+        readonly attributes?: Readonly<Record<string, PageSpanValue>>;
+    }): void;
+};
+
+### dist/page.d.ts#PageSpanValue
+export type PageSpanValue = string | number | boolean;
+
+### dist/page.d.ts#PageTracer
+export interface PageTracer {
+    startSpan(name: string, options?: {
+        readonly attributes?: Readonly<Record<string, PageSpanValue>>;
+    }): PagePortSpan;
+}
+
+### dist/page.d.ts#StartEnv
+export interface StartEnv {
+    readonly performance?: unknown;
+    readonly PerformanceObserver?: unknown;
+    readonly screen?: unknown;
+    readonly document?: {
+        readonly visibilityState?: string;
+        addEventListener?(type: string, handler: (event: unknown) => void, capture?: boolean): void;
+    } | undefined;
+    setTimeout(handler: () => void, ms: number): unknown;
+}
+
+### dist/page.d.ts#StartReport
+export interface StartReport {
+    readonly name: string;
+    readonly start: number;
+    readonly end: number;
+    readonly attributes: Readonly<Record<string, string | number>>;
+}
+
+### dist/page.d.ts#StartSource
+export type StartSource = string;
+
+### dist/page.d.ts#StartWatch
+export interface StartWatch {
+    useful(source: string): void;
+}
+
+### dist/page.d.ts#StartWatchSettings
+export interface StartWatchSettings {
+    readonly prefix: string;
+    readonly sources: readonly string[];
+    readonly settleMs?: number | undefined;
+    readonly limitMs?: number | undefined;
+}
+
+### dist/page.d.ts#StoredPageKey
+export interface StoredPageKey {
+    readonly storageKey: string;
+    readonly source: string;
+    readonly otherwise?: PageKeyReading | undefined;
+}
+
+### dist/page.d.ts#createPageContext
+export declare function createPageContext(settings: PageContextSettings & Required<Pick<PageContextSettings, "sessionKey" | "sessionIdleMs">>, env: PageContextEnv, load?: () => Promise<PageInspector>): PageContext;
+
+### dist/page.d.ts#createStartWatch
+export declare function createStartWatch(settings: StartWatchSettings, env: StartEnv, report: (one: StartReport) => void): StartWatch;
+
+### dist/page.d.ts#pageContextScript
+export declare function pageContextScript(options: PageContextSettings & {
+    readonly name: string;
+    readonly inspector?: string | undefined;
+}): string;
+
+### dist/page.d.ts#pageTracer
+export declare function pageTracer(span: PageSpanOf): PageTracer;
+
+### dist/page.d.ts#startWatchScript
+export declare function startWatchScript(options: StartWatchSettings & {
+    readonly name: string;
+    readonly report: string;
+}): string;
 
 ### dist/profile-dictionary.d.ts#V8CallFrame
 export interface V8CallFrame {

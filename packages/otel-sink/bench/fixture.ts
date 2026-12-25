@@ -4,7 +4,9 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { canonicalJson, random, sha256Hex } from "@mark1russell7/rigor-generators";
+import { ID_COLUMNS } from "../src/ids.ts";
 import type { LogRow, PointRow, ResourceRow, SpanRow } from "../src/otlp.ts";
+import { MIGRATIONS } from "../src/store.ts";
 
 /** The services of the rows. Each service has one resource. */
 export const SERVICES = ["api", "web", "worker", "billing", "search", "auth"] as const;
@@ -38,6 +40,22 @@ const resourcesOf = (): { readonly service: string; readonly resource: ResourceR
     const attributes = canonicalJson({ "host.name": `${service}-1`, "service.name": service, "service.version": "1.4.2" });
     return { service, resource: { hash: sha256Hex(attributes), attributes } };
   });
+
+/** The index of the schema step that writes the ids as bytes */
+export const ID_BYTES_STEP: number = MIGRATIONS.findIndex((step) => typeof step === "string" && step.includes("unhex("));
+
+/**
+ * This function takes a store back to the schema before the step of the ids as bytes: each id is a text of hex digits
+ * again. Thus the next open of the store does the step. The step is the last one of the schema, or a later step must
+ * also go back here.
+ */
+export function withTextIds(db: DatabaseSync): void {
+  if (ID_BYTES_STEP !== MIGRATIONS.length - 1) throw new RangeError(`the schema has ${MIGRATIONS.length} steps, and the step of the ids has the index ${ID_BYTES_STEP}`);
+  for (const [table, columns] of Object.entries(ID_COLUMNS)) {
+    db.exec(`UPDATE ${table} SET ${columns.map((column) => `${column} = CASE typeof(${column}) WHEN 'blob' THEN lower(hex(${column})) ELSE ${column} END`).join(", ")}`);
+  }
+  db.exec(`PRAGMA user_version = ${ID_BYTES_STEP}`);
+}
 
 /** The rows of a fixture: the seed, the count, and the time of each index */
 export interface RowFixture {

@@ -34,6 +34,7 @@ export * from "./dashboard.ts";
 export * from "./panel-types.ts";
 export * from "./panel-data.ts";
 export * from "./transformations.ts";
+export * from "./transformations-schema.ts";
 export * from "./field-options.ts";
 export * from "./panel-query.ts";
 export * from "./panel-edit.ts";

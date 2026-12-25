@@ -121,6 +121,11 @@
       "import": "./dist/page-health.js",
       "default": "./dist/page-health.js"
     },
+    "./page": {
+      "types": "./dist/page.d.ts",
+      "import": "./dist/page.js",
+      "default": "./dist/page.js"
+    },
     "./page-usage": {
       "types": "./dist/page-usage.d.ts",
       "import": "./dist/page-usage.js",
