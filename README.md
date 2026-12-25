@@ -41,8 +41,8 @@ The package depends only on `@opentelemetry/api` and `@mark1russell7/text`. Each
 | `./trace-words` | none |
 | `./otlp` | none |
 | `./page-health` | `page-lifecycle-tracker` |
-| `./page-usage` | none |
 | `./page` | none |
+| `./page-usage` | none |
 | `./log` | none |
 | `./weaver` | none |
 | `./semconv` | none |
