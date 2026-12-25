@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.7
+
+### Patch Changes
+
+- da909d4: A test holds the telemetry of each route. It has one case for each route of the entry `/routes`: one SERVER span in the trace of the caller, the duration of the request, and a CLIENT span for each read of the store. A new route with no case fails the test.
+- da909d4: The shape of the traces counts the failed spans with no `error.type` (`untypedErrors`). A floor and a limit of a coverage gate can name `untyped_errors.count` and `untyped_errors.share`. The failed spans of the sink take their `error.type` from the entry `/error-kind` of `@mark1russell7/otel-ts`: the kind of the error (for example `unavailable` for `ECONNREFUSED`), else the name of its class.
+- Updated dependencies [da909d4]
+- Updated dependencies [da909d4]
+- Updated dependencies [da909d4]
+  - @mark1russell7/otel-ts@0.21.4
+
 ## 0.7.6
 
 ### Patch Changes
