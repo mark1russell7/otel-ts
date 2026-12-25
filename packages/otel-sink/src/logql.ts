@@ -7,6 +7,7 @@
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { parser } from "@grafana/lezer-logql";
 import type { RE2JS } from "re2js";
+import { idText } from "./ids.ts";
 import { logCursorProblems, logPageOf, type PageWindow } from "./pages.ts";
 import type { LogView, Window } from "./query.ts";
 import { windowProblems } from "./query.ts";
@@ -167,7 +168,7 @@ const streamValues = (name: string, position: number): SqlPart[] => {
   if (SERVICE_LABELS.has(name)) return [part("service")];
   const attributes = labelPaths(name, position).map((path) => jsonText("attributes", path));
   const column = ID_LABELS.get(name);
-  return column === undefined ? attributes : [part(column), ...attributes];
+  return column === undefined ? attributes : [part(idText(column)), ...attributes];
 };
 
 /** The value of a stream label. It is null when the record does not have the label. */

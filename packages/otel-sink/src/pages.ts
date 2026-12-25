@@ -5,6 +5,7 @@
  */
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { readTransaction } from "@mark1russell7/sqlite";
+import { idText, idValue } from "./ids.ts";
 import { LOG_COLUMNS, logsOf, tracesOf } from "./tables.ts";
 import { logFilter, logWindowProblems, traceFilter, traceWindowProblems, type LogView, type LogWindow, type TraceView, type TraceWindow } from "./query.ts";
 
@@ -129,15 +130,15 @@ export const tracePage = (db: DatabaseSync, window: TracePageWindow): TracePage 
     const total = Number(db.prepare(`SELECT count(DISTINCT trace_id) AS n FROM spans WHERE ${filter.sql}`).get(...filter.params)?.["n"] ?? 0);
     const earlier = db.prepare(`SELECT 1 FROM spans WHERE trace_id = ? AND ${filter.sql} AND (start_ns, rowid) >= (?, ?) LIMIT 1`);
     const walk = db.prepare(
-      `SELECT trace_id, CAST(start_ns AS TEXT) AS keyStart, rowid AS keyRow FROM spans WHERE ${filter.sql}${after.sql} ORDER BY start_ns DESC, rowid DESC`,
+      `SELECT ${idText("trace_id")} AS traceId, CAST(start_ns AS TEXT) AS keyStart, rowid AS keyRow FROM spans WHERE ${filter.sql}${after.sql} ORDER BY start_ns DESC, rowid DESC`,
     );
     const seen = new Set<string>();
     const found: { readonly id: string; readonly cursor: string }[] = [];
     for (const row of walk.iterate(...filter.params, ...after.params)) {
-      const id = String(row["trace_id"]);
+      const id = String(row["traceId"]);
       if (seen.has(id)) continue;
       seen.add(id);
-      if (key !== undefined && earlier.get(id, ...filter.params, key.startNs, key.row) !== undefined) continue;
+      if (key !== undefined && earlier.get(idValue(id), ...filter.params, key.startNs, key.row) !== undefined) continue;
       found.push({ id, cursor: `${String(row["keyStart"])}-${String(row["keyRow"])}` });
       if (found.length > window.limit) break;
     }

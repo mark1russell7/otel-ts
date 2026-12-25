@@ -5,6 +5,7 @@
  */
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { readTransaction } from "@mark1russell7/sqlite";
+import { idText, idValue } from "./ids.ts";
 import type { SqlPart } from "./logql.ts";
 import type { Value } from "./otlp.ts";
 import { ALL_LOGS, containsOf, contextsOf, enduserFilter, globOf, jsonPathOf, LOG_COLUMNS, logsOf, patternProblems, serviceFilter, serviceParam, sinceNs, SPAN_COLUMNS, spansOf, tracesOf, type Contexts } from "./tables.ts";
@@ -208,13 +209,13 @@ export interface TraceDetail {
  * its spans, from the index of the linked ids. Thus a page can open the traces that link to this one.
  */
 export const trace = (db: DatabaseSync, traceId: string): TraceDetail => {
-  const id = traceId.toLowerCase();
+  const id = idValue(traceId.toLowerCase());
   return readTransaction(db, () => ({
     spans: spansOf(db, db.prepare(`SELECT ${SPAN_COLUMNS} FROM spans WHERE trace_id = ? ORDER BY start_ns LIMIT ${MAX_LIMIT}`).all(id)),
     logs: logsOf(db, db.prepare(`SELECT ${LOG_COLUMNS} FROM ${ALL_LOGS} WHERE trace_id = ? ORDER BY time_ns LIMIT ${MAX_LIMIT}`).all(id)),
     linkedBy: db
       .prepare(
-        `SELECT trace_id AS traceId, span_id AS spanId, linked_span_id AS linkedSpanId, attributes FROM span_links
+        `SELECT ${idText("trace_id")} AS traceId, ${idText("span_id")} AS spanId, ${idText("linked_span_id")} AS linkedSpanId, attributes FROM span_links
          WHERE linked_trace_id = ? ORDER BY rowid LIMIT ${MAX_LIMIT}`,
       )
       .all(id)
@@ -496,7 +497,7 @@ export const traceWindowProblems = (window: TraceWindow): string[] => {
  */
 export const traceWalk = (window: TraceWindow): SqlPart => {
   const filter = traceFilter(window);
-  return { sql: `SELECT trace_id FROM spans WHERE ${filter.sql} ORDER BY start_ns DESC`, params: filter.params };
+  return { sql: `SELECT ${idText("trace_id")} AS trace_id FROM spans WHERE ${filter.sql} ORDER BY start_ns DESC`, params: filter.params };
 };
 
 /**

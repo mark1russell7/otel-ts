@@ -37,6 +37,7 @@ import { suppressTracing } from "@opentelemetry/core";
 import { resolve } from "node:path";
 import { setImmediate as turn } from "node:timers/promises";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
+import { ID_COLUMNS, idBytes, idOfText, idValue } from "./ids.ts";
 import { startLogStarter, type LogStarter } from "./log-start.ts";
 import { lookUntil } from "./look-until.ts";
 import type { LogRow, PointRow, ResourceRow, RowContext, ScopeRow, SpanLinkRow, SpanRow } from "./otlp.ts";
@@ -209,6 +210,18 @@ export const MIGRATIONS: readonly Migration[] = [
      UPDATE sizes SET rows = rows + 1, bytes = bytes + NEW.bytes WHERE signal = coalesce('metric:' || NEW.rule, 'points'); END;`,
   // The time from which a counter or a histogram counts. The rows from before this step have none (null).
   "ALTER TABLE points ADD COLUMN start_ns INTEGER;",
+  // The trace ids and the span ids as 16 and 8 bytes (`./ids.ts`). The step writes each old row again, in one
+  // transaction. The indexes of the ids go first and come back at the end, so an old row does not change them two times.
+  // An old row keeps its count of bytes: 32 to 48 too many for each id pair, until the retention deletes the row.
+  `DROP INDEX spans_trace; DROP INDEX logs_trace; DROP INDEX events_trace; DROP INDEX span_links_span; DROP INDEX span_links_linked;
+   ${Object.entries(ID_COLUMNS)
+     .map(([table, columns]) => `UPDATE ${table} SET ${columns.map((column) => `${column} = ${idOfText(column)}`).join(", ")} WHERE ${columns.map((column) => `${column} IS NOT NULL`).join(" OR ")};`)
+     .join("\n   ")}
+   CREATE INDEX spans_trace ON spans (trace_id, span_id);
+   CREATE INDEX logs_trace ON logs (trace_id);
+   CREATE INDEX events_trace ON events (trace_id);
+   CREATE UNIQUE INDEX span_links_span ON span_links (trace_id, span_id, linked_trace_id, linked_span_id);
+   CREATE INDEX span_links_linked ON span_links (linked_trace_id, linked_span_id);`,
 ];
 
 /** The key of the size of the events of a rule in the table `sizes`: `event:` and the pattern of the rule */
@@ -538,13 +551,13 @@ const textBytes = (text: string | null): number => (text === null ? 0 : Buffer.b
 
 const contextBytes = (row: RowContext): number => (row.resource == null ? 0 : 8) + (row.scope == null ? 0 : 8);
 const linkBytes = (link: SpanLinkRow, from: SpanRow): number =>
-  ROW_OVERHEAD + textBytes(from.traceId) + textBytes(from.spanId) + textBytes(link.traceId) + textBytes(link.spanId) + textBytes(link.attributes);
+  ROW_OVERHEAD + idBytes(from.traceId) + idBytes(from.spanId) + idBytes(link.traceId) + idBytes(link.spanId) + textBytes(link.attributes);
 const spanBytes = (row: SpanRow): number =>
   ROW_OVERHEAD +
   8 * 4 +
-  textBytes(row.traceId) +
-  textBytes(row.spanId) +
-  textBytes(row.parentId) +
+  idBytes(row.traceId) +
+  idBytes(row.spanId) +
+  idBytes(row.parentId) +
   textBytes(row.service) +
   textBytes(row.name) +
   textBytes(row.attributes) +
@@ -557,8 +570,8 @@ const logBytes = (row: LogRow): number =>
   8 * 2 +
   textBytes(row.service) +
   textBytes(row.body) +
-  textBytes(row.traceId) +
-  textBytes(row.spanId) +
+  idBytes(row.traceId) +
+  idBytes(row.spanId) +
   textBytes(row.attributes) +
   textBytes(row.eventName) +
   contextBytes(row);
@@ -568,7 +581,7 @@ const pointBytes = (row: PointRow): number =>
  * A sample counts its numbers, its times and the ids of its span, not the bytes of its stack. The table `stacks` keeps each stack once, and
  * a stack counts its own bytes (`stackBytes`) one time, in the size of the profiles.
  */
-const sampleBytes = (row: SampleRow): number => ROW_OVERHEAD + 8 * 4 + textBytes(row.offsetsUs) + textBytes(row.span?.traceId ?? null) + textBytes(row.span?.spanId ?? null);
+const sampleBytes = (row: SampleRow): number => ROW_OVERHEAD + 8 * 4 + textBytes(row.offsetsUs) + idBytes(row.span?.traceId ?? null) + idBytes(row.span?.spanId ?? null);
 /**
  * A stack counts its frames, its id, its count of samples and its hash two times: one in the row and one in the unique
  * index of the hashes. The migration step of the stack bytes uses the same formula in SQL.
@@ -1022,10 +1035,11 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
           for (const r of rows.spans ?? []) {
             const [resourceId, scopeId] = ids(r);
             sawRecord(r.service, r.endNs);
+            const [traceId, spanId] = [idValue(r.traceId), idValue(r.spanId)];
             insertSpan.run(
-              r.traceId,
-              r.spanId,
-              r.parentId,
+              traceId,
+              spanId,
+              idValue(r.parentId),
               r.service,
               r.name,
               r.kind,
@@ -1039,15 +1053,15 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
               r.events ?? null,
               spanBytes(r),
             );
-            for (const link of r.links ?? []) insertLink.run(r.traceId, r.spanId, link.traceId, link.spanId, link.attributes);
+            for (const link of r.links ?? []) insertLink.run(traceId, spanId, idValue(link.traceId), idValue(link.spanId), link.attributes);
           }
           for (const r of rows.logs ?? []) {
             const rule = r.eventName === null ? undefined : eventRuleOf(rules.events ?? [], r.eventName);
             const [resourceId, scopeId] = ids(r);
             sawRecord(r.service, r.timeNs);
-            if (rule === undefined) insertLog.run(r.timeNs, r.service, r.severity, r.body, r.traceId, r.spanId, r.attributes, r.eventName, resourceId, scopeId, logBytes(r));
+            if (rule === undefined) insertLog.run(r.timeNs, r.service, r.severity, r.body, idValue(r.traceId), idValue(r.spanId), r.attributes, r.eventName, resourceId, scopeId, logBytes(r));
             else {
-              insertEvent.run(r.timeNs, r.service, r.severity, r.body, r.traceId, r.spanId, r.attributes, r.eventName, resourceId, scopeId, rule.pattern, logBytes(r));
+              insertEvent.run(r.timeNs, r.service, r.severity, r.body, idValue(r.traceId), idValue(r.spanId), r.attributes, r.eventName, resourceId, scopeId, rule.pattern, logBytes(r));
               touched.add(eventPartOf.get(rule.pattern));
             }
           }
@@ -1072,7 +1086,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
             const [resourceId, scopeId] = ids(r);
             sawRecord(r.service, r.timeNs);
             const profile = insertProfile.run(r.profileId, r.service, r.timeNs, r.durationNs, r.sampleType, r.sampleUnit, r.period, resourceId, scopeId, profileBytes(r)).lastInsertRowid;
-            for (const sample of r.samples) insertSample.run(profile, stackId(sample.stack), sample.count, sample.total, sample.offsetsUs, sample.span?.traceId ?? null, sample.span?.spanId ?? null);
+            for (const sample of r.samples) insertSample.run(profile, stackId(sample.stack), sample.count, sample.total, sample.offsetsUs, idValue(sample.span?.traceId ?? null), idValue(sample.span?.spanId ?? null));
           }
           // A sender with a clock that is ahead gives a time in the future. The time of the insert is then the time of
           // the record. Else a service that stopped looks alive until that time.

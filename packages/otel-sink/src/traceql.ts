@@ -22,6 +22,7 @@ import { ATTR_DB_COLLECTION_NAME, ATTR_DB_OPERATION_NAME, ATTR_DB_QUERY_SUMMARY,
 import { type Fields, readRecord } from "@mark1russell7/optional/read";
 import { readTransaction } from "@mark1russell7/sqlite";
 import { SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
+import { idText, idValue } from "./ids.ts";
 import { MAX_PATTERN, MAX_PROGRAM, MAX_QUERY } from "./logql.ts";
 import type { TraceView, Window } from "./query.ts";
 import { windowProblems } from "./query.ts";
@@ -799,7 +800,7 @@ const spanOf = (row: Row): StoredSpan => {
   };
 };
 
-const COLUMNS = `s.span_id AS spanId, s.parent_id AS parentId, s.service, s.name, s.kind, s.status, s.status_message AS statusMessage,
+const COLUMNS = `${idText("s.span_id")} AS spanId, ${idText("s.parent_id")} AS parentId, s.service, s.name, s.kind, s.status, s.status_message AS statusMessage,
   s.end_ns - s.start_ns AS durationNs, s.start_ns / 1000000 AS startMs, (s.end_ns - s.start_ns) / 1e6 AS durationMs, s.attributes,
   r.attributes AS resource`;
 
@@ -828,7 +829,7 @@ const run = (db: DatabaseSync, window: TraceqlWindow, plan: TraceqlPlan): Traceq
   const hidden = window.hidden ?? [];
   const walkCut = hiddenFilter(hidden, "s.service");
   const walk = db.prepare(
-    `SELECT s.trace_id AS traceId, ${COLUMNS}, 1 AS inWindow FROM spans s LEFT JOIN resources r ON r.id = s.resource_id
+    `SELECT ${idText("s.trace_id")} AS traceId, ${COLUMNS}, 1 AS inWindow FROM spans s LEFT JOIN resources r ON r.id = s.resource_id
      WHERE s.start_ns >= ?${serviceFilter(window, "s.start_ns")}${walkCut.sql} ORDER BY s.start_ns DESC`,
   );
   const traceCut = hiddenFilter(hidden, "s.service");
@@ -859,7 +860,7 @@ const run = (db: DatabaseSync, window: TraceqlWindow, plan: TraceqlPlan): Traceq
       sinceNs(window),
       window.untilMs === undefined ? NO_END : nanosOf(window.untilMs),
       ...(window.service === undefined ? [] : [window.service]),
-      traceId,
+      idValue(traceId),
       ...traceCut.params,
       TRACEQL_TRACE_SPANS + 1,
     );

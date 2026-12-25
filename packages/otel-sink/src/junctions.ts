@@ -16,6 +16,7 @@ import { ATTR_DB_COLLECTION_NAME, ATTR_DB_OPERATION_NAME, ATTR_DB_QUERY_SUMMARY,
 import { ATTR_JUNCTION_LINK } from "@mark1russell7/otel-ts/spans";
 import { readTransaction } from "@mark1russell7/sqlite";
 import { SpanKind, SpanStatusCode, trace as traceApi } from "@opentelemetry/api";
+import { idOfText, idText, idValue } from "./ids.ts";
 import type { SqlPart } from "./logql.ts";
 import { MAX_LIMIT, TRACE_ID, type LogView, type SpanView } from "./query.ts";
 import { ALL_LOGS, hiddenFilter, jsonPathOf, LOG_COLUMNS, logsOf, SPAN_COLUMNS, spansOf } from "./tables.ts";
@@ -114,13 +115,14 @@ export const junctionQuery = (traceIds: readonly string[], direction: "callees" 
   const ids = JSON.stringify(traceIds);
   const [forward, back] = direction === "callees" ? ["trace_id", "linked_trace_id"] : ["linked_trace_id", "trace_id"];
   return {
-    sql: `SELECT j.*, f.service AS fromService, t.service AS toService FROM (
+    sql: `SELECT ${["fromTrace", "fromSpan", "toTrace", "toSpan"].map((name) => `${idText(`j.${name}`)} AS ${name}`).join(", ")}, j.side AS side, j.marked AS marked,
+         f.service AS fromService, t.service AS toService FROM (
          SELECT l.trace_id AS fromTrace, l.span_id AS fromSpan, l.linked_trace_id AS toTrace, l.linked_span_id AS toSpan, 'forward' AS side, 1 AS marked
-         FROM json_each(?) k CROSS JOIN span_links l ON l.${forward} = k.value
+         FROM json_each(?) k CROSS JOIN span_links l ON l.${forward} = ${idOfText("k.value")}
          WHERE ${LINK_SIDE} = 'forward' AND l.trace_id <> l.linked_trace_id
          UNION ALL
          SELECT l.linked_trace_id, l.linked_span_id, l.trace_id, l.span_id, 'back', ${LINK_SIDE} IS NOT NULL
-         FROM json_each(?) k CROSS JOIN span_links l ON l.${back} = k.value CROSS JOIN spans r ON r.trace_id = l.trace_id AND r.span_id = l.span_id
+         FROM json_each(?) k CROSS JOIN span_links l ON l.${back} = ${idOfText("k.value")} CROSS JOIN spans r ON r.trace_id = l.trace_id AND r.span_id = l.span_id
          WHERE COALESCE(${LINK_SIDE}, 'back') = 'back' AND r.parent_id IS NULL AND l.trace_id <> l.linked_trace_id
        ) j
        LEFT JOIN spans f ON f.trace_id = j.fromTrace AND f.span_id = j.fromSpan
@@ -140,8 +142,8 @@ const factsOf = (db: DatabaseSync, traceIds: readonly string[], hidden: readonly
   new Map(
     db
       .prepare(
-        `SELECT s.trace_id AS traceId, COUNT(*) AS spans, SUM(s.service NOT IN (SELECT value FROM json_each(?))) AS visible
-         FROM json_each(?) k CROSS JOIN spans s ON s.trace_id = k.value GROUP BY s.trace_id`,
+        `SELECT ${idText("s.trace_id")} AS traceId, COUNT(*) AS spans, SUM(s.service NOT IN (SELECT value FROM json_each(?))) AS visible
+         FROM json_each(?) k CROSS JOIN spans s ON s.trace_id = ${idOfText("k.value")} GROUP BY s.trace_id`,
       )
       .all(JSON.stringify(hidden), JSON.stringify([...new Set(traceIds)]))
       .map((row) => [String(row["traceId"]), { spans: Number(row["spans"]), visible: Number(row["visible"]) }]),
@@ -206,9 +208,9 @@ const run = (db: DatabaseSync, window: StitchWindow): StitchedAnswer => {
   const read = (traceId: string, depth: number, facts: TraceFacts): void => {
     const spans = spansOf(
       db,
-      db.prepare(`SELECT ${SPAN_COLUMNS} FROM spans WHERE trace_id = ?${cut.sql} ORDER BY start_ns LIMIT ?`).all(traceId, ...cut.params, Math.min(MAX_LIMIT, spansLeft)),
+      db.prepare(`SELECT ${SPAN_COLUMNS} FROM spans WHERE trace_id = ?${cut.sql} ORDER BY start_ns LIMIT ?`).all(idValue(traceId), ...cut.params, Math.min(MAX_LIMIT, spansLeft)),
     );
-    const logs = logsOf(db, db.prepare(`SELECT ${LOG_COLUMNS} FROM ${ALL_LOGS} WHERE trace_id = ?${cut.sql} ORDER BY time_ns LIMIT ${MAX_LIMIT}`).all(traceId, ...cut.params));
+    const logs = logsOf(db, db.prepare(`SELECT ${LOG_COLUMNS} FROM ${ALL_LOGS} WHERE trace_id = ?${cut.sql} ORDER BY time_ns LIMIT ${MAX_LIMIT}`).all(idValue(traceId), ...cut.params));
     spansLeft -= spans.length;
     const partial = spans.length < facts.visible;
     truncated ||= partial;

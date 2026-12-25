@@ -1,7 +1,7 @@
 import { armOrder, gateRecord, gateRecordMargin } from "@mark1russell7/rigor-bench";
 import { describe, expect, it } from "vitest";
 import { openStore } from "../src/store.ts";
-import { AA_ARM, AGED_SPANS, blobIds, deletePlans, fixtureOf, fixtureSpans, KEPT_SPANS, PRUNE_ARMS, PRUNE_NOW_MS, pruneCases, pruneRead, STOP_LIMIT_MS, WAL_LIMIT_BYTES, type ChildRecord, type PruneArmId } from "./prune-gate.ts";
+import { AA_ARM, AGED_SPANS, deletePlans, fixtureOf, fixtureSpans, KEPT_SPANS, PRUNE_ARMS, PRUNE_NOW_MS, pruneCases, pruneRead, STOP_LIMIT_MS, textIds, WAL_LIMIT_BYTES, type ChildRecord, type PruneArmId } from "./prune-gate.ts";
 
 const ROWS = AGED_SPANS;
 /** The made-up cost of each part of the delete of a row, in microseconds */
@@ -12,7 +12,7 @@ const ARM_US: Readonly<Record<PruneArmId, number>> = {
   store: STORE_US,
   "no-size": STORE_US - PART_US.size,
   "no-links": STORE_US - PART_US.links,
-  "blob-ids": STORE_US - PART_US.ids,
+  "text-ids": STORE_US + PART_US.ids,
   "no-refs": STORE_US - PART_US.refs,
   "no-trace-index": STORE_US - PART_US.links - PART_US.trace,
   "no-service-index": STORE_US - PART_US.service,
@@ -167,7 +167,7 @@ describe("the fixture", () => {
   });
 });
 
-describe("the fixture of the arm with the ids as bytes", () => {
+describe("the fixture of the arm with the ids as text", () => {
   /** This function inserts one chunk of the fixture in a store, deletes its spans and gives the counts before and after. */
   const drop = (spans = fixtureSpans().next().value ?? []) => {
     const store = openStore(":memory:");
@@ -184,13 +184,13 @@ describe("the fixture of the arm with the ids as bytes", () => {
     }
   };
 
-  it("keeps the ids as bytes, and the store still deletes the links", () => {
-    const text = drop();
-    const blob = drop((fixtureSpans().next().value ?? []).map(blobIds));
-    expect(text.links).toBeGreaterThan(50);
-    expect(text).toMatchObject({ form: "text32text16", linkForm: "text32text16", linksAfter: 0 });
-    expect(blob).toEqual({ links: text.links, form: "blob16blob8", linkForm: "blob16blob8", linksAfter: 0 });
-    expect(fixtureOf("blob-ids")).toBe("blob-ids");
+  it("keeps the ids as text, the store has them as bytes, and each one deletes the links", () => {
+    const bytes = drop();
+    const text = drop((fixtureSpans().next().value ?? []).map(textIds));
+    expect(bytes.links).toBeGreaterThan(50);
+    expect(bytes).toMatchObject({ form: "blob16blob8", linkForm: "blob16blob8", linksAfter: 0 });
+    expect(text).toEqual({ links: bytes.links, form: "text32text16", linkForm: "text32text16", linksAfter: 0 });
+    expect(fixtureOf("text-ids")).toBe("text-ids");
   });
 });
 
