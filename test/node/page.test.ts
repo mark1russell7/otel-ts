@@ -91,11 +91,16 @@ describe("the context of a page", () => {
   });
 
   it("makes ids with no randomUUID and with no crypto", () => {
-    for (const crypto of [{ getRandomValues: (array: Uint8Array) => array.fill(171) }, undefined]) {
-      const id = createPageContext(SESSION, { crypto }).attributes()["page.id"];
-      expect(id).toMatch(/^[0-9a-f]{32}$/);
-      if (crypto !== undefined) expect(id).toBe("ab".repeat(16));
-    }
+    const random = vi.spyOn(Math, "random");
+    const known = createPageContext(SESSION, { crypto: { getRandomValues: (array: Uint8Array) => array.fill(171) } }).attributes();
+    expect(known["page.id"]).toBe("ab".repeat(16));
+    const bare = createPageContext(SESSION, { crypto: undefined }).attributes();
+    expect(bare["page.id"]).toMatch(/^[0-9a-f]{32}$/);
+    expect(bare["session.id"]).toMatch(/^[0-9a-f]{32}$/);
+    expect(bare["session.id"]).not.toBe(bare["page.id"]);
+    // `Math.random()` is not a source of ids: a scan of the code refuses it.
+    expect(random).not.toHaveBeenCalled();
+    random.mockRestore();
   });
 
   it("keeps only the last log records", () => {

@@ -107,14 +107,14 @@ export function createPageContext(
   }
   const logsMax = settings.logsMax ?? 20;
   const inspectKey = settings.inspectKey ?? "KeyC";
-  const randomId = (): string => {
+  let made = 0;
+  const newId = (): string => {
     const crypto = env.crypto;
     // `randomUUID` is absent on a page with no https.
     if (crypto?.randomUUID) return crypto.randomUUID();
-    const bytes = new Uint8Array(16);
-    if (crypto?.getRandomValues) crypto.getRandomValues(bytes);
-    else for (let index = 0; index < bytes.length; index++) bytes[index] = Math.floor(Math.random() * 256);
-    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    // Each browser has `getRandomValues`. A place with none gets the time and a count: two ids of one page are not equal.
+    if (!crypto?.getRandomValues) return `${Date.now().toString(16)}${String(++made).padStart(4, "0")}`.padStart(32, "0");
+    return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
   };
   let current: Session | undefined;
   let stored = false;
@@ -130,7 +130,7 @@ export function createPageContext(
   const isLive = (session: Session | undefined): boolean => session !== undefined && Date.now() - session.timestamp < settings.sessionIdleMs;
   const touchSession = (): string => {
     const live = [readSession(), current].find(isLive);
-    current = { id: live?.id ?? randomId(), timestamp: Date.now() };
+    current = { id: live?.id ?? newId(), timestamp: Date.now() };
     try {
       env.sessionStorage?.setItem(settings.sessionKey, JSON.stringify(current));
     } catch {
@@ -153,7 +153,7 @@ export function createPageContext(
     }
   };
   const choices = Object.entries(settings.stored ?? {});
-  const pageId = randomId();
+  const pageId = newId();
   const logs: unknown[] = [];
   touchSession();
 
