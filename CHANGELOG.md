@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.5
+
+### Patch Changes
+
+- f34511f: The README names the version of `page-lifecycle-tracker` that gives the crash of a page its trace: 0.1.4. With 0.1.3, the records have no ids. The code does not change.
+
 ## 0.21.4
 
 ### Patch Changes
