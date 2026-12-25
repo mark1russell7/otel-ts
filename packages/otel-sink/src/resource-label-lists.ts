@@ -23,6 +23,15 @@ export const resourceLabelValues = (db: DatabaseSync, label: string, startNs: bi
     .flatMap((row) => resourceLabelText(JSON.parse(String(row["value"]))) ?? []);
 };
 
-/** This function gives the resource labels that have a value in the points from `startNs` to `endNs`. */
-export const resourceLabelNames = (db: DatabaseSync, startNs: bigint, endNs: bigint): string[] =>
-  resourceLabels(db).map(labelNameOf).filter((label) => resourceLabelValues(db, label, startNs, endNs, 1).length > 0);
+/** This function gives the resource labels that have a value in the points from `startNs` to `endNs`. One query reads the points one time for all the labels. */
+export const resourceLabelNames = (db: DatabaseSync, startNs: bigint, endNs: bigint): string[] => {
+  const keys = resourceLabels(db);
+  if (keys.length === 0) return [];
+  const found = db
+    .prepare(
+      `SELECT ${keys.map((_key, index) => `max(ifnull(r.attributes ->> ?, '') <> '') AS has${index}`).join(", ")} FROM resources r
+       WHERE r.id IN (SELECT p.resource_id FROM points p WHERE p.time_ns >= ? AND p.time_ns <= ?)`,
+    )
+    .get(...keys.map(jsonPathOf), startNs, endNs);
+  return keys.filter((_key, index) => Number(found?.[`has${index}`] ?? 0) === 1).map(labelNameOf);
+};

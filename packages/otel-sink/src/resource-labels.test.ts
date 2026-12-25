@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { startCommand, stopCommand } from "../test/sink.test-util.ts";
 import { ruleSeries, type AlertRule } from "./alerting.ts";
 import { nanos, spanId, traceId } from "./fixtures.test-util.ts";
@@ -119,7 +119,11 @@ describe("the PromQL series of two computers with one service", () => {
     expect(resourceLabelValues(store.db, "host_name", from, to, MAX_LIMIT).sort()).toEqual(["a", "b"]);
     expect(resourceLabelValues(store.db, "up", from, to, MAX_LIMIT)).toEqual(["true"]);
     expect(resourceLabelValues(store.db, "service", from, to, MAX_LIMIT)).toEqual([]);
+    // The labels are up to 10, and a window can have millions of points: one query reads them one time.
+    const prepare = vi.spyOn(store.db, "prepare");
     expect(resourceLabelNames(store.db, from, to)).toEqual(["process_pid", "host_name", "up"]);
+    expect(prepare).toHaveBeenCalledTimes(1);
+    prepare.mockRestore();
     expect(resourceLabelNames(store.db, 0n, 1n)).toEqual([]);
   });
 
