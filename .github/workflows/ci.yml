@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   ci:
-    uses: mark1russell7/template/.github/workflows/reusable-ci.yml@3b2e240571cda469f8606a3d9e2cec98b1da72d8 # main
+    uses: mark1russell7/template/.github/workflows/reusable-ci.yml@a070787589834844e5be378eb61d7436ccdb615a # main
     with:
       # build: tsc -b type-checks src and writes dist, as release.yml builds it.
       # test: the "browser runtime" project (happy-dom) and the "node" project.
@@ -33,7 +33,7 @@ jobs:
   # The site of .github/site.json: the build, the site check and the probe, with no deploy (CI.md of the
   # template, "The site config"). The Pages workflow deploys the same site from main.
   site:
-    uses: mark1russell7/template/.github/workflows/reusable-pages-check.yml@3b2e240571cda469f8606a3d9e2cec98b1da72d8 # main
+    uses: mark1russell7/template/.github/workflows/reusable-pages-check.yml@a070787589834844e5be378eb61d7436ccdb615a # main
     permissions:
       contents: read
 
@@ -54,12 +54,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@3b2e240571cda469f8606a3d9e2cec98b1da72d8 # main
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@a070787589834844e5be378eb61d7436ccdb615a # main
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: pnpm
-      - uses: mark1russell7/template/.github/actions/pnpm-install@3b2e240571cda469f8606a3d9e2cec98b1da72d8 # main
+      - uses: mark1russell7/template/.github/actions/pnpm-install@a070787589834844e5be378eb61d7436ccdb615a # main
       # The views import the entries /error and /semconv of @mark1russell7/otel-ts. Their exports name dist, so the
       # root package builds first.
       - name: Build the root package
@@ -101,13 +101,13 @@ jobs:
           persist-credentials: false
           ref: ${{ github.event.pull_request.base.sha }}
           path: .base
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@3b2e240571cda469f8606a3d9e2cec98b1da72d8 # main
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@a070787589834844e5be378eb61d7436ccdb615a # main
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: pnpm
       - id: install
-        uses: mark1russell7/template/.github/actions/pnpm-install@3b2e240571cda469f8606a3d9e2cec98b1da72d8 # main
+        uses: mark1russell7/template/.github/actions/pnpm-install@a070787589834844e5be378eb61d7436ccdb615a # main
       - id: weaver
         if: ${{ !cancelled() }}
         uses: open-telemetry/weaver/.github/actions/setup-weaver@b53b64a67a6e6f452046471ccfc117d8f6db416b # v0.29.0
@@ -165,6 +165,6 @@ jobs:
     timeout-minutes: 10
     permissions: {}
     steps:
-      - uses: mark1russell7/template/.github/actions/gate-summary@3b2e240571cda469f8606a3d9e2cec98b1da72d8 # main
+      - uses: mark1russell7/template/.github/actions/gate-summary@a070787589834844e5be378eb61d7436ccdb615a # main
         with:
           needs: ${{ toJSON(needs) }}
