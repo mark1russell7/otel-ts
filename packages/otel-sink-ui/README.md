@@ -718,6 +718,12 @@ The root entry has no React. It has the query function type, the time ranges and
 changes of a time range (`zoomOut`, `shiftRange`, `dragRange`, `absoluteRange`, `calendarRange`), the time zone functions (`zonedText`, `parseZoned`, `dayStart`) and the auto refresh timer (`REFRESH_INTERVALS`, `startRefresh`). It also has the decoders of the answers, the query of a metric (`metricQuery`, `promqlParams`, `readPromql`), the TraceQL query
 (`traceqlParams`, `readTraceql`) and the sample data.
 
+A page that draws its own panels gets three models of the views from the root entry too:
+
+- The display options of a list of log records: `logEntries` gives the lines in their order, with one line for equal texts.
+- The flame graphs: `PROFILE_KINDS`, `readFlame`, `flameLayout`, `readFlameSpans` and the texts of their values.
+- A sink that is too old for a query: `tooOldOf` reads the version that the route needs, and `UPGRADE_STEPS` has the commands.
+
 The entry `./mount` is the bundle, so the page and the bundle each have their own React. A page that installs the
 package does not install @grafana/ui and its dependencies. @grafana/ui and React are in the bundle.
 
