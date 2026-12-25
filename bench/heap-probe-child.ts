@@ -38,9 +38,9 @@ if (kind === "context") {
 }
 trace.getTracer("memory-gate").startSpan("one").end();
 const ms = performance.now() - at;
-// Each call of heapAfterGc() runs one full GC. Thus the three reads come after one, two and three GCs.
-const first = heapAfterGc();
-const second = heapAfterGc();
-const third = heapAfterGc();
+// Each read starts one full GC, also with a harness that has no option. Thus the reads come after one, two and three GCs.
+const first = heapAfterGc({ maxGcs: 1 });
+const second = heapAfterGc({ maxGcs: 1 });
+const third = heapAfterGc({ maxGcs: 1 });
 createPrinter({ out: process.stdout, err: process.stderr }).line(JSON.stringify({ ms, heaps: [first, second, third] }));
 await stop();
