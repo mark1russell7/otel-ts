@@ -2748,6 +2748,7 @@ export interface TraceShapeView {
     readonly secrets: number;
     readonly linked: ShapeCount;
     readonly danglingLinks: ShapeCount;
+    readonly untypedErrors: ShapeCount;
 }
 
 ### dist/shape.d.ts#traceShape

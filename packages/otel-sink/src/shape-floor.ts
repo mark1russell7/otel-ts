@@ -18,7 +18,8 @@ export const CROSS_SERVICE_TRACES = "cross_service.traces";
  * The measures that a floor can name: each measure of `TRACE_SHAPE_MEASURES`, and the counts of the deep traces, of
  * the traces across services, of the orphans, of the linked spans and of the dangling links of a service. A ratchet
  * does not read the counts, because a count follows the load of the service. A floor on a fixture with a known load
- * can read them.
+ * can read them. The count and the share of the failed spans with no `error.type` are for a floor only too: most
+ * windows have few failed spans, so the share moves too much for a ratchet.
  */
 export const TRACE_SHAPE_FLOOR_MEASURES: readonly TraceShapeMeasure[] = [
   ...TRACE_SHAPE_MEASURES,
@@ -27,6 +28,8 @@ export const TRACE_SHAPE_FLOOR_MEASURES: readonly TraceShapeMeasure[] = [
   { id: "orphans.count", unit: "{span}", better: "lower", margin: 0, read: (view) => view.orphans.count },
   { id: "linked.count", unit: "{span}", better: "higher", margin: 0, read: (view) => view.linked.count },
   { id: "dangling_links.count", unit: "{link}", better: "lower", margin: 0, read: (view) => view.danglingLinks.count },
+  { id: "untyped_errors.count", unit: "{span}", better: "lower", margin: 0, read: (view) => view.untypedErrors.count },
+  { id: "untyped_errors.share", unit: "1", better: "lower", margin: 0.01, read: (view) => view.untypedErrors.share },
 ];
 
 /** The floor of one measure of one service */

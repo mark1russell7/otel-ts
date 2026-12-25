@@ -192,6 +192,9 @@ describe("the telemetry of a request", () => {
     await fetch(`${base}/loki/api/v1/label/service/values`);
     handler = () => Promise.reject(new TypeError("the hook broke"));
     const failed = await fetch(`${base}/api/annotations/7`, { method: "DELETE" });
+    // An error with a kind gives its kind, so a query groups it with the same fault of each other service
+    handler = () => Promise.reject(Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:1"), { code: "ECONNREFUSED" }));
+    await fetch(`${base}/api/annotations/8`, { method: "DELETE" });
     handler = undefined;
     expect(failed.status).toBe(500);
     const spans = await serverSpans();
@@ -199,6 +202,7 @@ describe("the telemetry of a request", () => {
       ["GET /api/logs", "/api/logs", 400, SpanStatusCode.UNSET, undefined],
       ["GET /loki/api/v1/label/{name}/values", "/loki/api/v1/label/{name}/values", 200, SpanStatusCode.UNSET, undefined],
       ["DELETE /api/annotations/{id}", "/api/annotations/{id}", 500, SpanStatusCode.ERROR, "TypeError"],
+      ["DELETE /api/annotations/{id}", "/api/annotations/{id}", 500, SpanStatusCode.ERROR, "unavailable"],
     ]);
   });
 });

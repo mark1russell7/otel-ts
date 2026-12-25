@@ -5,6 +5,7 @@
  */
 import type { IncomingMessage } from "node:http";
 import { runInIncomingSpan } from "@mark1russell7/otel-ts/incoming-span";
+import { errorType } from "@mark1russell7/otel-ts/error-kind";
 import { ATTR_ERROR_TYPE, ATTR_HTTP_REQUEST_METHOD, ATTR_HTTP_RESPONSE_STATUS_CODE, ATTR_HTTP_ROUTE, ATTR_URL_PATH, ATTR_URL_SCHEME } from "@mark1russell7/otel-ts/semconv";
 import { pathOf } from "@mark1russell7/service/http";
 import { metrics, SpanStatusCode, trace, type Attributes, type Histogram, type Meter } from "@opentelemetry/api";
@@ -54,7 +55,7 @@ export const measured = async <Reply extends { readonly status: number }>(route:
     record(reply.status, reply.status >= 500 ? String(reply.status) : undefined);
     return reply;
   } catch (error) {
-    record(500, error instanceof Error ? error.name : "Error");
+    record(500, errorType(error));
     throw error;
   }
 };

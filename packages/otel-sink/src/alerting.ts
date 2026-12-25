@@ -22,6 +22,7 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { isRecord } from "@mark1russell7/optional/read";
+import { errorType } from "@mark1russell7/otel-ts/error-kind";
 import { canonicalJson, sha256Hex } from "@mark1russell7/rigor-generators";
 import { context, SpanStatusCode, trace } from "@opentelemetry/api";
 import { logql, MAX_POINTS, type SeriesView } from "./logql.ts";
@@ -786,7 +787,7 @@ export const alertEngine = (config: AlertingConfig, store: () => AlertStore, opt
         const message = error instanceof Error ? error.message : String(error);
         span.recordException(error instanceof Error ? error : message);
         span.setStatus({ code: SpanStatusCode.ERROR, message });
-        span.setAttribute("error.type", error instanceof Error ? error.name : "Error");
+        span.setAttribute("error.type", errorType(error));
         out.set(instanceIdOf(ruleLabels), { labels: ruleLabels, observation: { kind: "error", message } });
       } finally {
         span.end();
@@ -919,7 +920,7 @@ export const alertEngine = (config: AlertingConfig, store: () => AlertStore, opt
     });
     const fail = (error: Error): void => {
       span.recordException(error);
-      span.setAttribute("error.type", error.name);
+      span.setAttribute("error.type", errorType(error));
       span.setStatus({ code: SpanStatusCode.ERROR, message: error.message });
     };
     const controller = new AbortController();

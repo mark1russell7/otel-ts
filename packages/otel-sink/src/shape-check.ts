@@ -12,6 +12,7 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { diagnostics } from "@mark1russell7/otel-ts/log";
+import { errorType } from "@mark1russell7/otel-ts/error-kind";
 import { ATTR_ERROR_TYPE } from "@mark1russell7/otel-ts/semconv";
 import { runInLinkedSpan } from "@mark1russell7/otel-ts/spans";
 import { transaction } from "@mark1russell7/sqlite";
@@ -230,7 +231,7 @@ export const shapeCheck = (db: DatabaseSync, nowMs: number, options: ShapeCheckO
         if (check.run !== null) logLosses(check);
         return check;
       } catch (error) {
-        span?.setAttribute(ATTR_ERROR_TYPE, error instanceof Error ? error.name : "Error");
+        span?.setAttribute(ATTR_ERROR_TYPE, errorType(error));
         log.error("The check of the shape of the traces failed. The loop of the check tries again after its backoff.", error);
         throw error;
       }

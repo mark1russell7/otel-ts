@@ -24,6 +24,7 @@ const view = (
   orphans: number,
   spans: number,
   links: LinkCounts = NO_LINKS,
+  errors: { readonly failed: number; readonly untyped: number } = { failed: 0, untyped: 0 },
 ): TraceShapeView => ({
   service,
   spans,
@@ -36,16 +37,18 @@ const view = (
   secrets: 0,
   linked: share(links.linked, spans),
   danglingLinks: share(links.dangling, links.links),
+  untypedErrors: share(errors.untyped, errors.failed),
 });
 
 /**
  * The shape of a fixture: front makes 4 traces, each with a call to back, and back has 1 orphan. 2 spans of front have
- * a link each, and 1 of these links names a span that is not in the store.
+ * a link each, and 1 of these links names a span that is not in the store. 4 spans of front failed, and 1 of them has no
+ * `error.type`.
  */
 const SHAPE: TraceShape = {
   traces: 4,
   crossService: 4,
-  services: [view("back", 4, 4, 4, 1, 8), view("front", 4, 4, 4, 0, 12, { linked: 2, links: 2, dangling: 1 })],
+  services: [view("back", 4, 4, 4, 1, 8), view("front", 4, 4, 4, 0, 12, { linked: 2, links: 2, dangling: 1 }, { failed: 4, untyped: 1 })],
 };
 
 describe("traceShapeBreaks", () => {
@@ -106,8 +109,19 @@ describe("traceShapeBreaks", () => {
     const ids = TRACE_SHAPE_FLOOR_MEASURES.map((measure) => measure.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toEqual(
-      expect.arrayContaining(["deep.share", "deep.count", "cross_service.count", "orphans.count", "orphans.share", "linked.count", "dangling_links.count"]),
+      expect.arrayContaining(["deep.share", "deep.count", "cross_service.count", "orphans.count", "orphans.share", "linked.count", "dangling_links.count", "untyped_errors.count", "untyped_errors.share"]),
     );
+  });
+
+  it("reads the failed spans with no error.type, and passes a service with no failed span", () => {
+    const floors = (service: string): TraceShapeFloor[] => [
+      { service, measure: "untyped_errors.count", limit: 0 },
+      { service, measure: "untyped_errors.share", limit: 0.2 },
+    ];
+    expect(traceShapeBreaks(SHAPE, { services: [...floors("back"), ...floors("front")] })).toEqual([
+      { service: "front", measure: "untyped_errors.count", better: "lower", limit: 0, value: 1 },
+      { service: "front", measure: "untyped_errors.share", better: "lower", limit: 0.2, value: 0.25 },
+    ]);
   });
 
   it("reads the linked spans and the dangling links of a service", () => {
