@@ -13,9 +13,10 @@ on:
 
 permissions: {}
 
-# A pull request has one group, and a newer push cancels its run. Each commit of main has its own group, so each one gets a result.
+# A pull request has one group, and a newer push cancels its run. The pushes to main share one
+# group: one run goes to its end, and only the newest push waits.
 concurrency:
-  group: security-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: security-${{ (github.event_name == 'pull_request' || github.event_name == 'push') && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

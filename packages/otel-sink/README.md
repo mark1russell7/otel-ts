@@ -18,6 +18,7 @@ The environment gives these values. The value in parentheses is the value withou
 - `SERVICE_PROFILE` (`local`): the profile of the shutdown, `local` or `pod`.
 - `SINK_DB` (`otel-sink.db` in the home folder): the SQLite file. The sink makes its folder when the folder is not there.
 - `SINK_RETENTION` (the default rules): the path of a JSON file with the retention rules. Refer to [Retention](#retention).
+- `SINK_RESOURCE_LABELS` (no label): a list of resource attributes with a comma between two, for example `host.name`. Each one is a label of each PromQL series. Refer to [PromQL](#promql).
 - `SINK_SLO` (no SLO): the path of a JSON file with a list of SLOs. Refer to [SLOs and error budgets](#slos-and-error-budgets).
 - `SINK_COVERAGE` (no floor): the path of a JSON file with the gate of the coverage. It has the floors of the context keys, the budgets of the series and the limits of the telemetry. Refer to [The floors of the coverage](#the-floors-of-the-coverage).
 - `SINK_NOTES` (no writer): the path of a JSON file with the writers of the notes. Refer to [The writers of the notes](#the-writers-of-the-notes).
@@ -304,6 +305,7 @@ The answer has the shape of a LogQL metric query: `{ kind: "series", stepMs, tru
 The sink reads the points as series of Prometheus:
 
 - **The labels.** Each series has the labels `__name__` and `service`, and a label for each attribute. In a label name, each character that is not a letter, a digit or `_` becomes `_`. For example, the attribute `http.route` gives the label `http_route`.
+- **The labels of the resource.** Without a setting, two computers that run the same service have one series. An instant selector then gives the newest point of the two, and `rate` sees false resets. With `SINK_RESOURCE_LABELS=host.name`, each series also has the label `host_name` from its resource, so each computer has its own series. An attribute of a point wins over a label of the resource with the same name. The list has at most 10 attributes. It also works for the points that are in the store before the setting, because the store keeps the resource of each point. A point with no resource in the store gets no such label.
 - **The metric name.** In a name of a query, `_` also matches `.`. Thus `http_server_duration` reads the metric `http.server.duration`. The label `__name__` has the name of the store.
 - **A histogram.** A histogram point gives three series: `<name>_count`, `<name>_sum` and `<name>_bucket`. A bucket series has the label `le` with its upper bound, and its value is the count of the values up to that bound. The last bucket has `le="+Inf"`.
 
@@ -320,7 +322,7 @@ The sink supports these parts of PromQL:
 
 The sink refuses other parts of PromQL with 400. For example, it refuses `topk`, `quantile`, `@`, subqueries and other functions. A query that is not valid PromQL also gets 400. An operation gets 400 when a key has more than one series on a side that must have one. The answer has the `problems` and the `position` of the problem in the query, from 0. A regular expression uses the syntax of RE2, as in Prometheus, and the sink runs it with `re2js`.
 
-Each query is one client span `promql points` with the names of the semantic conventions of databases. The span has the count of the series and the points, the step and `truncated`. For a refused query, the span has the status ERROR, the attribute `error.type` and the position of the problem in `otel_sink.promql.error_position`.
+Each query is one client span `promql points` with the names of the semantic conventions of databases. The span has the count of the series and the points, the step and `truncated`. With `SINK_RESOURCE_LABELS`, it also has the list in `otel_sink.promql.resource_labels`. For a refused query, the span has the status ERROR, the attribute `error.type` and the position of the problem in `otel_sink.promql.error_position`.
 
 The store keeps the start time of each cumulative counter and histogram (`startTimeUnixNano` of OTLP). When that time is in the range, `rate`, `irate` and `increase` read a value of 0 there. Prometheus does the same with a created timestamp. For example, three runs of a program that each count one failure and stop give an increase of 3. A series that has a point at its start time gets no such 0. An observable counter of the SDK starts with its first reading. A point with no start time, and a point from before version 0.7.5, also gets none.
 

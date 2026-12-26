@@ -90,6 +90,7 @@ const CODES: Readonly<Record<string, CommonErrorKind>> = {
   UND_ERR_BODY_TIMEOUT: "timeout",
   UND_ERR_CONNECT_TIMEOUT: "timeout",
   UND_ERR_HEADERS_TIMEOUT: "timeout",
+  EADDRNOTAVAIL: "unavailable",
   EAI_AGAIN: "unavailable",
   ECONNABORTED: "unavailable",
   ECONNREFUSED: "unavailable",
@@ -98,6 +99,8 @@ const CODES: Readonly<Record<string, CommonErrorKind>> = {
   ENETUNREACH: "unavailable",
   ENOTFOUND: "unavailable",
   EPIPE: "unavailable",
+  UND_ERR_CLOSED: "unavailable",
+  UND_ERR_DESTROYED: "unavailable",
   UND_ERR_SOCKET: "unavailable",
   EACCES: "refused",
   EPERM: "refused",
@@ -106,10 +109,14 @@ const CODES: Readonly<Record<string, CommonErrorKind>> = {
   ERR_INVALID_ARG_VALUE: "invalid",
   ERR_INVALID_URL: "invalid",
   ENOENT: "not-found",
+  EADDRINUSE: "conflict",
   EEXIST: "conflict",
+  EDQUOT: "exhausted",
   EMFILE: "exhausted",
+  ENFILE: "exhausted",
   ENOMEM: "exhausted",
   ENOSPC: "exhausted",
+  ERR_WORKER_OUT_OF_MEMORY: "exhausted",
 };
 
 /** The value of `key` on `value`, or undefined when `value` is not an object or its getter throws */

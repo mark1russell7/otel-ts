@@ -170,6 +170,7 @@ MAX_POINTS: dist/logql.d.ts#MAX_POINTS
 MAX_PROGRAM: dist/logql.d.ts#MAX_PROGRAM
 MAX_QUERY: dist/logql.d.ts#MAX_QUERY
 MAX_RANGE_MS: dist/logql.d.ts#MAX_RANGE_MS
+MAX_RESOURCE_LABELS: dist/resource-labels.d.ts#MAX_RESOURCE_LABELS
 MAX_RETIRE_REASON_LENGTH: dist/shape-retire.d.ts#MAX_RETIRE_REASON_LENGTH
 MAX_RETIRE_SERVICE_LENGTH: dist/shape-retire.d.ts#MAX_RETIRE_SERVICE_LENGTH
 MAX_SERIES: dist/alerting.d.ts#MAX_SERIES
@@ -447,7 +448,7 @@ instanceLabels: dist/alerting.d.ts#instanceLabels
 isFiring: dist/alerting.d.ts#isFiring
 isOwnEndpoint: dist/index.d.ts#isOwnEndpoint
 junctionQuery: dist/junctions.d.ts#junctionQuery
-labelNameOf: dist/logql.d.ts#labelNameOf
+labelNameOf: dist/label-name.d.ts#labelNameOf
 labelPaths: dist/logql.d.ts#labelPaths
 labelsQuery: dist/query.d.ts#labelsQuery
 lastShapeRun: dist/shape-check.d.ts#lastShapeRun
@@ -495,6 +496,8 @@ readNote: dist/annotations.d.ts#readNote
 readSilence: dist/silences.d.ts#readSilence
 receiver: dist/api.d.ts#receiver
 reduce: dist/alerting.d.ts#reduce
+resourceLabelProblems: dist/resource-labels.d.ts#resourceLabelProblems
+resourceLabelsOf: dist/resource-labels.d.ts#resourceLabelsOf
 retentionOf: dist/retention.d.ts#retentionOf
 retentionProblems: dist/retention.d.ts#retentionProblems
 retireShapeService: dist/shape-retire.d.ts#retireShapeService
@@ -1379,6 +1382,7 @@ export interface Options {
     readonly profile: Profile;
     readonly path: string;
     readonly rules?: RetentionRules | undefined;
+    readonly resourceLabels?: readonly string[] | undefined;
     readonly slos?: readonly Slo[] | undefined;
     readonly alerting?: AlertingConfig | undefined;
     readonly alertEverySeconds?: number | undefined;
@@ -1519,6 +1523,9 @@ export declare const stitchWindowProblems: (window: StitchWindow) => string[];
 ### dist/junctions.d.ts#stitchedTrace
 export declare const stitchedTrace: (db: DatabaseSync, window: StitchWindow) => StitchedAnswer;
 
+### dist/label-name.d.ts#labelNameOf
+export declare const labelNameOf: (key: string) => string;
+
 ### dist/links.d.ts#LINKS
 export declare const LINKS: readonly Link[];
 
@@ -1658,9 +1665,6 @@ export type SqlValue = string | number | bigint;
 
 ### dist/logql.d.ts#compileLogql
 export declare const compileLogql: (query: string) => LogqlPlan;
-
-### dist/logql.d.ts#labelNameOf
-export declare const labelNameOf: (key: string) => string;
 
 ### dist/logql.d.ts#labelPaths
 export declare const labelPaths: (name: string, position?: number) => readonly string[];
@@ -2085,7 +2089,7 @@ export interface PromqlWindow extends Window {
 }
 
 ### dist/promql.d.ts#compilePromql
-export declare const compilePromql: (query: string) => PromqlPlan;
+export declare const compilePromql: (query: string, byResource?: boolean) => PromqlPlan;
 
 ### dist/promql.d.ts#promql
 export declare const promql: (db: DatabaseSync, window: PromqlWindow, nowMs: number) => PromqlAnswer;
@@ -2393,6 +2397,15 @@ export declare const traceWindowProblems: (window: TraceWindow) => string[];
 
 ### dist/query.d.ts#windowProblems
 export declare const windowProblems: (window: Window) => string[];
+
+### dist/resource-labels.d.ts#MAX_RESOURCE_LABELS
+export declare const MAX_RESOURCE_LABELS = 10;
+
+### dist/resource-labels.d.ts#resourceLabelProblems
+export declare const resourceLabelProblems: (keys: readonly string[]) => string[];
+
+### dist/resource-labels.d.ts#resourceLabelsOf
+export declare const resourceLabelsOf: (text: string | undefined) => string[];
 
 ### dist/retention.d.ts#DEFAULT_PROFILE_RULE
 export declare const DEFAULT_PROFILE_RULE: SignalRule;
@@ -3248,6 +3261,7 @@ export interface StoreOptions {
     readonly clock?: (() => number) | undefined;
     readonly checkpoints?: "commit" | "worker" | undefined;
     readonly checkpointEveryMs?: number | undefined;
+    readonly resourceLabels?: readonly string[] | undefined;
 }
 
 ### dist/store.d.ts#TIME_COLUMN

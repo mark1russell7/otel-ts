@@ -34,6 +34,7 @@ describe("the flip tests of the measure gates", { timeout: 120_000 }, () => {
       });
     const gate = (lines: readonly Line[]): Started => verdict(CPU, lines, { CPU_MARGIN: "1.05", SPANS_MARGIN: "1.18", CPU_ENGINES_STAMP: "a test" });
     expectFlip(
+      ["node-profile-cpu", "node-profile-cpu-heap", "node-profile-cpu-spans"],
       gate(records({ profile: 1.02, heap: 1.02, spans: 1.14 })),
       {
         profile: [gate(records({ profile: 1.2, heap: 1.02, spans: 1.14 })), /^gate profile: block\./m],
@@ -65,7 +66,7 @@ describe("the flip tests of the measure gates", { timeout: 120_000 }, () => {
       ]);
     const env = { MEMORY_RSS_LIMIT: String(8 * MIB), MEMORY_RSS_AA: String(MIB), MEMORY_HEAP_LIMIT: String(2 * MIB), MEMORY_HEAP_AA: String(MIB), MEMORY_ENGINES: "a test" };
     const gate = (lines: readonly Line[]): Started => verdict(MEMORY, lines, env);
-    expectFlip(gate(records(6 * MIB, 1.5 * MIB)), {
+    expectFlip(["node-context-memory"], gate(records(6 * MIB, 1.5 * MIB)), {
       rss: [gate(records(10 * MIB, 1.5 * MIB)), /^gate: block\. .*context rss/m],
       heap: [gate(records(6 * MIB, 2.5 * MIB)), /^gate: block\. .*context heap/m],
       node: [gate(records(6 * MIB, 1.5 * MIB, "26.15.0")), /^gate: no read\. .*more than one version of Node\.js/m],

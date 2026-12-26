@@ -43,6 +43,7 @@ import { lookUntil } from "./look-until.ts";
 import type { LogRow, PointRow, ResourceRow, RowContext, ScopeRow, SpanLinkRow, SpanRow } from "./otlp.ts";
 import type { ProfileRow, SampleRow, StackRow } from "./profile-otlp.ts";
 import { DEFAULT_RETENTION, eventRuleOf, metricRuleOf, profileRuleOf, retentionProblems, SIGNALS, type EventRule, type MetricRule, type RetentionRules, type Signal } from "./retention.ts";
+import { setResourceLabels } from "./resource-labels.ts";
 
 /**
  * The size that the store counts for a row: the bytes of its text, 8 bytes for each number, and 32 bytes for the row.
@@ -514,6 +515,11 @@ export interface StoreOptions {
   readonly checkpoints?: "commit" | "worker" | undefined;
   /** The time between two rounds of the worker of checkpoints, in milliseconds. The default is `CHECKPOINT_EVERY_MS` of the SQLite package. */
   readonly checkpointEveryMs?: number | undefined;
+  /**
+   * The resource attributes that are labels of each PromQL series, for example `["host.name"]`. With them, two computers
+   * with the same service have two series. The default is none: the labels are the service and the attributes of a point.
+   */
+  readonly resourceLabels?: readonly string[] | undefined;
 }
 
 /** This function gives the text of the end of a worker of checkpoints. */
@@ -625,6 +631,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     migrate(db, MIGRATIONS, { name: "otel-sink" });
     reassign(db, rules);
     reassignPoints(db, rules.metrics ?? []);
+    setResourceLabels(db, options.resourceLabels ?? []);
   } catch (error) {
     db.close();
     throw error;

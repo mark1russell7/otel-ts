@@ -56,10 +56,11 @@ declare global {
  * undefined with no trace id, and for a link that is not `http:` or `https:`.
  */
 export function traceLink(template: string | null | undefined, record: ErrorRecord, base?: string): string | undefined {
-  if (!template || record.traceId === undefined) return undefined;
+  const { traceId } = record;
+  if (!template || traceId === undefined) return undefined;
   const href = template
-    .replaceAll("{traceId}", encodeURIComponent(record.traceId))
-    .replaceAll("{spanId}", encodeURIComponent(record.spanId ?? ""));
+    .replaceAll("{traceId}", () => encodeURIComponent(traceId))
+    .replaceAll("{spanId}", () => encodeURIComponent(record.spanId ?? ""));
   try {
     const url = base === undefined ? new URL(href) : new URL(href, base);
     return url.protocol === "https:" || url.protocol === "http:" ? url.href : undefined;

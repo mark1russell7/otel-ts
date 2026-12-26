@@ -47,4 +47,30 @@ describe("gates.yml", () => {
       expect(text(`measure-${id}`)).toContain(`\n  group: measure-${id}-\${{ `);
     }
   });
+
+  it("keeps the gate record of each read with a verdict, also of a red read and of main", () => {
+    const action = "uses: mark1russell7/template/.github/actions/gate-record@";
+    const read = IDS.filter((id) => /^ {2}verdict:/m.test(text(`measure-${id}`)));
+    expect(read.sort()).toEqual(["cpu", "memory", "prune", "queries"]);
+    const crons = read.map((id) => {
+      const [head = "", ...steps] = (/^ {2}verdict:\n(?:(?: {3}.*)?\n)*/m.exec(text(`measure-${id}`))?.[0] ?? "").split(/^ {6}- /m);
+      // A measure job that fails gives the record "no read". GitHub skips a job with no condition after such a failure.
+      expect(head, id).toMatch(/^ {4}if: \$\{\{ !cancelled\(\) \}\}$/m);
+      expect(steps.findIndex((step) => step.startsWith(`run: mkdir -p ${id}\n`)), id).toBeGreaterThanOrEqual(0);
+      const start = steps.findIndex((step) => step.startsWith(action) && step.includes("mode: start"));
+      const verdict = steps.findIndex((step) => /run: node bench\/[\w-]+\.ts verdict /.test(step));
+      const upload = steps.findIndex((step) => step.startsWith(action) && step.includes("mode: upload"));
+      expect(start, id).toBeGreaterThanOrEqual(0);
+      expect(verdict, id).toBeGreaterThan(start);
+      expect(upload, id).toBeGreaterThan(verdict);
+      expect(steps[upload], id).toContain("if: always()");
+      // The names of two gates in one run of gates.yml must differ, or the later upload replaces the earlier one.
+      expect(steps[upload], id).toMatch(new RegExp(`^ {10}name: ${id}$`, "m"));
+      return /^ {2}schedule:\n {4}- cron: "(.*)"$/m.exec(text(`measure-${id}`))?.[1];
+    });
+    // One day has one gate: the last field of a cron is the day of the week.
+    const days = crons.map((cron) => /^\d+ \d+ \* \* ([0-6])$/.exec(cron ?? "")?.[1]);
+    expect(days).not.toContain(undefined);
+    expect(new Set(days).size).toBe(read.length);
+  });
 });

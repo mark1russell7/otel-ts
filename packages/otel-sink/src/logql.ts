@@ -8,11 +8,14 @@ import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { parser } from "@grafana/lezer-logql";
 import type { RE2JS } from "re2js";
 import { idText } from "./ids.ts";
+import { labelNameOf } from "./label-name.ts";
 import { logCursorProblems, logPageOf, type PageWindow } from "./pages.ts";
 import type { LogView, Window } from "./query.ts";
 import { windowProblems } from "./query.ts";
 import { readTransaction } from "@mark1russell7/sqlite";
 import { ALL_LOGS, defaultStepMs, jsonPathOf, LOG_COLUMNS, logsOf, nanosOf, pointCount, re2Of } from "./tables.ts";
+
+export { labelNameOf } from "./label-name.ts";
 
 /** The most characters of a LogQL query */
 export const MAX_QUERY = 4096;
@@ -600,9 +603,6 @@ export const seriesSql = (plan: LogqlPlan, window: Window, nowMs: number, stepMs
       : `SELECT t / 1000000 AS timeMs${groupColumns}, ${aggregation.op.toUpperCase()}(value) AS value FROM streams GROUP BY t${groupColumns} ORDER BY ${groups.map((_, i) => `g${i}, `).join("")}t`;
   return part(`WITH RECURSIVE ${ctes.sql}\n${final}`, ...ctes.params);
 };
-
-/** The label name of an attribute key: each character that is not a letter, a digit or `_` becomes `_`, as in Loki */
-export const labelNameOf = (key: string): string => key.replace(/[^A-Za-z0-9_]/g, "_");
 
 const labelText = (value: unknown): string => (typeof value === "string" ? value : JSON.stringify(value));
 

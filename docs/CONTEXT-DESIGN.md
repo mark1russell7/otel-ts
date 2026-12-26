@@ -199,7 +199,7 @@ The stub has the attribute `junction.role` with the value `stub`, and the root h
 
 The sink puts the traces together again: `GET /api/trace/stitched` gives a trace with each trace that continues its work. It follows the links in both directions, so one side of a junction is sufficient. The caller of the route gives the services that the reader does not see. A junction to a trace with only such spans is a closed junction, not an absent one. The trace view of `@mark1russell7/otel-sink-ui` expands a stub in place, and its switch goes between the stitched view and the split view.
 
-One part is not in this repository: a policy as data that picks the shape at each call edge. Its home is `@procedures/client`.
+One part is not in this repository: the policy as data that picks the shape at each call edge. `@procedures/client` has it in `call-shape.ts`, and its propagation gate checks each edge.
 
 ## The decisions to make
 
