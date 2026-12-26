@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.9
+
+### Patch Changes
+
+- 0776170: The sink can put resource attributes on each PromQL series: `SINK_RESOURCE_LABELS=host.name`, or the option `resourceLabels` of `declare` and `openStore`. Two computers with the same service then have two series, so `rate` sees no false reset and an alert rule names the computer. Without the setting, each series keeps its labels.
+- Updated dependencies [0776170]
+- Updated dependencies [0776170]
+  - @mark1russell7/otel-ts@0.21.7
+
 ## 0.7.8
 
 ### Patch Changes

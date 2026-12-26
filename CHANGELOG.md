@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.7
+
+### Patch Changes
+
+- 0776170: `errorKind()` knows seven more codes of Node.js and of its fetch: `EADDRINUSE` is `conflict`, `EADDRNOTAVAIL`, `UND_ERR_CLOSED` and `UND_ERR_DESTROYED` are `unavailable`, and `EDQUOT`, `ENFILE` and `ERR_WORKER_OUT_OF_MEMORY` are `exhausted`.
+- 0776170: The link of a trace and the link of a derived field give their value to `replaceAll` as a function. A `$` in a value can thus never change the link.
+
 ## 0.21.6
 
 ### Patch Changes

@@ -1,5 +1,14 @@
 # @mark1russell7/otel-sink-ui
 
+## 0.2.7
+
+### Patch Changes
+
+- 0776170: The link of a trace and the link of a derived field give their value to `replaceAll` as a function. A `$` in a value can thus never change the link.
+- Updated dependencies [0776170]
+- Updated dependencies [0776170]
+  - @mark1russell7/otel-ts@0.21.7
+
 ## 0.2.6
 
 ### Patch Changes
