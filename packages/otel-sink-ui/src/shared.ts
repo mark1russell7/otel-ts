@@ -213,9 +213,12 @@ export interface LiveTail {
   readonly resume: () => void;
 }
 
+/** This function tells if the page is hidden. With no document, it is not. */
+export const pageHidden = (): boolean => globalThis.document?.visibilityState === "hidden";
+
 /**
  * This hook runs a live tail while `options` is given. It starts the tail again when one of its keys changes, and it
- * stops the tail when the view goes or `options` becomes undefined.
+ * stops the tail when the view goes or `options` becomes undefined. A hidden tab holds the polls until it shows again.
  */
 export const useTail = (options: Omit<TailOptions, "onChange"> | undefined, keys: readonly unknown[]): LiveTail => {
   const [state, setState] = useState<TailState | undefined>(undefined);
@@ -225,11 +228,13 @@ export const useTail = (options: Omit<TailOptions, "onChange"> | undefined, keys
       setState(undefined);
       return undefined;
     }
-    const live = startTail({ ...options, onChange: setState });
+    const live = startTail({ hidden: pageHidden, ...options, onChange: setState });
+    globalThis.document?.addEventListener("visibilitychange", live.shown);
     tail.current = live;
     setState(live.state());
     return () => {
       live.stop();
+      globalThis.document?.removeEventListener("visibilitychange", live.shown);
       tail.current = undefined;
     };
     // The keys are the inputs of the tail. The first rows are not a key: a new answer does not start the tail again.

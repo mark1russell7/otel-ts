@@ -4684,6 +4684,7 @@ export declare const TAIL_POLL_MS = 2000;
 export interface Tail {
     readonly pause: () => void;
     readonly resume: () => void;
+    readonly shown: () => void;
     readonly stop: () => void;
     readonly state: () => TailState;
 }
@@ -4711,6 +4712,7 @@ export interface TailOptions {
     readonly pollMs?: number | undefined;
     readonly cap?: number | undefined;
     readonly timers?: TailTimers | undefined;
+    readonly hidden?: (() => boolean) | undefined;
 }
 
 ### dist/tail.d.ts#TailState

@@ -36,7 +36,7 @@ import { PANEL_TYPES, panelType, type PanelTypeId } from "./panel-types.ts";
 import { PanelEditor } from "./panel-editor.tsx";
 import { PanelDraw } from "./panels.tsx";
 import { expandRepeats } from "./repeat.ts";
-import { colorsOf, useWidth } from "./shared.ts";
+import { colorsOf, pageHidden, useWidth } from "./shared.ts";
 import {
   ATTR_DASHBOARD_PANEL,
   ATTR_DASHBOARD_PANEL_TYPE,
@@ -106,9 +106,6 @@ interface KeptAnswer {
 /** The state of the load of a panel. */
 /** A load that runs in the live mode keeps the last answer of the panel, so the draw stays until the new data comes. */
 type PanelLoad = { readonly state: "loading"; readonly last?: KeptAnswer | undefined } | ({ readonly state: "done" } & KeptAnswer) | { readonly state: "failed"; readonly failure: PanelFailure };
-
-/** This function tells if the page is hidden. With no document, it is not. */
-const pageHidden = (): boolean => globalThis.document?.visibilityState === "hidden";
 
 /** The height of a panel of `h` units, in pixels */
 export const panelHeightPx = (h: number): number => h * GRID_UNIT_PX + (h - 1) * GRID_GAP_PX;

@@ -85,6 +85,8 @@ export interface TailOptions {
   readonly pollMs?: number | undefined;
   readonly cap?: number | undefined;
   readonly timers?: TailTimers | undefined;
+  /** True while the page is hidden. A poll that comes due then waits for `shown`. With no function, the page always shows. */
+  readonly hidden?: (() => boolean) | undefined;
 }
 
 /** A live tail. It polls until `stop`. */
@@ -93,6 +95,8 @@ export interface Tail {
   readonly pause: () => void;
   /** This function starts a poll at once, from the newest record, then each poll interval. */
   readonly resume: () => void;
+  /** The page calls this function when it shows again. A poll that the hidden page held runs at once. */
+  readonly shown: () => void;
   /** This function stops the tail for all time. */
   readonly stop: () => void;
   /** This function gives the current state. */
@@ -107,6 +111,7 @@ const GLOBAL_TIMERS: TailTimers = {
 /**
  * This function starts a live tail. The first poll runs at once. Each next poll starts one poll interval after the end
  * of the last one, so two polls never overlap. A failed poll keeps the records, shows its problem and tries again.
+ * While the page is hidden, no poll starts. The next poll starts at the newest record that the tail has.
  */
 export const startTail = (options: TailOptions): Tail => {
   const pollMs = options.pollMs ?? TAIL_POLL_MS;
@@ -118,6 +123,8 @@ export const startTail = (options: TailOptions): Tail => {
   // Each pause, resume and stop starts a new run. A poll of an older run gives no change.
   let run = 0;
   let stopped = false;
+  // True when a poll came due on a hidden page. It runs when the page shows.
+  let held = false;
 
   const set = (next: TailState): void => {
     state = next;
@@ -128,6 +135,10 @@ export const startTail = (options: TailOptions): Tail => {
   };
   const poll = async (from: number): Promise<void> => {
     timer = undefined;
+    if (options.hidden?.() === true) {
+      held = true;
+      return;
+    }
     const sinceMs = state.rows[0]?.timeMs ?? options.sinceMs;
     try {
       const answer = readLogs(await options.query("logs", tailParams(options.filter, sinceMs)));
@@ -143,6 +154,7 @@ export const startTail = (options: TailOptions): Tail => {
   };
   const halt = (): void => {
     run += 1;
+    held = false;
     if (timer !== undefined) timers.clearTimeout(timer);
     timer = undefined;
   };
@@ -158,6 +170,11 @@ export const startTail = (options: TailOptions): Tail => {
       if (stopped || !state.paused) return;
       halt();
       set({ ...state, paused: false });
+      void poll(run);
+    },
+    shown: () => {
+      if (!held || options.hidden?.() === true) return;
+      held = false;
       void poll(run);
     },
     stop: () => {
