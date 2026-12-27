@@ -1,8 +1,11 @@
 /** The alert rules with the language `coverage`: a broken floor of the live store gives a notice, and a stopped check gives one too. */
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { localDev } from "@mark1russell7/service";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { alertEngine, alertingProblems, MAX_SERIES, ruleSeries, type AlertingConfig, type AlertNotification, type AlertRule } from "./alerting.ts";
-import { type CoverageCheck, coverageCheck } from "./coverage-check.ts";
+import { type CoverageCheck, coverageCheck, MAX_OVERRUNS } from "./coverage-check.ts";
 import { type CoverageFloor, type CoverageGateConfig } from "./coverage-floor.ts";
 import { COVERAGE_MEASURES, type CoverageMeasure } from "./coverage-series.ts";
 import { metrics, traces } from "./fixtures.test-util.ts";
@@ -71,13 +74,13 @@ describe("an alert rule on the floors of the coverage", () => {
     ]);
   });
 
-  it("gives one series for each floor, each limit and each overrun of the check", () => {
+  it("gives one series for each floor, each limit and each budget of the gate", () => {
     const opened = store();
     opened.insert({ points: pointRows(metrics(NOW - 1000)) });
     const route: CoverageFloor = { service: "api", signal: "metrics", key: "route", share: 0, better: "lower" };
     const gate: CoverageGateConfig = {
       floors: [route, { ...route, better: "higher" }],
-      budgets: [{ series: 1 }],
+      budgets: [{ series: 1 }, { metric: "no.such.metric", service: "api", series: 1 }],
       limits: [{ measure: "cross_service.traces", limit: 1 }, { measure: "lost.spans", service: "api", limit: 0 }],
     };
     const check = coverageCheck(opened.db, NOW, gate);
@@ -87,7 +90,28 @@ describe("an alert rule on the floors of the coverage", () => {
       [ofFloor(route), 0],
       [{ part: "limit", measure: "cross_service.traces" }, 1],
       [{ part: "limit", service: "api", measure: "lost.spans" }, 0],
-      ...check.overruns.map(({ service, metric }) => [{ part: "budget", service, metric }, 1]),
+      [{ part: "budget" }, check.overruns.length > 0 ? 1 : 0],
+      [{ part: "budget", service: "api", metric: "no.such.metric" }, 0],
+    ]);
+  });
+
+  it("holds the series of a budget when more metrics are over it than the list of the overruns takes", () => {
+    const opened = store();
+    const names = Array.from({ length: MAX_OVERRUNS + 1 }, (_, i) => `metric.${String(i)}`);
+    const row = pointRows(metrics(NOW - 1000))[0]!;
+    // The last metric has a budget of its own, and the fewest series: the list of the overruns leaves it out
+    opened.insert({ points: names.flatMap((metric, i) => (i < MAX_OVERRUNS ? [1, 2] : [1]).map((n) => ({ ...row, service: "api", metric, attributes: JSON.stringify({ n }) }))) });
+    const own = { metric: names.at(-1)!, series: 0 };
+    const check = coverageCheck(opened.db, NOW, { floors: [], budgets: [{ series: 1 }, own] });
+    expect(check.overruns).toHaveLength(MAX_OVERRUNS);
+    expect(check.overruns.map(({ metric }) => metric)).not.toContain(own.metric);
+    expect(check.budgets).toEqual([
+      { budget: { series: 1 }, over: MAX_OVERRUNS, holds: false },
+      { budget: own, over: 1, holds: false },
+    ]);
+    expect(ruleSeries(opened.db, rule("break", 1), NOW, [], check).map(({ labels, points }) => [labels, points[0]?.value])).toEqual([
+      [{ part: "budget" }, 1],
+      [{ part: "budget", metric: own.metric }, 1],
     ]);
   });
 
@@ -121,18 +145,27 @@ describe("an alert rule on the floors of the coverage", () => {
     expect(alertingProblems(configOf(rule("break", 1)), [], true)).toEqual([]);
     expect(() => declare({ port: 0, probePort: 0, path: ":memory:", profile: localDev, alerting: configOf(rule("break", 1)) })).toThrow("the sink has no gate of the coverage");
     const reading = { floor: PERSON, records: 1, share: 1, holds: true };
-    const check: CoverageCheck = { atMs: NOW, sinceMs: NOW - HOUR, readings: Array.from({ length: MAX_SERIES + 1 }, () => reading), breaks: [], overruns: [], limits: [], limitBreaks: [] };
+    const check: CoverageCheck = { atMs: NOW, sinceMs: NOW - HOUR, readings: Array.from({ length: MAX_SERIES + 1 }, () => reading), breaks: [], overruns: [], budgets: [], limits: [], limitBreaks: [] };
     expect(() => ruleSeries(store().db, rule("break", 1), NOW, [], check)).toThrow(`more than ${MAX_SERIES} series`);
   });
 
-  it("gives a notice from the service when a sender drops a key, with no reader in between", async () => {
+  it("gives a notice from the service when a sender drops a key, and none before that", async () => {
+    // The file has four good spans before the start: a service with no record breaks its floor too
+    const folder = mkdtempSync(join(tmpdir(), "coverage-alerts-"));
+    undo.push(() => rmSync(folder, { recursive: true, force: true }));
+    const path = join(folder, "sink.db");
+    const seeded = openStore(path);
+    seeded.insert({ spans: spanRows(spansAt(NOW - 1000, 4)) });
+    seeded.close();
     const onNotification = vi.fn<(notice: AlertNotification) => void>();
+    const onCoverageCheck = vi.fn<(check: CoverageCheck) => void>();
     const { life, port } = await startSink({
       profile: localDev,
-      path: ":memory:",
+      path,
       now: () => NOW,
       coverage: { floors: [PERSON] },
       coverageCheckEverySeconds: 0.05,
+      onCoverageCheck,
       alerting: configOf(rule("break", 1)),
       alertEverySeconds: 0.05,
       onNotification,
@@ -140,7 +173,13 @@ describe("an alert rule on the floors of the coverage", () => {
     undo.push(async () => {
       await life.shutdown("the test ended");
     });
-    await fetch(`http://127.0.0.1:${String(port)}/v1/traces`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(spansAt(NOW - 1000, 1)) });
+    await vi.waitFor(() => expect(onCoverageCheck.mock.calls.length).toBeGreaterThan(3), { timeout: 5000 });
+    expect(onCoverageCheck.mock.lastCall?.[0].readings).toEqual([{ floor: PERSON, records: 4, share: 1, holds: true }]);
+    expect(onNotification).not.toHaveBeenCalled();
+
+    // Four more spans, with no person: half of the spans have it now
+    await fetch(`http://127.0.0.1:${String(port)}/v1/traces`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(spansAt(NOW - 2000, 0)) });
     await vi.waitFor(() => expect(onNotification.mock.calls[0]?.[0].labels).toEqual({ ...ofFloor(PERSON), alertname: "coverage-break" }), { timeout: 5000 });
-  });
+    expect(onCoverageCheck.mock.lastCall?.[0].readings[0]).toMatchObject({ records: 8, share: 0.5 });
+  }, 15_000);
 });

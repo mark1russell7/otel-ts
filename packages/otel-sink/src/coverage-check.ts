@@ -14,7 +14,7 @@ import { errorType } from "@mark1russell7/otel-ts/error-kind";
 import { ATTR_ERROR_TYPE } from "@mark1russell7/otel-ts/semconv";
 import { captureLink, runInLinkedSpan } from "@mark1russell7/otel-ts/spans";
 import { trace } from "@opentelemetry/api";
-import { cardinality, type SeriesOverrun, seriesOverruns } from "./cardinality.ts";
+import { cardinality, type SeriesBudgetReading, seriesBudgetReadings, type SeriesOverrun, seriesOverruns } from "./cardinality.ts";
 import { coverage } from "./coverage.ts";
 import type { ExportLagReading } from "./export-lag.ts";
 import { type SignalLimitReading, signalLimitReadings } from "./signal-limits.ts";
@@ -41,6 +41,8 @@ export interface CoverageCheck {
   readonly breaks: readonly CoverageFloorReading[];
   /** The metrics with more series than their budget, at most `MAX_OVERRUNS`. A gate also fails when this list is not empty. */
   readonly overruns: readonly SeriesOverrun[];
+  /** The reading of each budget, in the order of the budgets. It counts each overrun, also one that `overruns` leaves out. */
+  readonly budgets: readonly SeriesBudgetReading[];
   /** The reading of each limit of the telemetry, in the order of the limits */
   readonly limits: readonly SignalLimitReading[];
   /** The readings of the limits that do not hold. A gate also fails when this list is not empty. */
@@ -117,9 +119,9 @@ const checkOnce = (db: DatabaseSync, nowMs: number, gate: CoverageGateConfig, la
   const readings = coverageFloorReadings(rows, gate.floors);
   const budgets = gate.budgets ?? [];
   const metrics = budgets.length === 0 ? [] : cardinality(db, { sinceMs, untilMs: nowMs, limit: MAX_CHECKED_METRICS });
-  const overruns = seriesOverruns(metrics, budgets).slice(0, MAX_OVERRUNS);
+  const overruns = seriesOverruns(metrics, budgets);
   const limits = signalLimitReadings(db, gate.limits ?? [], { sinceMs, untilMs: nowMs, lags });
-  return { atMs: nowMs, sinceMs, readings, breaks: readings.filter((reading) => !reading.holds), overruns, limits, limitBreaks: limits.filter((reading) => !reading.holds) };
+  return { atMs: nowMs, sinceMs, readings, breaks: readings.filter((reading) => !reading.holds), overruns: overruns.slice(0, MAX_OVERRUNS), budgets: seriesBudgetReadings(overruns, budgets), limits, limitBreaks: limits.filter((reading) => !reading.holds) };
 };
 
 /**

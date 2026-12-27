@@ -33,6 +33,22 @@ export interface SeriesOverrun extends CardinalityView {
   readonly budget: SeriesBudget;
 }
 
+/** The reading of one budget in a check */
+export interface SeriesBudgetReading {
+  readonly budget: SeriesBudget;
+  /** The count of the metrics that have more series than this budget: all of them, with no cut */
+  readonly over: number;
+  /** True when no metric has more series than this budget */
+  readonly holds: boolean;
+}
+
+/** This function gives the reading of each budget from the overruns of `seriesOverruns` with the same budgets, in the order of the budgets. */
+export const seriesBudgetReadings = (overruns: readonly SeriesOverrun[], budgets: readonly SeriesBudget[]): SeriesBudgetReading[] =>
+  budgets.map((budget) => {
+    const over = overruns.filter((overrun) => overrun.budget === budget).length;
+    return { budget, over, holds: over === 0 };
+  });
+
 /**
  * This function gives the count of the series of each metric of each service in the window, the most series first. A
  * page of the views can thus show the metrics that cost the most. `limit` is the most rows.

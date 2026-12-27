@@ -593,14 +593,14 @@ An SLO with no measure gives no series. The rule does not use `rangeMs` and `ste
 
 A rule with the language `coverage` reads the newest check of [the floors of the coverage](#the-floors-of-the-coverage). Thus a sender that drops its context gives a notice, and no program must poll the answer. The text of the query is one measure:
 
-- `break`: 1 for each floor, limit or budget that breaks, and 0 for each floor or limit that holds.
+- `break`: 1 for each floor, limit or budget that breaks, and 0 for each one that holds.
 - `age`: the seconds since the newest check. A large value shows a check that stopped or fails.
 
-Each series of `break` has the label `part`, with the value `floor`, `limit` or `budget`. A floor also has the labels `service`, `signal`, `key` and `better`. A limit has the label `measure`, and `service` if the limit names one. A budget has the labels `service` and `metric`.
+Each series of `break` has the label `part`, with the value `floor`, `limit` or `budget`. A floor also has the labels `service`, `signal`, `key` and `better`. A limit has the label `measure`, and `service` if the limit names one. A budget has the labels `service` and `metric`, each if the budget names one. The WARN log records and the `overruns` of the check name the metrics with too many series.
 
 Before the first check, no measure gives a series:
 
-- For `break`, use `noData: "keep"`, so a restart of the sink does not end an alert. A gate with budgets only has no series when each budget holds, so use `noData: "normal"` for such a gate.
+- For `break`, use `noData: "keep"`, so a restart of the sink does not end an alert.
 - For `age`, use `noData: "alerting"` with a `pendingMs` of some minutes. Thus a check that never succeeds gives an alert too.
 
 The rule does not use `rangeMs` and `stepMs`. The service does not start with a rule for an unknown measure, or with a rule and no gate in `SINK_COVERAGE`. These rules give an alert for each break, and for a check that did not run for two hours:
@@ -739,7 +739,7 @@ A metric has one series for each set of its attributes. An attribute with a valu
 
 - **The most exact budget holds.** The order is: the metric in the service, the metric, the service, then each metric.
 - **The window.** The check counts the series of the window of the floors (`windowMs`). A histogram counts as one series, not as one for each bucket.
-- **An overrun.** `overruns` of the newest check gives the metric, its count and its budget, at most 100 (`MAX_OVERRUNS`). Each overrun gives one WARN log record, and the metric is `otel_sink.cardinality.overruns`.
+- **An overrun.** `overruns` of the newest check gives the metric, its count and its budget, at most 100 (`MAX_OVERRUNS`). `budgets` of the check gives each budget with the count of all its overruns. Each overrun gives one WARN log record, and the metric is `otel_sink.cardinality.overruns`.
 - **Find the numbers.** `GET /api/cardinality` gives the count of each metric now. Use it to choose a budget.
 
 ### The limits of the telemetry

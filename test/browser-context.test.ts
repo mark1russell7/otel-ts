@@ -237,6 +237,10 @@ describe("the default context of init()", () => {
 
     otel = init({ ...QUIET, defaultContext: { "enduser.id": "u-1", "b.tenant": "acme" } });
     otel.getMeter("otel-ts-browser-context").createCounter("b.default").add(1);
+    // The option is on here: an internal call sends the values of withContext only
+    const internal: Record<string, string> = {};
+    withContext({ "b.user.id": "u-2" }, () => withInternalCall(() => propagation.inject(context.active(), internal)));
+    expect(internal["baggage"]).toBe("b.user.id=u-2");
     await otel.forceFlush();
     const point = exportedTo<ResourceMetrics>("/v1/metrics")
       .at(-1)

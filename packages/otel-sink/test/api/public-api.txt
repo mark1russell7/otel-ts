@@ -287,6 +287,7 @@ SampleView: dist/logql.d.ts#SampleView
 type ScopeRow: dist/otlp.d.ts#ScopeRow
 ScopeView: dist/query.d.ts#ScopeView
 SeriesBudget: dist/cardinality.d.ts#SeriesBudget
+SeriesBudgetReading: dist/cardinality.d.ts#SeriesBudgetReading
 SeriesOverrun: dist/cardinality.d.ts#SeriesOverrun
 SeriesView: dist/logql.d.ts#SeriesView
 ServiceGraph: dist/service-graph.d.ts#ServiceGraph
@@ -508,6 +509,7 @@ routesOf: dist/alerting.d.ts#routesOf
 ruleSeries: dist/alerting.d.ts#ruleSeries
 safeUrl: dist/annotations.d.ts#safeUrl
 seriesBudgetProblems: dist/cardinality.d.ts#seriesBudgetProblems
+seriesBudgetReadings: dist/cardinality.d.ts#seriesBudgetReadings
 seriesOverruns: dist/cardinality.d.ts#seriesOverruns
 seriesSql: dist/logql.d.ts#seriesSql
 served: dist/served.d.ts#served
@@ -1217,6 +1219,13 @@ export interface SeriesBudget {
     readonly series: number;
 }
 
+### dist/cardinality.d.ts#SeriesBudgetReading
+export interface SeriesBudgetReading {
+    readonly budget: SeriesBudget;
+    readonly over: number;
+    readonly holds: boolean;
+}
+
 ### dist/cardinality.d.ts#SeriesOverrun
 export interface SeriesOverrun extends CardinalityView {
     readonly budget: SeriesBudget;
@@ -1227,6 +1236,9 @@ export declare const cardinality: (db: DatabaseSync, window: Window) => Cardinal
 
 ### dist/cardinality.d.ts#seriesBudgetProblems
 export declare const seriesBudgetProblems: (budgets: unknown) => string[];
+
+### dist/cardinality.d.ts#seriesBudgetReadings
+export declare const seriesBudgetReadings: (overruns: readonly SeriesOverrun[], budgets: readonly SeriesBudget[]) => SeriesBudgetReading[];
 
 ### dist/cardinality.d.ts#seriesOverruns
 export declare const seriesOverruns: (rows: readonly CardinalityView[], budgets: readonly SeriesBudget[]) => SeriesOverrun[];
@@ -1262,6 +1274,7 @@ export interface CoverageCheck {
     readonly readings: readonly CoverageFloorReading[];
     readonly breaks: readonly CoverageFloorReading[];
     readonly overruns: readonly SeriesOverrun[];
+    readonly budgets: readonly SeriesBudgetReading[];
     readonly limits: readonly SignalLimitReading[];
     readonly limitBreaks: readonly SignalLimitReading[];
 }

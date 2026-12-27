@@ -10,7 +10,7 @@ import type { SeriesView } from "./logql.ts";
  * The measures of a rule with the language `coverage`:
  *
  * - `break`: 1 for a floor, a limit or a budget that does not hold in the newest check, and 0 for one that holds.
- *   Each floor and each limit is one series. A budget has a series only for a metric with too many series.
+ *   Each floor, each limit and each budget of the gate is one series, so a series does not go when its break ends.
  * - `age`: the time from the newest check, in seconds. It grows when the check fails or stops.
  */
 export const COVERAGE_MEASURES = ["break", "age"] as const;
@@ -25,7 +25,8 @@ export const isCoverageMeasure = (text: string): text is CoverageMeasure => (COV
  * With no check, there is no series, thus the option `noData` of the rule applies.
  *
  * The label `part` is `floor`, `limit` or `budget`. A floor also has the labels `service`, `signal`, `key` and `better`.
- * A limit has `measure`, and `service` when it names one. A budget has `service` and `metric`.
+ * A limit has `measure`, and `service` when it names one. A budget has `service` and `metric`,
+ * each when it names one. The log records of the check name each metric with too many series.
  */
 export const coverageSeries = (check: CoverageCheck | null, measure: CoverageMeasure, nowMs: number): readonly SeriesView[] => {
   if (check === null) return [];
@@ -34,6 +35,6 @@ export const coverageSeries = (check: CoverageCheck | null, measure: CoverageMea
   return [
     ...check.readings.map(({ floor, holds }) => one({ part: "floor", service: floor.service, signal: floor.signal, key: floor.key, better: floor.better ?? "higher" }, holds ? 0 : 1)),
     ...check.limits.map(({ limit, holds }) => one({ part: "limit", ...(limit.service === undefined ? {} : { service: limit.service }), measure: limit.measure }, holds ? 0 : 1)),
-    ...check.overruns.map(({ service, metric }) => one({ part: "budget", service, metric }, 1)),
+    ...check.budgets.map(({ budget: { service, metric }, holds }) => one({ part: "budget", ...(service === undefined ? {} : { service }), ...(metric === undefined ? {} : { metric }) }, holds ? 0 : 1)),
   ];
 };

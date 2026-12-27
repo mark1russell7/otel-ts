@@ -70,7 +70,7 @@ const readMetrics = async (): Promise<Map<string, Metric>> => {
       notifications: { alert: 1, update: 1, cancel: 1, silenced: 1, failed: 1 },
     };
     const floor = { service: "api", signal: "spans", key: "enduser.id", share: 1 } as const;
-    const coverage = { atMs: T0, sinceMs: T0 - DAY, readings: [{ floor, share: 1 }], breaks: [], overruns: [], limits: [], limitBreaks: [] } as unknown as CoverageCheck;
+    const coverage = { atMs: T0, sinceMs: T0 - DAY, readings: [{ floor, share: 1 }], breaks: [], overruns: [], budgets: [], limits: [], limitBreaks: [] } as unknown as CoverageCheck;
     const lags = [{ service: "api", signal: "spans", lastMs: 1, longestMs: 1 }] as const;
     const { readings, errors } = await sinkMetrics(() => full, () => T0, () => alerts, () => coverage, () => lags, createIntake().counts).readings(T0);
     expect(errors).toBe(0);
