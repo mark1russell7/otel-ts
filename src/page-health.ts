@@ -22,6 +22,7 @@
  * Each record carries the basis of its evidence. A record holds no query string and no hash. The message of an error is
  * the text of the page itself, with a limit on its length and with the known secrets removed.
  */
+import { errorMessage } from "@mark1russell7/text";
 import { cleanPath, startLiveMark, type LiveMark, type LiveMarkHandle, type LiveMarkOptions, type LiveMarkState, type StaleBasis, type StaleMarkReport, type StaleProbe } from "page-lifecycle-tracker/live-mark";
 import { errorLogAttributes, errorRecord, reportError, type ErrorCause, type ErrorRecord } from "./error-record.js";
 import type { KeyValue, LogsExport, OtlpLogRecord, OtlpSpan, TracesExport } from "./otlp-json.js";
@@ -542,7 +543,9 @@ export function toOtlpSpans(spans: readonly PageSpan[], options: PageSpanOptions
   const faults: unknown[] = [];
   const kept = spans.flatMap((span) => otlpSpan(span, options, faults));
   if (faults.length > 0) {
-    const error = new Error(`toOtlpSpans() left out ${faults.length} of ${spans.length} spans, because the option added failed`, { cause: faults[0] });
+    // The same fault of many spans is one cause. The record itself holds the count of its causes to a limit
+    const distinct = new Map(faults.map((fault) => [errorMessage(fault), fault]));
+    const error = new AggregateError(distinct.values(), `toOtlpSpans() left out ${faults.length} of ${spans.length} spans, because the option added failed`);
     // The span of the caller did its work, so it stays with no error
     reportError(error, { logger: PAGE_HEALTH_SCOPE, markSpan: false });
   }

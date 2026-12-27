@@ -294,18 +294,23 @@ describe("the auto refresh with slow loads and a hidden tab", () => {
     // The tail reads the route `logs` with no end time. It runs on the timers of the browser.
     const sample = sampleQuery(START);
     let polls = 0;
-    const query = (route: SinkRoute, params: SinkParams): Promise<unknown> => {
-      if (route === "logs" && params["until"] === undefined) polls++;
-      return sample(route, params);
+    let answers = 0;
+    const query = async (route: SinkRoute, params: SinkParams): Promise<unknown> => {
+      const poll = route === "logs" && params["until"] === undefined;
+      if (poll) polls++;
+      const answer = await sample(route, params);
+      if (poll) answers++;
+      return answer;
     };
     render({ query });
     const live = await until(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Live"), "the button Live");
     await act(async () => live.click());
-    await until(() => polls === 1, "the first poll of the tail");
+    // The timer of the next poll starts with this answer, so it always comes due before the longer wait below ends.
+    await until(() => answers === 1, "the first answer of the tail");
     act(() => setVisibility("hidden"));
     await act(() => new Promise((ok) => setTimeout(ok, TAIL_POLL_MS + 300)));
     expect(polls).toBe(1);
     act(() => setVisibility("visible"));
-    await until(() => polls === 2, "the poll when the tab shows");
+    expect(polls).toBe(2);
   }, 30_000);
 });
