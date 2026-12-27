@@ -165,6 +165,68 @@ describe("the live tail on a fake clock", () => {
     tail.stop();
   });
 
+  it("does not poll while the page is hidden, and polls at once from the newest record when it shows", async () => {
+    const sink = fakeSink();
+    let hidden = false;
+    const tail = startTail({ query: sink.query, filter: {}, rows: [row(10)], sinceMs: 0, hidden: () => hidden, onChange: () => {} });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sink.calls).toHaveLength(1);
+    hidden = true;
+    sink.add(row(20));
+    await vi.advanceTimersByTimeAsync(10 * TAIL_POLL_MS);
+    expect(sink.calls).toHaveLength(1);
+    // An event of the page while it is still hidden starts no poll.
+    tail.shown();
+    expect(sink.calls).toHaveLength(1);
+    hidden = false;
+    tail.shown();
+    tail.shown();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sink.calls.map((c) => c["since"])).toEqual([10, 10]);
+    expect(times(tail.state())).toEqual([20, 10]);
+    await vi.advanceTimersByTimeAsync(TAIL_POLL_MS);
+    expect(sink.calls).toHaveLength(3);
+    tail.stop();
+  });
+
+  it("starts no second poll when the page shows before the next poll is due", async () => {
+    const sink = fakeSink();
+    let hidden = false;
+    const tail = startTail({ query: sink.query, filter: {}, sinceMs: 0, hidden: () => hidden, onChange: () => {} });
+    await vi.advanceTimersByTimeAsync(TAIL_POLL_MS / 2);
+    hidden = true;
+    tail.shown();
+    hidden = false;
+    tail.shown();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sink.calls).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(TAIL_POLL_MS / 2);
+    expect(sink.calls).toHaveLength(2);
+    tail.stop();
+  });
+
+  it("stays paused or stopped when the page shows again", async () => {
+    const sink = fakeSink();
+    let hidden = true;
+    const tail = startTail({ query: sink.query, filter: {}, sinceMs: 0, hidden: () => hidden, onChange: () => {} });
+    await vi.advanceTimersByTimeAsync(TAIL_POLL_MS);
+    expect(sink.calls).toHaveLength(0);
+    tail.pause();
+    hidden = false;
+    tail.shown();
+    await vi.advanceTimersByTimeAsync(TAIL_POLL_MS);
+    expect(sink.calls).toHaveLength(0);
+    tail.resume();
+    expect(sink.calls).toHaveLength(1);
+    hidden = true;
+    await vi.advanceTimersByTimeAsync(TAIL_POLL_MS);
+    tail.stop();
+    hidden = false;
+    tail.shown();
+    await vi.advanceTimersByTimeAsync(TAIL_POLL_MS);
+    expect(sink.calls).toHaveLength(1);
+  });
+
   it("polls no more after stop", async () => {
     const sink = fakeSink();
     const tail = startTail({ query: sink.query, filter: {}, sinceMs: 0, onChange: () => {} });

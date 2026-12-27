@@ -26,7 +26,7 @@ import {
   type TabId,
   type ThemeMode,
 } from "./model.ts";
-import { BOX_SIZING, colorsOf, LoadGateContext, useLoad, usePages, useTail, useTimeText, useWidth, ZoneContext, type LoadGate } from "./shared.ts";
+import { BOX_SIZING, colorsOf, LoadGateContext, pageHidden, useLoad, usePages, useTail, useTimeText, useWidth, ZoneContext, type LoadGate } from "./shared.ts";
 import { OlderButton } from "./older-button.tsx";
 import { DownloadButtons } from "./download-buttons.tsx";
 import { logTable } from "./download.ts";
@@ -763,13 +763,13 @@ export const App = (props: AppProps): ReactNode => {
         clock: refreshClock,
         everyMs: refreshMs(refresh),
         onRefresh: () => setReload((n) => n + 1),
-        active: () => globalThis.document?.visibilityState !== "hidden",
+        active: () => !pageHidden(),
         busy: () => gate.pending > 0,
         onShow: (show) => {
           const doc = globalThis.document;
           if (doc === undefined) return () => {};
           const listener = (): void => {
-            if (doc.visibilityState !== "hidden") show();
+            if (!pageHidden()) show();
           };
           doc.addEventListener("visibilitychange", listener);
           return () => doc.removeEventListener("visibilitychange", listener);

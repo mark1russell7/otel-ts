@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { context, trace } from "@opentelemetry/api";
+import { context, logs, trace } from "@opentelemetry/api";
 import { AsyncContextManager } from "async-browser-context/opentelemetry";
 import { seedOf } from "@mark1russell7/rigor-generators";
+import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
 import fc from "fast-check";
 import type { LiveMarkStorage, LiveMarkTimers } from "page-lifecycle-tracker/live-mark";
 import {
@@ -622,6 +623,73 @@ describe("toOtlpSpans", () => {
     expect(early?.endTimeUnixNano).toBe(early?.startTimeUnixNano);
     const bad = [{ ...ROOT, start: Number.NaN }, { ...ROOT, end: Number.POSITIVE_INFINITY }, { ...ROOT, start: Number.MAX_VALUE }];
     expect(spansOf(toOtlpSpans([...bad, CHILD], { attributes: allow })).map((span) => span.spanId)).toEqual([CHILD.spanId]);
+  });
+
+  it("puts the attributes of the host on each span, outside the allow-list and with no cut", () => {
+    const text = "The call lost its link. ".repeat(20);
+    const added = (span: PageSpan) => ({ "enduser.id": "p1", ...(span.error ? { "exception.message": text, expected: true, tries: 2 } : {}) });
+    const [root, child] = spansOf(toOtlpSpans([ROOT, CHILD], { attributes: allow, added }));
+    expect(root?.attributes).toEqual([
+      { key: "ui.action", value: { stringValue: "click" } },
+      { key: "url.path", value: { stringValue: "/map" } },
+      { key: "enduser.id", value: { stringValue: "p1" } },
+    ]);
+    expect(child?.attributes).toEqual([
+      { key: "rpc.method", value: { stringValue: "map/tiles" } },
+      { key: "url.path", value: { stringValue: "/map" } },
+      { key: "enduser.id", value: { stringValue: "p1" } },
+      { key: "exception.message", value: { stringValue: text } },
+      { key: "expected", value: { boolValue: true } },
+      { key: "tries", value: { intValue: 2 } },
+    ]);
+  });
+
+  it("drops the value of the page also when the host gives its key with no value or with a number that is not finite", () => {
+    const attributes = { "rpc.method": "admin", "ui.action": "admin", "url.path": "/map" };
+    for (const none of [undefined, null, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const host = { "rpc.method": none as number, "ui.action": "click" };
+      expect(spansOf(toOtlpSpans([{ ...ROOT, attributes }], { attributes: allow, added: () => host }))[0]?.attributes).toEqual([
+        { key: "url.path", value: { stringValue: "/map" } },
+        { key: "ui.action", value: { stringValue: "click" } },
+      ]);
+    }
+  });
+
+  it("leaves out only the spans for which the function of the host throws, and gives one error record for them", async () => {
+    const capture = captureTelemetry();
+    logs.setGlobalLoggerProvider(capture.loggerProvider);
+    try {
+      const added = (span: PageSpan) => {
+        if (span.name === "broken") throw new TypeError("no session");
+        if (span.error) throw new Error("no session");
+        return { "enduser.id": "p1" };
+      };
+      expect(spansOf(toOtlpSpans([CHILD, ROOT, CHILD, { ...ROOT, name: "broken" }], { attributes: allow, added })).map((span) => span.spanId)).toEqual([ROOT.spanId]);
+      const records = await capture.logRecords();
+      expect(records.map((record) => [record.instrumentationScope.name, record.severityText, record.body, record.attributes["otel_ts.error.causes"]])).toEqual([
+        [PAGE_HEALTH_SCOPE, "ERROR", expect.stringContaining("3 of 4 spans"), ["Error: no session", "TypeError: no session"]],
+      ]);
+      toOtlpSpans([ROOT], { attributes: allow, added });
+      expect(await capture.logRecords()).toHaveLength(1);
+    } finally {
+      logs.disable();
+      await capture.shutdown();
+    }
+  });
+
+  it("property: the page cannot change an attribute of the host, and each key comes one time", () => {
+    const key = fc.constantFrom("rpc.method", "url.path", "enduser.id", "__proto__");
+    const page = fc.dictionary(key, fc.string({ maxLength: 20 }));
+    fc.assert(
+      fc.property(page, page, (given, host) => {
+        const allowed = new Set(["rpc.method", "url.path", "enduser.id"]);
+        const [span] = spansOf(toOtlpSpans([{ ...ROOT, attributes: given }], { attributes: allowed, added: () => host }));
+        const keys = (span?.attributes ?? []).map((pair) => pair.key);
+        expect(new Set(keys).size).toBe(keys.length);
+        for (const [name, value] of Object.entries(host)) expect(span?.attributes).toContainEqual({ key: name, value: { stringValue: value } });
+      }),
+      { seed: seedOf("page-health toOtlpSpans added") },
+    );
   });
 
   it("property: no key outside the allow-list and no long text leaves the page", () => {
