@@ -15,11 +15,12 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { readTransaction } from "@mark1russell7/sqlite";
+import { ALERT_ATTRIBUTES, ALERT_SERVICE } from "./alerting.ts";
 import { idText } from "./ids.ts";
 import type { Value } from "./otlp.ts";
 import { MAX_LIMIT, windowProblems, type Window } from "./query.ts";
 import { inSpan } from "./table-span.ts";
-import { ALL_LOGS, globOf, patternProblems, serviceParam, sinceNs } from "./tables.ts";
+import { ALL_LOGS, globOf, jsonPathOf, nanosOf, patternProblems, sinceNs } from "./tables.ts";
 
 /** The kind of a note of a person. The kind of an event record is its event name. */
 export const NOTE_KIND = "note";
@@ -206,12 +207,29 @@ const namesFilter = (window: AnnotationWindow): { readonly sql: string; readonly
   return { sql: `(${names.map(() => "event_name GLOB ?").join(" OR ")})`, params: names.map(globOf) };
 };
 
+/**
+ * The filter of the service. The alert engine writes its records with the service of the sink. The label `service` of an
+ * alert names the service that the alert is about, so a chart of that service has the alert too. A sender can write any
+ * text in the labels, and SQLite stops a query at a text that is not JSON. Thus the filter tests the text first. The `+`
+ * keeps SQLite on the index of the event names there: the sink has many records and few alerts.
+ */
+const serviceOrAlert = (service: string | undefined): { readonly sql: string; readonly params: string[] } => {
+  if (service === undefined) return { sql: "", params: [] };
+  const labels = "json_extract(attributes, ?)";
+  const path = jsonPathOf(ALERT_ATTRIBUTES.labels);
+  return {
+    sql: ` AND (service = ? OR (+service = ? AND event_name IN (${ALERT_EVENT_NAMES.map(() => "?").join(", ")}) AND CASE WHEN json_valid(${labels}) THEN json_extract(${labels}, ?) END = ?))`,
+    params: [service, ALERT_SERVICE, ...ALERT_EVENT_NAMES, path, path, jsonPathOf("service"), service],
+  };
+};
+
 /** The filter of a window over the event records: the names, the start, the service and the end */
 const eventFilter = (window: AnnotationWindow): { readonly sql: string; readonly params: (string | bigint)[] } => {
   const names = namesFilter(window);
+  const service = serviceOrAlert(window.service);
   return {
-    sql: `event_name IS NOT NULL AND ${names.sql} AND time_ns >= ?${window.service === undefined ? "" : " AND service = ?"}${window.untilMs === undefined ? "" : " AND time_ns < ?"}`,
-    params: [...names.params, sinceNs(window), ...serviceParam(window)],
+    sql: `event_name IS NOT NULL AND ${names.sql} AND time_ns >= ?${service.sql}${window.untilMs === undefined ? "" : " AND time_ns < ?"}`,
+    params: [...names.params, sinceNs(window), ...service.params, ...(window.untilMs === undefined ? [] : [nanosOf(window.untilMs)])],
   };
 };
 

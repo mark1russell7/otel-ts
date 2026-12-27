@@ -23,11 +23,12 @@ import {
   type GrafanaAnnotation,
   type NoteInput,
 } from "./annotations.ts";
+import { ALERT_ATTRIBUTES, ALERT_SERVICE, ALERT_STATE_EVENT, alertEngine } from "./alerting.ts";
 import { annotationRouteOf, type NoteWriter } from "./api.ts";
 import { differences, fixture, logs, type LogSpec } from "./fixtures.test-util.ts";
 import { grafanaRouteOf } from "./grafana.ts";
 import { declare } from "./index.ts";
-import { logRows } from "./otlp.ts";
+import { logRows, type PointRow } from "./otlp.ts";
 import { ANNOTATION_ROUTES, QUERY_ROUTES } from "./routes.ts";
 import { openStore, type Store } from "./store.ts";
 import { startSink } from "../test/sink.test-util.ts";
@@ -113,6 +114,47 @@ describe("the events of the charts", () => {
     expect(two.annotations).toHaveLength(2);
     expect(two.truncated).toBe(true);
     expect(two.kinds.reduce((sum, k) => sum + k.count, 0)).toBe(6);
+  });
+
+  it("gives a chart of a service the state history of the alerts of that service", async () => {
+    const store = openStore(":memory:");
+    try {
+      const point = (service: string, value: number): PointRow => ({ timeNs: BigInt(NOW - MINUTE) * 1_000_000n, service, metric: "queue_depth", attributes: "{}", value, histogram: null });
+      store.insert({ points: [point("api", 10), point("worker", 1), point("billing", 20)] });
+      const engine = alertEngine(
+        {
+          rules: [{ id: "queue-deep", title: "The queue is deep", query: { language: "promql", text: "queue_depth", rangeMs: MINUTE, stepMs: MINUTE }, condition: { op: ">", threshold: 5 }, pendingMs: MINUTE }],
+          contactPoints: [{ name: "phone", kind: "ntfy" }],
+          policy: { contactPoint: "phone" },
+        },
+        () => store,
+        {},
+      );
+      for (const at of [0, 1, 2]) await engine.tick(NOW + at * MINUTE);
+      const read = (window: Partial<AnnotationWindow>) => annotations(store.db, { ...WINDOW, untilMs: NOW + HOUR, ...window });
+      const states = (service: string): string[] => read({ service, names: [ALERT_STATE_EVENT] }).annotations.map((a) => String(a.attributes[ALERT_ATTRIBUTES.state]));
+      expect(states("api")).toEqual(["alerting", "pending"]);
+      expect(states("billing")).toEqual(["alerting", "pending"]);
+      expect(states("worker")).toEqual([]);
+      // The records keep the service of the sink, and its own charts have each of them one time.
+      expect(new Set(read({ service: "api" }).annotations.map((a) => a.service))).toEqual(new Set([ALERT_SERVICE]));
+      expect(states(ALERT_SERVICE)).toHaveLength(4);
+      expect(read({ service: "api" }).kinds).toEqual(ALERT_EVENT_NAMES.map((kind) => ({ kind, count: kind === ALERT_STATE_EVENT ? 2 : 1 })));
+    } finally {
+      store.close();
+    }
+  });
+
+  it("gives a chart of a service no alert record of another sender, and reads past labels that are not JSON", () => {
+    const store = openStore(":memory:");
+    try {
+      const record = (labels: string): LogSpec => ({ timeMs: NOW - MINUTE, severity: 13, body: "alert", eventName: ALERT_STATE_EVENT, attributes: { [ALERT_ATTRIBUTES.labels]: labels } });
+      store.insert({ logs: [...logRows(logs([record('{"service":"api"}')], "other")), ...logRows(logs([record("{service"), record('["api"]'), { ...record(""), attributes: {} }], ALERT_SERVICE))] });
+      expect(annotations(store.db, { ...WINDOW, service: "api" }).annotations).toEqual([]);
+      expect(annotations(store.db, { ...WINDOW, service: "other" }).annotations).toHaveLength(1);
+    } finally {
+      store.close();
+    }
   });
 
   it("refuses a bad window", () => {

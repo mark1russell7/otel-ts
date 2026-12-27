@@ -211,6 +211,7 @@ A chart shows the events of its range (the annotations of Grafana): deploys, res
 `GET /api/chart-events` gives `{ annotations, kinds, truncated }`. It takes the parameters of the other queries, and these:
 
 - `name`: the patterns of the event names, with a comma between two patterns. Each pattern is one name, or a prefix with a last `*`. The default is each event name.
+- `service`: the events of that service, and the alerts about it. The sink writes an alert record with its own service, so the filter also reads the label `service` of the alert.
 - `notes=false`: no notes. A note has no service, so the filter `service` does not remove it.
 - `tags`, with a comma between two tags: only the events with each tag. With `matchAny=true`, only the events with one of the tags.
 
