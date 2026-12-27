@@ -660,14 +660,14 @@ describe("toOtlpSpans", () => {
     logs.setGlobalLoggerProvider(capture.loggerProvider);
     try {
       const added = (span: PageSpan) => {
-        if (span.name === "broken") throw new TypeError("id is not a text");
+        if (span.name === "broken") throw new TypeError("no session");
         if (span.error) throw new Error("no session");
         return { "enduser.id": "p1" };
       };
       expect(spansOf(toOtlpSpans([CHILD, ROOT, CHILD, { ...ROOT, name: "broken" }], { attributes: allow, added })).map((span) => span.spanId)).toEqual([ROOT.spanId]);
       const records = await capture.logRecords();
       expect(records.map((record) => [record.instrumentationScope.name, record.severityText, record.body, record.attributes["otel_ts.error.causes"]])).toEqual([
-        [PAGE_HEALTH_SCOPE, "ERROR", expect.stringContaining("3 of 4 spans"), ["Error: no session", "TypeError: id is not a text"]],
+        [PAGE_HEALTH_SCOPE, "ERROR", expect.stringContaining("3 of 4 spans"), ["Error: no session", "TypeError: no session"]],
       ]);
       toOtlpSpans([ROOT], { attributes: allow, added });
       expect(await capture.logRecords()).toHaveLength(1);
