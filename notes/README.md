@@ -1,20 +1,4 @@
-# Patches that wait
-
-This folder holds changes that are ready, but that are not active. They change files in `.github/workflows`. A person with access to these files applies them.
-
-Apply a patch from the root of the repository:
-
-```sh
-git apply --3way notes/measure-memory.patch
-```
-
-| Patch | What it does |
-| --- | --- |
-| `measure-memory.patch` | It corrects the comment above the limits of the memory gate. The limits do not change. |
-
-Remove a patch from this folder in the change that applies it. The last change removes the folder.
-
-## The limits of the memory gate
+# The limits of the memory gate
 
 The bench children read the heap with rigor-bench 0.5.5. The limits in `measure-memory.yml` came from an older harness, so the gate fails until they change. New limits need five runs or more on one set of engines.
 
