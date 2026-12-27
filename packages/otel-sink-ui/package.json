@@ -107,7 +107,7 @@
     "@mark1russell7/rigor-statistics": "^0.2.44",
     "@mark1russell7/text": "^0.0.49",
     "@opentelemetry/api": "^1.10.0",
-    "ireko": "^0.2.11"
+    "ireko": "^0.3.0"
   },
   "devDependencies": {
     "@grafana/data": "13.4.1",
