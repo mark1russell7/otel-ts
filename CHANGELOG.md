@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.8
+
+### Patch Changes
+
+- 104d97d: `toOtlpSpans` of `/page-health` has the new option `added`: a function that gives the attributes that the host puts on each span, for example the person that sent it. The allow-list does not apply to them, and they win over an attribute of the page with the same key.
+
 ## 0.21.7
 
 ### Patch Changes

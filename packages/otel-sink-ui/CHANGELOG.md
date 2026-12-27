@@ -1,5 +1,13 @@
 # @mark1russell7/otel-sink-ui
 
+## 0.2.8
+
+### Patch Changes
+
+- 104d97d: The live tail of the logs view sends no poll while its tab is hidden. When the tab shows again, it polls at once from the newest record. `startTail` has the new option `hidden` and the new function `shown`.
+- Updated dependencies [104d97d]
+  - @mark1russell7/otel-ts@0.21.8
+
 ## 0.2.7
 
 ### Patch Changes

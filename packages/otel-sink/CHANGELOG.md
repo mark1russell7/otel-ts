@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.10
+
+### Patch Changes
+
+- 104d97d: The events of the charts for one service now include the alerts about that service. The sink writes an alert record with its own service, so the filter `service` of `GET /api/chart-events` removed each alert before. Now the filter also reads the label `service` of the alert.
+- Updated dependencies [104d97d]
+  - @mark1russell7/otel-ts@0.21.8
+
 ## 0.7.9
 
 ### Patch Changes
