@@ -49,6 +49,7 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   With "Oldest first", the new records of the live tail show at the bottom.
 - the live tail of the logs view: the button Live polls the logs route each 2 s from the newest record. New records
   show at the top. Pause holds the list still, and Resume polls again at once. The list keeps the newest 1000 records.
+  A hidden tab sends no poll. When it shows again, it polls at once from the newest record of the list.
   In an absolute range, the button Live is off.
 - the LogQL mode of the logs view: one query box for the route `logql` of the sink, and example queries. A log query shows in the log list. A metric query shows as lines on one
   chart, with the labels of each series. The view shows the problem of a refused query, and marks its position in the

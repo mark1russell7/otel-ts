@@ -1993,6 +1993,7 @@ export interface PageSpan {
 ### dist/page-health.d.ts#PageSpanOptions
 export interface PageSpanOptions {
     readonly attributes: ReadonlySet<string>;
+    readonly added?: (span: PageSpan) => Readonly<Record<string, string | number | boolean>>;
     readonly resource?: Readonly<Record<string, string | number | boolean>>;
     readonly scope?: string;
 }

@@ -12,6 +12,7 @@ import { App } from "./app.tsx";
 import type { ViewLink } from "./link.ts";
 import type { SinkParams, SinkRoute } from "./model.ts";
 import { sampleQuery } from "./sample.ts";
+import { TAIL_POLL_MS } from "./tail.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -287,5 +288,29 @@ describe("the auto refresh with slow loads and a hidden tab", () => {
     act(() => setVisibility("visible"));
     await until(() => page.last()?.["until"] === START + 12_000, "the query when the tab shows");
     expect(page.logCalls.length).toBeGreaterThan(first);
+  }, 30_000);
+
+  it("holds the live tail while the tab is hidden, and polls at once when the tab shows again", async () => {
+    // The tail reads the route `logs` with no end time. It runs on the timers of the browser.
+    const sample = sampleQuery(START);
+    let polls = 0;
+    let answers = 0;
+    const query = async (route: SinkRoute, params: SinkParams): Promise<unknown> => {
+      const poll = route === "logs" && params["until"] === undefined;
+      if (poll) polls++;
+      const answer = await sample(route, params);
+      if (poll) answers++;
+      return answer;
+    };
+    render({ query });
+    const live = await until(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Live"), "the button Live");
+    await act(async () => live.click());
+    // The timer of the next poll starts with this answer, so it always comes due before the longer wait below ends.
+    await until(() => answers === 1, "the first answer of the tail");
+    act(() => setVisibility("hidden"));
+    await act(() => new Promise((ok) => setTimeout(ok, TAIL_POLL_MS + 300)));
+    expect(polls).toBe(1);
+    act(() => setVisibility("visible"));
+    expect(polls).toBe(2);
   }, 30_000);
 });
