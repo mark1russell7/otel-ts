@@ -105,7 +105,7 @@ jobs:
     timeout-minutes: 10
     permissions: {}
     steps:
-      - uses: mark1russell7/template/.github/actions/gate-summary@a070787589834844e5be378eb61d7436ccdb615a # main
+      - uses: mark1russell7/template/.github/actions/gate-summary@a55d71a690c38429fdaee0ec15e8863f1df45970 # main
         with:
           gate: speed
           needs: '{"cpu": ${{ toJSON(needs.cpu) }}}'
@@ -118,7 +118,7 @@ jobs:
     timeout-minutes: 10
     permissions: {}
     steps:
-      - uses: mark1russell7/template/.github/actions/gate-summary@a070787589834844e5be378eb61d7436ccdb615a # main
+      - uses: mark1russell7/template/.github/actions/gate-summary@a55d71a690c38429fdaee0ec15e8863f1df45970 # main
         with:
           gate: speed
           needs: '{"prune": ${{ toJSON(needs.prune) }}}'
@@ -131,7 +131,7 @@ jobs:
     timeout-minutes: 10
     permissions: {}
     steps:
-      - uses: mark1russell7/template/.github/actions/gate-summary@a070787589834844e5be378eb61d7436ccdb615a # main
+      - uses: mark1russell7/template/.github/actions/gate-summary@a55d71a690c38429fdaee0ec15e8863f1df45970 # main
         with:
           gate: speed
           needs: '{"queries": ${{ toJSON(needs.queries) }}}'
@@ -147,7 +147,7 @@ jobs:
     timeout-minutes: 10
     permissions: {}
     steps:
-      - uses: mark1russell7/template/.github/actions/gate-summary@a070787589834844e5be378eb61d7436ccdb615a # main
+      - uses: mark1russell7/template/.github/actions/gate-summary@a55d71a690c38429fdaee0ec15e8863f1df45970 # main
         with:
           # The kind of the gate for the readers of the gates: a limit of the memory of rigor-bench is a speed gate.
           gate: speed
