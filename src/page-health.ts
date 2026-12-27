@@ -23,6 +23,7 @@
  * the text of the page itself, with a limit on its length and with the known secrets removed.
  */
 import { cleanPath, startLiveMark, type LiveMark, type LiveMarkHandle, type LiveMarkOptions, type LiveMarkState, type StaleBasis, type StaleMarkReport, type StaleProbe } from "page-lifecycle-tracker/live-mark";
+import { diag } from "@opentelemetry/api";
 import { errorLogAttributes, errorRecord, type ErrorCause, type ErrorRecord } from "./error-record.js";
 import type { KeyValue, LogsExport, OtlpLogRecord, OtlpSpan, TracesExport } from "./otlp-json.js";
 import { activeTrace, anyValue, keyValues, logsExport, nanos, PAGE_BUFFER_ENV, quietSend, recordBuffer, type AttributeValue, type PageBufferEnv, type PageTraceIds } from "./page-records.js";
@@ -470,7 +471,9 @@ export interface PageSpanOptions {
   /**
    * This function gives the attributes that the host puts on a span, for example the person that sent it or the text
    * of its failure. It gets the span as the page sent it. The allow-list and the cut of a long text do not apply to
-   * these attributes. They win over an attribute of the page with the same key, so a page cannot set them.
+   * these attributes. They win over an attribute of the page with the same key, so a page cannot set them. A key with
+   * no value, or with a number that is not finite, gives no attribute, and the page cannot set it. When the function
+   * throws, the body leaves out that span only, and the error goes to `diag` of `@opentelemetry/api`.
    */
   readonly added?: (span: PageSpan) => Readonly<Record<string, string | number | boolean>>;
   /** The attributes of the resource, for example `service.name`. The allow-list does not apply to them. */
@@ -504,8 +507,14 @@ function otlpSpan(span: PageSpan, { attributes, added }: PageSpanOptions): OtlpS
   const start = spanNanos(span.start);
   const end = spanNanos(Math.max(span.start, span.end));
   if (start === undefined || end === undefined) return [];
-  const host = keyValues(Object.entries(added?.(span) ?? {}));
-  const hostKeys = new Set(host.map(({ key }) => key));
+  let host: Readonly<Record<string, string | number | boolean>>;
+  try {
+    host = added?.(span) ?? {};
+  } catch (error: unknown) {
+    // With no facts of the host, the page could set their keys. So the span does not go out.
+    diag.error("otel-ts: toOtlpSpans() left out a span, because its option `added` failed", error);
+    return [];
+  }
   return [
     {
       traceId: span.traceId,
@@ -516,7 +525,7 @@ function otlpSpan(span: PageSpan, { attributes, added }: PageSpanOptions): OtlpS
       kind: span.kind === "client" ? 3 : 1,
       startTimeUnixNano: start,
       endTimeUnixNano: end,
-      attributes: [...spanAttributes(span.attributes, attributes).filter(({ key }) => !hostKeys.has(key)), ...host],
+      attributes: [...spanAttributes(span.attributes, attributes).filter(({ key }) => !Object.hasOwn(host, key)), ...keyValues(Object.entries(host).filter(([, value]) => typeof value !== "number" || Number.isFinite(value)))],
       // OTLP: 2 is ERROR, 0 is UNSET
       status: { code: span.error === true ? 2 : 0 },
     },

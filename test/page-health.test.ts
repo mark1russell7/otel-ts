@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { context, trace } from "@opentelemetry/api";
+import { context, diag, trace } from "@opentelemetry/api";
 import { AsyncContextManager } from "async-browser-context/opentelemetry";
 import { seedOf } from "@mark1russell7/rigor-generators";
 import fc from "fast-check";
@@ -641,6 +641,34 @@ describe("toOtlpSpans", () => {
       { key: "expected", value: { boolValue: true } },
       { key: "tries", value: { intValue: 2 } },
     ]);
+  });
+
+  it("drops the value of the page also when the host gives its key with no value or with a number that is not finite", () => {
+    const attributes = { "rpc.method": "admin", "ui.action": "admin", "url.path": "/map" };
+    for (const none of [undefined, null, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const host = { "rpc.method": none as number, "ui.action": "click" };
+      expect(spansOf(toOtlpSpans([{ ...ROOT, attributes }], { attributes: allow, added: () => host }))[0]?.attributes).toEqual([
+        { key: "url.path", value: { stringValue: "/map" } },
+        { key: "ui.action", value: { stringValue: "click" } },
+      ]);
+    }
+  });
+
+  it("leaves out only the span for which the function of the host throws, and reports the error", () => {
+    const failed = new Error("no session");
+    const reports: unknown[][] = [];
+    const none = () => {};
+    diag.setLogger({ error: (...report) => void reports.push(report), warn: none, info: none, debug: none, verbose: none }, { suppressOverrideMessage: true });
+    try {
+      const added = (span: PageSpan) => {
+        if (span.error) throw failed;
+        return { "enduser.id": "p1" };
+      };
+      expect(spansOf(toOtlpSpans([CHILD, ROOT], { attributes: allow, added })).map((span) => span.spanId)).toEqual([ROOT.spanId]);
+      expect(reports).toEqual([[expect.stringContaining("toOtlpSpans"), failed]]);
+    } finally {
+      diag.disable();
+    }
   });
 
   it("property: the page cannot change an attribute of the host, and each key comes one time", () => {

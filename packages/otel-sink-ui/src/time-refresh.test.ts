@@ -306,6 +306,6 @@ describe("the auto refresh with slow loads and a hidden tab", () => {
     await act(() => new Promise((ok) => setTimeout(ok, TAIL_POLL_MS + 300)));
     expect(polls).toBe(1);
     act(() => setVisibility("visible"));
-    expect(polls).toBe(2);
+    await until(() => polls === 2, "the poll when the tab shows");
   }, 30_000);
 });
