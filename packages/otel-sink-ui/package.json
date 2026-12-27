@@ -110,9 +110,9 @@
     "ireko": "^0.2.11"
   },
   "devDependencies": {
-    "@grafana/data": "13.4.0",
-    "@grafana/schema": "13.4.0",
-    "@grafana/ui": "13.4.0",
+    "@grafana/data": "13.4.1",
+    "@grafana/schema": "13.4.1",
+    "@grafana/ui": "13.4.1",
     "@mark1russell7/cue": "^7.0.0",
     "@mark1russell7/rigor-testkit": "^0.2.7",
     "@mark1russell7/site-pages": "^0.9.8",
