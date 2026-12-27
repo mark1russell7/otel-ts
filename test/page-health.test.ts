@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { context, diag, trace } from "@opentelemetry/api";
+import { context, logs, trace } from "@opentelemetry/api";
 import { AsyncContextManager } from "async-browser-context/opentelemetry";
 import { seedOf } from "@mark1russell7/rigor-generators";
+import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
 import fc from "fast-check";
 import type { LiveMarkStorage, LiveMarkTimers } from "page-lifecycle-tracker/live-mark";
 import {
@@ -654,20 +655,24 @@ describe("toOtlpSpans", () => {
     }
   });
 
-  it("leaves out only the span for which the function of the host throws, and reports the error", () => {
-    const failed = new Error("no session");
-    const reports: unknown[][] = [];
-    const none = () => {};
-    diag.setLogger({ error: (...report) => void reports.push(report), warn: none, info: none, debug: none, verbose: none }, { suppressOverrideMessage: true });
+  it("leaves out only the spans for which the function of the host throws, and gives one error record for them", async () => {
+    const capture = captureTelemetry();
+    logs.setGlobalLoggerProvider(capture.loggerProvider);
     try {
       const added = (span: PageSpan) => {
-        if (span.error) throw failed;
+        if (span.error) throw new Error("no session");
         return { "enduser.id": "p1" };
       };
-      expect(spansOf(toOtlpSpans([CHILD, ROOT], { attributes: allow, added })).map((span) => span.spanId)).toEqual([ROOT.spanId]);
-      expect(reports).toEqual([[expect.stringContaining("toOtlpSpans"), failed]]);
+      expect(spansOf(toOtlpSpans([CHILD, ROOT, CHILD], { attributes: allow, added })).map((span) => span.spanId)).toEqual([ROOT.spanId]);
+      const records = await capture.logRecords();
+      expect(records.map((record) => [record.instrumentationScope.name, record.severityText, record.body, record.attributes["otel_ts.error.causes"]])).toEqual([
+        [PAGE_HEALTH_SCOPE, "ERROR", expect.stringContaining("2 of 3 spans"), ["Error: no session"]],
+      ]);
+      toOtlpSpans([ROOT], { attributes: allow, added });
+      expect(await capture.logRecords()).toHaveLength(1);
     } finally {
-      diag.disable();
+      logs.disable();
+      await capture.shutdown();
     }
   });
 
