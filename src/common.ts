@@ -10,6 +10,7 @@
 
 export type {
   ContextManagerName,
+  DefaultContext,
   FlushCause,
   HistogramAggregation,
   LagMonitorsOptions,

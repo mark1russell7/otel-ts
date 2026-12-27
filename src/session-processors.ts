@@ -3,6 +3,7 @@ import type { SpanProcessor } from "@opentelemetry/sdk-trace";
 import type { Context } from "@opentelemetry/api";
 import { ATTR_SESSION_ID } from "./constants.js";
 import { contextValues } from "./context-keys.js";
+import type { DefaultContextReader } from "./default-context.js";
 import { createAttributesLogRecordProcessor, createAttributesSpanProcessor, type ContextAttributesReader } from "./context-processors.js";
 
 /** Returns the current session ID; called once per log record or span */
@@ -43,17 +44,19 @@ export function createSessionSpanProcessor(
  * caller does.
  */
 
-/** The `session.id` of the reader, then the value of each defined context key of `from` */
-export function sessionContextReader(getSessionId: SessionIdReader): ContextAttributesReader {
-  return (from: Context) => ({ [ATTR_SESSION_ID]: getSessionId(), ...contextValues(from) });
+const NO_DEFAULTS: DefaultContextReader = () => ({});
+
+/** The `session.id` of the reader, then the default context, then the value of each defined context key of `from` */
+export function sessionContextReader(getSessionId: SessionIdReader, defaults: DefaultContextReader = NO_DEFAULTS): ContextAttributesReader {
+  return (from: Context) => ({ [ATTR_SESSION_ID]: getSessionId(), ...defaults(), ...contextValues(from) });
 }
 
 /** Sets `session.id` and each defined context key on each log record as it is emitted */
-export function createSessionContextLogRecordProcessor(getSessionId: SessionIdReader): LogRecordProcessor {
-  return createAttributesLogRecordProcessor(sessionContextReader(getSessionId));
+export function createSessionContextLogRecordProcessor(getSessionId: SessionIdReader, defaults?: DefaultContextReader): LogRecordProcessor {
+  return createAttributesLogRecordProcessor(sessionContextReader(getSessionId, defaults));
 }
 
 /** Sets `session.id` and each defined context key on each span as it starts */
-export function createSessionContextSpanProcessor(getSessionId: SessionIdReader): SpanProcessor {
-  return createAttributesSpanProcessor(sessionContextReader(getSessionId));
+export function createSessionContextSpanProcessor(getSessionId: SessionIdReader, defaults?: DefaultContextReader): SpanProcessor {
+  return createAttributesSpanProcessor(sessionContextReader(getSessionId, defaults));
 }

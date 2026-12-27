@@ -589,6 +589,44 @@ An SLO with no measure gives no series. The rule does not use `rangeMs` and `ste
 ]
 ```
 
+### Alerts on a floor of the coverage
+
+A rule with the language `coverage` reads the newest check of [the floors of the coverage](#the-floors-of-the-coverage). Thus a sender that drops its context gives a notice, and no program must poll the answer. The text of the query is one measure:
+
+- `break`: 1 for each floor, limit or budget that breaks, and 0 for each floor or limit that holds.
+- `age`: the seconds since the newest check. A large value shows a check that stopped or fails.
+
+Each series of `break` has the label `part`, with the value `floor`, `limit` or `budget`. A floor also has the labels `service`, `signal`, `key` and `better`. A limit has the label `measure`, and `service` if the limit names one. A budget has the labels `service` and `metric`.
+
+Before the first check, no measure gives a series:
+
+- For `break`, use `noData: "keep"`, so a restart of the sink does not end an alert. A gate with budgets only has no series when each budget holds, so use `noData: "normal"` for such a gate.
+- For `age`, use `noData: "alerting"` with a `pendingMs` of some minutes. Thus a check that never succeeds gives an alert too.
+
+The rule does not use `rangeMs` and `stepMs`. The service does not start with a rule for an unknown measure, or with a rule and no gate in `SINK_COVERAGE`. These rules give an alert for each break, and for a check that did not run for two hours:
+
+```json
+[
+  {
+    "id": "coverage-break",
+    "title": "The telemetry of a service is below its floor",
+    "query": { "language": "coverage", "text": "break" },
+    "condition": { "op": ">=", "threshold": 1 },
+    "pendingMs": 0,
+    "noData": "keep"
+  },
+  {
+    "id": "coverage-age",
+    "title": "The check of the coverage does not run",
+    "query": { "language": "coverage", "text": "age" },
+    "condition": { "op": ">=", "threshold": 7200 },
+    "pendingMs": 300000,
+    "noData": "alerting",
+    "severity": "minor"
+  }
+]
+```
+
 ### The telemetry of the rules
 
 [The metrics of the sink](#the-metrics-of-the-sink) have the instances of the rules by state, their evaluations by outcome and their notices by operation. The operation `failed` counts the failed deliveries. Each evaluation of a rule is one span `otel_sink.alert.evaluate`.
@@ -680,6 +718,7 @@ A floor is the least share of the records of a service and a signal that carry a
 - **The worker.** The worker `coverage-check` runs at the start and then each hour (`coverageCheckEverySeconds`). With no floors, the sink has no such worker.
 - **The answer.** `GET /api/coverage/floors` gives the newest check as `last`, with its `readings` and its `breaks`. The gate fails when `breaks`, `overruns` or `limitBreaks` is not empty. Before the first check, `last` is null. The route reads no record, so a poll is cheap.
 - **The telemetry.** Each check is one span `coverage check` in a new trace, with the reads of the store as its child spans. Each break gives one WARN log record. A failed check gives an ERROR log record, and its span fails. The metrics are `otel_sink.coverage.breaks`, `otel_sink.coverage.share` and `otel_sink.coverage.age`.
+- **The notice.** A rule with the language `coverage` gives [an alert for each break](#alerts-on-a-floor-of-the-coverage).
 - **A bad file.** The sink does not start with a problem in the floors. `coverageGateProblems` gives the problems.
 - **As a library.** `coverageCheck(db, nowMs, gate)` does one check, and `coverageFloorReadings(rows, floors)` compares the rows of a coverage query with the floors.
 

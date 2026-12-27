@@ -192,12 +192,31 @@ export interface OtelTsConfig<Name extends ContextManagerName = ContextManagerNa
    * the context keys, and only the session processor sets `session.id`.
    */
   contextAttributes?: boolean;
+  /**
+   * The values of the context keys for each span and each log record that no
+   * `withContext` covers, for example the person of the page in `enduser.id`.
+   * The automatic spans of a page (its load, a click, a fetch) start outside
+   * each call of the app, so only this option gives them the person.
+   *
+   * A value is a string, or a function that `init()` calls at each span and
+   * each log record. An attribute of the caller wins, then `withContext`, then
+   * this option, then the session. Each key must be a defined context key:
+   * else `init()` throws. The values go on no metric point and in no baggage.
+   * With `contextAttributes: false`, they go nowhere. Default: none.
+   */
+  defaultContext?: DefaultContext;
 
   // --- Debug ---
 
   /** Emit the configuration as a debug log record of otel-ts when `init()` runs. Default: false */
   debug?: boolean;
 }
+
+/**
+ * The default value of each context key: a string, or a function that gives the value of this moment. A function that
+ * gives `undefined` or `null` adds no attribute, for example before a login.
+ */
+export type DefaultContext = Readonly<Record<string, string | null | undefined | (() => string | null | undefined)>>;
 
 /**
  * The options of the monitors of lag that `init()` starts in a page. Each series of the monitors has the route of the
@@ -250,6 +269,8 @@ export interface ResolvedConfig {
   faroAppName: string | undefined;
   sessionTracking: boolean;
   contextAttributes: boolean;
+  /** The reader of the default context: it gives no value when the option is not set */
+  defaultContext: () => Record<string, string>;
   debug: boolean;
 }
 

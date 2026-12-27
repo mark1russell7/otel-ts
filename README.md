@@ -121,6 +121,7 @@ meter.createHistogram("checkout.duration", { unit: "ms" }).record(120);
 | `faroAppName` | `string` | The `serviceName` value | The Faro app name. |
 | `sessionTracking` | `boolean` | `true` | Keeps the session ID in `sessionStorage`. Refer to [Sessions](#sessions). |
 | `contextAttributes` | `boolean` | `true` | Copies the [context keys](#context-ids) of the active context to each span and each log record. With `false`, only `session.id` of the session goes on them. |
+| `defaultContext` | `DefaultContext` | None | The values of the [context keys](#the-person-of-a-page) for each span and each log record that no `withContext()` covers, for example the person of the page. A value is a string, or a function that gives the value of the moment. |
 | `debug` | `boolean` | `false` | Emits the configuration as a debug log record of the scope `@mark1russell7/otel-ts` when `init()` runs. |
 
 ### Trace headers to other origins
@@ -316,6 +317,19 @@ In the browser, `init()` registers the context when `tracing` is on (the default
 - The propagator of otel-ts. The fetch and XHR instrumentations add `traceparent` to each request that [`propagateTraceHeaderCorsUrls`](#trace-headers-to-other-origins) permits. They add `baggage` only to an internal call: start the calls to your own API in `withInternalCall()`.
 - Processors that add the value of each context key to each span and each log record. An attribute that the caller sets stays. One processor writes `session.id`: a `session.id` of `withContext()` wins over the session of the page. The option `contextAttributes: false` removes the context keys, and `session.id` of the session stays.
 - Metric views that set the attributes of each point. A point gets the `serviceVersion` of the app as `service.version`, and the value of each context key with `cardinality: "low"`. The views remove each key with `cardinality: "high"`, and each name of `HIGH_CARDINALITY_ATTRIBUTES` of the entry `/metric-keys` (for example `client.address` and `url.full`).
+
+#### The person of a page
+
+The automatic spans of a page (its load, a click, a fetch) start outside each call of the app, so no `withContext()` covers them. Give `init()` the person of the page, and each span and each log record has it:
+
+```ts
+init({ defaultContext: { "enduser.id": () => login.current?.id } });
+```
+
+- `init()` calls the function at each span and each log record, so a login or a logout in the page needs no new `init()`. With `undefined`, the record gets no key.
+- An attribute of the caller wins, then `withContext()`, then `defaultContext`, then the session of the page.
+- The values go on no metric point and in no baggage. A server reads the person of a call from its own login check, not from the page.
+- `init()` throws for a key that is not defined and for a fixed value that is too long. A function that throws, or that gives a wrong value, adds no key: the record stays, and the diagnostics of the API get one warning for each key.
 
 Only one part of a program registers the context. A second `init()` before the `shutdown()` of the first is an error. `shutdown()` removes the registration. With `tracing: false`, `init()` registers no context manager and no propagator.
 
