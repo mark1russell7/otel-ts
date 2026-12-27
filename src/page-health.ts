@@ -467,6 +467,12 @@ export interface PageSpan {
 export interface PageSpanOptions {
   /** The keys of the attributes that stay. Each other attribute of a span is dropped. */
   readonly attributes: ReadonlySet<string>;
+  /**
+   * This function gives the attributes that the host puts on a span, for example the person that sent it or the text
+   * of its failure. It gets the span as the page sent it. The allow-list and the cut of a long text do not apply to
+   * these attributes. They win over an attribute of the page with the same key, so a page cannot set them.
+   */
+  readonly added?: (span: PageSpan) => Readonly<Record<string, string | number | boolean>>;
   /** The attributes of the resource, for example `service.name`. The allow-list does not apply to them. */
   readonly resource?: Readonly<Record<string, string | number | boolean>>;
   /** The name of the instrumentation scope. The default is `PAGE_HEALTH_SCOPE`. */
@@ -494,10 +500,12 @@ function spanNanos(ms: number): string | undefined {
   return Number.isFinite(micros) ? (BigInt(micros) * 1000n).toString() : undefined;
 }
 
-function otlpSpan(span: PageSpan, allowed: ReadonlySet<string>): OtlpSpan[] {
+function otlpSpan(span: PageSpan, { attributes, added }: PageSpanOptions): OtlpSpan[] {
   const start = spanNanos(span.start);
   const end = spanNanos(Math.max(span.start, span.end));
   if (start === undefined || end === undefined) return [];
+  const host = keyValues(Object.entries(added?.(span) ?? {}));
+  const hostKeys = new Set(host.map(({ key }) => key));
   return [
     {
       traceId: span.traceId,
@@ -508,7 +516,7 @@ function otlpSpan(span: PageSpan, allowed: ReadonlySet<string>): OtlpSpan[] {
       kind: span.kind === "client" ? 3 : 1,
       startTimeUnixNano: start,
       endTimeUnixNano: end,
-      attributes: spanAttributes(span.attributes, allowed),
+      attributes: [...spanAttributes(span.attributes, attributes).filter(({ key }) => !hostKeys.has(key)), ...host],
       // OTLP: 2 is ERROR, 0 is UNSET
       status: { code: span.error === true ? 2 : 0 },
     },
@@ -518,7 +526,7 @@ function otlpSpan(span: PageSpan, allowed: ReadonlySet<string>): OtlpSpan[] {
 /**
  * This function gives the body of an OTLP/HTTP JSON export of traces (`POST /v1/traces`) with the spans of a page.
  * It keeps only the attributes of `options.attributes`, so a page cannot send other text. A text value of
- * `url.path` keeps no query string and no hash. A span that ends before its start ends at its start. A span with a
+ * `url.path` keeps no query string and no hash. `options.added` puts the attributes of the host on each span. A span that ends before its start ends at its start. A span with a
  * time that is not a finite number is left out. The function does not check the ids: the caller does.
  */
 export function toOtlpSpans(spans: readonly PageSpan[], options: PageSpanOptions): TracesExport {
@@ -527,7 +535,7 @@ export function toOtlpSpans(spans: readonly PageSpan[], options: PageSpanOptions
     resourceSpans: [
       {
         resource: { attributes },
-        scopeSpans: [{ scope: { name: options.scope ?? PAGE_HEALTH_SCOPE }, spans: spans.flatMap((span) => otlpSpan(span, options.attributes)) }],
+        scopeSpans: [{ scope: { name: options.scope ?? PAGE_HEALTH_SCOPE }, spans: spans.flatMap((span) => otlpSpan(span, options)) }],
       },
     ],
   };

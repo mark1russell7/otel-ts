@@ -624,6 +624,40 @@ describe("toOtlpSpans", () => {
     expect(spansOf(toOtlpSpans([...bad, CHILD], { attributes: allow })).map((span) => span.spanId)).toEqual([CHILD.spanId]);
   });
 
+  it("puts the attributes of the host on each span, outside the allow-list and with no cut", () => {
+    const text = "The call lost its link. ".repeat(20);
+    const added = (span: PageSpan) => ({ "enduser.id": "p1", ...(span.error ? { "exception.message": text, expected: true, tries: 2 } : {}) });
+    const [root, child] = spansOf(toOtlpSpans([ROOT, CHILD], { attributes: allow, added }));
+    expect(root?.attributes).toEqual([
+      { key: "ui.action", value: { stringValue: "click" } },
+      { key: "url.path", value: { stringValue: "/map" } },
+      { key: "enduser.id", value: { stringValue: "p1" } },
+    ]);
+    expect(child?.attributes).toEqual([
+      { key: "rpc.method", value: { stringValue: "map/tiles" } },
+      { key: "url.path", value: { stringValue: "/map" } },
+      { key: "enduser.id", value: { stringValue: "p1" } },
+      { key: "exception.message", value: { stringValue: text } },
+      { key: "expected", value: { boolValue: true } },
+      { key: "tries", value: { intValue: 2 } },
+    ]);
+  });
+
+  it("property: the page cannot change an attribute of the host, and each key comes one time", () => {
+    const key = fc.constantFrom("rpc.method", "url.path", "enduser.id", "__proto__");
+    const page = fc.dictionary(key, fc.string({ maxLength: 20 }));
+    fc.assert(
+      fc.property(page, page, (given, host) => {
+        const allowed = new Set(["rpc.method", "url.path", "enduser.id"]);
+        const [span] = spansOf(toOtlpSpans([{ ...ROOT, attributes: given }], { attributes: allowed, added: () => host }));
+        const keys = (span?.attributes ?? []).map((pair) => pair.key);
+        expect(new Set(keys).size).toBe(keys.length);
+        for (const [name, value] of Object.entries(host)) expect(span?.attributes).toContainEqual({ key: name, value: { stringValue: value } });
+      }),
+      { seed: seedOf("page-health toOtlpSpans added") },
+    );
+  });
+
   it("property: no key outside the allow-list and no long text leaves the page", () => {
     const key = fc.constantFrom("rpc.method", "url.path", "ui.action", "user.text", "__proto__", "constructor");
     const attributes = fc.dictionary(key, fc.oneof(fc.anything(), fc.string({ minLength: 190, maxLength: 260 })));
