@@ -13,6 +13,7 @@ import { createRoot } from "react-dom/client";
 import { App, type ViewPick } from "../app.tsx";
 import { queryLog, type QueryLog } from "../inspector.ts";
 import { problemOf, type SinkQuery, type TabId, type ThemeMode } from "../model.ts";
+import { renderInstruments } from "./instruments.ts";
 import { labelOf, startOf, type SinkPropsOf } from "./props.ts";
 import {
   SINK_EMIT_MESSAGE,
@@ -20,7 +21,6 @@ import {
   SINK_PROP_MESSAGE,
   SINK_QUERY_MESSAGE,
   SINK_RENDER_ATTRIBUTES,
-  SINK_RENDER_METRICS,
   SINK_RENDER_SPAN,
   SINK_ROWS_MESSAGE,
   type SinkLogger,
@@ -110,8 +110,7 @@ const mountView =
     const host = element.ownerDocument.createElement("div");
     element.append(host);
     const root = createRoot(host);
-    const counter = telemetry?.meter?.createCounter(SINK_RENDER_METRICS.renders, { description: "The renders of a view of the telemetry sink." });
-    const histogram = telemetry?.meter?.createHistogram(SINK_RENDER_METRICS.duration, { unit: "s", description: "The time of one render of a view of the telemetry sink." });
+    const { renders: counter, duration: histogram } = renderInstruments(telemetry?.meter);
     /** This function runs a step of the telemetry or the logger. A fault of the host in it never reaches the view. */
     const safely = (step: () => unknown): void => {
       try {

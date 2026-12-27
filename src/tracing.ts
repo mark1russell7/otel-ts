@@ -39,7 +39,7 @@ export function setupTracing(
       // session.id and the context keys (docs/CONTEXT-DESIGN.md) in one processor, before the export.
       // With contextAttributes off, session.id only.
       config.contextAttributes
-        ? createSessionContextSpanProcessor(getSessionId)
+        ? createSessionContextSpanProcessor(getSessionId, config.defaultContext)
         : createSessionSpanProcessor(getSessionId),
       new BatchSpanProcessor({ exporter, selfObsMeterProvider }),
     ],

@@ -38,7 +38,7 @@ describe("coverageCheck", () => {
     const opened = store();
     opened.insert({ spans: spanRows(spansAt(NOW - 1000, 3)) });
     const good = coverageCheck(opened.db, NOW, gateOf(PERSON));
-    expect(good).toEqual({ atMs: NOW, sinceMs: NOW - COVERAGE_CHECK_WINDOW_MS, readings: [{ floor: PERSON, records: 4, share: 0.75, holds: true }], breaks: [], overruns: [], limits: [], limitBreaks: [] });
+    expect(good).toEqual({ atMs: NOW, sinceMs: NOW - COVERAGE_CHECK_WINDOW_MS, readings: [{ floor: PERSON, records: 4, share: 0.75, holds: true }], breaks: [], overruns: [], budgets: [], limits: [], limitBreaks: [] });
     // The flip: the next hour has one span fewer with the person
     opened.insert({ spans: spanRows(spansAt(NOW + HOUR - 1000, 2)) });
     expect(coverageCheck(opened.db, NOW + HOUR, gateOf(PERSON)).breaks).toEqual([{ floor: PERSON, records: 4, share: 0.5, holds: false }]);

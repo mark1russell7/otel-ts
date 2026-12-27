@@ -46,6 +46,7 @@ CONVENTION_NAMESPACES: dist/shape.d.ts#CONVENTION_NAMESPACES
 COVERAGE_CHECK_ATTRIBUTES: dist/coverage-check.d.ts#COVERAGE_CHECK_ATTRIBUTES
 COVERAGE_CHECK_SPAN: dist/coverage-check.d.ts#COVERAGE_CHECK_SPAN
 COVERAGE_CHECK_WINDOW_MS: dist/coverage-check.d.ts#COVERAGE_CHECK_WINDOW_MS
+COVERAGE_MEASURES: dist/coverage-series.d.ts#COVERAGE_MEASURES
 COVERAGE_SIGNALS: dist/coverage.d.ts#COVERAGE_SIGNALS
 CROSS_SERVICE_TRACES: dist/shape-floor.d.ts#CROSS_SERVICE_TRACES
 CapValues: dist/alerting.d.ts#CapValues
@@ -60,6 +61,7 @@ CoverageFloor: dist/coverage-floor.d.ts#CoverageFloor
 CoverageFloorReading: dist/coverage-floor.d.ts#CoverageFloorReading
 CoverageGate: dist/coverage-check.d.ts#CoverageGate
 CoverageGateConfig: dist/coverage-floor.d.ts#CoverageGateConfig
+type CoverageMeasure: dist/coverage-series.d.ts#CoverageMeasure
 CoverageSignal: dist/coverage.d.ts#CoverageSignal
 CoverageView: dist/coverage.d.ts#CoverageView
 CoverageWindow: dist/coverage.d.ts#CoverageWindow
@@ -285,6 +287,7 @@ SampleView: dist/logql.d.ts#SampleView
 type ScopeRow: dist/otlp.d.ts#ScopeRow
 ScopeView: dist/query.d.ts#ScopeView
 SeriesBudget: dist/cardinality.d.ts#SeriesBudget
+SeriesBudgetReading: dist/cardinality.d.ts#SeriesBudgetReading
 SeriesOverrun: dist/cardinality.d.ts#SeriesOverrun
 SeriesView: dist/logql.d.ts#SeriesView
 ServiceGraph: dist/service-graph.d.ts#ServiceGraph
@@ -414,6 +417,7 @@ coverageCheck: dist/coverage-check.d.ts#coverageCheck
 coverageFloorReadings: dist/coverage-floor.d.ts#coverageFloorReadings
 coverageGateOf: dist/coverage-floor.d.ts#coverageGateOf
 coverageGateProblems: dist/coverage-floor.d.ts#coverageGateProblems
+coverageSeries: dist/coverage-series.d.ts#coverageSeries
 coverageWindowOf: dist/api.d.ts#coverageWindowOf
 coverageWindowProblems: dist/coverage.d.ts#coverageWindowProblems
 createIntake: dist/intake.d.ts#createIntake
@@ -505,6 +509,7 @@ routesOf: dist/alerting.d.ts#routesOf
 ruleSeries: dist/alerting.d.ts#ruleSeries
 safeUrl: dist/annotations.d.ts#safeUrl
 seriesBudgetProblems: dist/cardinality.d.ts#seriesBudgetProblems
+seriesBudgetReadings: dist/cardinality.d.ts#seriesBudgetReadings
 seriesOverruns: dist/cardinality.d.ts#seriesOverruns
 seriesSql: dist/logql.d.ts#seriesSql
 served: dist/served.d.ts#served
@@ -649,6 +654,7 @@ export interface AlertEngineOptions {
     readonly deliveryTimeoutMs?: number | undefined;
     readonly elapsed?: (() => number) | undefined;
     readonly slos?: readonly Slo[] | undefined;
+    readonly coverage?: (() => CoverageCheck | null) | undefined;
 }
 
 ### dist/alerting.d.ts#AlertNotification
@@ -667,7 +673,7 @@ export interface AlertNotification {
 
 ### dist/alerting.d.ts#AlertQuery
 export interface AlertQuery {
-    readonly language: "promql" | "logql" | "slo";
+    readonly language: "promql" | "logql" | "slo" | "coverage";
     readonly text: string;
     readonly rangeMs?: number | undefined;
     readonly stepMs?: number | undefined;
@@ -885,7 +891,7 @@ export declare const alertEngine: (config: AlertingConfig, store: () => AlertSto
 export declare const alertingOf: (json: string) => AlertingConfig;
 
 ### dist/alerting.d.ts#alertingProblems
-export declare const alertingProblems: (config: AlertingConfig, slos?: readonly Slo[]) => string[];
+export declare const alertingProblems: (config: AlertingConfig, slos?: readonly Slo[], hasCoverage?: boolean) => string[];
 
 ### dist/alerting.d.ts#breaches
 export declare const breaches: (value: number, condition: AlertRule["condition"]) => boolean;
@@ -915,7 +921,7 @@ export declare const routesOf: (labels: {
 }, policy: NotificationPolicy | undefined) => RouteTarget[];
 
 ### dist/alerting.d.ts#ruleSeries
-export declare const ruleSeries: (db: DatabaseSync, rule: AlertRule, nowMs: number, slos?: readonly Slo[]) => readonly SeriesView[];
+export declare const ruleSeries: (db: DatabaseSync, rule: AlertRule, nowMs: number, slos?: readonly Slo[], coverage?: CoverageCheck | null) => readonly SeriesView[];
 
 ### dist/annotations.d.ts#ALERT_EVENT_NAMES
 export declare const ALERT_EVENT_NAMES: readonly string[];
@@ -1213,6 +1219,13 @@ export interface SeriesBudget {
     readonly series: number;
 }
 
+### dist/cardinality.d.ts#SeriesBudgetReading
+export interface SeriesBudgetReading {
+    readonly budget: SeriesBudget;
+    readonly over: number;
+    readonly holds: boolean;
+}
+
 ### dist/cardinality.d.ts#SeriesOverrun
 export interface SeriesOverrun extends CardinalityView {
     readonly budget: SeriesBudget;
@@ -1223,6 +1236,9 @@ export declare const cardinality: (db: DatabaseSync, window: Window) => Cardinal
 
 ### dist/cardinality.d.ts#seriesBudgetProblems
 export declare const seriesBudgetProblems: (budgets: unknown) => string[];
+
+### dist/cardinality.d.ts#seriesBudgetReadings
+export declare const seriesBudgetReadings: (overruns: readonly SeriesOverrun[], budgets: readonly SeriesBudget[]) => SeriesBudgetReading[];
 
 ### dist/cardinality.d.ts#seriesOverruns
 export declare const seriesOverruns: (rows: readonly CardinalityView[], budgets: readonly SeriesBudget[]) => SeriesOverrun[];
@@ -1258,6 +1274,7 @@ export interface CoverageCheck {
     readonly readings: readonly CoverageFloorReading[];
     readonly breaks: readonly CoverageFloorReading[];
     readonly overruns: readonly SeriesOverrun[];
+    readonly budgets: readonly SeriesBudgetReading[];
     readonly limits: readonly SignalLimitReading[];
     readonly limitBreaks: readonly SignalLimitReading[];
 }
@@ -1309,6 +1326,15 @@ export declare const coverageGateOf: (json: string) => CoverageGateConfig;
 
 ### dist/coverage-floor.d.ts#coverageGateProblems
 export declare const coverageGateProblems: (gate: CoverageGateConfig) => string[];
+
+### dist/coverage-series.d.ts#COVERAGE_MEASURES
+export declare const COVERAGE_MEASURES: readonly ["break", "age"];
+
+### dist/coverage-series.d.ts#CoverageMeasure
+export type CoverageMeasure = (typeof COVERAGE_MEASURES)[number];
+
+### dist/coverage-series.d.ts#coverageSeries
+export declare const coverageSeries: (check: CoverageCheck | null, measure: CoverageMeasure, nowMs: number) => readonly SeriesView[];
 
 ### dist/coverage.d.ts#COVERAGE_SIGNALS
 export declare const COVERAGE_SIGNALS: readonly ["spans", "logs", "metrics"];

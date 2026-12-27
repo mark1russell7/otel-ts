@@ -5,6 +5,7 @@ import type { FlushCause, LagMonitorsOptions, OtelTsConfig, OtelTsInstance, Reso
 import { buildResource } from "./resource.js";
 import { createSessionTracker } from "./session.js";
 import type { SessionIdReader } from "./session-processors.js";
+import { defaultContextReader } from "./default-context.js";
 import { createInstanceId, randomUuid } from "./id.js";
 import { setupTracing } from "./tracing.js";
 import { claimContextRegistration } from "./context-propagator.js";
@@ -65,6 +66,7 @@ function resolveConfig(
     faroAppName: config.faroAppName,
     sessionTracking: config.sessionTracking ?? true,
     contextAttributes: config.contextAttributes ?? true,
+    defaultContext: defaultContextReader(config.defaultContext ?? {}),
     debug: config.debug ?? false,
   };
 }

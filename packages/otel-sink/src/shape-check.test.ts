@@ -46,6 +46,24 @@ const day = (d: number, deep: boolean, service = "api"): SpanSpec[] =>
     return deep ? [root, { trace, span: trace * 10 + 1, parent: trace * 10, startMs: startMs + 1, durationMs: 10, service }] : [root];
   });
 
+/**
+ * Four requests from web to api on day `d`: the CLIENT span of web, then the SERVER span of api with one child span.
+ * With `lost: "parent"`, web does not export its span. With `lost: "header"`, web sends no `traceparent`, so api starts
+ * a trace of its own. With `lost: "child"`, api makes no span for its work.
+ */
+const calls = (d: number, lost?: "parent" | "header" | "child"): SpanSpec[] =>
+  [0, 1, 2, 3].flatMap((i) => {
+    const trace = nextTrace++;
+    const span = trace * 10;
+    const startMs = T0 + d * DAY + i * 60_000;
+    const served = lost === "header" ? nextTrace++ : trace;
+    return [
+      ...(lost === "parent" ? [] : [{ trace, span, startMs, durationMs: 50, service: "web" }]),
+      { trace: served, span: span + 1, startMs: startMs + 1, durationMs: 40, service: "api", ...(lost === "header" ? {} : { parent: span }) },
+      ...(lost === "child" ? [] : [{ trace: served, span: span + 2, parent: span + 1, startMs: startMs + 2, durationMs: 10, service: "api" }]),
+    ];
+  });
+
 const add = (opened: Store, spans: readonly SpanSpec[]): void => {
   opened.insert({ spans: spanRows(traces(spans)) });
 };
@@ -96,6 +114,22 @@ describe("shapeCheck", () => {
     // The record gives the same state, and writes nothing
     expect(shapeRecord(opened.db).losses).toEqual(check.losses);
     expect(shapeRuns(opened.db)).toHaveLength(8);
+  });
+
+  it.each([
+    ["parent", ["spans_per_trace.p50", "spans_per_trace.p90", "cross_service.share", "orphans.share"]],
+    ["header", ["spans_per_trace.p50", "spans_per_trace.p90", "cross_service.share"]],
+    ["child", ["spans_per_trace.p50", "spans_per_trace.p90"]],
+  ] as const)("holds the traces across two services for a week, then fails a lost %s", (lost, measures) => {
+    const opened = store();
+    for (let d = 0; d < 7; d++) {
+      add(opened, calls(d));
+      expect(shapeCheck(opened.db, checkAt(d)).losses).toEqual([]);
+    }
+    add(opened, calls(7, lost));
+    const check = shapeCheck(opened.db, checkAt(7));
+    const ofApi = check.losses.filter((verdict) => verdict.service === "api" && !verdict.quiet).map((verdict) => verdict.measure);
+    expect(ofApi).toEqual(measures);
   });
 
   it("gives the losses and the age of the record as metrics", async () => {
