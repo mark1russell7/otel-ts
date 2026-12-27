@@ -154,25 +154,27 @@ jobs:
           # the resource detector of a service instance id. The harness now loads no node:crypto, so the difference has
           # that cost. With node:crypto in both cases, the difference is 1900736, which is less than the limit. The new
           # limits need five runs of this workflow with the new harness.
-          MEMORY_LIMIT_RUNS: >-
-            50408602536 50410397347 50432965902 50437770792 50440298526 50442864840 50443225169 50458005918 50459931648
-            50503416636 50507824905 50529755455 50529789605 50548571023 50550895430 50553852583 50554271048 50562305984
-          MEMORY_RSS_LIMIT: "5402624"
-          MEMORY_RSS_AA: "485376"
-          MEMORY_HEAP_LIMIT: "1912928"
-          MEMORY_HEAP_AA: "960"
+          # The four limits moved on 2026-12-27 to that harness. Each one is runLimit() over the 25 jobs of the 5 runs of
+          # MEMORY_LIMIT_RUNS, the worst value plus the range: 7335936 plus 192512 for the resident set, and 2280736 plus 264
+          # for the heap. The resident set of the context case also has the cost of node:crypto in the difference. That module
+          # adds approximately 4 MB to an empty process. The two A/A limits went down. The stamp below is of these 5 runs.
+          MEMORY_LIMIT_RUNS: 51754687451 51754783266 51759338326 51759368373 52122307488
+          MEMORY_RSS_LIMIT: "7528448"
+          MEMORY_RSS_AA: "147456"
+          MEMORY_HEAP_LIMIT: "2281000"
+          MEMORY_HEAP_AA: "432"
           MEMORY_ENGINES: >-
-            @mark1russell7/rigor-bench@0.3.23#22cb99572c21
+            @mark1russell7/rigor-bench@0.5.5#9f34021eef75
             @mark1russell7/text@0.0.30#b0c28db10abd
             @opentelemetry/api@1.10.0#5c6e6fc938fb
-            @opentelemetry/context-async-hooks@3.1.2#82b3b896921a
-            @opentelemetry/core@3.1.2#71af276fa945
-            @opentelemetry/instrumentation@0.301.2#5ad9404a3744
-            @opentelemetry/resources@3.1.2#77e59907940c
-            @opentelemetry/sdk-logs@3.1.2#54878bba1905
-            @opentelemetry/sdk-metrics@3.1.2#2db2831e7ef0
-            @opentelemetry/sdk-node@0.301.2#0819e04855ee
-            @opentelemetry/sdk-trace@3.1.2#68c7cb8e2abe
+            @opentelemetry/context-async-hooks@3.2.0#46ba70ac95ad
+            @opentelemetry/core@3.2.0#b2d192127dec
+            @opentelemetry/instrumentation@0.303.0#af1478dcfcef
+            @opentelemetry/resources@3.2.0#a80fc1f7659a
+            @opentelemetry/sdk-logs@3.2.0#474cc93cf83e
+            @opentelemetry/sdk-metrics@3.2.0#5f13bec6f497
+            @opentelemetry/sdk-node@0.303.0#c682be4f166b
+            @opentelemetry/sdk-trace@3.2.0#37193d21d1e0
             @opentelemetry/semantic-conventions@1.45.0#fcc68d2f9ea5
             node@26.13.1
         run: node bench/memory.ts verdict "$GITHUB_WORKSPACE/memory"
