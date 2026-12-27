@@ -3,7 +3,7 @@ import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
 import { localDev } from "@mark1russell7/service";
 import { SpanKind } from "@opentelemetry/api";
 import fc from "fast-check";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   addNote,
   annotationOfEvent,
@@ -152,6 +152,36 @@ describe("the events of the charts", () => {
       store.insert({ logs: [...logRows(logs([record('{"service":"api"}')], "other")), ...logRows(logs([record("{service"), record('["api"]'), { ...record(""), attributes: {} }], ALERT_SERVICE))] });
       expect(annotations(store.db, { ...WINDOW, service: "api" }).annotations).toEqual([]);
       expect(annotations(store.db, { ...WINDOW, service: "other" }).annotations).toHaveLength(1);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("gives a chart of a service no other event of the sink with the labels of an alert", () => {
+    const store = openStore(":memory:");
+    try {
+      const record = (eventName: string): LogSpec => ({ timeMs: NOW - MINUTE, severity: 9, body: "", eventName, attributes: { [ALERT_ATTRIBUTES.labels]: '{"service":"api"}' } });
+      store.insert({ logs: logRows(logs([record("deploy.site"), record(ALERT_STATE_EVENT)], ALERT_SERVICE)) });
+      expect(annotations(store.db, { ...WINDOW, service: "api" }).kinds).toEqual([{ kind: ALERT_STATE_EVENT, count: 1 }]);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("reads the events of a service through the index of the service and the index of the event names", () => {
+    const store = openStore(":memory:");
+    try {
+      const prepare = vi.spyOn(store.db, "prepare");
+      annotations(store.db, { ...WINDOW, service: "api" });
+      const reads = prepare.mock.calls.map(([sql]) => sql).filter((sql) => sql.includes("event_name IS NOT NULL"));
+      prepare.mockRestore();
+      expect(reads).toHaveLength(2);
+      for (const sql of reads) {
+        const plan = store.db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map((row) => String(row["detail"]));
+        expect(plan).toContainEqual(expect.stringContaining("SEARCH logs USING INDEX logs_service_time (service=? AND time_ns>?"));
+        expect(plan).toContainEqual(expect.stringContaining("SEARCH logs USING INDEX logs_event_time (event_name=? AND time_ns>?"));
+        expect(plan).not.toContain("SCAN logs");
+      }
     } finally {
       store.close();
     }
