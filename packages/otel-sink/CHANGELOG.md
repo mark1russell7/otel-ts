@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.7.12
+
+### Patch Changes
+
+- 44ef9df: The span and the log records of each request of the sink have a `request.id` and the `client.address`. The values of a trusted caller win. No metric point has them. PATCH: new attributes on the telemetry of the sink itself.
+- Updated dependencies [44ef9df]
+  - @mark1russell7/otel-ts@0.21.10
+
+## 0.7.11
+
+### Patch Changes
+
+- 7dde4ed: An alert rule can read the gate of the coverage: the new query language `coverage` has the measures `break` and `age`. Each floor, limit or budget is one instance with its labels, so a sender that drops its context gives a notice. The check of the coverage has the new field `budgets`, with the reading of each budget. The new function `coverageSeries` gives the series, and the engine of the alerts has the new option `coverage`. PATCH: a new feature with no change to the old behavior, before 1.0.0.
+- 7dde4ed: The README of each package has one metric table with the kind, the unit and the attributes of each metric. A test compares the table of the sink with its readings. It found a wrong name: a hold of a prune ends with `fault`, not `rounds`. The count `otel_sink_ui.view.renders` has the unit `{render}`.
+- Updated dependencies [7dde4ed]
+  - @mark1russell7/otel-ts@0.21.9
+
+## 0.7.10
+
+### Patch Changes
+
+- 104d97d: The events of the charts for one service now include the alerts about that service. The sink writes an alert record with its own service, so the filter `service` of `GET /api/chart-events` removed each alert before. Now the filter also reads the label `service` of the alert.
+- Updated dependencies [104d97d]
+  - @mark1russell7/otel-ts@0.21.8
+
 ## 0.7.9
 
 ### Patch Changes

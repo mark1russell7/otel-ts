@@ -12,6 +12,7 @@ DEFAULT_METRICS_EXPORT_INTERVAL_MS: dist/constants.d.ts#DEFAULT_METRICS_EXPORT_I
 DEFAULT_OTLP_ENDPOINT: dist/constants.d.ts#DEFAULT_OTLP_ENDPOINT
 DEFAULT_SERVICE_NAME: dist/constants.d.ts#DEFAULT_SERVICE_NAME
 DEFAULT_SERVICE_VERSION: dist/constants.d.ts#DEFAULT_SERVICE_VERSION
+type DefaultContext: dist/types.d.ts#DefaultContext
 type FlushCause: dist/types.d.ts#FlushCause
 type HistogramAggregation: dist/types.d.ts#HistogramAggregation
 type LagMonitorsOptions: dist/types.d.ts#LagMonitorsOptions
@@ -32,6 +33,7 @@ DEFAULT_METRICS_EXPORT_INTERVAL_MS: dist/constants.d.ts#DEFAULT_METRICS_EXPORT_I
 DEFAULT_OTLP_ENDPOINT: dist/constants.d.ts#DEFAULT_OTLP_ENDPOINT
 DEFAULT_SERVICE_NAME: dist/constants.d.ts#DEFAULT_SERVICE_NAME
 DEFAULT_SERVICE_VERSION: dist/constants.d.ts#DEFAULT_SERVICE_VERSION
+type DefaultContext: dist/types.d.ts#DefaultContext
 type FlushCause: dist/types.d.ts#FlushCause
 type HistogramAggregation: dist/types.d.ts#HistogramAggregation
 type LagMonitorsOptions: dist/types.d.ts#LagMonitorsOptions
@@ -52,6 +54,7 @@ DEFAULT_METRICS_EXPORT_INTERVAL_MS: dist/constants.d.ts#DEFAULT_METRICS_EXPORT_I
 DEFAULT_OTLP_ENDPOINT: dist/constants.d.ts#DEFAULT_OTLP_ENDPOINT
 DEFAULT_SERVICE_NAME: dist/constants.d.ts#DEFAULT_SERVICE_NAME
 DEFAULT_SERVICE_VERSION: dist/constants.d.ts#DEFAULT_SERVICE_VERSION
+type DefaultContext: dist/types.d.ts#DefaultContext
 type FlushCause: dist/types.d.ts#FlushCause
 type HistogramAggregation: dist/types.d.ts#HistogramAggregation
 type LagMonitorsOptions: dist/types.d.ts#LagMonitorsOptions
@@ -967,6 +970,7 @@ export declare function createInstanceId(): string;
 ### dist/incoming-context.d.ts#IncomingContextOptions
 export interface IncomingContextOptions {
     readonly trust?: IncomingTrust;
+    readonly edgeValues?: ContextValues;
 }
 
 ### dist/incoming-context.d.ts#IncomingHeaderRecord
@@ -1993,6 +1997,7 @@ export interface PageSpan {
 ### dist/page-health.d.ts#PageSpanOptions
 export interface PageSpanOptions {
     readonly attributes: ReadonlySet<string>;
+    readonly added?: (span: PageSpan) => Readonly<Record<string, string | number | boolean>>;
     readonly resource?: Readonly<Record<string, string | number | boolean>>;
     readonly scope?: string;
 }
@@ -2619,6 +2624,9 @@ export declare function parseTraceparent(value: string): SpanContext | undefined
 
 ### dist/types.d.ts#ContextManagerName
 export type ContextManagerName = "async" | "stack" | "zone";
+
+### dist/types.d.ts#DefaultContext
+export type DefaultContext = Readonly<Record<string, string | null | undefined | (() => string | null | undefined)>>;
 
 ### dist/types.d.ts#FlushCause
 export interface FlushCause {

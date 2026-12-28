@@ -36,7 +36,8 @@ import { PANEL_TYPES, panelType, type PanelTypeId } from "./panel-types.ts";
 import { PanelEditor } from "./panel-editor.tsx";
 import { PanelDraw } from "./panels.tsx";
 import { expandRepeats } from "./repeat.ts";
-import { colorsOf, useWidth } from "./shared.ts";
+import { dragRange } from "./range.ts";
+import { colorsOf, pageHidden, useWidth } from "./shared.ts";
 import {
   ATTR_DASHBOARD_PANEL,
   ATTR_DASHBOARD_PANEL_TYPE,
@@ -50,6 +51,7 @@ import {
 import { durationText } from "./traces.ts";
 import { useVariableState, VariableBar } from "./variable-bar.tsx";
 import { adhocFilters, builtinValues, fillTitle, fillValuesOf, repeatValuesOf, type AdhocFilter, type DashboardVariable, type FillValues } from "./variables.ts";
+import { ChartRangeContext } from "./zoom.tsx";
 
 /** The variables of a dashboard with none */
 const NO_VARIABLES: readonly DashboardVariable[] = [];
@@ -95,6 +97,22 @@ export interface DashboardViewProps {
   readonly onLive?: ((live: boolean) => void) | undefined;
   /** This function gets the range of the newest panels: the range of the dashboard, and the new range of each arrival in the live mode. */
   readonly onRange?: ((range: TimeRange) => void) | undefined;
+  /**
+   * This function gives the range at the time of a refresh, for a range that moves with the time, such as the last hour.
+   * With none, a refresh reads the same range again.
+   */
+  readonly rangeNow?: (() => TimeRange) | undefined;
+  /** The zoom at the start: the range of the last drag on a chart. It takes the place of `range`. */
+  readonly zoom?: TimeRange | undefined;
+  /** This function gets the range of each drag on a chart, and `undefined` when the person ends the zoom. */
+  readonly onZoom?: ((range: TimeRange | undefined) => void) | undefined;
+}
+
+/** A range that the view holds: the range of a zoom, or the range of the last refresh. It is of one range of the page. */
+interface HeldRange {
+  readonly of: TimeRange;
+  readonly range: TimeRange;
+  readonly zoomed: boolean;
 }
 
 /** An answer with the panel type that read it. A draw of another type does not take it. */
@@ -107,15 +125,20 @@ interface KeptAnswer {
 /** A load that runs in the live mode keeps the last answer of the panel, so the draw stays until the new data comes. */
 type PanelLoad = { readonly state: "loading"; readonly last?: KeptAnswer | undefined } | ({ readonly state: "done" } & KeptAnswer) | { readonly state: "failed"; readonly failure: PanelFailure };
 
-/** This function tells if the page is hidden. With no document, it is not. */
-const pageHidden = (): boolean => globalThis.document?.visibilityState === "hidden";
-
 /** The height of a panel of `h` units, in pixels */
 export const panelHeightPx = (h: number): number => h * GRID_UNIT_PX + (h - 1) * GRID_GAP_PX;
 
+/** This function tells if two ranges have the same times. */
+const sameRange = (a: TimeRange, b: TimeRange): boolean => a.fromMs === b.fromMs && a.toMs === b.toMs;
+
 /** The view of a dashboard */
 export const DashboardView = (props: DashboardViewProps): ReactNode => {
-  const { query, range, theme, onChange, onFailure } = props;
+  const { query, theme, onChange, onFailure } = props;
+  const [held, setHeld] = useState<HeldRange | undefined>(() => (props.zoom === undefined ? undefined : { of: props.range, range: props.zoom, zoomed: true }));
+  // A new range of the page takes the place of a zoom and of the range of a refresh.
+  const holds = held !== undefined && sameRange(held.of, props.range);
+  const range = holds ? held.range : props.range;
+  const zoomed = holds && held.zoomed;
   const [dashboard, setDashboard] = useState(props.dashboard);
   useEffect(() => setDashboard(props.dashboard), [props.dashboard]);
   const [reload, setReload] = useState(0);
@@ -143,6 +166,19 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
     else loading.current.delete(id);
   }, []);
   const clock = props.clock ?? realClock;
+  /** This function holds a range of the view until the next one, or until a new range of the page. The arrivals of the live mode end. */
+  const hold = (next: Omit<HeldRange, "of"> | undefined): void => {
+    setHeld(next === undefined ? undefined : { of: props.range, ...next });
+    setArrivals(NO_ARRIVALS);
+  };
+  /** This function reads each panel again. A range that moves with the time goes to the time of the refresh. */
+  const refreshPanels = (): void => {
+    // A zoom keeps its times. In the live mode, the arrivals move the range of each panel.
+    if (props.rangeNow !== undefined && !zoomed && !live) hold({ range: props.rangeNow(), zoomed: false });
+    setReload((n) => n + 1);
+  };
+  const latestRefresh = useRef(refreshPanels);
+  latestRefresh.current = refreshPanels;
   useEffect(() => {
     if (dashboard.refreshMs <= 0) return undefined;
     const refresh = startDashboardRefresh({
@@ -150,7 +186,7 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
       clock,
       busy: () => loading.current.size > 0,
       hidden: pageHidden,
-      refresh: () => setReload((n) => n + 1),
+      refresh: () => latestRefresh.current(),
     });
     const onVisible = (): void => {
       setPaused(pageHidden());
@@ -193,6 +229,26 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
     };
     // A new range starts the live mode again, so each panel reads the new width at once.
   }, [live, clock, query, range.fromMs, range.toMs]);
+  /** This function changes the live mode and tells the page. */
+  const goLive = (on: boolean): void => {
+    setLive(on);
+    props.onLive?.(on);
+  };
+  /** A drag on the chart of a panel: each panel reads the range of the drag. */
+  const zoomTo = (fromMs: number, toMs: number): void => {
+    const dragged = dragRange(fromMs, toMs, now());
+    if (dragged === null) return;
+    userAction("zoom dashboard");
+    hold({ range: dragged, zoomed: true });
+    // The live mode reads up to the newest record, so a range with fixed times stops it.
+    if (live) goLive(false);
+    props.onZoom?.(dragged);
+  };
+  const endZoom = (): void => {
+    userAction("reset zoom of dashboard");
+    hold(props.rangeNow === undefined ? undefined : { range: props.rangeNow(), zoomed: false });
+    props.onZoom?.(undefined);
+  };
   const templating = dashboard.templating ?? NO_VARIABLES;
   const variables = useVariableState({ variables: templating, range, query, search: props.search, onSearch: props.onSearch, traceparent, now, onFailure });
   const { applied } = variables;
@@ -222,26 +278,28 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
   const edited = open === undefined ? undefined : allPanels(dashboard).find((panel) => panel.id === open);
   if (edited !== undefined)
     return (
-      <PanelEditor
-        panel={edited}
-        query={query}
-        range={range}
-        variables={fill}
-        filters={filters}
-        theme={theme}
-        traceparent={traceparent}
-        now={now}
-        onFailure={onFailure}
-        dashboards={props.dashboards}
-        onApply={(panel) => {
-          change(updatePanel(dashboard, edited.id, () => panel));
-          setOpen(undefined);
-        }}
-        onDiscard={() => setOpen(undefined)}
-      />
+      <ChartRangeContext.Provider value={zoomTo}>
+        <PanelEditor
+          panel={edited}
+          query={query}
+          range={range}
+          variables={fill}
+          filters={filters}
+          theme={theme}
+          traceparent={traceparent}
+          now={now}
+          onFailure={onFailure}
+          dashboards={props.dashboards}
+          onApply={(panel) => {
+            change(updatePanel(dashboard, edited.id, () => panel));
+            setOpen(undefined);
+          }}
+          onDiscard={() => setOpen(undefined)}
+        />
+      </ChartRangeContext.Provider>
     );
   return (
-    <div ref={ref} data-view="dashboard" style={{ display: "grid", gap: GRID_GAP_PX }}>
+    <div ref={ref} data-view="dashboard" data-zoomed={zoomed ? "" : undefined} style={{ display: "grid", gap: GRID_GAP_PX }}>
       <div data-testid="dashboard-bar" hidden={props.kiosk === true} style={{ display: props.kiosk === true ? "none" : "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
         <h2 style={{ margin: 0, fontSize: theme.typography.h4.fontSize, flex: "1 1 auto" }}>{dashboard.title}</h2>
         {dashboard.refreshMs > 0 ? (
@@ -254,6 +312,11 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
             {`The live read failed. It tries again in 2 s: ${liveProblem}`}
           </span>
         )}
+        {zoomed ? (
+          <Button size="sm" variant="secondary" icon="times" tooltip="Show the time range of the page again" onClick={endZoom}>
+            Reset zoom
+          </Button>
+        ) : null}
         <Button
           size="sm"
           variant={live ? "primary" : "secondary"}
@@ -262,15 +325,16 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
           tooltip="Read each panel again when its records arrive"
           onClick={() => {
             userAction(live ? "stop live dashboard" : "start live dashboard");
-            setLive(!live);
-            props.onLive?.(!live);
+            // The live mode ends at the newest record, so it ends a zoom.
+            if (!live && zoomed) endZoom();
+            goLive(!live);
           }}
         >
           {live ? "Stop live" : "Live"}
         </Button>
         <Button size="sm" variant="secondary" icon="sync" onClick={() => {
             userAction("refresh dashboard");
-            setReload((n) => n + 1);
+            refreshPanels();
           }}>
           Refresh
         </Button>
@@ -305,30 +369,32 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
                         key={panel.id}
                         style={narrow ? {} : { gridColumn: `${panel.gridPos.x + 1} / span ${panel.gridPos.w}`, gridRow: `${panel.gridPos.y + 1} / span ${panel.gridPos.h}`, minWidth: 0 }}
                       >
-                        <PanelBox
-                          panel={panel}
-                          query={query}
-                          range={shown}
-                          variables={shown === range ? fill : { ...fill, ...builtinValues(shown) }}
-                          keep={live}
-                          filters={filters}
-                          title={fillTitle(panel.title, { ...titles, ...(panel.scopedVars ?? {}) })}
-                          theme={theme}
-                          width={panelWidth(panel.gridPos.w)}
-                          height={panelHeightPx(panel.gridPos.h)}
-                          reload={reload}
-                          editing={editing && props.kiosk !== true}
-                          traceparent={traceparent}
-                          now={now}
-                          onLoading={onLoading}
-                          onFailure={onFailure}
-                          dashboards={props.dashboards}
-                          onType={(type) => change(updatePanel(dashboard, panel.repeatOf ?? panel.id, (one) => changeType(one, type)))}
-                          onEdit={() => {
-                            userAction("edit panel", { [ATTR_DASHBOARD_PANEL]: panel.repeatOf ?? panel.id });
-                            setOpen(panel.repeatOf ?? panel.id);
-                          }}
-                        />
+                        <ChartRangeContext.Provider value={zoomTo}>
+                          <PanelBox
+                            panel={panel}
+                            query={query}
+                            range={shown}
+                            variables={shown === range ? fill : { ...fill, ...builtinValues(shown) }}
+                            keep={live || dashboard.refreshMs > 0}
+                            filters={filters}
+                            title={fillTitle(panel.title, { ...titles, ...(panel.scopedVars ?? {}) })}
+                            theme={theme}
+                            width={panelWidth(panel.gridPos.w)}
+                            height={panelHeightPx(panel.gridPos.h)}
+                            reload={reload}
+                            editing={editing && props.kiosk !== true}
+                            traceparent={traceparent}
+                            now={now}
+                            onLoading={onLoading}
+                            onFailure={onFailure}
+                            dashboards={props.dashboards}
+                            onType={(type) => change(updatePanel(dashboard, panel.repeatOf ?? panel.id, (one) => changeType(one, type)))}
+                            onEdit={() => {
+                              userAction("edit panel", { [ATTR_DASHBOARD_PANEL]: panel.repeatOf ?? panel.id });
+                              setOpen(panel.repeatOf ?? panel.id);
+                            }}
+                          />
+                        </ChartRangeContext.Provider>
                       </div>
                     );
                   })}

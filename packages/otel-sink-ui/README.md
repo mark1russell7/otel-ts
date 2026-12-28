@@ -49,6 +49,7 @@ The views have the page frame, the logs view, the traces view, the metrics view 
   With "Oldest first", the new records of the live tail show at the bottom.
 - the live tail of the logs view: the button Live polls the logs route each 2 s from the newest record. New records
   show at the top. Pause holds the list still, and Resume polls again at once. The list keeps the newest 1000 records.
+  A hidden tab sends no poll. When it shows again, it polls at once from the newest record of the list.
   In an absolute range, the button Live is off.
 - the LogQL mode of the logs view: one query box for the route `logql` of the sink, and example queries. A log query shows in the log list. A metric query shows as lines on one
   chart, with the labels of each series. The view shows the problem of a refused query, and marks its position in the
@@ -308,7 +309,9 @@ The parts of a dashboard:
   A new type keeps the query, the place, the field config, the transformations and each option that the new type has.
 - `onChange` gets the dashboard after a fold, a change of type or an applied edit, so the page can save it.
 - The time range is an input: the id of a preset or `{ fromMs, toMs }`. The time picker of the frame is not part of
-  this entry.
+  this entry. A preset moves to the new time at each refresh, so new records show. An absolute range keeps its times.
+- A drag on the chart of a panel sets the time range of each panel. A double click zooms out. The button "Reset zoom"
+  shows the range of the page again. The option `onZoom` gets the range of each zoom, and `undefined` at its end.
 
 ### The panel editor
 
@@ -379,6 +382,7 @@ panel reads its data again when its records arrive:
 - **The draw.** A panel keeps its draw while the next answer loads.
 - **The limits.** No read starts while a panel loads or while the page is hidden. A failed read shows in the title
   bar, and the next read comes after 2 s.
+- **The zoom.** A drag on a chart stops the live mode. The button Live ends the zoom and starts the live mode again.
 
 The option `onLive` gets the mode after each click, for example to write it into the link. The page function must answer
 the route `stats`. The root entry has the model with no React: `startLivePanels`, `panelSignals` and `liveRange`.
@@ -737,13 +741,20 @@ register no SDK, context manager or propagator. The page starts the SDK, for exa
 | --- | --- | --- |
 | Span, CLIENT | `sink <route>` | Each query, with `db.system.name` `otel-sink`, `db.operation.name` and `db.query.text` |
 | Span, CLIENT | `dashboard-store <operation>` | Each call of the store of the dashboards, with `db.system.name` `dashboard-store` |
-| Histogram | `db.client.operation.duration` | Each query and each call of the store, in seconds, with `error.type` for a failure |
 | Span | `draw <panel>` | Each load of a panel, until React shows its data or its problem |
 | Span | `draw dashboard panel` | Each load of a panel of a dashboard, with `otel_sink_ui.dashboard.panel` (its id) and `otel_sink_ui.dashboard.panel_type` |
 | Span | `open trace` | Each open of a trace from a log record, a span link or a list |
 | Span | `change tab`, `reload` | Each change of the tab and each reload |
 | Span | `refresh dashboard`, `edit panel`, `pick variable` | Each of these actions of a person on a dashboard |
 | Log record, ERROR | the message of the error | Each failed query or call of the store, each answer that a panel cannot read, and each draw of a panel of a dashboard that throws |
+
+The metrics of the views:
+
+| Metric | Kind | Unit | Attributes | Value |
+| --- | --- | --- | --- | --- |
+| `db.client.operation.duration` | histogram | `s` | `db.system.name`, `db.operation.name`, `error.type` | The duration of each query and of each call of the store |
+| `otel_sink_ui.view.renders` | counter | `{render}` | `otel_sink_ui.view`, `otel_sink_ui.render.cause`, `otel_sink_ui.render.state`, `error.type` | The renders of a catalog view. The host gives the meter. |
+| `otel_sink_ui.view.render.duration` | histogram | `s` | `otel_sink_ui.view`, `otel_sink_ui.render.cause`, `otel_sink_ui.render.state`, `error.type` | The time of one render of a catalog view. The host gives the meter. |
 
 The query function of the page runs in the span of its query. Thus the span of a traced fetch of the page is a child
 of that span. The queries of a panel are children of its draw. A failed read gives one error record of

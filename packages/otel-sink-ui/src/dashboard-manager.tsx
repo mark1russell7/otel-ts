@@ -36,7 +36,7 @@ import { DashboardView } from "./dashboard-view.tsx";
 import type { DashboardStore, StoreCall, StoredDashboard, StoreFailure, StoreOperation } from "./dashboard-store.ts";
 import type { DashboardSource } from "./list-panels.ts";
 import { problemOf, type TimeRange } from "./model.ts";
-import { colorsOf } from "./shared.ts";
+import { colorsOf, pageHidden } from "./shared.ts";
 import { DB_SYSTEM_NAME_VALUE_DASHBOARD_STORE, pageContext, tracedCall } from "./telemetry.ts";
 
 /** The lives of a snapshot that the manager offers, in milliseconds. 0 is no end. */
@@ -55,6 +55,8 @@ export interface DashboardManagerProps {
   readonly theme: GrafanaTheme2;
   /** The time range of the panels */
   readonly range: TimeRange;
+  /** This function gives the range at the time of a refresh, for a preset. With none, a refresh reads the same range again. */
+  readonly rangeNow?: (() => TimeRange) | undefined;
   /** The preset id of the time range, for the export. The default is `1h`. */
   readonly rangeId?: string | undefined;
   /** The uid of the dashboard to open first */
@@ -515,8 +517,9 @@ const OpenScreen = (props: ScreenProps & { readonly uid: string }): ReactNode =>
     };
   }, [store, run, uid, reload]);
   const recorder = useMemo(() => recordAnswers(props.query), [props.query]);
-  // The kiosk mode mounts the view again, so the live mode is kept here. A snapshot takes the range of the last arrival.
+  // The kiosk mode mounts the view again, so the live mode and the zoom are kept here. A snapshot takes the range of the last arrival.
   const liveMode = useRef(false);
+  const zoom = useRef<{ readonly of: TimeRange; readonly range: TimeRange } | undefined>(undefined);
   const liveRange = useRef(props.range);
   const dashboards = useMemo(() => sourceOf(store, go), [store, go]);
   useEffect(() => {
@@ -557,6 +560,9 @@ const OpenScreen = (props: ScreenProps & { readonly uid: string }): ReactNode =>
       live={liveMode.current}
       onLive={(on) => (liveMode.current = on)}
       onRange={(range) => (liveRange.current = range)}
+      rangeNow={props.rangeNow}
+      zoom={zoom.current?.of === props.range ? zoom.current.range : undefined}
+      onZoom={(range) => (zoom.current = range === undefined ? undefined : { of: props.range, range })}
       kiosk={kiosk}
       dashboards={dashboards}
     />
@@ -763,6 +769,7 @@ const PlayScreen = (props: ScreenProps & { readonly playlist: Playlist }): React
   const [index, setIndex] = useState(0);
   const [shown, setShown] = useState<Dashboard | undefined>(undefined);
   const [paused, setPaused] = useState(false);
+  const [hidden, setHidden] = useState(pageHidden);
   const clock = props.clock ?? realClock;
   const dashboards = useMemo(() => sourceOf(store, go), [store, go]);
   useEffect(() => {
@@ -784,9 +791,15 @@ const PlayScreen = (props: ScreenProps & { readonly playlist: Playlist }): React
     };
   }, [store, run, uid]);
   useEffect(() => {
-    if (order === undefined || order.length < 2 || paused) return undefined;
+    // Each step loads a dashboard and its panels, so a hidden page takes no step.
+    if (order === undefined || order.length < 2 || paused || hidden) return undefined;
     return clock.after(playlistStepMs(playlist), () => setIndex((n) => (n + 1) % order.length));
-  }, [clock, order, playlist, index, paused]);
+  }, [clock, order, playlist, index, paused, hidden]);
+  useEffect(() => {
+    const onVisible = (): void => setHidden(pageHidden());
+    globalThis.document?.addEventListener("visibilitychange", onVisible);
+    return () => globalThis.document?.removeEventListener("visibilitychange", onVisible);
+  }, []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === "Escape") go({ kind: "list" });
@@ -815,6 +828,7 @@ const PlayScreen = (props: ScreenProps & { readonly playlist: Playlist }): React
           query={props.query}
           dashboard={shown}
           range={props.range}
+          rangeNow={props.rangeNow}
           theme={theme}
           traceparent={props.traceparent}
           onFailure={props.onFailure}

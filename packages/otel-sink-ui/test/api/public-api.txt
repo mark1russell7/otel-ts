@@ -2694,6 +2694,7 @@ export interface DashboardMountOptions {
     readonly live?: boolean | undefined;
     readonly onLive?: ((live: boolean) => void) | undefined;
     readonly clock?: Clock | undefined;
+    readonly onZoom?: ((range: TimeRange | undefined) => void) | undefined;
 }
 
 ### dist/dashboards.d.ts#DashboardPage
@@ -4684,6 +4685,7 @@ export declare const TAIL_POLL_MS = 2000;
 export interface Tail {
     readonly pause: () => void;
     readonly resume: () => void;
+    readonly shown: () => void;
     readonly stop: () => void;
     readonly state: () => TailState;
 }
@@ -4711,6 +4713,7 @@ export interface TailOptions {
     readonly pollMs?: number | undefined;
     readonly cap?: number | undefined;
     readonly timers?: TailTimers | undefined;
+    readonly hidden?: (() => boolean) | undefined;
 }
 
 ### dist/tail.d.ts#TailState

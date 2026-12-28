@@ -121,6 +121,7 @@ meter.createHistogram("checkout.duration", { unit: "ms" }).record(120);
 | `faroAppName` | `string` | The `serviceName` value | The Faro app name. |
 | `sessionTracking` | `boolean` | `true` | Keeps the session ID in `sessionStorage`. Refer to [Sessions](#sessions). |
 | `contextAttributes` | `boolean` | `true` | Copies the [context keys](#context-ids) of the active context to each span and each log record. With `false`, only `session.id` of the session goes on them. |
+| `defaultContext` | `DefaultContext` | None | The values of the [context keys](#the-person-of-a-page) for each span and each log record that no `withContext()` covers, for example the person of the page. A value is a string, or a function that gives the value of the moment. |
 | `debug` | `boolean` | `false` | Emits the configuration as a debug log record of the scope `@mark1russell7/otel-ts` when `init()` runs. |
 
 ### Trace headers to other origins
@@ -302,12 +303,14 @@ The rules:
   - `"all"`: the trace and the baggage, for a caller that passed its check.
   - `"trace"` (the default): the trace only. The baggage of the caller goes, and each key that a propagator of the program read from the headers goes too. The sampler of `/node` does not follow the sampled flag of this caller (see below).
   - `"none"`: nothing. The call starts a new trace, for a public edge.
+  - The option `edgeValues` gives the ids that the server itself knows, for example `{ "request.id": randomUUID(), "client.address": req.socket.remoteAddress, "enduser.id": login.id }`. Each span and each log record of the call has them. The value of a trusted caller wins, so an id is set one time, at the first edge. The rules of `withContext()` hold.
+  - The headers can be the environment of a command-line tool: `incomingContext(process.env, { trust: "all" })` reads `TRACEPARENT`, `TRACESTATE` and `BAGGAGE`.
   - A program can have no registered propagator for `traceparent` or `baggage`. Then `incomingContext()` reads the header itself, with the same trust rules. A registered propagator that reads the header keeps its decision.
 - The W3C codec reads and writes the trace context and the baggage as text, with `@opentelemetry/api` only. A client library uses it when `propagation.fields()` does not have the field:
   - `extractW3cTraceContext(from, traceparent, tracestate)` and `injectW3cTraceContext(from, carrier)` for the trace context.
   - `encodeW3cBaggage()`, `decodeW3cBaggage()` and `injectW3cBaggage(from, carrier)` for the baggage, with the limits of W3C. They do not read the mark of an internal call. Call `injectW3cBaggage()` only for a destination that can get the baggage.
   - `allowedBaggage(baggage)` keeps only the entries of the defined internal keys.
-- `runInIncomingSpan(name, headers, fn, { trust, tracer, attributes })` of the entry `@mark1russell7/otel-ts/incoming-span` starts `fn` in a span of the kind SERVER. The parent of the span is `incomingContext(headers, { trust })`, so the span continues the trace of the caller. Use it for a route that no instrumentation covers, for example a raw route of `node:http`. The entry is apart from `/context`, so `/node/context` does not load it. The span ends when `fn` returns or its promise settles. An error of `fn` gives the span the status ERROR and passes through.
+- `runInIncomingSpan(name, headers, fn, { trust, edgeValues, tracer, attributes })` of the entry `@mark1russell7/otel-ts/incoming-span` starts `fn` in a span of the kind SERVER. The parent of the span is `incomingContext(headers, { trust, edgeValues })`, so the span continues the trace of the caller and has the ids of the edge. Use it for a route that no instrumentation covers, for example a raw route of `node:http`. The entry is apart from `/context`, so `/node/context` does not load it. The span ends when `fn` returns or its promise settles. An error of `fn` gives the span the status ERROR and passes through.
 - A caller that is not trusted cannot force sampling. With trust `"trace"`, the sampler of `/node` with export on decides as for a new trace of the service, with its ratio (`OTEL_TRACES_SAMPLER_ARG`). The span keeps the trace id of the caller. The flag `00` does not stop the sampling. The ratio does not come from the trace id of the caller, because the caller chooses that id. To follow the decision of a caller, give it trust `"all"`. This rule does not cover a server that reads the headers with `propagation.extract`, for example the HTTP instrumentation of OpenTelemetry. `/node/context` has no ratio: it samples each new trace, and it follows the flag of each caller.
 
 In the browser, `init()` registers the context when `tracing` is on (the default):
@@ -316,6 +319,19 @@ In the browser, `init()` registers the context when `tracing` is on (the default
 - The propagator of otel-ts. The fetch and XHR instrumentations add `traceparent` to each request that [`propagateTraceHeaderCorsUrls`](#trace-headers-to-other-origins) permits. They add `baggage` only to an internal call: start the calls to your own API in `withInternalCall()`.
 - Processors that add the value of each context key to each span and each log record. An attribute that the caller sets stays. One processor writes `session.id`: a `session.id` of `withContext()` wins over the session of the page. The option `contextAttributes: false` removes the context keys, and `session.id` of the session stays.
 - Metric views that set the attributes of each point. A point gets the `serviceVersion` of the app as `service.version`, and the value of each context key with `cardinality: "low"`. The views remove each key with `cardinality: "high"`, and each name of `HIGH_CARDINALITY_ATTRIBUTES` of the entry `/metric-keys` (for example `client.address` and `url.full`).
+
+#### The person of a page
+
+The automatic spans of a page (its load, a click, a fetch) start outside each call of the app, so no `withContext()` covers them. Give `init()` the person of the page, and each span and each log record has it:
+
+```ts
+init({ defaultContext: { "enduser.id": () => login.current?.id } });
+```
+
+- `init()` calls the function at each span and each log record, so a login or a logout in the page needs no new `init()`. With `undefined`, the record gets no key.
+- An attribute of the caller wins, then `withContext()`, then `defaultContext`, then the session of the page.
+- The values go on no metric point and in no baggage. A server reads the person of a call from its own login check, not from the page.
+- `init()` throws for a key that is not defined and for a fixed value that is too long. A function that throws, or that gives a wrong value, adds no key: the record stays, and the diagnostics of the API get one warning for each key.
 
 Only one part of a program registers the context. A second `init()` before the `shutdown()` of the first is an error. `shutdown()` removes the registration. With `tracing: false`, `init()` registers no context manager and no propagator.
 
@@ -537,7 +553,7 @@ health.liveMark?.action("zoom"); // a short token, never typed text
 - The time of a crash, a discard or a hang is the last beat of its mark. The observed time is the time of the report.
 - The watch looks for stale marks one time, at its start. A load that becomes stale later is found by a later load.
 - `toOtlpLogs(records, resource)` gives the body of `POST /v1/logs` in OTLP/HTTP JSON. `@mark1russell7/otel-sink` stores it, and `GET /api/events?name=otel_ts.page.*` finds it.
-- `toOtlpSpans(spans, { attributes, resource, scope })` gives the body of `POST /v1/traces` for the spans that a page made with no SDK. It keeps only the attributes that `attributes` lists, and `url.path` keeps no query string and no hash.
+- `toOtlpSpans(spans, { attributes, added, resource, scope })` gives the body of `POST /v1/traces` for the spans that a page made with no SDK. It keeps only the attributes that `attributes` lists, and `url.path` keeps no query string and no hash. `added` is a function of a span. It gives the attributes that the host puts on that span, for example the person that sent it. The page cannot change them. When the function throws for a span, the body leaves out that span, and one error record tells the count and the causes.
 - `capturePageErrors()` captures the errors only. Where there is no `document`, the entry registers nothing.
 - The entry `@mark1russell7/otel-ts/otlp` has the types of the OTLP JSON body of logs. The sink uses the same types.
 

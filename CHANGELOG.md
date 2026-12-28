@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.21.10
+
+### Patch Changes
+
+- 44ef9df: The new option `edgeValues` of `incomingContext()` and `runInIncomingSpan()` gives the ids that a server knows at its edge: a new `request.id`, the `client.address` and the `enduser.id` of its login check. The span of the server, each span below it and each log record have them. The value of a trusted caller wins. PATCH: a new optional option with no change to the old behavior, before 1.0.0.
+  
+  A record of the diagnostics of `init()` with no active span gets a span of its own, so it has a trace id. The metric views also remove `otel_ts.request.id`, `otel_ts.record.id` and `otel_ts.error.record.id`: each has one value for each request, record or error.
+
+## 0.21.9
+
+### Patch Changes
+
+- 7dde4ed: The new option `defaultContext` of `init()` gives the values of the context keys for each span and each log record that no `withContext()` covers. Thus the automatic spans of a page (its load, a click, a fetch) carry the person of the page in `enduser.id`. PATCH: a new optional option with no change to the old behavior, before 1.0.0.
+
+## 0.21.8
+
+### Patch Changes
+
+- 104d97d: `toOtlpSpans` of `/page-health` has the new option `added`: a function that gives the attributes that the host puts on each span, for example the person that sent it. The allow-list does not apply to them, and they win over an attribute of the page with the same key.
+
 ## 0.21.7
 
 ### Patch Changes

@@ -1,5 +1,29 @@
 # @mark1russell7/otel-sink-ui
 
+## 0.2.10
+
+### Patch Changes
+
+- 44ef9df: A drag on the chart of a dashboard panel sets the time range of each panel. The button "Reset zoom" shows the range of the page again, and the option `onZoom` gives each zoom to the page. The auto refresh and the button Refresh move a preset range to the new time, so new records show. A hidden tab starts no live poll and takes no step of a playlist. PATCH: a new optional option and faults repaired, before 1.0.0.
+- Updated dependencies [44ef9df]
+  - @mark1russell7/otel-ts@0.21.10
+
+## 0.2.9
+
+### Patch Changes
+
+- 7dde4ed: The README of each package has one metric table with the kind, the unit and the attributes of each metric. A test compares the table of the sink with its readings. It found a wrong name: a hold of a prune ends with `fault`, not `rounds`. The count `otel_sink_ui.view.renders` has the unit `{render}`.
+- Updated dependencies [7dde4ed]
+  - @mark1russell7/otel-ts@0.21.9
+
+## 0.2.8
+
+### Patch Changes
+
+- 104d97d: The live tail of the logs view sends no poll while its tab is hidden. When the tab shows again, it polls at once from the newest record. `startTail` has the new option `hidden` and the new function `shown`.
+- Updated dependencies [104d97d]
+  - @mark1russell7/otel-ts@0.21.8
+
 ## 0.2.7
 
 ### Patch Changes

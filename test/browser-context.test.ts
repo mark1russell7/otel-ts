@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { context, propagation, trace } from "@opentelemetry/api";
+import { context, diag, DiagLogLevel, propagation, trace } from "@opentelemetry/api";
 import type { ReadableLogRecord } from "@opentelemetry/sdk-logs";
 import type { ResourceMetrics } from "@opentelemetry/sdk-metrics";
 import type { ReadableSpan } from "@opentelemetry/sdk-trace";
@@ -108,6 +108,21 @@ describe("the context of init() (C6)", () => {
     expect(point?.attributes).toEqual({ "b.tenant": "acme", route: "/a" });
   });
 
+  it("gives each record of its own diagnostics a trace id and the default context, with no span of the app", async () => {
+    otel = init({ ...QUIET, metrics: false, debug: true, defaultContext: { "enduser.id": "u-1" } });
+    otel.onBeforeFlush(() => {
+      throw new Error("listener failed");
+    });
+    await otel.forceFlush();
+
+    const spans = exportedTo<ReadableSpan>("/v1/traces").filter((span) => span.name === "otel_ts.diagnostic");
+    const records = exportedTo<ReadableLogRecord>("/v1/logs");
+    expect(records.map((record) => record.severityText)).toEqual(["DEBUG", "ERROR"]);
+    expect(records.map((record) => record.spanContext?.spanId)).toEqual(spans.map((span) => span.spanContext().spanId));
+    expect(new Set(spans.map((span) => span.spanContext().traceId)).size).toBe(2);
+    for (const { attributes } of [...spans, ...records]) expect(attributes).toMatchObject({ "enduser.id": "u-1", "session.id": otel.getSessionId() });
+  });
+
   it("sends traceparent on each call, and the baggage only on an internal call", () => {
     otel = init({ ...QUIET, metrics: false, logs: false });
     const span = trace.getTracer("otel-ts-browser-context").startSpan("call");
@@ -179,5 +194,111 @@ describe("the context of init() (C6)", () => {
     const second = init({ ...QUIET, tracing: false, metrics: false, logs: false });
     void second.shutdown();
     expect(propagation.fields()).toEqual([]);
+  });
+});
+
+describe("the default context of init()", () => {
+  const signals = (): { logger: ReturnType<OtelTsInstance["getLogger"]>; tracer: ReturnType<typeof trace.getTracer> } => ({
+    logger: otel!.getLogger("otel-ts-browser-context"),
+    tracer: trace.getTracer("otel-ts-browser-context"),
+  });
+  const logged = (key: string): unknown[] => exportedTo<ReadableLogRecord>("/v1/logs").map((record) => record.attributes[key]);
+
+  it("puts the person of the page on a span and a log record that no withContext covers", async () => {
+    let person: string | undefined;
+    otel = init({ ...QUIET, metrics: false, defaultContext: { "enduser.id": () => person, "b.tenant": "acme" } });
+    const { logger, tracer } = signals();
+
+    logger.emit({ body: "before the login" });
+    person = "u-1";
+    logger.emit({ body: "after the login" });
+    tracer.startSpan("click").end();
+    await otel.forceFlush();
+
+    expect(logged("enduser.id")).toEqual([undefined, "u-1"]);
+    expect(logged("b.tenant")).toEqual(["acme", "acme"]);
+    const [span] = exportedTo<ReadableSpan>("/v1/traces");
+    expect(span!.attributes).toMatchObject({ "enduser.id": "u-1", "b.tenant": "acme", "session.id": otel.getSessionId() });
+  });
+
+  it("gives way to withContext, and withContext to an attribute of the caller", async () => {
+    otel = init({ ...QUIET, metrics: false, defaultContext: { "enduser.id": "page", "session.id": "of the app" } });
+    const { logger } = signals();
+
+    logger.emit({ body: "default" });
+    withContext({ "enduser.id": "call" }, () => {
+      logger.emit({ body: "context" });
+      logger.emit({ body: "caller", attributes: { "enduser.id": "caller" } });
+    });
+    await otel.forceFlush();
+
+    expect(logged("enduser.id")).toEqual(["page", "call", "caller"]);
+    expect(logged("session.id")).toEqual(["of the app", "of the app", "of the app"]);
+  });
+
+  it("goes on no metric point, in no baggage, and nowhere with contextAttributes off", async () => {
+    otel = init({ ...QUIET, contextAttributes: false, defaultContext: { "enduser.id": "u-1", "b.tenant": "acme" } });
+    const { logger } = signals();
+    otel.getMeter("otel-ts-browser-context").createCounter("b.default").add(1);
+    logger.emit({ body: "off" });
+    const sent: Record<string, string> = {};
+    withInternalCall(() => propagation.inject(context.active(), sent));
+    await otel.forceFlush();
+
+    expect(logged("enduser.id")).toEqual([undefined]);
+    expect(sent["baggage"]).toBeUndefined();
+    await otel.shutdown();
+    FakeExporter.instances.length = 0;
+
+    otel = init({ ...QUIET, defaultContext: { "enduser.id": "u-1", "b.tenant": "acme" } });
+    otel.getMeter("otel-ts-browser-context").createCounter("b.default").add(1);
+    // The option is on here: an internal call sends the values of withContext only
+    const internal: Record<string, string> = {};
+    withContext({ "b.user.id": "u-2" }, () => withInternalCall(() => propagation.inject(context.active(), internal)));
+    expect(internal["baggage"]).toBe("b.user.id=u-2");
+    await otel.forceFlush();
+    const point = exportedTo<ResourceMetrics>("/v1/metrics")
+      .at(-1)
+      ?.scopeMetrics.flatMap((scope) => scope.metrics)
+      .find((metric) => metric.descriptor.name === "b.default")?.dataPoints[0];
+    expect(Object.keys(point!.attributes).filter((key) => key !== "service.version")).toEqual([]);
+  });
+
+  it("refuses an unknown key and a wrong value at the start, and starts nothing", () => {
+    expect(() => init({ ...QUIET, defaultContext: { "b.unknown": () => "x" } })).toThrow('The context key "b.unknown" is not defined');
+    expect(() => init({ ...QUIET, defaultContext: { "enduser.id": "x".repeat(257) } })).toThrow("more than its maxLength 256");
+    // The refused starts left no registration
+    otel = init(QUIET);
+  });
+
+  it("keeps the record when a reader throws or gives a wrong value, and tells it one time for each key", async () => {
+    const warn = vi.fn();
+    diag.setLogger({ error: vi.fn(), warn, info: vi.fn(), debug: vi.fn(), verbose: vi.fn() }, { logLevel: DiagLogLevel.WARN, suppressOverrideMessage: true });
+    try {
+      otel = init({
+        ...QUIET,
+        metrics: false,
+        defaultContext: {
+          "enduser.id": () => {
+            throw new Error("no store");
+          },
+          "b.user.id": () => "x".repeat(257),
+          "b.tenant": "acme",
+        },
+      });
+      const { logger } = signals();
+      logger.emit({ body: "one" });
+      logger.emit({ body: "two" });
+      await otel.forceFlush();
+
+      expect(logged("b.tenant")).toEqual(["acme", "acme"]);
+      expect([...logged("enduser.id"), ...logged("b.user.id")]).toEqual([undefined, undefined, undefined, undefined]);
+      const told = warn.mock.calls.map(([message]) => String(message)).filter((message) => message.includes("defaultContext"));
+      expect(told).toHaveLength(2);
+      expect(told[0]).toContain("enduser.id");
+      expect(told[1]).toContain("b.user.id");
+    } finally {
+      diag.disable();
+    }
   });
 });

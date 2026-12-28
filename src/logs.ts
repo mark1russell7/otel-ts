@@ -29,7 +29,7 @@ export function setupLogs(
       // Before the exporting processor, so every exported record has it
       // session.id and the context keys in one processor. With contextAttributes off, session.id only.
       config.contextAttributes
-        ? createSessionContextLogRecordProcessor(getSessionId)
+        ? createSessionContextLogRecordProcessor(getSessionId, config.defaultContext)
         : createSessionLogRecordProcessor(getSessionId),
       new BatchLogRecordProcessor({ exporter, selfObsMeterProvider }),
     ],
