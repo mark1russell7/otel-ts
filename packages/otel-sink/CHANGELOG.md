@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.12
+
+### Patch Changes
+
+- 44ef9df: The span and the log records of each request of the sink have a `request.id` and the `client.address`. The values of a trusted caller win. No metric point has them. PATCH: new attributes on the telemetry of the sink itself.
+- Updated dependencies [44ef9df]
+  - @mark1russell7/otel-ts@0.21.10
+
 ## 0.7.11
 
 ### Patch Changes
