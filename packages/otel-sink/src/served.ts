@@ -3,6 +3,7 @@
  * `http.server.request.duration`. The names are the names of the semantic conventions for HTTP. The queries of the
  * store and the log records of a request then belong to the trace of the page or of the service that asked.
  */
+import { randomUUID } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import { runInIncomingSpan } from "@mark1russell7/otel-ts/incoming-span";
 import { errorType } from "@mark1russell7/otel-ts/error-kind";
@@ -65,6 +66,9 @@ export const measured = async <Reply extends { readonly status: number }>(route:
  * span continues the trace of the `traceparent` header. It takes the baggage only with `trust`. A reply with a status
  * of 500 or more, or a throw, sets the status ERROR and `error.type`. A status of 4xx is an error of the caller, so the
  * span keeps its status. The function also records the duration, as `measured` does.
+ *
+ * The sink is the edge of the request. Thus each span and each log record of the request has a `request.id` and the
+ * `client.address`. The values of a trusted caller win. The histogram has neither.
  */
 export const served = <Reply extends { readonly status: number }>(route: string, req: IncomingMessage, work: () => Promise<Reply>, trust?: TrustBaggage): Promise<Reply> =>
   runInIncomingSpan(
@@ -78,6 +82,7 @@ export const served = <Reply extends { readonly status: number }>(route: string,
     {
       tracer: trace.getTracer(SCOPE),
       trust: trust?.(req) === true ? "all" : "trace",
+      edgeValues: { "request.id": randomUUID(), "client.address": req.socket.remoteAddress },
       attributes: { [ATTR_HTTP_REQUEST_METHOD]: req.method ?? "GET", [ATTR_HTTP_ROUTE]: templateOf(route), [ATTR_URL_PATH]: pathOf(req.url), [ATTR_URL_SCHEME]: "http" },
     },
   );

@@ -26,6 +26,9 @@ export interface IncomingSpanOptions extends IncomingContextOptions {
  * starts a new trace. It is for a route that no instrumentation of the framework covers, for example a raw route of
  * `node:http` or a handler of a Fetch `Request`.
  *
+ * The option `edgeValues` gives the ids that the server knows. The span of the server has them, with each span and each
+ * log record below it. No metric point has an id of high cardinality.
+ *
  * The span ends when `fn` returns, or when the promise of `fn` settles. An error of `fn` sets the status of the span to
  * ERROR, and passes through.
  *
@@ -34,11 +37,12 @@ export interface IncomingSpanOptions extends IncomingContextOptions {
  * const answer = await runInIncomingSpan(`POST ${path}`, req.headers, () => handle(body), {
  *   tracer: trace.getTracer("my-service"),
  *   attributes: { "http.request.method": "POST", "url.path": path },
+ *   edgeValues: { "request.id": randomUUID(), "client.address": req.socket.remoteAddress },
  * });
  * ```
  */
 export function runInIncomingSpan<T>(name: string, headers: IncomingHeaders, fn: () => T, options: IncomingSpanOptions = {}): T {
-  const parent = incomingContext(headers, options.trust === undefined ? {} : { trust: options.trust });
+  const parent = incomingContext(headers, options);
   const tracer = options.tracer ?? trace.getTracer("@mark1russell7/otel-ts");
   const span = tracer.startSpan(name, { kind: SpanKind.SERVER, ...(options.attributes ? { attributes: options.attributes } : {}) }, parent);
   return runInSpan(span, parent, fn);

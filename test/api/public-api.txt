@@ -970,6 +970,7 @@ export declare function createInstanceId(): string;
 ### dist/incoming-context.d.ts#IncomingContextOptions
 export interface IncomingContextOptions {
     readonly trust?: IncomingTrust;
+    readonly edgeValues?: ContextValues;
 }
 
 ### dist/incoming-context.d.ts#IncomingHeaderRecord

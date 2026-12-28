@@ -21,6 +21,7 @@ import { setupFaro } from "./faro.js";
 import { registerLifecycleHandlers } from "./lifecycle.js";
 import { createBeforeFlushListeners } from "./before-flush.js";
 import { diagnostics } from "./log.js";
+import { runInSpan } from "./span-run.js";
 import { hasDom } from "./env.js";
 import {
   DEFAULT_METRICS_EXPORT_INTERVAL_MS,
@@ -29,6 +30,9 @@ import {
   DEFAULT_SERVICE_VERSION,
   SESSION_TTL_MS,
 } from "./constants.js";
+
+/** The scope of the diagnostics of a start */
+const SCOPE = "@mark1russell7/otel-ts";
 
 function resolveConfig(
   config: OtelTsConfig = {},
@@ -199,7 +203,11 @@ function startInstance(
   // values they record are in it whatever order pagehide listeners run in
   // The diagnostics of this instance go to its own logger provider: the
   // global provider is set only when this instance owns the registration
-  const log = diagnostics("@mark1russell7/otel-ts", { provider: loggerProvider });
+  // A flush and a load of code run outside each span of the app. Such a record gets a span of its own, so it has a trace id
+  const log = diagnostics(SCOPE, {
+    provider: loggerProvider,
+    withoutSpan: (emit) => runInSpan(trace.getTracer(SCOPE).startSpan("otel_ts.diagnostic"), context.active(), emit),
+  });
   const beforeFlush = createBeforeFlushListeners((message, error) => {
     log.error(message, error);
   });

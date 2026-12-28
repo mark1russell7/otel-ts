@@ -184,6 +184,14 @@ describe("isHighCardinalityKey and highCardinalityKeysOf", () => {
     for (const key of ["m.tenant", "m.flag", "service.version", "rpc.method", "rpc.status_code", "error.type", "url.path", "http.route", "not.defined"]) expect(isHighCardinalityKey(key), key).toBe(false);
   });
 
+  it("name the later names of the common keys, so a point of a later version has no id too", () => {
+    expect(highCardinalityKeysOf({ "otel_ts.request.id": "r-1", "otel_ts.record.id": "n-1", "otel_ts.error.record.id": "e-1", "http.route": "/a" })).toEqual([
+      "otel_ts.request.id",
+      "otel_ts.record.id",
+      "otel_ts.error.record.id",
+    ]);
+  });
+
   it("give the keys that no point can have, in the order of the attributes", () => {
     expect(highCardinalityKeysOf({ "rpc.method": "a.b", "url.full": "https://example.com/", "m.tenant": "acme", "enduser.id": "u-1" })).toEqual(["url.full", "enduser.id"]);
     expect(highCardinalityKeysOf({ "rpc.method": "a.b", "service.version": "1.2.3" })).toEqual([]);

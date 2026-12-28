@@ -4,7 +4,7 @@
  * The start of `/node/context` does not read the headers of a call, so it does not load this module.
  */
 import { createContextKey, propagation, ROOT_CONTEXT, trace, type Context, type TextMapGetter } from "@opentelemetry/api";
-import { allowedBaggage } from "./context-keys.js";
+import { allowedBaggage, contextValue, contextWith, type ContextValues } from "./context-keys.js";
 import { decodeW3cBaggage, extractW3cTraceContext, W3C_FIELDS } from "./w3c-context.js";
 
 const UNTRUSTED_PARENT = createContextKey("@mark1russell7/otel-ts/context untrusted parent");
@@ -31,6 +31,13 @@ export type IncomingTrust = "all" | "trace" | "none";
 export interface IncomingContextOptions {
   /** How much of the context of the caller stays. Default: "trace", the safe value. */
   readonly trust?: IncomingTrust;
+  /**
+   * The values of the context keys that this edge knows, for example a new `request.id`, the `client.address` of the
+   * connection and the `enduser.id` of its login check. The value of a trusted caller wins, so an id is set one time, at
+   * the first edge. An `undefined` value adds nothing. The rules of `withContext` hold: a key that is not defined is an
+   * error, and a value longer than its `maxLength` too. Default: none.
+   */
+  readonly edgeValues?: ContextValues;
 }
 
 /** This getter reads a record of headers. `node:http` gives each name in lower case, and another record can use any case. */
@@ -85,8 +92,18 @@ function readContext<Carrier>(headers: Carrier, getter: TextMapGetter<Carrier>, 
  * A program can have no registered propagator for the W3C headers. Then this function reads them with the codec of
  * `/context`: the trace context, and with "all" also the baggage of the defined internal keys. A registered propagator
  * that reads a header keeps its decision, also when it refuses the value.
+ *
+ * The option `edgeValues` adds the ids that the server itself knows. Each span and each log record of the call has them.
  */
 export function incomingContext(headers: IncomingHeaders, options: IncomingContextOptions = {}): Context {
+  const read = callerContext(headers, options);
+  const { edgeValues = {} } = options;
+  const own = Object.entries(edgeValues).filter(([key, value]) => value !== undefined && value !== null && contextValue(key, read) === undefined);
+  return own.length === 0 ? read : contextWith(Object.fromEntries(own), read);
+}
+
+/** The context that stays of the caller, by its trust */
+function callerContext(headers: IncomingHeaders, options: IncomingContextOptions): Context {
   const trust = options.trust ?? "trace";
   if (trust !== "all" && trust !== "trace" && trust !== "none") {
     throw new TypeError(`The trust "${String(trust)}" is not "all", "trace" or "none"`);
