@@ -82,6 +82,13 @@ describe("incomingContext", () => {
       expect(() => incomingContext({}, { edgeValues: { "i.typo": "x" } })).toThrow(/not defined/);
       expect(() => incomingContext({}, { edgeValues: { "enduser.id": "x".repeat(257) } })).toThrow(RangeError);
     });
+
+    it("have the same rules when a trusted caller sends the key, so a fault does not depend on the caller", () => {
+      const sent = { baggage: "enduser.id=u-1" };
+      expect(() => incomingContext(sent, { trust: "all", edgeValues: { "enduser.id": "x".repeat(257) } })).toThrow(RangeError);
+      expect(() => incomingContext(sent, { trust: "all", edgeValues: { "enduser.id": 7 as unknown as string } })).toThrow(TypeError);
+      expect(contextValues(incomingContext(sent, { trust: "all", edgeValues: { "enduser.id": "u-edge" } }))).toEqual({ "enduser.id": "u-1" });
+    });
   });
 
   it("reads the environment of a command-line tool, with its names in upper case", () => {

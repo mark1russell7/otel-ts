@@ -98,6 +98,8 @@ function readContext<Carrier>(headers: Carrier, getter: TextMapGetter<Carrier>, 
 export function incomingContext(headers: IncomingHeaders, options: IncomingContextOptions = {}): Context {
   const read = callerContext(headers, options);
   const { edgeValues = {} } = options;
+  // This call checks each value, also one that gives way to the caller. A fault of the server thus shows for each caller.
+  contextWith(edgeValues, ROOT_CONTEXT);
   const own = Object.entries(edgeValues).filter(([key, value]) => value !== undefined && value !== null && contextValue(key, read) === undefined);
   return own.length === 0 ? read : contextWith(Object.fromEntries(own), read);
 }
