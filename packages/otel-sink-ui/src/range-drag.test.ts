@@ -14,18 +14,13 @@ import { App } from "./app.tsx";
 import type { ViewLink } from "./link.ts";
 import type { SinkParams, SinkRoute } from "./model.ts";
 import { sampleQuery } from "./sample.ts";
+import { drag, plotWidth, stubPlotBox } from "../test/plot-drag.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const NOW = Date.UTC(2026, 11, 5, 15, 0, 0);
 const HOUR = 3_600_000;
 const WIDTH = 1000;
-/** The place of the plot area of uPlot on the page. Its width and height are the ones that uPlot sets on it. */
-const PLOT = { left: 100, top: 40 };
-
-/** This function gives the width in pixels that uPlot gives its plot area */
-const plotWidth = (over: Element): number => Number.parseFloat((over as HTMLElement).style.width);
-
 let root: Root | undefined;
 const restore: (() => void)[] = [];
 
@@ -66,17 +61,7 @@ beforeAll(() => {
   HTMLCanvasElement.prototype.getContext = (() => context) as unknown as typeof getContext;
   restore.push(() => (HTMLCanvasElement.prototype.getContext = getContext));
   // The plot area of uPlot has its box. The other elements have the empty box of happy-dom.
-  const rect = Element.prototype.getBoundingClientRect;
-  Element.prototype.getBoundingClientRect = function (this: Element): DOMRect {
-    if (this.classList.contains("u-over")) {
-      const width = plotWidth(this);
-      const height = Number.parseFloat((this as HTMLElement).style.height) || 100;
-      const box = { left: PLOT.left, top: PLOT.top, width, height, x: PLOT.left, y: PLOT.top, right: PLOT.left + width, bottom: PLOT.top + height };
-      return { ...box, toJSON: () => box } as DOMRect;
-    }
-    return rect.call(this);
-  };
-  restore.push(() => (Element.prototype.getBoundingClientRect = rect));
+  restore.push(stubPlotBox());
   // The icons of the buttons load their SVG files with fetch. The test has no server, so each icon is empty.
   const fetch = globalThis.fetch;
   globalThis.fetch = (async () => new Response("<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>", { headers: { "content-type": "image/svg+xml" } })) as typeof fetch;
@@ -105,26 +90,6 @@ const until = async <T>(find: () => T | null | undefined, what = "the element"):
 
 const click = async (element: Element): Promise<void> => {
   await act(async () => (element as HTMLElement).click());
-};
-
-// uPlot ignores a move with no movement while a button is down, so each move has a movement of one pixel.
-const mouse = (type: string, x: number, target: EventTarget): void => {
-  const init = { bubbles: true, cancelable: true, button: 0, buttons: type === "mouseup" ? 0 : 1, clientX: x, clientY: PLOT.top + 50, movementX: 1, movementY: 1 };
-  target.dispatchEvent(new MouseEvent(type, init));
-};
-
-/** This function drags over the plot area from the part `f0` to the part `f1` of its width, from its left side. */
-const drag = async (over: Element, f0: number, f1: number): Promise<void> => {
-  const width = plotWidth(over);
-  const [x0, x1] = [f0 * width, f1 * width];
-  await act(async () => {
-    mouse("mouseenter", PLOT.left + x0, over);
-    mouse("mousemove", PLOT.left + x0, over);
-    mouse("mousedown", PLOT.left + x0, over);
-    mouse("mousemove", PLOT.left + (x0 + x1) / 2, over);
-    mouse("mousemove", PLOT.left + x1, over);
-    mouse("mouseup", PLOT.left + x1, document);
-  });
 };
 
 const setInput = async (input: HTMLInputElement, value: string): Promise<void> => {

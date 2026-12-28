@@ -66,6 +66,7 @@ import { colorsOf, useTimeText, ZoneContext } from "./shared.ts";
 import { zonedText } from "./time-zone.ts";
 import { durationText, type TraceRow } from "./traces.ts";
 import type { PanelFrame } from "./transformations.ts";
+import { ChartZoom } from "./zoom.tsx";
 
 /** The props of the draw of a panel */
 export interface PanelDrawProps {
@@ -222,15 +223,18 @@ const SeriesPanel = ({ panel, series, range, theme, width, height, bars }: Omit<
         calcs: [...legend.calcs],
       }}
     >
-      {(builder, aligned) =>
-        tooltip.mode === "none" ? null : (
+      {(builder, aligned) => (
+        <>
+          <ChartZoom config={builder} />
+          {tooltip.mode === "none" ? null : (
             <TooltipPlugin2
               config={builder}
               hoverMode={(tooltip.mode === "single" ? 0 : 1) as ComponentProps<typeof TooltipPlugin2>["hoverMode"]}
               render={(_u, dataIdxs, seriesIdx) => <SeriesTooltip frame={aligned} dataIdxs={dataIdxs} seriesIdx={tooltip.mode === "single" ? seriesIdx : null} sort={tooltip.sort} theme={theme} />}
             />
-          )
-      }
+          )}
+        </>
+      )}
     </TimeSeries>
   );
 };
