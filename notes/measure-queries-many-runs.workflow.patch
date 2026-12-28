@@ -1,0 +1,14 @@
+diff --git a/.github/workflows/measure-queries.yml b/.github/workflows/measure-queries.yml
+index 059ba22..c483695 100644
+--- a/.github/workflows/measure-queries.yml
++++ b/.github/workflows/measure-queries.yml
+@@ -27,7 +27,8 @@ permissions:
+   contents: read
+ 
+ concurrency:
+-  group: measure-queries-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
++  # Each run that a person starts has a group of its own. In one group, GitHub cancels each waiting run but the newest.
++  group: measure-queries-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'workflow_dispatch' && github.run_id || github.sha }}
+   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+ 
+ defaults:
