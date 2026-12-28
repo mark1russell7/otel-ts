@@ -59,7 +59,16 @@ export interface DashboardMountOptions {
   readonly onLive?: ((live: boolean) => void) | undefined;
   /** The clock of the auto refresh and of the live mode. The default is the monotonic clock of the platform. */
   readonly clock?: Clock | undefined;
+  /**
+   * This function gets the range of each drag on a chart, and `undefined` when the person ends the zoom, for example to
+   * write it into the link. Each panel reads the range of the drag, also with no function here.
+   */
+  readonly onZoom?: ((range: TimeRange | undefined) => void) | undefined;
 }
+
+/** This function gives the function of a range that moves with the time: a preset. An absolute range gives none. */
+const movingRange = (range: string | TimeRange | undefined, now: () => number): (() => TimeRange) | undefined =>
+  typeof range === "object" ? undefined : () => rangeOf(range ?? "1h", now());
 
 /** The props of the page of a dashboard */
 export interface DashboardPageProps extends DashboardMountOptions {}
@@ -109,6 +118,8 @@ export const DashboardPage = (props: DashboardPageProps): ReactNode => {
           live={props.live}
           onLive={props.onLive}
           clock={props.clock}
+          rangeNow={movingRange(props.range, props.now ?? Date.now)}
+          onZoom={props.onZoom}
         />
       </div>
     </ThemeContext.Provider>
@@ -171,6 +182,7 @@ export const DashboardManagerPage = (props: ManagerMountOptions): ReactNode => {
           query={props.query}
           theme={theme}
           range={range}
+          rangeNow={movingRange(props.range, props.now ?? Date.now)}
           rangeId={typeof props.range === "string" ? props.range : undefined}
           open={props.open}
           traceparent={props.traceparent}

@@ -447,6 +447,18 @@ describe("a playlist", () => {
     await act(async () => clock.tick(60_000));
     expect(place.textContent).toBe("2 of 3");
     await until(() => $('[data-screen="play"] h2')?.textContent === "Node.js runtime", "the second dashboard");
+    // A hidden tab takes no step, so it loads no dashboard. A shown tab gives the dashboard its full interval.
+    let hidden = true;
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
+    try {
+      await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+      await act(async () => clock.tick(120_000));
+      expect(place.textContent).toBe("2 of 3");
+      hidden = false;
+      await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+    } finally {
+      Reflect.deleteProperty(document, "visibilityState");
+    }
     await click(button("Pause"));
     await act(async () => clock.tick(120_000));
     expect(place.textContent).toBe("2 of 3");

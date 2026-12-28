@@ -28,16 +28,17 @@ import {
 
 /**
  * Made-up children of `jobs` jobs. The small arm and its copy take `smallMs`, and the large arm takes `largeMs`. Each
- * time has a small noise of the round. Each child of a case gives the same answer.
+ * time has a small noise of the round. Each child of a case gives the same answer. `planted` gives a factor on the
+ * times of the large arm for one case.
  */
-function children(jobs: number, rounds: number, smallMs: number, largeMs: number): ChildRecord[] {
+function children(jobs: number, rounds: number, smallMs: number, largeMs: number, planted: Readonly<Partial<Record<string, number>>> = {}): ChildRecord[] {
   const records: ChildRecord[] = [];
   for (let job = 1; job <= jobs; job++)
     for (const name of QUERY_CASES)
       for (let round = 0; round < rounds; round++)
         for (const [position, arm] of armOrder([BASE_ARM, LARGE_ARM, AA_ARM], round).entries()) {
           const noise = 1 + (((round * 7 + job * 3 + position) % 5) - 2) * 0.002;
-          records.push({ record: "child", job: String(job), arm, case: name, round, position, ms: (arm === LARGE_ARM ? largeMs : smallMs) * noise, rows: 50, answer: `answer of ${name}` });
+          records.push({ record: "child", job: String(job), arm, case: name, round, position, ms: (arm === LARGE_ARM ? largeMs * (planted[name] ?? 1) : smallMs) * noise, rows: 50, answer: `answer of ${name}` });
         }
   return records;
 }
@@ -122,6 +123,14 @@ describe("queriesRead", () => {
     expect(read.budgets).toHaveLength(5 * QUERY_CASES.length);
     expect(read.ratios.every((item) => Math.abs(item.ratio - 1.05) < 0.01)).toBe(true);
     expect(read.gate?.outcome).toBe("pass");
+  });
+
+  // The recorded run has no case of the service graph, so this test plants the growth in each case of the gate.
+  it.each(QUERY_CASES)("blocks a growth of 1.5 times in the case %s of the gate only", (name) => {
+    const read = queriesRead(children(5, 24, 2, 2.03, { [name]: 1.5 }));
+    expect(read.gate?.outcome).toBe("block");
+    expect(read.gate?.cases).toHaveLength(QUERY_CASES.length);
+    expect(read.gate?.cases.filter((item) => item.outcome !== "within").map((item) => [item.case, item.outcome])).toEqual([[name, "beyond"]]);
   });
 
   it("blocks a large store that reads each row: over the budget, and slower than the margin", () => {

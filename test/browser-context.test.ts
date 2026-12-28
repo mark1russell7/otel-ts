@@ -108,6 +108,21 @@ describe("the context of init() (C6)", () => {
     expect(point?.attributes).toEqual({ "b.tenant": "acme", route: "/a" });
   });
 
+  it("gives each record of its own diagnostics a trace id and the default context, with no span of the app", async () => {
+    otel = init({ ...QUIET, metrics: false, debug: true, defaultContext: { "enduser.id": "u-1" } });
+    otel.onBeforeFlush(() => {
+      throw new Error("listener failed");
+    });
+    await otel.forceFlush();
+
+    const spans = exportedTo<ReadableSpan>("/v1/traces").filter((span) => span.name === "otel_ts.diagnostic");
+    const records = exportedTo<ReadableLogRecord>("/v1/logs");
+    expect(records.map((record) => record.severityText)).toEqual(["DEBUG", "ERROR"]);
+    expect(records.map((record) => record.spanContext?.spanId)).toEqual(spans.map((span) => span.spanContext().spanId));
+    expect(new Set(spans.map((span) => span.spanContext().traceId)).size).toBe(2);
+    for (const { attributes } of [...spans, ...records]) expect(attributes).toMatchObject({ "enduser.id": "u-1", "session.id": otel.getSessionId() });
+  });
+
   it("sends traceparent on each call, and the baggage only on an internal call", () => {
     otel = init({ ...QUIET, metrics: false, logs: false });
     const span = trace.getTracer("otel-ts-browser-context").startSpan("call");

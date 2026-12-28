@@ -2694,6 +2694,7 @@ export interface DashboardMountOptions {
     readonly live?: boolean | undefined;
     readonly onLive?: ((live: boolean) => void) | undefined;
     readonly clock?: Clock | undefined;
+    readonly onZoom?: ((range: TimeRange | undefined) => void) | undefined;
 }
 
 ### dist/dashboards.d.ts#DashboardPage

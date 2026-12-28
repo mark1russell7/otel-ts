@@ -13,12 +13,13 @@ import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { COMMON_CONTEXT_KEYS, contextValue, withContext, withInternalCall } from "@mark1russell7/otel-ts/context";
+import { highCardinalityKeysOf } from "@mark1russell7/otel-ts/metric-keys";
 import { startNodeContext, type NodeLoggerProvider, type NodeMeterProvider } from "@mark1russell7/otel-ts/node/context";
 import { exportLoggerProvider, exportMeterProvider } from "@mark1russell7/otel-ts/node/export";
 import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
 import { formatPropagationReport, propagationGate, type PropagationCapture, type PropagationReport, type PropagationTransport } from "@mark1russell7/rigor-testkit/propagation";
 import { localDev } from "@mark1russell7/service";
-import { context, propagation, SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
+import { context, logs, propagation, SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
 import { AggregationTemporality, InMemoryMetricExporter } from "@opentelemetry/sdk-metrics";
 import { SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -158,6 +159,41 @@ describe("the context gate of the sink", () => {
       vi.unstubAllEnvs();
       rmSync(folder, { recursive: true, force: true });
     }
+  });
+});
+
+describe("the ids that the sink sets as the edge of a request", () => {
+  /** This function sends one write of a note. The hook writes one log record, and reads the ids of its context. */
+  const write = async (headers: Record<string, string>) => {
+    await records.reset();
+    let seen: Record<string, string | undefined> = {};
+    handler = async () => {
+      await null;
+      seen = { "request.id": contextValue("request.id"), "client.address": contextValue("client.address") };
+      logs.getLogger("test").emit({ body: "the write of a note" });
+    };
+    await fetch(`${base}/api/annotations`, { method: "POST", headers, body: "{}" });
+    handler = undefined;
+    const attributes = [...(await serverSpans()), ...(await records.logRecords())].map((record) => record.attributes);
+    return { seen, attributes };
+  };
+
+  it("give each request its own request.id and the address of the caller, on the span and on the log record", async () => {
+    const first = await write({ baggage: "request.id=r-forged,client.address=192.0.2.9" });
+    const second = await write({});
+    expect(first.attributes).toHaveLength(2);
+    for (const attributes of first.attributes) expect(attributes).toMatchObject(first.seen);
+    expect(first.seen).toEqual({ "request.id": expect.stringMatching(/^[0-9a-f-]{36}$/), "client.address": expect.stringContaining("127.0.0.1") });
+    expect(second.seen["request.id"]).not.toBe(first.seen["request.id"]);
+    const points = (await metricPoints()).filter((point) => point.name === REQUEST_DURATION_METRIC);
+    expect(points.flatMap((point) => highCardinalityKeysOf(point.attributes))).toEqual([]);
+    expect(points).not.toEqual([]);
+  });
+
+  it("give way to the ids of a trusted caller", async () => {
+    const { seen, attributes } = await write({ ...TRUSTED, baggage: "request.id=r-caller,client.address=192.0.2.9" });
+    expect(seen).toEqual({ "request.id": "r-caller", "client.address": "192.0.2.9" });
+    for (const each of attributes) expect(each).toMatchObject(seen);
   });
 });
 

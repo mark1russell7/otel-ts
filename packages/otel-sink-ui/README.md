@@ -309,7 +309,9 @@ The parts of a dashboard:
   A new type keeps the query, the place, the field config, the transformations and each option that the new type has.
 - `onChange` gets the dashboard after a fold, a change of type or an applied edit, so the page can save it.
 - The time range is an input: the id of a preset or `{ fromMs, toMs }`. The time picker of the frame is not part of
-  this entry.
+  this entry. A preset moves to the new time at each refresh, so new records show. An absolute range keeps its times.
+- A drag on the chart of a panel sets the time range of each panel. A double click zooms out. The button "Reset zoom"
+  shows the range of the page again. The option `onZoom` gets the range of each zoom, and `undefined` at its end.
 
 ### The panel editor
 
@@ -380,6 +382,7 @@ panel reads its data again when its records arrive:
 - **The draw.** A panel keeps its draw while the next answer loads.
 - **The limits.** No read starts while a panel loads or while the page is hidden. A failed read shows in the title
   bar, and the next read comes after 2 s.
+- **The zoom.** A drag on a chart stops the live mode. The button Live ends the zoom and starts the live mode again.
 
 The option `onLive` gets the mode after each click, for example to write it into the link. The page function must answer
 the route `stats`. The root entry has the model with no React: `startLivePanels`, `panelSignals` and `liveRange`.

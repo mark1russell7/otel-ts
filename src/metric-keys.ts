@@ -13,6 +13,9 @@ import { contextKeyRule } from "./context-keys.js";
 /**
  * The attributes of the semantic conventions that are not context keys, but have one value for each client, request
  * or person: no metric point gets them (docs/CONTEXT-DESIGN.md, section 4). `url.path` stays on points.
+ *
+ * The last three names are ids of otel-ts: the names that `request.id` and `record.id` get in a later version, and the
+ * id of an error record.
  */
 export const HIGH_CARDINALITY_ATTRIBUTES: readonly string[] = Object.freeze([
   "client.address",
@@ -31,6 +34,9 @@ export const HIGH_CARDINALITY_ATTRIBUTES: readonly string[] = Object.freeze([
   "user.hash",
   "enduser.pseudo.id",
   "session.previous_id",
+  "otel_ts.request.id",
+  "otel_ts.record.id",
+  "otel_ts.error.record.id",
 ]);
 
 const HIGH_CARDINALITY_SET: ReadonlySet<string> = new Set(HIGH_CARDINALITY_ATTRIBUTES);

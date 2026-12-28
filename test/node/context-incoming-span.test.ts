@@ -3,6 +3,7 @@ import { context, propagation, SpanKind, SpanStatusCode, trace } from "@opentele
 import { InMemorySpanExporter, SimpleSpanProcessor, TracerProvider } from "@opentelemetry/sdk-trace";
 import { AsyncContextManager } from "async-browser-context/opentelemetry";
 import { contextValue, defineContextKeys } from "../../src/context.js";
+import { createContextSpanProcessor } from "../../src/context-attributes.js";
 import { runInIncomingSpan } from "../../src/incoming-span.js";
 import { ContextPropagator } from "../../src/context-propagator.js";
 
@@ -61,6 +62,23 @@ describe("runInIncomingSpan", () => {
     expect(trusted?.spanContext().traceId).toBe(TRACE_ID);
     expect(open?.spanContext().traceId).not.toBe(TRACE_ID);
     expect(open?.parentSpanContext).toBeUndefined();
+  });
+
+  it("puts the values of the edge on the span of the server and on each span below it", async () => {
+    const keyed = new TracerProvider({ spanProcessors: [createContextSpanProcessor(), new SimpleSpanProcessor({ exporter: spans })] }).getTracer("server");
+    await runInIncomingSpan(
+      "POST /a",
+      { traceparent: TRACEPARENT, baggage: "request.id=r-caller" },
+      async () => {
+        await null;
+        keyed.startSpan("child").end();
+      },
+      { tracer: keyed, edgeValues: { "request.id": "r-edge", "enduser.id": "u-1" } },
+    );
+    expect(spans.getFinishedSpans().map((span) => [span.name, span.attributes])).toEqual([
+      ["child", { "request.id": "r-edge", "enduser.id": "u-1" }],
+      ["POST /a", { "request.id": "r-edge", "enduser.id": "u-1" }],
+    ]);
   });
 
   it("starts a new trace when the caller sends no traceparent, and reads the Headers of Fetch", () => {

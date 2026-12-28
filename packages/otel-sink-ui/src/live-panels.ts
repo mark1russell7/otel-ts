@@ -75,7 +75,7 @@ export interface LivePanelsOptions {
   readonly onProblem: (error: unknown) => void;
   /** True while a panel loads. A tick in that time reads nothing, so a slow panel does not pile up reads. */
   readonly busy: () => boolean;
-  /** True while the page is hidden. The polls stop until `shown`. */
+  /** True while the page is hidden. The polls stop until `shown`, and a page that starts hidden has no first read before it. */
   readonly hidden: () => boolean;
   /** The time between two reads, in milliseconds. The default is `LIVE_POLL_MS`. */
   readonly everyMs?: number | undefined;
@@ -90,8 +90,8 @@ export interface LivePanels {
 }
 
 /**
- * This function starts the live mode. The first read of the sizes runs at once. One read ends before the next one starts. A failed read
- * keeps the last sizes, thus the next good read finds the records that arrived between them.
+ * This function starts the live mode. The first read of the sizes runs at once, or at `shown` for a hidden page. One read
+ * ends before the next one starts. A failed read keeps the last sizes, thus the next good read finds the records that arrived between them.
  */
 export const startLivePanels = (options: LivePanelsOptions): LivePanels => {
   let sizes: LiveSizes | undefined;
@@ -123,9 +123,18 @@ export const startLivePanels = (options: LivePanelsOptions): LivePanels => {
       });
   };
   const timer = startDashboardRefresh({ everyMs: options.everyMs ?? LIVE_POLL_MS, clock: options.clock, busy: () => reading || options.busy(), hidden: options.hidden, refresh: poll });
-  poll();
+  // A hidden page reads nothing. Its first read waits until the page shows.
+  let waiting = options.hidden();
+  if (!waiting) poll();
   return {
-    shown: timer.shown,
+    shown: () => {
+      if (waiting && !stopped && !options.hidden()) {
+        waiting = false;
+        poll();
+      }
+      // A timer that a hidden page stopped starts again. Its tick reads nothing while the first read runs.
+      timer.shown();
+    },
     stop: () => {
       stopped = true;
       timer.stop();

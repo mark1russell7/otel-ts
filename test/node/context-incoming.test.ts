@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { context, createContextKey, propagation, ROOT_CONTEXT, trace, type TextMapPropagator } from "@opentelemetry/api";
 import { CompositePropagator } from "@opentelemetry/core";
 import { AsyncContextManager } from "async-browser-context/opentelemetry";
-import { contextValue, defineContextKeys, incomingContext, withContext, type IncomingTrust } from "../../src/context.js";
+import { contextValue, contextValues, defineContextKeys, incomingContext, withContext, type IncomingTrust } from "../../src/context.js";
 import { ContextPropagator } from "../../src/context-propagator.js";
 
 defineContextKeys({
@@ -50,6 +50,54 @@ describe("incomingContext", () => {
 
   it("refuses a trust that is not all, trace or none", () => {
     expect(() => incomingContext({}, { trust: "some" as IncomingTrust })).toThrow(TypeError);
+  });
+
+  describe("the values of the edge", () => {
+    const headers = { traceparent: TRACEPARENT, baggage: "request.id=r-caller,i.tenant=acme" };
+    const edgeValues = { "request.id": "r-edge", "client.address": "192.0.2.7", "enduser.id": undefined, "i.flag": "on" };
+
+    it("go into the context of a caller that is not trusted, with its trace and with none of its values", () => {
+      const read = incomingContext(headers, { edgeValues });
+      expect(trace.getSpanContext(read)?.traceId).toBe(TRACE_ID);
+      expect(contextValues(read)).toEqual({ "request.id": "r-edge", "client.address": "192.0.2.7", "i.flag": "on" });
+    });
+
+    it("give way to the values of a trusted caller, so an id is set one time", () => {
+      expect(contextValues(incomingContext(headers, { trust: "all", edgeValues }))).toEqual({
+        "request.id": "r-caller",
+        "i.tenant": "acme",
+        "client.address": "192.0.2.7",
+        "i.flag": "on",
+      });
+    });
+
+    it("go into the root context with trust none, and add no baggage when there is no value", () => {
+      const open = incomingContext(headers, { trust: "none", edgeValues });
+      expect(trace.getSpanContext(open)).toBeUndefined();
+      expect(contextValue("request.id", open)).toBe("r-edge");
+      expect(incomingContext(headers, { trust: "none", edgeValues: { "enduser.id": null } })).toBe(ROOT_CONTEXT);
+    });
+
+    it("have the rules of withContext: no key that is not defined, and no value that is too long", () => {
+      expect(() => incomingContext({}, { edgeValues: { "i.typo": "x" } })).toThrow(/not defined/);
+      expect(() => incomingContext({}, { edgeValues: { "enduser.id": "x".repeat(257) } })).toThrow(RangeError);
+    });
+
+    it("have the same rules when a trusted caller sends the key, so a fault does not depend on the caller", () => {
+      const sent = { baggage: "enduser.id=u-1" };
+      expect(() => incomingContext(sent, { trust: "all", edgeValues: { "enduser.id": "x".repeat(257) } })).toThrow(RangeError);
+      expect(() => incomingContext(sent, { trust: "all", edgeValues: { "enduser.id": 7 as unknown as string } })).toThrow(TypeError);
+      expect(contextValues(incomingContext(sent, { trust: "all", edgeValues: { "enduser.id": "u-edge" } }))).toEqual({ "enduser.id": "u-1" });
+    });
+  });
+
+  it("reads the environment of a command-line tool, with its names in upper case", () => {
+    const env = { PATH: "/bin", TRACEPARENT, BAGGAGE: "request.id=r-1,enduser.id=u-1,someone.else=x" };
+    const read = incomingContext(env, { trust: "all", edgeValues: { "request.id": "r-new", "session.id": "s-1" } });
+    expect(trace.getSpanContext(read)).toMatchObject({ traceId: TRACE_ID, spanId: SPAN_ID, isRemote: true });
+    expect(contextValues(read)).toEqual({ "request.id": "r-1", "enduser.id": "u-1", "session.id": "s-1" });
+    // A tool that a person starts has no carrier. The edge makes the id.
+    expect(contextValues(incomingContext({ PATH: "/bin" }, { trust: "all", edgeValues: { "request.id": "r-new" } }))).toEqual({ "request.id": "r-new" });
   });
 
   it("reads the Headers of a Fetch request, with the same trust rule", () => {
