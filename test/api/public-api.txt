@@ -341,6 +341,7 @@ PageTracer: ./page#PageTracer
 StartEnv: ./page#StartEnv
 StartReport: ./page#StartReport
 StartSource: ./page#StartSource
+StartVital: ./page#StartVital
 StartWatch: ./page#StartWatch
 StartWatchSettings: ./page#StartWatchSettings
 StoredPageKey: ./page#StoredPageKey
@@ -348,6 +349,7 @@ createPageContext: ./page#createPageContext
 createStartWatch: ./page#createStartWatch
 pageContextScript: ./page#pageContextScript
 pageTracer: ./page#pageTracer
+startVitals: ./page#startVitals
 startWatchScript: ./page#startWatchScript
 
 ## ./page-usage (dist/page-usage.d.ts): names
@@ -2119,6 +2121,13 @@ export interface StartReport {
 ### ./page#StartSource
 export type StartSource = string;
 
+### ./page#StartVital
+export interface StartVital {
+    readonly name: "cls" | "fcp" | "inp" | "lcp" | "ttfb";
+    readonly value: number;
+    readonly rating: "good" | "needs-improvement" | "poor";
+}
+
 ### ./page#StartWatch
 export interface StartWatch {
     useful(source: string): void;
@@ -2153,6 +2162,9 @@ export declare function pageContextScript(options: PageContextSettings & {
 
 ### ./page#pageTracer
 export declare function pageTracer(span: PageSpanOf): PageTracer;
+
+### ./page#startVitals
+export declare function startVitals(report: StartReport): StartVital[];
 
 ### ./page#startWatchScript
 export declare function startWatchScript(options: StartWatchSettings & {

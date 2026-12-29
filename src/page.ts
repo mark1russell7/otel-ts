@@ -6,7 +6,8 @@
  *   log records, and a key press opens an inspector. The session is the session of the SDK: the same storage key and the
  *   same idle time.
  * - `createStartWatch()` measures the start of the page: the first paint, the first useful content, the requests, the
- *   bytes and the long tasks. A second report has the Web Vitals of the visit.
+ *   bytes and the long tasks. A second report has the Web Vitals of the visit. `startVitals()` gives the values of a
+ *   report by the names of the semantic conventions.
  * - `pageTracer()` gives a component a `startSpan()` on the span function of its page.
  *
  * A page can use the first two from a classic script in its head, before an import map. `pageContextScript()` and
@@ -253,6 +254,8 @@ export interface StartEnv {
  *   source `none`.
  * - The report `<prefix>.vitals` goes out at the first time that the page goes hidden: the largest paint, the layout
  *   shift and the slowest input. These values are final only at the end of a visit.
+ * - A browser gives its entries some time after it makes them. When the page goes hidden, the watch takes the entries
+ *   that wait. So the last input before a person leaves is in the report.
  * - A page that opens in a hidden tab gives no report, because the browser paints nothing there.
  * - A request counts only with bytes on the network. A file of the cache has none, and a file of another origin gives no
  *   size.
@@ -277,7 +280,7 @@ export function createStartWatch(settings: StartWatchSettings, env: StartEnv, re
     now(): number;
     getEntriesByType(type: string): readonly Entry[];
   }
-  type Observer = new (next: (list: { getEntries(): readonly Entry[] }) => void) => { observe(options: Record<string, unknown>): void };
+  type Observer = new (next: (list: { getEntries(): readonly Entry[] }) => void) => { observe(options: Record<string, unknown>): void; takeRecords?(): readonly Entry[] };
   // The shortest side of the screen of a phone is below this number of CSS pixels. A tablet counts as a desktop.
   const PHONE_SIDE = 600;
   // A session of layout shifts: each shift comes at most 1 s after the shift before it, and the session has at most 5 s.
@@ -301,10 +304,14 @@ export function createStartWatch(settings: StartWatchSettings, env: StartEnv, re
   let inputs: { id: number; ms: number }[] = [];
   const inputIds = new Set<number>();
 
+  const waiting: (() => void)[] = [];
   const watch = (type: string, next: (entry: Entry) => void, more: Record<string, unknown> = {}): void => {
     try {
       const Make = env.PerformanceObserver as Observer | undefined;
-      if (Make) new Make((list) => list.getEntries().forEach(next)).observe({ type, buffered: true, ...more });
+      if (!Make) return;
+      const observer = new Make((list) => list.getEntries().forEach(next));
+      observer.observe({ type, buffered: true, ...more });
+      waiting.push(() => observer.takeRecords?.().forEach(next));
     } catch {
       // A browser that does not know the type of the entry gives no value for it.
     }
@@ -396,6 +403,7 @@ export function createStartWatch(settings: StartWatchSettings, env: StartEnv, re
 
   env.document?.addEventListener?.("visibilitychange", () => {
     if (env.document?.visibilityState !== "hidden") return;
+    waiting.forEach((take) => take());
     sendStart();
     sendVitals();
   });
@@ -406,6 +414,38 @@ export function createStartWatch(settings: StartWatchSettings, env: StartEnv, re
       shown = { at: clock.now(), source: settings.sources.includes(source) ? source : "other" };
       env.setTimeout(sendStart, settings.settleMs ?? 1000);
     },
+  });
+}
+
+/** A Web Vital of a page: its name in lower case and its rating, as in the event `browser.web_vital` of the semantic conventions */
+export interface StartVital {
+  readonly name: "cls" | "fcp" | "inp" | "lcp" | "ttfb";
+  /** The time in milliseconds, or the score of a layout shift */
+  readonly value: number;
+  readonly rating: "good" | "needs-improvement" | "poor";
+}
+
+/** Each Web Vital: the end of its attribute in a report, the largest good value, and the largest value that is not poor (https://web.dev/articles/vitals) */
+const START_VITALS = [
+  ["ttfb", "ttfb_ms", 800, 1800],
+  ["fcp", "paint_ms", 1800, 3000],
+  ["lcp", "lcp_ms", 2500, 4000],
+  ["cls", "cls", 0.1, 0.25],
+  ["inp", "inp_ms", 200, 500],
+] as const;
+
+/**
+ * This function gives the Web Vitals of one report of the start watch. The start report has `ttfb` and `fcp`. The report
+ * of the visit has `lcp`, `cls` and `inp`. A value that the browser did not measure gives no Web Vital.
+ *
+ * Give each one to `vital()` of the watch of `/page-usage`. It makes the event `browser.web_vital` of the semantic
+ * conventions, so a page needs no module of others to measure its Web Vitals.
+ */
+export function startVitals(report: StartReport): StartVital[] {
+  return START_VITALS.flatMap(([name, end, good, fair]): StartVital[] => {
+    const value = report.attributes[`${report.name}.${end}`];
+    if (typeof value !== "number" || !Number.isFinite(value)) return [];
+    return [{ name, value, rating: value <= good ? "good" : value <= fair ? "needs-improvement" : "poor" }];
   });
 }
 

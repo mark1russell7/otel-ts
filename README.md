@@ -608,6 +608,7 @@ sum by (url_template) (count_over_time({service="shop"} |= "otel_ts.usage.view "
 
 The entry `@mark1russell7/otel-ts/page` has the parts that a page needs before its modules, with no SDK. It imports no package. A server puts the two scripts into the head of a page.
 
+```ts
 import { pageContextScript, startWatchScript } from "@mark1russell7/otel-ts/page";
 
 const head = `<script>
@@ -619,10 +620,12 @@ ${pageContextScript({
 window.sendReport = (report) => navigator.sendBeacon("/reports", JSON.stringify(report));
 ${startWatchScript({ name: "startWatch", report: "sendReport", prefix: "ui", sources: ["device", "server"] })}
 </script>`;
+```
 
 - `window.pageContext.attributes()` gives the attributes for each span of the page: `session.id`, `page.id` and each stored choice. The session is the session of the SDK, with the same storage key and the same idle time.
 - `window.pageContext.keys()` gives each key with its source, for an inspector. The keys Alt+Shift+C load the module `inspector` and call its `toggleInspector()`.
 - The page calls `window.startWatch.useful("device")` after it drew its first useful content. The report `ui.start` has the times, the requests, the bytes and the long tasks until then. The report `ui.vitals` has the largest paint, the layout shift and the slowest input of the visit.
+- `startVitals(report)` gives the Web Vitals of a report: `ttfb` and `fcp` of `ui.start`, and `lcp`, `cls` and `inp` of `ui.vitals`, each with its rating. Give each one to `vital()` of the entry `./page-usage`. It makes the event `browser.web_vital` of the semantic conventions.
 - A visit that ends before the content gives a report with the source `none`. A page in a hidden tab gives no report.
 - `createPageContext()` and `createStartWatch()` are the same functions for a page with modules.
 - `pageTracer(span)` gives a component the function `startSpan()` of a tracer, on the span function of a page. The error of a failed span is its `error.type`, and the message of the status stays on the page.
