@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.11
+
+### Patch Changes
+
+- 711be4e: The optional peers of `@mark1russell7/otel-ts` accept one more minor version: the OTLP exporters and `@opentelemetry/instrumentation` 0.303, the web instrumentations 0.72, the long-task instrumentation 0.71 and the Node.js runtime instrumentation 0.40. The older versions stay in the ranges. The service graph of `@mark1russell7/otel-sink-ui` uses `ireko` 0.3. PATCH: the public API does not change.
+
 ## 0.21.10
 
 ### Patch Changes
