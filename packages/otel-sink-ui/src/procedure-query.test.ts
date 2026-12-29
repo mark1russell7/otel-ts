@@ -2,10 +2,13 @@
  * The tests of the query over the procedures of a host: the name, the input and the body of each route. They also hold
  * the refusals of a host, the time limit and the trace of each call. The host is a function in place of the fetch.
  */
+import { seedOf, seedsFrom } from "@mark1russell7/rigor-generators";
 import { captureTelemetry, type OwnSdkTelemetryCapture } from "@mark1russell7/rigor-testkit/otel";
 import { context, SpanKind, SpanStatusCode } from "@opentelemetry/api";
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
+import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { NoteRequest } from "./chart-events.ts";
 import { positionOf, problemOf } from "./model.ts";
 import {
   ERROR_RECORD_MARK,
@@ -217,6 +220,67 @@ describe("a call with no SDK", () => {
     expect(error.message).toBe("The host does not answer: fetch failed");
     expect(error.code).toBeUndefined();
     expect(error.trace?.traceId).toMatch(/^[0-9a-f]{32}$/);
+  });
+});
+
+/** The seeds of the properties: `SEED=<n>` gives other seeds, and a failure prints its seed. */
+const SEEDS = seedsFrom(process.env["SEED"], [seedOf("the procedures of the views") | 0]);
+
+describe.each(SEEDS)("the properties of the names, the notes and the refusals, seed %i", (seed) => {
+  const runs = { seed, numRuns: 300 };
+  const word = fc.stringMatching(/^[a-z]{1,8}$/);
+
+  it("gives a name of letters only for each route of words with hyphens, and the same words", () => {
+    fc.assert(
+      fc.property(fc.array(word, { minLength: 1, maxLength: 4 }), (words) => {
+        const name = procedureName(words.join("-"));
+        return name !== undefined && /^[a-zA-Z]+$/.test(name) && name.toLowerCase() === words.join("");
+      }),
+      runs,
+    );
+  });
+
+  it("gives no name for a route with a character that is not a small letter or a hyphen", () => {
+    fc.assert(
+      fc.property(fc.string({ maxLength: 12 }), (route) => {
+        fc.pre(!Object.hasOwn(PAGE_PROCEDURES, route) && /[^a-z-]/.test(route));
+        return procedureName(route) === undefined;
+      }),
+      runs,
+    );
+  });
+
+  it("gives a call only for the paths of the notes, and keeps the id and the fields of the body", () => {
+    const note = fc.record({ time: fc.nat(), timeEnd: fc.option(fc.nat(), { nil: null }), text: fc.string(), tags: fc.array(fc.string(), { maxLength: 3 }) });
+    const path = fc.oneof(fc.constant("/api/annotations"), fc.integer({ min: 1, max: 2 ** 40 }).map((id) => `/api/annotations/${String(id)}`), fc.string());
+    fc.assert(
+      fc.property(fc.constantFrom("POST", "PUT", "DELETE", "GET"), path, note, (method, to, body) => {
+        const id = /^\/api\/annotations\/([1-9]\d{0,15})$/.exec(to)?.[1];
+        const fields = { timeMs: body.time, timeEndMs: body.timeEnd, text: body.text, tags: body.tags };
+        const expected =
+          to === "/api/annotations" && method === "POST"
+            ? { name: "addNote", input: fields }
+            : id !== undefined && method === "PUT"
+              ? { name: "changeNote", input: { id: Number(id), ...fields } }
+              : id !== undefined && method === "DELETE"
+                ? { name: "deleteNote", input: { id: Number(id) } }
+                : undefined;
+        const request = { method, path: to, body } as unknown as NoteRequest;
+        if (expected === undefined) expect(() => noteCall(request)).toThrow("is not a change of a note");
+        else expect(noteCall(request)).toEqual(expected);
+      }),
+      runs,
+    );
+  });
+
+  it("gives back the problems and the position of each refusal", () => {
+    const problem = fc.string({ minLength: 1, maxLength: 40 }).filter((text) => text.trim() !== "");
+    fc.assert(
+      fc.property(fc.array(problem, { minLength: 1, maxLength: 3 }), fc.option(fc.nat({ max: 10_000 }), { nil: undefined }), (problems, position) => {
+        expect(readRefusal(refusalText(problems, position))).toEqual({ problem: `The sink refused the query: ${problems.join("; ")}`, position });
+      }),
+      runs,
+    );
   });
 });
 
