@@ -28,11 +28,12 @@ const IN_MESSAGE = /older than version (\d+\.\d+\.\d+(?:-[\w.-]*\w)?)/;
 
 /**
  * This function gives the facts of an error with the code `SINK_TOO_OLD`, and undefined for each other error. It reads
- * the version from the field `needs`, then from the attribute `sink.version.needed`, then from the message.
+ * the version from the field `needs`, then from the attribute `sink.version.needed` of the error or of its error record,
+ * then from the message.
  */
 export const tooOldOf = (error: unknown): TooOld | undefined => {
   if (!isRecord(error) || error["code"] !== SINK_TOO_OLD) return undefined;
-  const given = [textOf(error, "needs"), textOf(recordOf(error, "attributes"), ATTR_VERSION_NEEDED)];
+  const given = [textOf(error, "needs"), textOf(recordOf(error, "attributes"), ATTR_VERSION_NEEDED), textOf(recordOf(recordOf(error, "record"), "attributes"), ATTR_VERSION_NEEDED)];
   const needs = given.find((version) => version !== undefined && VERSION.test(version));
   return { needs: needs ?? IN_MESSAGE.exec(textOf(error, "message") ?? "")?.[1] };
 };

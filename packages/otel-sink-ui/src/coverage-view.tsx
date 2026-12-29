@@ -28,7 +28,15 @@ interface CoverageViewProps {
 
 /** The saved view of the coverage: the newest check of the floors and the budgets, the problems first */
 export const CoverageView = ({ query, theme, reload, now, narrow }: CoverageViewProps): ReactNode => {
-  const load = useLoad(async () => readCoverageRecord(await query("coverage/floors", {})), [query, reload], "coverage");
+  const load = useLoad(
+    async () => {
+      const record = readCoverageRecord(await query("coverage/floors", {}));
+      if (record === undefined) throw new Error("The answer of the sink has no list of floors.");
+      return record;
+    },
+    [query, reload],
+    "coverage",
+  );
   const c = colorsOf(theme);
   if (load.state === "loading") return <p style={{ color: c.muted }}>Loading…</p>;
   if (load.state === "failed") return <LoadProblem tab="Coverage" title="The check of the coverage failed" load={load} theme={theme} />;
@@ -50,6 +58,7 @@ export const CoverageView = ({ query, theme, reload, now, narrow }: CoverageView
         {record.lastMs === null ? null : (
           <Badge color={(problems > 0 ? "red" : "green") as BadgeColor} text={problems === 1 ? "1 problem" : `${problems} problems`} style={BADGE} />
         )}
+        {record.unread > 0 ? <Badge color={"purple" as BadgeColor} text={`${record.unread} not readable`} style={BADGE} /> : null}
         <span data-age={age.ms ?? ""}>{record.lastMs === null ? "No check yet" : `Checked ${age.text}`}</span>
         {age.stale && record.lastMs !== null ? <Badge color={"orange" as BadgeColor} text="stale" style={BADGE} /> : null}
         <span style={{ color: c.muted }}>

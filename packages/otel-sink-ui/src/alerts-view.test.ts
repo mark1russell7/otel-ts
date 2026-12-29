@@ -121,4 +121,28 @@ describe("the alerts tab", () => {
     expect(document.body.textContent).toContain("No alert rules");
     expect(text("alerts-history")).toContain("No change of a state in the time range.");
   });
+
+  it("shows a rule with a hidden instance as unknown, and the count of the rules that it cannot read", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    const instances = [{ instance: "a", state: "normal", sinceMs: NOW }, { instance: "b", state: "burning", sinceMs: NOW }];
+    const odd: SinkQuery = async (route) => (route === "alerts" ? { rules: [{ rule: { id: "odd" }, evaluatedMs: NOW, instances }, { rule: {} }] } : { rows: [] });
+    act(() => root?.render(createElement(App, { query: odd, now: () => NOW, tab: "alerts", range: "1h" })));
+    const rule = await until(() => document.querySelector<HTMLElement>('[data-rule="odd"]'));
+    expect(rule.dataset["state"]).toBe("unknown");
+    expect(rule.textContent).toContain("The view cannot read 1 instance");
+    expect(text("alerts-summary")).toContain("1 unknown");
+    expect(text("alerts-summary")).toContain("1 not readable");
+    expect(text("alerts-history")).toContain("The answer of the sink is not a list of events.");
+  });
+
+  it("shows a problem, and not an empty list, for an answer with no list of rules", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    act(() => root?.render(createElement(App, { query: async () => ({}), now: () => NOW, tab: "alerts", range: "1h" })));
+    await until(() => document.body.textContent?.includes("The answer of the sink has no list of alert rules."));
+    expect(document.body.textContent).not.toContain("No alert rules");
+  });
 });

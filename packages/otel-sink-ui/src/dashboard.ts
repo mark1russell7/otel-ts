@@ -425,7 +425,12 @@ export type PanelAnswer =
   | { readonly kind: "logs"; readonly rows: readonly LogRow[] }
   | { readonly kind: "traces"; readonly rows: readonly TraceRow[] }
   | { readonly kind: "flame"; readonly graph: FlameGraph | undefined }
-  | { readonly kind: "alerts"; readonly rules: readonly AlertRuleRow[] }
+  | {
+      readonly kind: "alerts";
+      readonly rules: readonly AlertRuleRow[];
+      /** The count of the rules that the panel cannot read */
+      readonly unread?: number | undefined;
+    }
   | { readonly kind: "dashboards"; readonly dashboards: DashboardCards }
   | { readonly kind: "none" };
 
@@ -443,7 +448,11 @@ export const panelAnswer = (type: PanelTypeId, request: PanelRequest | undefined
   }
   if (data === "traces") return { kind: "traces", rows: readTraces(answer) };
   if (data === "flame") return { kind: "flame", graph: readFlame(answer) };
-  if (data === "alerts") return { kind: "alerts", rules: readAlerts(answer).rules };
+  if (data === "alerts") {
+    const record = readAlerts(answer);
+    if (record === undefined) throw new Error("The answer of the sink has no list of alert rules.");
+    return { kind: "alerts", rules: record.rules, unread: record.unread };
+  }
   if (request.route === "promql") {
     const result = readPromql(answer);
     if (result === undefined) throw new Error("The answer of the sink is not a PromQL answer.");

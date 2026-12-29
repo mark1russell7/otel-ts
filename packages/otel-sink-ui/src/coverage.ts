@@ -64,10 +64,15 @@ export interface CoverageRecord {
   readonly readings: readonly FloorReading[];
   readonly overruns: readonly BudgetOverrun[];
   readonly limitReadings: readonly LimitReading[];
+  /** The count of the rows of the newest check that the reader cannot read. One of them can be a problem. */
+  readonly unread: number;
 }
 
 /** The age past which the check is stale. The worker runs each hour, so two checks did not run. */
 export const COVERAGE_STALE_MS: number = 2 * 60 * 60 * 1000 + 5 * 60 * 1000;
+
+/** This function counts the rows of a list of an answer, also the rows that no reader can read. An answer with no such list gives undefined. */
+const rowCount = (answer: unknown, key: string): number | undefined => arrayOf(answer, key, (row) => ({ row }))?.length;
 
 const readReading = (value: unknown): FloorReading | undefined => {
   const floor = recordOf(value, "floor");
@@ -115,23 +120,32 @@ const readLimit = (value: unknown): LimitReading | undefined => {
 };
 
 /**
- * This function decodes the answer of the route `coverage/floors`. It skips a reading with no floor or no result, and
- * an overrun with no metric or no budget. It also skips a limit with no measure or no result. A sink with no gate gives no floor, no
- * budget and no limit. A sink of an earlier version gives no limit.
+ * This function decodes the answer of the route `coverage/floors`. It leaves out a reading with no floor or no result.
+ * It leaves out an overrun with no metric or no budget, and a limit with no measure or no result. It counts these rows.
+ *
+ * A sink with no gate gives no floor, no budget and no limit. A sink of an earlier version gives no limit. An answer with
+ * no list of floors gives undefined.
  */
-export const readCoverageRecord = (answer: unknown): CoverageRecord => {
+export const readCoverageRecord = (answer: unknown): CoverageRecord | undefined => {
+  const floors = rowCount(answer, "floors");
+  if (floors === undefined) return undefined;
   const last = recordOf(answer, "last");
   const lastMs = numberOf(last, "atMs") ?? null;
   const sinceMs = numberOf(last, "sinceMs");
+  const readings = arrayOf(last, "readings", readReading) ?? [];
+  const overruns = arrayOf(last, "overruns", readOverrun) ?? [];
+  const limitReadings = arrayOf(last, "limits", readLimit) ?? [];
+  const rows = ["readings", "overruns", "limits"].reduce((sum, key) => sum + (rowCount(last, key) ?? 0), 0);
   return {
-    floors: arrayOf(answer, "floors", (one) => one)?.length ?? 0,
-    budgets: arrayOf(answer, "budgets", (one) => one)?.length ?? 0,
-    limits: arrayOf(answer, "limits", (one) => one)?.length ?? 0,
+    floors,
+    budgets: rowCount(answer, "budgets") ?? 0,
+    limits: rowCount(answer, "limits") ?? 0,
     lastMs,
     windowMs: lastMs === null || sinceMs === undefined ? null : lastMs - sinceMs,
-    readings: arrayOf(last, "readings", readReading) ?? [],
-    overruns: arrayOf(last, "overruns", readOverrun) ?? [],
-    limitReadings: arrayOf(last, "limits", readLimit) ?? [],
+    readings,
+    overruns,
+    limitReadings,
+    unread: rows - readings.length - overruns.length - limitReadings.length,
   };
 };
 

@@ -66,6 +66,13 @@ describe("the view Coverage", () => {
     expect(old.querySelector('[data-testid="coverage-limits"]')).toBeNull();
   });
 
+  it("shows the count of the rows that it cannot read, because one of them can be a problem", async () => {
+    const summary = (view: HTMLElement) => view.querySelector('[data-testid="coverage-summary"]')?.textContent;
+    const last = { atMs: NOW, sinceMs: NOW - 1, readings: [{ holds: false }] };
+    expect(summary(await show({ floors: [{}], last }))).toContain("1 not readable");
+    expect(summary(await show(sampleCoverage(NOW)))).not.toContain("not readable");
+  });
+
   it("marks an old check as stale", async () => {
     expect((await show(sampleCoverage(NOW), NOW + 2 * 60 * 60_000)).querySelector('[data-testid="coverage-summary"]')?.textContent).toContain("stale");
   });

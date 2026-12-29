@@ -23,7 +23,7 @@ import { BarGaugeDisplayMode, GraphDrawStyle, GraphThresholdsStyleMode, LegendDi
 import { Badge, BarGauge, BigValue, BigValueColorMode, BigValueGraphMode, Table, TimeSeries, TooltipPlugin2 } from "@grafana/ui";
 import { useContext, useMemo, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { BADGE, STATE_BADGE } from "./alert-state.ts";
-import { labelsText, type AlertRuleRow } from "./alerts.ts";
+import { alertCounts, labelsText, type AlertRuleRow } from "./alerts.ts";
 import { transformAnswer, type DashboardPanel, type PanelAnswer } from "./dashboard.ts";
 import {
   displayValue,
@@ -883,11 +883,13 @@ const FlamePanel = ({ answer, theme, width }: { readonly answer: Extract<PanelAn
 const MoreRows = ({ more, theme }: { readonly more: number; readonly theme: GrafanaTheme2 }): ReactNode => (more === 0 ? null : <p style={{ margin: "4px 0 0", color: colorsOf(theme).muted }}>{`${more} more`}</p>);
 
 /** An alert list panel: each alert with the word of its state, its rule, its labels and the start of the state */
-const AlertListPanel = ({ panel, rules, theme }: { readonly panel: DashboardPanel; readonly rules: readonly AlertRuleRow[]; readonly theme: GrafanaTheme2 }): ReactNode => {
+const AlertListPanel = ({ panel, rules, unread, theme }: { readonly panel: DashboardPanel; readonly rules: readonly AlertRuleRow[]; readonly unread: number; readonly theme: GrafanaTheme2 }): ReactNode => {
   const zone = useContext(ZoneContext);
   const { rows, more } = useMemo(() => alertRows(rules, panel.options), [rules, panel.options]);
-  if (rules.length === 0) return <Empty theme={theme}>The sink has no alert rules.</Empty>;
-  if (rows.length === 0) return <Empty theme={theme}>No alert has a state of this list.</Empty>;
+  // An unknown rule can fire, so the panel does not tell that no alert has a state of the list.
+  const unknown = alertCounts({ rules }).unknown + unread;
+  if (rules.length + unread === 0) return <Empty theme={theme}>The sink has no alert rules.</Empty>;
+  if (rows.length + unknown === 0) return <Empty theme={theme}>No alert has a state of this list.</Empty>;
   const c = colorsOf(theme);
   return (
     <div style={{ fontSize: theme.typography.bodySmall.fontSize }}>
@@ -909,6 +911,11 @@ const AlertListPanel = ({ panel, rules, theme }: { readonly panel: DashboardPane
         })}
       </ol>
       <MoreRows more={more} theme={theme} />
+      {unknown === 0 ? null : (
+        <p data-alert-unknown={unknown} style={{ margin: "4px 0 0", color: c.muted }}>
+          {unknown === 1 ? "1 rule has an unknown state" : `${unknown} rules have an unknown state`}
+        </p>
+      )}
     </div>
   );
 };
@@ -1015,7 +1022,7 @@ export const PanelDraw = ({ panel, answer, range, theme, width, height, onOpenDa
   if (answer.kind === "logs") return <LogsPanel panel={panel} rows={answer.rows} theme={theme} />;
   if (answer.kind === "traces") return <TracesPanel rows={answer.rows} theme={theme} />;
   if (answer.kind === "flame") return <FlamePanel answer={answer} theme={theme} width={width} />;
-  if (answer.kind === "alerts") return <AlertListPanel panel={panel} rules={answer.rules} theme={theme} />;
+  if (answer.kind === "alerts") return <AlertListPanel panel={panel} rules={answer.rules} unread={answer.unread ?? 0} theme={theme} />;
   if (answer.kind === "dashboards") return <DashboardListPanel panel={panel} dashboards={answer.dashboards} theme={theme} onOpen={onOpenDashboard} />;
   if (panel.type === "dashlist") return <Empty theme={theme}>This page gives no list of dashboards.</Empty>;
   if (answer.kind === "none") return <Empty theme={theme}>The panel has no query.</Empty>;

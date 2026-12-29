@@ -247,7 +247,8 @@ const refusalOf = (status: number, text: string, host: string, procedure: string
 export type ProcedureCall = (area: string, name: string, input: Readonly<Record<string, unknown>>) => Promise<unknown>;
 
 /**
- * This function gives the call of the procedures of a host: a POST of the input to `<base><area>/<name>`. The time limit
+ * This function gives the call of the procedures of a host: a POST of the input to `<base><area>/<name>`. The area is one
+ * word, for example `sink`, or more words with dots, for example `shop.orders`. The time limit
  * goes from the start of the call to the end of the body, so a body that stops also ends the call.
  */
 export const procedureCall =
@@ -255,8 +256,8 @@ export const procedureCall =
   async (area, name, input) => {
     const host = options.host ?? "The host";
     const procedure = `${area}.${name}`;
-    // The two parts have only letters, so a call cannot reach another address.
-    if (!/^[a-zA-Z]+$/.test(area) || !/^[a-zA-Z]+$/.test(name)) throw new ProcedureProblem(`${JSON.stringify(procedure)} is not the name of a procedure.`);
+    // The parts have only letters, and an area can have dots between them. So a call cannot reach another address.
+    if (!/^[a-zA-Z]+(?:\.[a-zA-Z]+)*$/.test(area) || !/^[a-zA-Z]+$/.test(name)) throw new ProcedureProblem(`${JSON.stringify(procedure)} is not the name of a procedure.`);
     const signal = options.timeoutMs === undefined ? undefined : AbortSignal.timeout(options.timeoutMs);
     let ids: CallIds | undefined;
     const broken = (words: string, error: unknown): ProcedureProblem => {

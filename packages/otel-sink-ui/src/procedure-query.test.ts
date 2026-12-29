@@ -134,6 +134,17 @@ describe("a call with no SDK", () => {
     expect(seen).toEqual([["logs", { logs: [1, 2] }]]);
   });
 
+  it("calls an area with dots, and refuses each other path of an area", async () => {
+    const host = hostOf(() => json({}));
+    const call = procedureCall(host.options);
+    await call("shop.orders", "list", {});
+    expect(host.calls.map((c) => c.url)).toEqual(["/api/shop.orders/list"]);
+    for (const area of ["", ".", "..", ".shop", "shop.", "shop..orders", "shop/orders", "shop.orders/..", "shop orders", "shop?x"]) {
+      await expect(call(area, "list", {}), area).rejects.toThrow("is not the name of a procedure.");
+    }
+    expect(host.calls.length).toBe(1);
+  });
+
   it("sends no request for a name that is not a procedure", async () => {
     const host = hostOf(() => json({}));
     await expect(procedureCall(host.options)("sink", "../x", {})).rejects.toThrow('"sink.../x" is not the name of a procedure.');

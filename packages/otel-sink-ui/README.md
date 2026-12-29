@@ -537,7 +537,8 @@ mount(element, { query: procedureQuery(host), writeNote: procedureNoteWrite(host
   in a refused query. The views show the problem and mark the position.
 - The time limit runs to the end of the body, so a body that stops ends the call with the code `TIMEOUT`.
 - Each call has a CLIENT span and sends a `traceparent`. With no SDK in the page, each call has a new trace.
-- `procedureCall` gives the call of each other procedure of the host.
+- `procedureCall` gives the call of each other procedure of the host. The area can have dots, for example
+  `call("shop.orders", "list", {})`.
 - A host writes the message of a refused query with `refusalText(problems, position)`, and it adds its error record with
   `withErrorRecord(message, record)`. The page reads the two again.
 
@@ -553,6 +554,23 @@ const id = logRecordId(record); // "1700000000123-" and 16 hexadecimal digits, o
 logIdTime(id); // the time in milliseconds, for a read of the records of that time
 findLogRecord(records, id); // the record, or undefined
 ```
+
+## The alert rules and the coverage check
+
+The entry `./alert-records` has the readers of the tab "Alerts" and of the view "Coverage", for a page that draws its own
+view. It has no React.
+
+```ts
+import { alertCounts, readAlerts, readCoverageRecord } from "@mark1russell7/otel-sink-ui/alert-records";
+
+const record = readAlerts(await query("alerts", {})); // undefined for an answer of another shape
+if (record !== undefined) alertCounts(record); // { firing, pending, silenced, unknown }
+readCoverageRecord(await query("coverage/floors", {}))?.unread; // the count of the rows with a missing field
+```
+
+A reader leaves out a row with a missing field, and `unread` counts these rows. A rule has the state `unknown`
+when the reader cannot read one of its instances and the worst state of the others sends no notice. It has the same state
+before its first evaluation. Thus a page does not show "normal" for a rule that can fire.
 
 ## Catalog components
 
