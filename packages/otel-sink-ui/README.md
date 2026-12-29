@@ -537,7 +537,8 @@ mount(element, { query: procedureQuery(host), writeNote: procedureNoteWrite(host
   in a refused query. The views show the problem and mark the position.
 - The time limit runs to the end of the body, so a body that stops ends the call with the code `TIMEOUT`.
 - Each call has a CLIENT span and sends a `traceparent`. With no SDK in the page, each call has a new trace.
-- `procedureCall` gives the call of each other procedure of the host.
+- `procedureCall` gives the call of each other procedure of the host. The area can have dots, for example
+  `call("shop.orders", "list", {})`.
 - A host writes the message of a refused query with `refusalText(problems, position)`, and it adds its error record with
   `withErrorRecord(message, record)`. The page reads the two again.
 
@@ -553,6 +554,39 @@ const id = logRecordId(record); // "1700000000123-" and 16 hexadecimal digits, o
 logIdTime(id); // the time in milliseconds, for a read of the records of that time
 findLogRecord(records, id); // the record, or undefined
 ```
+
+## The alert rules and the coverage check
+
+The entry `./alert-records` has the readers of the tab "Alerts" and of the view "Coverage", for a page that draws its own
+view. It has no React.
+
+```ts
+import { alertCounts, readAlerts, readCoverageRecord } from "@mark1russell7/otel-sink-ui/alert-records";
+
+const record = readAlerts(await query("alerts", {})); // undefined for an answer of another shape
+if (record !== undefined) alertCounts(record); // { firing, pending, silenced, unknown }
+readCoverageRecord(await query("coverage/floors", {}))?.unread; // the count of the rows with a missing field
+```
+
+A reader leaves out a row with a missing field, and `unread` counts these rows. A rule has the state `unknown`
+when the reader cannot read one of its instances and the worst state of the others sends no notice. It has the same state
+before its first evaluation. Thus a page does not show "normal" for a rule that can fire.
+
+## The transformations of a panel
+
+The entry `./transformations` has the frames of a panel, the calculations of a field and the transformations with their
+JSON Schema, for a page that draws its own panels. It has no React.
+
+```ts
+import { readTransformations, seriesToFrames, transformFrames } from "@mark1russell7/otel-sink-ui/transformations";
+
+const { transformations, problems } = readTransformations(panel.transformations); // also the shapes of Grafana
+const names = { seriesName: (labels) => Object.entries(labels).map(([key, value]) => `${key}=${value}`).join(", ") };
+transformFrames(seriesToFrames(series, names), transformations, names);
+```
+
+The options of a transformation name a series by its name in the table. The default name has only the label values, for
+example `checkout, old_space`. Set `seriesName` when the stored options of a host have other names.
 
 ## Catalog components
 

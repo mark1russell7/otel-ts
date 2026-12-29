@@ -8,7 +8,8 @@
  * The cost of the monitors is a count of callbacks and writes in a time (`LagCost`). `lagCostGate()` compares it with
  * limits, so a test of an app fails when a new version of a monitor costs more.
  *
- * This module imports only types.
+ * The entry `/lag-profile` gives this module alone, and the entry `/lag` gives it with the bridge to an SDK. This module
+ * imports only types, so a page with no SDK loads no package for it.
  */
 import type { AllMonitorDeps } from "@mark1russell7/lag";
 

@@ -3,6 +3,8 @@
  * tracer port. A fake window stands in for the browser. The scripts operate in a new global context with no module.
  */
 import { createContext, runInContext } from "node:vm";
+import { seedOf } from "@mark1russell7/rigor-generators";
+import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SESSION_STORAGE_KEY, SESSION_TTL_MS } from "../../src/constants.js";
 import {
@@ -10,6 +12,7 @@ import {
   createStartWatch,
   pageContextScript,
   pageTracer,
+  startVitals,
   startWatchScript,
   type PageKeyPress,
   type PageSpanValue,
@@ -139,9 +142,11 @@ interface FakeEntry {
   readonly [field: string]: unknown;
 }
 
-/** A page with a clock, entries of the browser, and timers that the test starts */
-function fakePage(entries: readonly FakeEntry[], options: { hidden?: boolean; width?: number } = {}) {
+/** A page with a clock, entries of the browser, and timers that the test starts. The browser did not give the entries of `waits` yet. */
+function fakePage(entries: readonly FakeEntry[], options: { hidden?: boolean; width?: number; waits?: readonly FakeEntry[]; types?: readonly string[] } = {}) {
   let now = 0;
+  let waits = options.waits ?? [];
+  const types = options.types ?? ["event", "largest-contentful-paint", "layout-shift", "longtask"];
   const timers: { handler: () => void; ms: number }[] = [];
   const hide: ((event: unknown) => void)[] = [];
   const document = { visibilityState: options.hidden === true ? "hidden" : "visible", addEventListener: (_: string, handler: (event: unknown) => void) => void hide.push(handler) };
@@ -149,6 +154,9 @@ function fakePage(entries: readonly FakeEntry[], options: { hidden?: boolean; wi
     timers,
     at: (ms: number) => {
       now = ms;
+    },
+    wait: (entry: FakeEntry) => {
+      waits = [...waits, entry];
     },
     leave: () => {
       document.visibilityState = "hidden";
@@ -160,13 +168,20 @@ function fakePage(entries: readonly FakeEntry[], options: { hidden?: boolean; wi
       setTimeout: (handler: () => void, ms: number) => timers.push({ handler, ms }),
       performance: { timeOrigin: NOW, now: () => now, getEntriesByType: (type: string) => entries.filter((entry) => entry.type === type).map((entry) => (entry.type === "navigation" ? { ...entry, type: entry["kind"] } : entry)) },
       PerformanceObserver: class {
+        static readonly supportedEntryTypes = types;
         readonly next: (list: { getEntries(): readonly FakeEntry[] }) => void;
+        type = "";
         constructor(next: (list: { getEntries(): readonly FakeEntry[] }) => void) {
           this.next = next;
         }
         observe({ type }: { type: string }): void {
-          if (type === "event") return void this.next({ getEntries: () => entries.filter((entry) => entry.type === "event") });
+          this.type = type;
           this.next({ getEntries: () => entries.filter((entry) => entry.type === type) });
+        }
+        takeRecords(): readonly FakeEntry[] {
+          const taken = waits.filter((entry) => entry.type === this.type);
+          waits = waits.filter((entry) => entry.type !== this.type);
+          return taken;
         }
       },
     },
@@ -267,6 +282,99 @@ describe("the watch of the start of a page", () => {
     createStartWatch(UI, { ...hidden.env, performance: undefined }, report).useful("device");
     expect(hidden.timers).toEqual([]);
     expect(report).not.toHaveBeenCalled();
+  });
+});
+
+/** The reports of a visit that ends at 9 s, with its first useful content at 300 ms */
+function visit(entries: readonly FakeEntry[], waits: readonly FakeEntry[] = []): StartReport[] {
+  const page = fakePage(entries, { waits });
+  const reports: StartReport[] = [];
+  const watch = createStartWatch(UI, page.env, (one) => reports.push(one));
+  page.at(300);
+  watch.useful("device");
+  page.at(9000);
+  page.leave();
+  return reports;
+}
+
+describe("the entries that the browser did not give yet", () => {
+  it("are in the reports of a page that goes hidden: the last input before a person leaves", () => {
+    const last = { type: "event", interactionId: 2, duration: 640 };
+    expect(visit(LOAD)[1]?.attributes["ui.vitals.inp_ms"]).toBe(112);
+    expect(visit(LOAD, [last])[1]?.attributes["ui.vitals.inp_ms"]).toBe(640);
+  });
+
+  it("are in the start report that a timer sends", () => {
+    const page = fakePage(LOAD, { waits: [{ type: "longtask", startTime: 200, duration: 130 }] });
+    const reports: StartReport[] = [];
+    const watch = createStartWatch(UI, page.env, (one) => reports.push(one));
+    page.at(300);
+    watch.useful("device");
+    page.timers[1]?.handler();
+    expect(reports).toHaveLength(1);
+    expect(reports[0]?.attributes).toMatchObject({ "ui.start.tasks_ms": 280, "ui.start.task_max_ms": 130 });
+    // The input after the start report is in the report of the visit.
+    page.wait({ type: "event", interactionId: 9, duration: 700 });
+    page.leave();
+    expect(reports[1]?.attributes["ui.vitals.inp_ms"]).toBe(700);
+  });
+
+  it("change no report: a visit gives the same reports for each place where the browser cuts its entries", () => {
+    const times = fc.integer({ min: 0, max: 8000 });
+    const entry: fc.Arbitrary<FakeEntry> = fc.oneof(
+      fc.record({ type: fc.constant("longtask"), startTime: times, duration: fc.integer({ min: 50, max: 900 }) }),
+      fc.record({ type: fc.constant("largest-contentful-paint"), startTime: times }),
+      fc.record({ type: fc.constant("layout-shift"), startTime: times, value: fc.double({ min: 0, max: 1, noNaN: true }), hadRecentInput: fc.boolean() }),
+      fc.record({ type: fc.constant("event"), startTime: times, interactionId: fc.integer({ min: 0, max: 60 }), duration: fc.integer({ min: 40, max: 2000 }) }),
+    );
+    fc.assert(
+      fc.property(fc.array(entry, { maxLength: 80 }), fc.nat(80), (made, cut) => {
+        const entries = [...made].sort((a, b) => Number(a["startTime"]) - Number(b["startTime"]));
+        expect(visit(entries.slice(0, cut), entries.slice(cut))).toEqual(visit(entries));
+      }),
+      { seed: seedOf("page start waiting entries"), numRuns: 200 },
+    );
+  });
+});
+
+describe("the Web Vitals of the reports", () => {
+  it("have the names of the semantic conventions, from the recorded entries of a visit", () => {
+    expect(visit(LOAD).map(startVitals)).toEqual([
+      [
+        { name: "ttfb", value: 40, rating: "good" },
+        { name: "fcp", value: 100, rating: "good" },
+      ],
+      [
+        { name: "lcp", value: 311, rating: "good" },
+        { name: "cls", value: 0.15, rating: "needs-improvement" },
+        { name: "inp", value: 112, rating: "good" },
+      ],
+    ]);
+  });
+
+  it("have no value that the browser did not measure", () => {
+    // A page with no shift has the score 0. A browser that does not measure shifts gives no score.
+    expect(visit([]).map(startVitals)).toEqual([[], [{ name: "cls", value: 0, rating: "good" }]]);
+    const other = fakePage([], { types: ["event", "largest-contentful-paint"] });
+    const reports: StartReport[] = [];
+    createStartWatch(UI, other.env, (one) => reports.push(one));
+    other.leave();
+    expect(reports[1]?.attributes).toEqual({ "ui.start.device": "desktop" });
+    expect(reports.map(startVitals)).toEqual([[], []]);
+    expect(startVitals({ name: "ui.vitals", start: 0, end: 1, attributes: { "ui.vitals.lcp_ms": "310", "ui.vitals.cls": Number.NaN, "shop.vitals.inp_ms": 7 } })).toEqual([]);
+  });
+
+  it("rate a value by the two limits of web.dev, and a limit belongs to the better rating", () => {
+    const rated = (name: string, end: string, value: number) => startVitals({ name, start: 0, end: 1, attributes: { [`${name}.${end}`]: value } })[0]?.rating;
+    for (const [report, end, good, fair, step] of [
+      ["ui.start", "ttfb_ms", 800, 1800, 1],
+      ["ui.start", "paint_ms", 1800, 3000, 1],
+      ["ui.vitals", "lcp_ms", 2500, 4000, 1],
+      ["ui.vitals", "cls", 0.1, 0.25, 0.0001],
+      ["ui.vitals", "inp_ms", 200, 500, 1],
+    ] as const) {
+      expect([good, good + step, fair, fair + step].map((value) => rated(report, end, value))).toEqual(["good", "needs-improvement", "needs-improvement", "poor"]);
+    }
   });
 });
 

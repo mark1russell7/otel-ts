@@ -88,6 +88,9 @@ describe("unreadableRows", () => {
 
   it("counts an answer that has no readable form as one", () => {
     expect(unreadableRows("alerts", {})).toBe(1);
+    expect(unreadableRows("alerts", { rules: [{ rule: { id: "a" }, instances: [{ instance: "1", state: "burning", sinceMs: 1 }] }, { rule: {} }] })).toBe(2);
+    expect(unreadableRows("coverage/floors", { floors: [], last: { atMs: 1, limits: [{}] } })).toBe(1);
+    expect(unreadableRows("coverage/floors", {})).toBe(1);
     expect(unreadableRows("service-graph", null)).toBe(1);
     expect(unreadableRows("promql", { kind: "matrix" })).toBe(1);
     expect(unreadableRows("flame", { root: 5 })).toBe(1);

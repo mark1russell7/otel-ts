@@ -33,6 +33,7 @@ describe("the error of a sink that is too old", () => {
       fc.property(version, (needs) => {
         expect(tooOldOf({ code: SINK_TOO_OLD, needs, message: "" })).toEqual({ needs });
         expect(tooOldOf({ code: SINK_TOO_OLD, attributes: { "sink.version.needed": needs } })).toEqual({ needs });
+        expect(tooOldOf({ code: SINK_TOO_OLD, record: { attributes: { "sink.version.needed": needs } }, message: "" })).toEqual({ needs });
         expect(tooOldOf(Object.assign(new Error(message(needs)), { code: SINK_TOO_OLD }))).toEqual({ needs });
       }),
       { seed: SEED },

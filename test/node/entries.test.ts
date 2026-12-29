@@ -241,6 +241,12 @@ describe("the module graph of each entry", () => {
     expect(runtimeFiles("src/page.ts")).toEqual(["constants.ts", "page.ts"]);
   });
 
+  it("@mark1russell7/otel-ts/lag-profile imports no package", () => {
+    // A page that starts its monitors itself loads only the choice of the profile, with no API and no bridge
+    expect(runtimePackages("src/lag-profile.ts")).toEqual([]);
+    expect(runtimeFiles("src/lag-profile.ts")).toEqual(["lag-profile.ts"]);
+  });
+
   it("@mark1russell7/otel-ts/otlp has types only", () => {
     // A page and the sink share the types of the OTLP JSON body, so the entry must load no code
     expect(runtimePackages("src/otlp-json.ts")).toEqual([]);
@@ -300,6 +306,7 @@ describe("the module graph of each entry", () => {
       "./node/export": { types: "./dist/node-export.d.ts", import: "./dist/node-export.js", default: "./dist/node-export.js" },
       "./node/testing": { types: "./dist/node-testing.d.ts", import: "./dist/node-testing.js", default: "./dist/node-testing.js" },
       "./lag": { types: "./dist/lag.d.ts", import: "./dist/lag.js", default: "./dist/lag.js" },
+      "./lag-profile": { types: "./dist/lag-profile.d.ts", import: "./dist/lag-profile.js", default: "./dist/lag-profile.js" },
       "./pull": { types: "./dist/pull.d.ts", import: "./dist/pull.js", default: "./dist/pull.js" },
       "./error": { types: "./dist/error-record.d.ts", import: "./dist/error-record.js", default: "./dist/error-record.js" },
       "./error-kind": { types: "./dist/error-kind.d.ts", import: "./dist/error-kind.js", default: "./dist/error-kind.js" },

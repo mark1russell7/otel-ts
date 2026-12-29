@@ -16,6 +16,7 @@ import {
   type PageUsageWatch,
   type WatchPageUsageOptions,
 } from "../src/page-usage.js";
+import { createStartWatch, startVitals } from "../src/page.js";
 import { hidePage, resetVisibility, setVisibility, showPage } from "./support/page.js";
 
 const T0 = Date.UTC(2026, 11, 2, 9);
@@ -369,6 +370,43 @@ describe("the closed sets", () => {
       }),
       { seed: seedOf("page-usage closed sets"), numRuns: 50 },
     );
+  });
+});
+
+describe("the Web Vitals of the first script of a page", () => {
+  it("become events of the semantic conventions, with no module that measures them", () => {
+    const { records, usage } = start();
+    const recorded: Record<string, readonly object[]> = {
+      navigation: [{ type: "navigate", startTime: 0, responseStart: 900.4, responseEnd: 950, transferSize: 2000 }],
+      paint: [{ name: "first-contentful-paint", startTime: 1200 }],
+      "largest-contentful-paint": [{ startTime: 4100 }],
+      event: [{ interactionId: 3, duration: 96 }],
+    };
+    const timers: (() => void)[] = [];
+    const listeners: ((event: unknown) => void)[] = [];
+    const page = { visibilityState: "visible", addEventListener: (_: string, listener: (event: unknown) => void) => void listeners.push(listener) };
+    const env = {
+      document: page,
+      performance: { timeOrigin: T0, now: () => 5000, getEntriesByType: (type: string) => recorded[type] ?? [] },
+      PerformanceObserver: class {
+        static readonly supportedEntryTypes = ["event", "largest-contentful-paint", "layout-shift", "longtask"];
+        constructor(readonly next: (list: { getEntries(): readonly object[] }) => void) {}
+        observe({ type }: { type: string }): void {
+          this.next({ getEntries: () => recorded[type] ?? [] });
+        }
+      },
+      setTimeout: (handler: () => void) => timers.push(handler),
+    };
+    createStartWatch({ prefix: "ui", sources: [] }, env, (report) => startVitals(report).forEach((vital) => usage.vital(vital)));
+    page.visibilityState = "hidden";
+    listeners.forEach((listener) => listener(undefined));
+
+    const sent = records(PAGE_USAGE_EVENTS.vital).map(toOtlpUsageLogRecord);
+    const read = (key: string) => sent.map(({ attributes }) => Object.values(attributes?.find((one) => one.key === key)?.value ?? {})[0]);
+    expect(sent.map((record) => record.eventName)).toEqual(Array(5).fill("browser.web_vital"));
+    expect(read("browser.web_vital.name")).toEqual(["ttfb", "fcp", "lcp", "cls", "inp"]);
+    expect(read("browser.web_vital.value").map(Number)).toEqual([900, 1200, 4100, 0, 96]);
+    expect(read("browser.web_vital.rating")).toEqual(["needs-improvement", "good", "poor", "good", "good"]);
   });
 });
 

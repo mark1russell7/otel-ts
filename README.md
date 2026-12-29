@@ -33,6 +33,7 @@ The package depends only on `@opentelemetry/api` and `@mark1russell7/text`. Each
 | `./node/export` | `@opentelemetry/exporter-logs-otlp-http` (on demand), `@opentelemetry/exporter-logs-otlp-proto` (on demand), `@opentelemetry/exporter-metrics-otlp-http` (on demand), `@opentelemetry/exporter-metrics-otlp-proto` (on demand), `@opentelemetry/exporter-trace-otlp-http` (on demand), `@opentelemetry/exporter-trace-otlp-proto` (on demand), `@opentelemetry/resources`, `@opentelemetry/sdk-logs`, `@opentelemetry/sdk-metrics`, `@opentelemetry/sdk-trace` |
 | `./node/testing` | none |
 | `./lag` | `@mark1russell7/lag`, `page-lifecycle-tracker` |
+| `./lag-profile` | `@mark1russell7/lag` |
 | `./pull` | `@opentelemetry/sdk-metrics` |
 | `./error` | none |
 | `./error-kind` | none |
@@ -608,6 +609,7 @@ sum by (url_template) (count_over_time({service="shop"} |= "otel_ts.usage.view "
 
 The entry `@mark1russell7/otel-ts/page` has the parts that a page needs before its modules, with no SDK. It imports no package. A server puts the two scripts into the head of a page.
 
+```ts
 import { pageContextScript, startWatchScript } from "@mark1russell7/otel-ts/page";
 
 const head = `<script>
@@ -619,10 +621,12 @@ ${pageContextScript({
 window.sendReport = (report) => navigator.sendBeacon("/reports", JSON.stringify(report));
 ${startWatchScript({ name: "startWatch", report: "sendReport", prefix: "ui", sources: ["device", "server"] })}
 </script>`;
+```
 
 - `window.pageContext.attributes()` gives the attributes for each span of the page: `session.id`, `page.id` and each stored choice. The session is the session of the SDK, with the same storage key and the same idle time.
 - `window.pageContext.keys()` gives each key with its source, for an inspector. The keys Alt+Shift+C load the module `inspector` and call its `toggleInspector()`.
 - The page calls `window.startWatch.useful("device")` after it drew its first useful content. The report `ui.start` has the times, the requests, the bytes and the long tasks until then. The report `ui.vitals` has the largest paint, the layout shift and the slowest input of the visit.
+- `startVitals(report)` gives the Web Vitals of a report: `ttfb` and `fcp` of `ui.start`, and `lcp`, `cls` and `inp` of `ui.vitals`, each with its rating. Give each one to `vital()` of the entry `./page-usage`. It makes the event `browser.web_vital` of the semantic conventions.
 - A visit that ends before the content gives a report with the source `none`. A page in a hidden tab gives no report.
 - `createPageContext()` and `createStartWatch()` are the same functions for a page with modules.
 - `pageTracer(span)` gives a component the function `startSpan()` of a tracer, on the span function of a page. The error of a failed span is its `error.type`, and the message of the status stays on the page.
@@ -820,6 +824,7 @@ init({ serviceName: "checkout-web", lagMonitors: { routes: ["/", "/cart"], profi
 
 - The counter `otel_ts.page.lag.starts` has the profile of each start in `otel_ts.page.lag.profile`. Thus a dashboard knows how many pages send the smaller set of series.
 - `LAG_PROFILE_PARTS` of the entry `/lag` has the rule of each part, with its cost and its reason.
+- The entry `/lag-profile` has the functions of the profile alone. It loads no package at run time, so a page with no SDK can use it. Its types come from `@mark1russell7/lag`.
 - An app that starts the monitors itself gives its dependencies to `withLagProfile()`, with the profile of `lagProfileOf(window)`.
 - `lagCostGate()` compares a count of the callbacks and the writes of a page with limits. A test of an app can thus fail when the monitors cost more. The default limits are the limits of a phone.
 

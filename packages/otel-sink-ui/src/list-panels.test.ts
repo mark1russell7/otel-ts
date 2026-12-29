@@ -28,7 +28,7 @@ const rulesArb: fc.Arbitrary<readonly AlertRuleRow[]> = fc
     { maxLength: 6 },
   )
   .map((rules) =>
-    readAlerts({ rules: rules.map((rule, i) => ({ rule: { id: `r${i}`, title: rule.title }, instances: rule.instances.map((one, k) => ({ instance: `r${i}-${k}`, labels: {}, ...one })) })) }).rules,
+    readAlerts({ rules: rules.map((rule, i) => ({ rule: { id: `r${i}`, title: rule.title }, instances: rule.instances.map((one, k) => ({ instance: `r${i}-${k}`, labels: {}, ...one })) })) })!.rules,
   );
 
 describe("the rows of an alert list", () => {
@@ -54,7 +54,7 @@ describe("the rows of an alert list", () => {
   });
 
   it("keeps the rules with the name in their title, and reads a bad option as its default", () => {
-    const { rules } = readAlerts(sampleAlerts(NOW));
+    const { rules } = readAlerts(sampleAlerts(NOW))!;
     const words = (options: Record<string, unknown>): string[] => alertRows(rules, options).rows.map((row) => `${row.rule.id} ${row.instance.state}`);
     expect(words({})).toEqual(["checkout-errors alerting", "queue-deep pending"]);
     expect(words({ show: "firing" })).toEqual(["checkout-errors alerting"]);
@@ -67,6 +67,9 @@ describe("the rows of an alert list", () => {
     const request = panelRequest(panel, { fromMs: 0, toMs: NOW }, {});
     expect(request).toEqual({ route: "alerts", params: {} });
     expect(panelAnswer("alertlist", request, sampleAlerts(NOW))).toMatchObject({ kind: "alerts", rules: [{ id: "checkout-errors" }, { id: "queue-deep" }, { id: "slow-search" }] });
+    expect(panelAnswer("alertlist", request, { rules: [{ rule: {} }] })).toEqual({ kind: "alerts", rules: [], unread: 1 });
+    // An answer with no list of rules is a problem, and not a panel with no alert.
+    expect(() => panelAnswer("alertlist", request, {})).toThrow("no list of alert rules");
     expect(panelRequest({ ...panel, type: "dashlist" }, { fromMs: 0, toMs: NOW }, {})).toBeUndefined();
   });
 });

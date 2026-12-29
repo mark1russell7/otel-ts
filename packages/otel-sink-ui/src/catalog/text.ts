@@ -4,6 +4,7 @@
  */
 import { arrayOf } from "@mark1russell7/optional/read";
 import { labelsText, readAlerts } from "../alerts.ts";
+import { readCoverageRecord } from "../coverage.ts";
 import { answerRows, type QueryRecord } from "../inspector.ts";
 import { readPromql } from "../metrics.ts";
 import { readLogPage, readLogql, readLogs, seriesName, severityName, valueText, type LogRow, type SeriesRow, type SinkRoute, type TabId } from "../model.ts";
@@ -120,9 +121,11 @@ export const dataText = (view: TabId, records: readonly QueryRecord[]): readonly
     ];
   }
   if (view === "alerts") {
-    const { rules } = readAlerts(answer);
+    const record = readAlerts(answer);
+    if (record === undefined) return ["The answer has no alert rules."];
+    const { rules, unread } = record;
     return [
-      `${rules.length} alert rules`,
+      `${rules.length} alert rules${unread === 0 ? "" : `, ${unread} not readable`}`,
       ...rules.slice(0, TEXT_ROWS).map((r) => clip(`${r.title}: ${r.state}${r.instances.map((one) => `; ${labelsText(one.labels) || "no labels"} ${one.state}`).join("")}`)),
       ...more(TEXT_ROWS, rules.length),
     ];
@@ -161,9 +164,13 @@ export const unreadableRows = (route: SinkRoute, answer: unknown): number => {
         return lost(readTrace(answer).spans.length);
       case "promql":
         return lost(readPromql(answer)?.series.length);
-      // These two answers have their rows in fields that `answerRows` does not count.
-      case "alerts":
-        return (arrayOf(answer, "rules", (rule) => rule)?.length ?? 1) - readAlerts(answer).rules.length;
+      // These answers have their rows in fields that `answerRows` does not count.
+      case "alerts": {
+        const record = readAlerts(answer);
+        return record === undefined ? 1 : record.rules.reduce((sum, rule) => sum + rule.unread, record.unread);
+      }
+      case "coverage/floors":
+        return readCoverageRecord(answer)?.unread ?? 1;
       case "service-graph":
         return (arrayOf(answer, "edges", (edge) => edge)?.length ?? 1) - readServiceGraph(answer).edges.length;
       case "flame":

@@ -107,6 +107,7 @@ FormInput: .#FormInput
 FormKind: .#FormKind
 FrameField: .#FrameField
 FrameFieldType: .#FrameFieldType
+FrameSettings: .#FrameSettings
 FrameValue: .#FrameValue
 GENERAL_FOLDER: .#GENERAL_FOLDER
 GRAFANA_SCHEMA_VERSION: .#GRAFANA_SCHEMA_VERSION
@@ -833,6 +834,71 @@ findLogRecord: ./log-id#findLogRecord
 logIdTime: ./log-id#logIdTime
 logRecordId: ./log-id#logRecordId
 
+## ./alert-records (dist/alert-records.d.ts): names
+
+ALERT_CHANGE_EVENT: ./alert-records#ALERT_CHANGE_EVENT
+ALERT_STATES: ./alert-records#ALERT_STATES
+ALERT_TIME_SCALE: ./alert-records#ALERT_TIME_SCALE
+AlertChange: ./alert-records#AlertChange
+AlertCounts: ./alert-records#AlertCounts
+AlertInstance: ./alert-records#AlertInstance
+AlertRuleRow: ./alert-records#AlertRuleRow
+AlertRuleState: ./alert-records#AlertRuleState
+AlertState: ./alert-records#AlertState
+AlertsRecord: ./alert-records#AlertsRecord
+BudgetOverrun: ./alert-records#BudgetOverrun
+COVERAGE_STALE_MS: ./alert-records#COVERAGE_STALE_MS
+CoverageRecord: ./alert-records#CoverageRecord
+FloorReading: ./alert-records#FloorReading
+LimitReading: ./alert-records#LimitReading
+SilenceRow: ./alert-records#SilenceRow
+alertCounts: ./alert-records#alertCounts
+alertTimeText: ./alert-records#alertTimeText
+brokenFirst: ./alert-records#brokenFirst
+coverageProblems: ./alert-records#coverageProblems
+isFiring: ./alert-records#isFiring
+labelsText: ./alert-records#labelsText
+readAlertChanges: ./alert-records#readAlertChanges
+readAlerts: ./alert-records#readAlerts
+readCoverageRecord: ./alert-records#readCoverageRecord
+stateRank: ./alert-records#stateRank
+
+## ./transformations (dist/frames.d.ts): names
+
+BINARY_OPS: .#BINARY_OPS
+BinaryOp: .#BinaryOp
+CALC_TITLES: .#CALC_TITLES
+FIELD_CALCS: .#FIELD_CALCS
+FILTER_OPS: .#FILTER_OPS
+FieldCalc: .#FieldCalc
+FilterCondition: .#FilterCondition
+FilterOp: .#FilterOp
+FrameField: .#FrameField
+FrameFieldType: .#FrameFieldType
+FrameSettings: .#FrameSettings
+FrameValue: .#FrameValue
+LIMIT_MAX: .#LIMIT_MAX
+NEW_TRANSFORM: .#NEW_TRANSFORM
+PanelFrame: .#PanelFrame
+TRANSFORMATIONS_SCHEMA: .#TRANSFORMATIONS_SCHEMA
+TRANSFORMS_MAX: .#TRANSFORMS_MAX
+TRANSFORM_IDS: .#TRANSFORM_IDS
+TRANSFORM_TITLES: .#TRANSFORM_TITLES
+TransformId: .#TransformId
+TransformOptions: .#TransformOptions
+Transformation: .#Transformation
+TransformationsRead: .#TransformationsRead
+agrees: .#agrees
+applyTransformation: .#applyTransformation
+calcValues: .#calcValues
+fieldDisplayName: .#fieldDisplayName
+framesOfAnswer: .#framesOfAnswer
+framesToSeries: .#framesToSeries
+readTransformations: .#readTransformations
+rowCount: .#rowCount
+seriesToFrames: .#seriesToFrames
+transformFrames: .#transformFrames
+
 ## ./catalog (dist/catalog/index.d.ts): names
 
 SINK_ALERTS_RECORD: ./catalog#SINK_ALERTS_RECORD
@@ -1508,6 +1574,11 @@ export interface FrameField {
 ### .#FrameFieldType
 export type FrameFieldType = "time" | "number" | "string" | "boolean";
 
+### .#FrameSettings
+export interface FrameSettings {
+    readonly seriesName?: ((labels: Readonly<Record<string, string>>) => string) | undefined;
+}
+
 ### .#FrameValue
 export type FrameValue = number | string | boolean | null;
 
@@ -2063,6 +2134,7 @@ export type PanelAnswer = {
 } | {
     readonly kind: "alerts";
     readonly rules: readonly AlertRuleRow[];
+    readonly unread?: number | undefined;
 } | {
     readonly kind: "dashboards";
     readonly dashboards: DashboardCards;
@@ -3095,7 +3167,7 @@ export declare const applyChanges: (doc: Dashboard, changes: readonly DashboardC
 export declare const applyFilters: (text: string, filters: readonly AdhocFilter[]) => string;
 
 ### .#applyTransformation
-export declare const applyTransformation: (frames: readonly PanelFrame[], step: Transformation) => PanelFrame[];
+export declare const applyTransformation: (frames: readonly PanelFrame[], step: Transformation, settings?: FrameSettings) => PanelFrame[];
 
 ### .#attributeEntries
 export declare const attributeEntries: (attributes: Readonly<Record<string, unknown>>) => (readonly [string, string])[];
@@ -3284,7 +3356,7 @@ export declare const fieldConfigOf: (panel: Pick<DashboardPanel, "options"> & {
 }) => FieldConfig;
 
 ### .#fieldDisplayName
-export declare const fieldDisplayName: (field: Pick<FrameField, "name" | "labels">) => string;
+export declare const fieldDisplayName: (field: Pick<FrameField, "name" | "labels">, { seriesName }?: FrameSettings) => string;
 
 ### .#fillTitle
 export declare const fillTitle: (text: string, values: FillValues) => string;
@@ -3350,10 +3422,10 @@ export declare const formatPanelUnit: (value: number, unitId: string | undefined
 export declare const frameHue: (name: string) => number;
 
 ### .#framesOfAnswer
-export declare const framesOfAnswer: (answer: PanelAnswer) => PanelFrame[];
+export declare const framesOfAnswer: (answer: PanelAnswer, settings?: FrameSettings) => PanelFrame[];
 
 ### .#framesToSeries
-export declare const framesToSeries: (frames: readonly PanelFrame[]) => SeriesRow[];
+export declare const framesToSeries: (frames: readonly PanelFrame[], settings?: FrameSettings) => SeriesRow[];
 
 ### .#fromGrafana
 export declare const fromGrafana: (data: unknown) => GrafanaImport | {
@@ -3923,7 +3995,7 @@ export declare const seriesStats: (points: readonly SeriesPoint[]) => SeriesStat
 export declare const seriesTable: (series: readonly SeriesRow[]) => SeriesTable;
 
 ### .#seriesToFrames
-export declare const seriesToFrames: (series: readonly SeriesRow[]) => PanelFrame[];
+export declare const seriesToFrames: (series: readonly SeriesRow[], { seriesName }?: FrameSettings) => PanelFrame[];
 
 ### .#serviceGraphParams
 export declare const serviceGraphParams: (range: TimeRange, service?: string) => SinkParams;
@@ -4107,7 +4179,7 @@ export declare const traceqlParams: (filter: TraceqlFilter) => SinkParams;
 export declare const transformAnswer: (panel: Pick<DashboardPanel, "transformations">, answer: PanelAnswer) => TransformedAnswer;
 
 ### .#transformFrames
-export declare const transformFrames: (frames: readonly PanelFrame[], steps: readonly Transformation[]) => PanelFrame[];
+export declare const transformFrames: (frames: readonly PanelFrame[], steps: readonly Transformation[], settings?: FrameSettings) => PanelFrame[];
 
 ### .#unitOfQuery
 export declare const unitOfQuery: (names: readonly MetricName[], query: string) => string | undefined;
@@ -4191,6 +4263,170 @@ export declare const zonedText: (ms: number, choice?: ZoneChoice) => string;
 
 ### .#zoomOut
 export declare const zoomOut: (range: TimeRange, nowMs: number, factor?: number) => TimeRange;
+
+### ./alert-records#ALERT_CHANGE_EVENT
+export declare const ALERT_CHANGE_EVENT = "otel_sink.alert.state";
+
+### ./alert-records#ALERT_STATES
+export declare const ALERT_STATES: readonly ["error", "alerting", "recovering", "pending", "nodata", "normal"];
+
+### ./alert-records#ALERT_TIME_SCALE
+export declare const ALERT_TIME_SCALE: Scale;
+
+### ./alert-records#AlertChange
+export interface AlertChange {
+    readonly timeMs: number;
+    readonly rule: string;
+    readonly instance: string;
+    readonly from: string;
+    readonly to: string;
+    readonly value: number | null;
+}
+
+### ./alert-records#AlertCounts
+export interface AlertCounts {
+    readonly firing: number;
+    readonly pending: number;
+    readonly silenced: number;
+    readonly unknown: number;
+}
+
+### ./alert-records#AlertInstance
+export interface AlertInstance {
+    readonly instance: string;
+    readonly labels: {
+        readonly [name: string]: string;
+    };
+    readonly state: AlertState;
+    readonly sinceMs: number;
+    readonly value: number | null;
+    readonly error: string | null;
+    readonly silencedBy: readonly string[];
+    readonly contactPoints: readonly string[];
+}
+
+### ./alert-records#AlertRuleRow
+export interface AlertRuleRow {
+    readonly id: string;
+    readonly title: string;
+    readonly language: string;
+    readonly query: string;
+    readonly condition: string;
+    readonly severity: string;
+    readonly evaluatedMs: number | null;
+    readonly state: AlertRuleState;
+    readonly instances: readonly AlertInstance[];
+    readonly unread: number;
+}
+
+### ./alert-records#AlertRuleState
+export type AlertRuleState = AlertState | "unknown";
+
+### ./alert-records#AlertState
+export type AlertState = (typeof ALERT_STATES)[number];
+
+### ./alert-records#AlertsRecord
+export interface AlertsRecord {
+    readonly rules: readonly AlertRuleRow[];
+    readonly unread: number;
+    readonly silences: readonly SilenceRow[];
+    readonly contactPoints: readonly {
+        readonly name: string;
+        readonly kind: string;
+    }[];
+}
+
+### ./alert-records#BudgetOverrun
+export interface BudgetOverrun {
+    readonly service: string;
+    readonly metric: string;
+    readonly series: number;
+    readonly budget: number;
+}
+
+### ./alert-records#COVERAGE_STALE_MS
+export declare const COVERAGE_STALE_MS: number;
+
+### ./alert-records#CoverageRecord
+export interface CoverageRecord {
+    readonly floors: number;
+    readonly budgets: number;
+    readonly limits: number;
+    readonly lastMs: number | null;
+    readonly windowMs: number | null;
+    readonly readings: readonly FloorReading[];
+    readonly overruns: readonly BudgetOverrun[];
+    readonly limitReadings: readonly LimitReading[];
+    readonly unread: number;
+}
+
+### ./alert-records#FloorReading
+export interface FloorReading {
+    readonly service: string;
+    readonly signal: string;
+    readonly key: string;
+    readonly floor: number;
+    readonly better: "higher" | "lower";
+    readonly records: number;
+    readonly share: number | null;
+    readonly holds: boolean;
+}
+
+### ./alert-records#LimitReading
+export interface LimitReading {
+    readonly measure: string;
+    readonly service: string | null;
+    readonly unit: string;
+    readonly better: "higher" | "lower";
+    readonly limit: number;
+    readonly value: number | null;
+    readonly holds: boolean;
+}
+
+### ./alert-records#SilenceRow
+export interface SilenceRow {
+    readonly id: string;
+    readonly comment: string;
+    readonly matchers: string;
+    readonly startsMs: number;
+    readonly endsMs: number;
+    readonly active: boolean;
+    readonly createdBy: string | undefined;
+}
+
+### ./alert-records#alertCounts
+export declare const alertCounts: (record: Pick<AlertsRecord, "rules">) => AlertCounts;
+
+### ./alert-records#alertTimeText
+export declare const alertTimeText: (ms: number) => string;
+
+### ./alert-records#brokenFirst
+export declare const brokenFirst: <T extends {
+    readonly holds: boolean;
+}>(readings: readonly T[]) => T[];
+
+### ./alert-records#coverageProblems
+export declare const coverageProblems: (record: CoverageRecord) => number;
+
+### ./alert-records#isFiring
+export declare const isFiring: (state: AlertState) => boolean;
+
+### ./alert-records#labelsText
+export declare const labelsText: (labels: {
+    readonly [name: string]: string;
+}) => string;
+
+### ./alert-records#readAlertChanges
+export declare const readAlertChanges: (value: unknown) => readonly AlertChange[] | undefined;
+
+### ./alert-records#readAlerts
+export declare const readAlerts: (value: unknown) => AlertsRecord | undefined;
+
+### ./alert-records#readCoverageRecord
+export declare const readCoverageRecord: (answer: unknown) => CoverageRecord | undefined;
+
+### ./alert-records#stateRank
+export declare const stateRank: (state: AlertRuleState) => number;
 
 ### ./catalog#SINK_ALERTS_RECORD
 export declare const SINK_ALERTS_RECORD: {
