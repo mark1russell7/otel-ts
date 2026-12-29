@@ -33,6 +33,7 @@ The package depends only on `@opentelemetry/api` and `@mark1russell7/text`. Each
 | `./node/export` | `@opentelemetry/exporter-logs-otlp-http` (on demand), `@opentelemetry/exporter-logs-otlp-proto` (on demand), `@opentelemetry/exporter-metrics-otlp-http` (on demand), `@opentelemetry/exporter-metrics-otlp-proto` (on demand), `@opentelemetry/exporter-trace-otlp-http` (on demand), `@opentelemetry/exporter-trace-otlp-proto` (on demand), `@opentelemetry/resources`, `@opentelemetry/sdk-logs`, `@opentelemetry/sdk-metrics`, `@opentelemetry/sdk-trace` |
 | `./node/testing` | none |
 | `./lag` | `@mark1russell7/lag`, `page-lifecycle-tracker` |
+| `./lag-profile` | `@mark1russell7/lag` |
 | `./pull` | `@opentelemetry/sdk-metrics` |
 | `./error` | none |
 | `./error-kind` | none |
@@ -823,6 +824,7 @@ init({ serviceName: "checkout-web", lagMonitors: { routes: ["/", "/cart"], profi
 
 - The counter `otel_ts.page.lag.starts` has the profile of each start in `otel_ts.page.lag.profile`. Thus a dashboard knows how many pages send the smaller set of series.
 - `LAG_PROFILE_PARTS` of the entry `/lag` has the rule of each part, with its cost and its reason.
+- The entry `/lag-profile` has the functions of the profile alone. It loads no package, so a page with no SDK can use it.
 - An app that starts the monitors itself gives its dependencies to `withLagProfile()`, with the profile of `lagProfileOf(window)`.
 - `lagCostGate()` compares a count of the callbacks and the writes of a page with limits. A test of an app can thus fail when the monitors cost more. The default limits are the limits of a phone.
 

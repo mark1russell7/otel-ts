@@ -81,6 +81,11 @@
       "import": "./dist/lag.js",
       "default": "./dist/lag.js"
     },
+    "./lag-profile": {
+      "types": "./dist/lag-profile.d.ts",
+      "import": "./dist/lag-profile.js",
+      "default": "./dist/lag-profile.js"
+    },
     "./pull": {
       "types": "./dist/pull.d.ts",
       "import": "./dist/pull.js",

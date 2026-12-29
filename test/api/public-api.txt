@@ -202,6 +202,24 @@ lagDeps: ./lag#lagDeps
 lagProfileOf: ./lag#lagProfileOf
 withLagProfile: ./lag#withLagProfile
 
+## ./lag-profile (dist/lag-profile.d.ts): names
+
+LAG_PHONE_COST_LIMITS: ./lag#LAG_PHONE_COST_LIMITS
+LAG_PHONE_MEMORY_INTERVAL_MS: ./lag#LAG_PHONE_MEMORY_INTERVAL_MS
+LAG_PROFILE_PARTS: ./lag#LAG_PROFILE_PARTS
+LagCost: ./lag#LagCost
+LagCostLimits: ./lag#LagCostLimits
+LagCostVerdict: ./lag#LagCostVerdict
+LagProfile: ./lag#LagProfile
+LagProfilePart: ./lag#LagProfilePart
+LagProfilePartName: ./lag#LagProfilePartName
+LagProfileRule: ./lag#LagProfileRule
+LagProfileWindow: ./lag#LagProfileWindow
+PHONE_SHORT_SIDE_MAX: ./lag#PHONE_SHORT_SIDE_MAX
+lagCostGate: ./lag#lagCostGate
+lagProfileOf: ./lag#lagProfileOf
+withLagProfile: ./lag#withLagProfile
+
 ## ./pull (dist/pull.d.ts): names
 
 MetricReading: ./pull#MetricReading
