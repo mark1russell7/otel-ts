@@ -824,7 +824,7 @@ init({ serviceName: "checkout-web", lagMonitors: { routes: ["/", "/cart"], profi
 
 - The counter `otel_ts.page.lag.starts` has the profile of each start in `otel_ts.page.lag.profile`. Thus a dashboard knows how many pages send the smaller set of series.
 - `LAG_PROFILE_PARTS` of the entry `/lag` has the rule of each part, with its cost and its reason.
-- The entry `/lag-profile` has the functions of the profile alone. It loads no package, so a page with no SDK can use it.
+- The entry `/lag-profile` has the functions of the profile alone. It loads no package at run time, so a page with no SDK can use it. Its types come from `@mark1russell7/lag`.
 - An app that starts the monitors itself gives its dependencies to `withLagProfile()`, with the profile of `lagProfileOf(window)`.
 - `lagCostGate()` compares a count of the callbacks and the writes of a page with limits. A test of an app can thus fail when the monitors cost more. The default limits are the limits of a phone.
 

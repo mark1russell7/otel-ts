@@ -254,8 +254,9 @@ export interface StartEnv {
  *   source `none`.
  * - The report `<prefix>.vitals` goes out at the first time that the page goes hidden: the largest paint, the layout
  *   shift and the slowest input. These values are final only at the end of a visit.
- * - A browser gives its entries some time after it makes them. When the page goes hidden, the watch takes the entries
- *   that wait. So the last input before a person leaves is in the report.
+ * - A browser gives its entries some time after it makes them. Before each report, the watch takes the entries that
+ *   wait. So the last input before a person leaves is in the report.
+ * - A browser that does not measure layout shifts gives no value for them. The value 0 is a measure: no shift came.
  * - A page that opens in a hidden tab gives no report, because the browser paints nothing there.
  * - A request counts only with bytes on the network. A file of the cache has none, and a file of another origin gives no
  *   size.
@@ -281,6 +282,9 @@ export function createStartWatch(settings: StartWatchSettings, env: StartEnv, re
     getEntriesByType(type: string): readonly Entry[];
   }
   type Observer = new (next: (list: { getEntries(): readonly Entry[] }) => void) => { observe(options: Record<string, unknown>): void; takeRecords?(): readonly Entry[] };
+  interface Support {
+    readonly supportedEntryTypes?: readonly string[];
+  }
   // The shortest side of the screen of a phone is below this number of CSS pixels. A tablet counts as a desktop.
   const PHONE_SIDE = 600;
   // A session of layout shifts: each shift comes at most 1 s after the shift before it, and the session has at most 5 s.
@@ -299,7 +303,8 @@ export function createStartWatch(settings: StartWatchSettings, env: StartEnv, re
 
   const tasks: { at: number; ms: number }[] = [];
   let largest: number | undefined;
-  let shift = 0;
+  // `observe()` of a type that the browser does not know throws no error. The list of the browser tells its types.
+  let shift = (env.PerformanceObserver as Support | undefined)?.supportedEntryTypes?.includes("layout-shift") === true ? 0 : undefined;
   let session = { start: 0, last: 0, value: 0 };
   let inputs: { id: number; ms: number }[] = [];
   const inputIds = new Set<number>();
@@ -316,6 +321,7 @@ export function createStartWatch(settings: StartWatchSettings, env: StartEnv, re
       // A browser that does not know the type of the entry gives no value for it.
     }
   };
+  const takeWaiting = (): void => waiting.forEach((take) => take());
   watch("longtask", (entry) => {
     tasks.push({ at: entry.startTime, ms: entry.duration });
   });
@@ -328,7 +334,7 @@ export function createStartWatch(settings: StartWatchSettings, env: StartEnv, re
     session = joins
       ? { start: session.start, last: entry.startTime, value: session.value + (entry.value ?? 0) }
       : { start: entry.startTime, last: entry.startTime, value: entry.value ?? 0 };
-    shift = Math.max(shift, session.value);
+    shift = Math.max(shift ?? 0, session.value);
   });
   watch(
     "event",
@@ -353,6 +359,7 @@ export function createStartWatch(settings: StartWatchSettings, env: StartEnv, re
   const sendStart = (): void => {
     if (startSent) return;
     startSent = true;
+    takeWaiting();
     const page = clock.getEntriesByType("navigation")[0];
     const paint = clock.getEntriesByType("paint").find((entry) => entry.name === "first-contentful-paint")?.startTime;
     // With no useful content, the start ends at the report.
@@ -387,6 +394,7 @@ export function createStartWatch(settings: StartWatchSettings, env: StartEnv, re
   const sendVitals = (): void => {
     if (vitalsSent) return;
     vitalsSent = true;
+    takeWaiting();
     const input = inputs[Math.min(inputs.length - 1, Math.floor(inputIds.size / INPUTS_EACH))];
     report({
       name: vitals,
@@ -395,7 +403,7 @@ export function createStartWatch(settings: StartWatchSettings, env: StartEnv, re
       attributes: {
         [`${start}.device`]: device,
         ...(largest === undefined ? {} : { [`${vitals}.lcp_ms`]: Math.round(largest) }),
-        [`${vitals}.cls`]: Math.round(shift * 10_000) / 10_000,
+        ...(shift === undefined ? {} : { [`${vitals}.cls`]: Math.round(shift * 10_000) / 10_000 }),
         ...(input ? { [`${vitals}.inp_ms`]: Math.round(input.ms) } : {}),
       },
     });
@@ -403,7 +411,6 @@ export function createStartWatch(settings: StartWatchSettings, env: StartEnv, re
 
   env.document?.addEventListener?.("visibilitychange", () => {
     if (env.document?.visibilityState !== "hidden") return;
-    waiting.forEach((take) => take());
     sendStart();
     sendVitals();
   });

@@ -389,6 +389,7 @@ describe("the Web Vitals of the first script of a page", () => {
       document: page,
       performance: { timeOrigin: T0, now: () => 5000, getEntriesByType: (type: string) => recorded[type] ?? [] },
       PerformanceObserver: class {
+        static readonly supportedEntryTypes = ["event", "largest-contentful-paint", "layout-shift", "longtask"];
         constructor(readonly next: (list: { getEntries(): readonly object[] }) => void) {}
         observe({ type }: { type: string }): void {
           this.next({ getEntries: () => recorded[type] ?? [] });

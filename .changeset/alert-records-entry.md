@@ -4,7 +4,7 @@
 
 The new entry `./alert-records` has the readers of the alert rules and of the coverage check, with no React: `readAlerts`, `readAlertChanges`, `alertCounts` and `readCoverageRecord`.
 
-- A reader counts the rows that it cannot read, in the field `unread`. The tab, the panel and the view show this count.
+- `readAlerts` counts the rules and the instances that it cannot read, in the field `unread`. `readCoverageRecord` counts the rows of the check. The tab, the panel and the view show this count.
 - A rule has the state `unknown` when the reader cannot read one of its instances and the others send no notice. It has the same state before its first evaluation. Before, the views showed "normal" for such a rule.
 - An answer with no list of rules or of floors is a problem, and not an empty list.
 - `procedureCall` accepts an area with dots, for example `shop.orders`.

@@ -6,7 +6,8 @@
  *   contact points. `readAlertChanges` reads the history of the states from the route `events`.
  * - `readCoverageRecord` reads the answer of the route `coverage/floors`: the newest check of the floors of the context
  *   keys, of the budgets of the series and of the limits of the telemetry.
- * - Each reader leaves out a row that it cannot read, and it counts that row. An answer of another shape gives undefined.
+ * - Each reader leaves out a row that it cannot read. The field `unread` counts the rules, the instances and the rows of
+ *   the check. It does not count a silence, a contact point or a change. An answer of another shape gives undefined.
  */
 export * from "./alerts.ts";
 export * from "./coverage.ts";
