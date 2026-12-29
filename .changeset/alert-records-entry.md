@@ -10,4 +10,6 @@ The new entry `./alert-records` has the readers of the alert rules and of the co
 - `procedureCall` accepts an area with dots, for example `shop.orders`.
 - `tooOldOf` also reads the version from the error record of a failed call.
 
+The new entry `./transformations` has the frames, the calculations and the transformations of a panel, with no React. The new option `seriesName` gives the names of the series to a host whose stored options have other names.
+
 MINOR before 1.0.0: the state of a rule in a `PanelAnswer` has the new value `unknown`, and a rule has the new field `unread`.

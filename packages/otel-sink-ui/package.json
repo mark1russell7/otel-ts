@@ -23,6 +23,7 @@
     "./procedure-query": "./src/procedure-query.ts",
     "./log-id": "./src/log-id.ts",
     "./alert-records": "./src/alert-records.ts",
+    "./transformations": "./src/frames.ts",
     "./catalog": "./src/catalog/index.ts",
     "./catalog/mount": "./src/catalog/mount.tsx",
     "./package.json": "./package.json"
@@ -70,6 +71,10 @@
       "./alert-records": {
         "types": "./dist/alert-records.d.ts",
         "default": "./dist/alert-records.js"
+      },
+      "./transformations": {
+        "types": "./dist/frames.d.ts",
+        "default": "./dist/frames.js"
       },
       "./catalog": {
         "types": "./dist/catalog/index.d.ts",

@@ -29,8 +29,8 @@ const entries = Object.entries(manifest.publishConfig.exports).flatMap(([name, t
 });
 
 describe("the entries with no bundle", () => {
-  it("are the root, the checks of a query, the query over procedures, the id of a log record, the alert records and the catalog", () => {
-    expect(entries.map((each) => each.name)).toEqual([".", "./query-check", "./procedure-query", "./log-id", "./alert-records", "./catalog"]);
+  it("are the root, the checks of a query, the query over procedures, the id of a log record, the alert records, the transformations and the catalog", () => {
+    expect(entries.map((each) => each.name)).toEqual([".", "./query-check", "./procedure-query", "./log-id", "./alert-records", "./transformations", "./catalog"]);
   });
 
   it.each(entries)("$name imports only the dependencies of the manifest", async ({ source }) => {
@@ -40,10 +40,11 @@ describe("the entries with no bundle", () => {
     expect(imported.filter((name) => !(name in manifest.dependencies))).toEqual([]);
   });
 
-  it("the query over procedures, the id of a log record and the alert records stay light", async () => {
+  it("the query over procedures, the id of a log record, the alert records and the transformations stay light", async () => {
     // A page loads these entries before the bundle, so a new import here needs a reason.
     expect(await packagesOf("src/procedure-query.ts")).toEqual(["@mark1russell7/optional", "@mark1russell7/otel-ts", "@opentelemetry/api"]);
     expect(await packagesOf("src/log-id.ts")).toEqual(["@mark1russell7/optional", "@mark1russell7/rigor-generators"]);
     expect(await packagesOf("src/alert-records.ts")).toEqual(["@mark1russell7/optional", "@mark1russell7/quantity"]);
+    expect(await packagesOf("src/frames.ts")).toEqual(["@mark1russell7/optional", "@mark1russell7/rigor-statistics"]);
   });
 });

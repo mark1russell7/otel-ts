@@ -572,6 +572,22 @@ A reader leaves out a row with a missing field, and `unread` counts these rows. 
 when the reader cannot read one of its instances and the worst state of the others sends no notice. It has the same state
 before its first evaluation. Thus a page does not show "normal" for a rule that can fire.
 
+## The transformations of a panel
+
+The entry `./transformations` has the frames of a panel, the calculations of a field and the transformations with their
+JSON Schema, for a page that draws its own panels. It has no React.
+
+```ts
+import { readTransformations, seriesToFrames, transformFrames } from "@mark1russell7/otel-sink-ui/transformations";
+
+const { transformations, problems } = readTransformations(panel.transformations); // also the shapes of Grafana
+const names = { seriesName: (labels) => Object.entries(labels).map(([key, value]) => `${key}=${value}`).join(", ") };
+transformFrames(seriesToFrames(series, names), transformations, names);
+```
+
+The options of a transformation name a series by its name in the table. The default name has only the label values, for
+example `checkout, old_space`. Set `seriesName` when the stored options of a host have other names.
+
 ## Catalog components
 
 Each view is a component of the catalog of [splay](https://www.npmjs.com/package/@mark1russell7/splay), so a page document can

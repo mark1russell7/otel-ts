@@ -6,12 +6,15 @@
  * shape of this module. `readTransformations` reads this shape and also the option shapes of Grafana, so the JSON of a
  * Grafana panel keeps its transformations. A transformation with `disabled: true` stays in the list and changes
  * nothing. Each transformation gives new frames and does not change its input.
+ *
+ * The entry `./transformations` of the package has this module and its JSON Schema, for a host that draws its own panels.
+ * Such a host can have its own names of series in its stored options, so `seriesName` of `FrameSettings` gives them.
  */
 import { arrayOf, booleanOf, fieldOf, isRecord, readArray, readText, recordOf, textOf } from "@mark1russell7/optional/read";
 import { mean, median, quantile } from "@mark1russell7/rigor-statistics";
 import type { PanelAnswer } from "./dashboard.ts";
 import type { SeriesRow } from "./model.ts";
-import { panelSeriesName } from "./panel-data.ts";
+import { panelSeriesName } from "./series-name.ts";
 
 /** The type of the values of a field of a frame */
 export type FrameFieldType = "time" | "number" | "string" | "boolean";
@@ -137,14 +140,20 @@ export const LIMIT_MAX = 10_000;
 // ---------------------------------------------------------------------------------------------------------------------
 // The frames of the data of a panel.
 
+/** The settings of the names of the frames */
+export interface FrameSettings {
+  /** The name of a series from its labels. The options of a transformation name a series by it. Default: `panelSeriesName`. */
+  readonly seriesName?: ((labels: Readonly<Record<string, string>>) => string) | undefined;
+}
+
 /** This function gives the name of a field in a table: the name of the series of a value field with labels, else its name. */
-export const fieldDisplayName = (field: Pick<FrameField, "name" | "labels">): string =>
-  field.labels !== undefined && Object.keys(field.labels).length > 0 ? panelSeriesName(field.labels) : field.name;
+export const fieldDisplayName = (field: Pick<FrameField, "name" | "labels">, { seriesName = panelSeriesName }: FrameSettings = {}): string =>
+  field.labels !== undefined && Object.keys(field.labels).length > 0 ? seriesName(field.labels) : field.name;
 
 /** This function gives the frames of series: one frame for each series, with the fields `Time` and `Value`. The value field has the labels. */
-export const seriesToFrames = (series: readonly SeriesRow[]): PanelFrame[] =>
+export const seriesToFrames = (series: readonly SeriesRow[], { seriesName = panelSeriesName }: FrameSettings = {}): PanelFrame[] =>
   series.map((one) => ({
-    name: panelSeriesName(one.labels),
+    name: seriesName(one.labels),
     fields: [
       { name: "Time", type: "time", values: one.points.map((p) => p.timeMs) },
       { name: "Value", type: "number", values: one.points.map((p) => p.value), labels: one.labels },
@@ -156,8 +165,8 @@ export const seriesToFrames = (series: readonly SeriesRow[]): PanelFrame[] =>
  * frame with the fields `Time`, `Service`, `Severity` and `Line`. Traces give one frame with the fields `Time`,
  * `Service`, `Name`, `Duration`, `Spans`, `Errors` and `Trace`. A flame graph and no data give no frame.
  */
-export const framesOfAnswer = (answer: PanelAnswer): PanelFrame[] => {
-  if (answer.kind === "series") return seriesToFrames(answer.result.series);
+export const framesOfAnswer = (answer: PanelAnswer, settings: FrameSettings = {}): PanelFrame[] => {
+  if (answer.kind === "series") return seriesToFrames(answer.result.series, settings);
   if (answer.kind === "logs") {
     const rows = answer.rows;
     return [
@@ -197,14 +206,14 @@ export const framesOfAnswer = (answer: PanelAnswer): PanelFrame[] => {
  * field is one series. A field with labels keeps them, and another field gets its name as the label `__name__`. A
  * point with no time or no finite value is not in the series. A frame with no time field gives no series.
  */
-export const framesToSeries = (frames: readonly PanelFrame[]): SeriesRow[] =>
+export const framesToSeries = (frames: readonly PanelFrame[], settings: FrameSettings = {}): SeriesRow[] =>
   frames.flatMap((frame) => {
     const time = frame.fields.find((f) => f.type === "time");
     if (time === undefined) return [];
     return frame.fields
       .filter((f) => f.type === "number")
       .map((field) => ({
-        labels: field.labels !== undefined && Object.keys(field.labels).length > 0 && field.name === "Value" ? field.labels : { __name__: fieldDisplayName(field) },
+        labels: field.labels !== undefined && Object.keys(field.labels).length > 0 && field.name === "Value" ? field.labels : { __name__: fieldDisplayName(field, settings) },
         points: time.values.flatMap((t, row) => {
           const value = field.values[row];
           return typeof t === "number" && typeof value === "number" && Number.isFinite(value) ? [{ timeMs: t, value }] : [];
@@ -258,16 +267,17 @@ export const calcValues = (values: readonly FrameValue[], how: FieldCalc): numbe
 export const rowCount = (frame: PanelFrame): number => frame.fields.reduce((most, f) => Math.max(most, f.values.length), 0);
 
 /** This function finds a field by its name, else by its display name. */
-const fieldNamed = (frame: PanelFrame, name: string): FrameField | undefined => frame.fields.find((f) => f.name === name) ?? frame.fields.find((f) => fieldDisplayName(f) === name);
+const fieldNamed = (frame: PanelFrame, name: string, settings: FrameSettings): FrameField | undefined =>
+  frame.fields.find((f) => f.name === name) ?? frame.fields.find((f) => fieldDisplayName(f, settings) === name);
 
 /** This function gives the frame with only the rows of `rows`, in that order. */
 const pick = (frame: PanelFrame, rows: readonly number[]): PanelFrame => ({ ...frame, fields: frame.fields.map((f) => ({ ...f, values: rows.map((row) => f.values[row] ?? null) })) });
 
-const reduceFrames = (frames: readonly PanelFrame[], options: TransformOptions["reduce"]): PanelFrame[] => {
+const reduceFrames = (frames: readonly PanelFrame[], options: TransformOptions["reduce"], settings: FrameSettings): PanelFrame[] => {
   if (frames.length === 0) return [];
   const rows = frames.map((frame) => {
     const value = frame.fields.find((f) => f.type === "number");
-    return { name: value === undefined ? frame.name : fieldDisplayName(value), labels: value?.labels ?? {}, values: value?.values ?? [] };
+    return { name: value === undefined ? frame.name : fieldDisplayName(value, settings), labels: value?.labels ?? {}, values: value?.values ?? [] };
   });
   const keys = options.labels === true ? [...new Set(rows.flatMap((row) => Object.keys(row.labels).filter((key) => key !== "__name__")))].sort() : [];
   const fields: FrameField[] = [
@@ -311,9 +321,9 @@ export const agrees = (value: FrameValue, condition: FilterCondition): boolean =
   return text <= other;
 };
 
-const filterFrames = (frames: readonly PanelFrame[], options: TransformOptions["filterByValue"]): PanelFrame[] =>
+const filterFrames = (frames: readonly PanelFrame[], options: TransformOptions["filterByValue"], settings: FrameSettings): PanelFrame[] =>
   frames.map((frame) => {
-    const tests = options.conditions.map((condition) => ({ condition, field: fieldNamed(frame, condition.field) }));
+    const tests = options.conditions.map((condition) => ({ condition, field: fieldNamed(frame, condition.field, settings) }));
     const rows: number[] = [];
     for (let row = 0; row < rowCount(frame); row += 1) {
       const results = tests.map(({ condition, field }) => field !== undefined && agrees(field.values[row] ?? null, condition));
@@ -323,16 +333,16 @@ const filterFrames = (frames: readonly PanelFrame[], options: TransformOptions["
     return pick(frame, rows);
   });
 
-const organizeFrames = (frames: readonly PanelFrame[], options: TransformOptions["organize"]): PanelFrame[] => {
+const organizeFrames = (frames: readonly PanelFrame[], options: TransformOptions["organize"], settings: FrameSettings): PanelFrame[] => {
   const exclude = new Set(options.exclude);
   const order = options.order;
   const rank = (field: FrameField): number => {
     const at = order.indexOf(field.name);
-    const found = at < 0 ? order.indexOf(fieldDisplayName(field)) : at;
+    const found = at < 0 ? order.indexOf(fieldDisplayName(field, settings)) : at;
     return found < 0 ? order.length : found;
   };
   return frames.map((frame) => {
-    const kept = frame.fields.filter((f) => !exclude.has(f.name) && !exclude.has(fieldDisplayName(f)));
+    const kept = frame.fields.filter((f) => !exclude.has(f.name) && !exclude.has(fieldDisplayName(f, settings)));
     const sorted = kept
       .map((field, index) => ({ field, index, at: rank(field) }))
       .sort((a, b) => a.at - b.at || a.index - b.index)
@@ -340,7 +350,7 @@ const organizeFrames = (frames: readonly PanelFrame[], options: TransformOptions
     return {
       ...frame,
       fields: sorted.map((field) => {
-        const to = options.rename[field.name] ?? options.rename[fieldDisplayName(field)];
+        const to = options.rename[field.name] ?? options.rename[fieldDisplayName(field, settings)];
         if (to === undefined || to === "") return field;
         const { labels: _labels, ...rest } = field;
         return { ...rest, name: to };
@@ -349,9 +359,9 @@ const organizeFrames = (frames: readonly PanelFrame[], options: TransformOptions
   });
 };
 
-const groupFrames = (frames: readonly PanelFrame[], options: TransformOptions["groupBy"]): PanelFrame[] =>
+const groupFrames = (frames: readonly PanelFrame[], options: TransformOptions["groupBy"], settings: FrameSettings): PanelFrame[] =>
   frames.map((frame) => {
-    const by = options.by.flatMap((name) => fieldNamed(frame, name) ?? []);
+    const by = options.by.flatMap((name) => fieldNamed(frame, name, settings) ?? []);
     if (by.length !== options.by.length || by.length === 0) return frame;
     const groups = new Map<string, number[]>();
     for (let row = 0; row < rowCount(frame); row += 1) {
@@ -364,7 +374,7 @@ const groupFrames = (frames: readonly PanelFrame[], options: TransformOptions["g
     const fields: FrameField[] = [
       ...by.map((field): FrameField => ({ name: field.name, type: field.type, values: lists.map((rows) => field.values[rows[0] ?? 0] ?? null) })),
       ...options.aggregate.flatMap(({ field: name, calc: how }): FrameField[] => {
-        const field = fieldNamed(frame, name);
+        const field = fieldNamed(frame, name, settings);
         if (field === undefined) return [];
         return [{ name: `${name} (${CALC_TITLES[how].toLowerCase()})`, type: "number", values: lists.map((rows) => calcValues(rows.map((row) => field.values[row] ?? null), how)) }];
       }),
@@ -372,9 +382,9 @@ const groupFrames = (frames: readonly PanelFrame[], options: TransformOptions["g
     return { name: frame.name, fields };
   });
 
-const joinFrames = (frames: readonly PanelFrame[], options: TransformOptions["joinByField"]): PanelFrame[] => {
+const joinFrames = (frames: readonly PanelFrame[], options: TransformOptions["joinByField"], settings: FrameSettings): PanelFrame[] => {
   if (frames.length <= 1) return [...frames];
-  const keyOf = (frame: PanelFrame): FrameField | undefined => (options.field === undefined || options.field === "" ? frame.fields.find((f) => f.type === "time") : fieldNamed(frame, options.field));
+  const keyOf = (frame: PanelFrame): FrameField | undefined => (options.field === undefined || options.field === "" ? frame.fields.find((f) => f.type === "time") : fieldNamed(frame, options.field, settings));
   const maps = frames.flatMap((frame) => {
     const key = keyOf(frame);
     if (key === undefined) return [];
@@ -405,9 +415,9 @@ const joinFrames = (frames: readonly PanelFrame[], options: TransformOptions["jo
   for (const { frame, key, rows } of maps) {
     for (const field of frame.fields) {
       if (field === key) continue;
-      let name = fieldDisplayName(field);
+      let name = fieldDisplayName(field, settings);
       if (used.has(name)) name = `${name} ${frame.name}`;
-      for (let n = 2; used.has(name); n += 1) name = `${fieldDisplayName(field)} (${n})`;
+      for (let n = 2; used.has(name); n += 1) name = `${fieldDisplayName(field, settings)} (${n})`;
       used.add(name);
       fields.push({
         ...field,
@@ -430,20 +440,20 @@ const binary = (a: FrameValue, op: BinaryOp, b: FrameValue): number | null => {
   return b === 0 ? null : a / b;
 };
 
-const calculateFrames = (frames: readonly PanelFrame[], options: TransformOptions["calculateField"]): PanelFrame[] =>
+const calculateFrames = (frames: readonly PanelFrame[], options: TransformOptions["calculateField"], settings: FrameSettings): PanelFrame[] =>
   frames.map((frame) => {
     const count = rowCount(frame);
     let values: (number | null)[];
     let name: string;
     if (options.mode === "binary") {
-      const left = fieldNamed(frame, options.left);
-      const right = typeof options.right === "number" ? undefined : fieldNamed(frame, options.right);
+      const left = fieldNamed(frame, options.left, settings);
+      const right = typeof options.right === "number" ? undefined : fieldNamed(frame, options.right, settings);
       if (left === undefined || (typeof options.right !== "number" && right === undefined)) return frame;
       const constant = typeof options.right === "number" ? options.right : undefined;
       values = Array.from({ length: count }, (_, row) => binary(left.values[row] ?? null, options.op, constant ?? right?.values[row] ?? null));
       name = options.alias ?? `${options.left} ${options.op} ${options.right}`;
     } else {
-      const chosen = options.fields === undefined || options.fields.length === 0 ? frame.fields.filter((f) => f.type === "number") : options.fields.flatMap((one) => fieldNamed(frame, one) ?? []);
+      const chosen = options.fields === undefined || options.fields.length === 0 ? frame.fields.filter((f) => f.type === "number") : options.fields.flatMap((one) => fieldNamed(frame, one, settings) ?? []);
       values = Array.from({ length: count }, (_, row) => calcValues(chosen.map((f) => f.values[row] ?? null), options.calc));
       name = options.alias ?? CALC_TITLES[options.calc];
     }
@@ -459,9 +469,9 @@ const compare = (a: FrameValue, b: FrameValue): number => {
   return String(a).localeCompare(String(b), "en");
 };
 
-const sortFrames = (frames: readonly PanelFrame[], options: TransformOptions["sortBy"]): PanelFrame[] =>
+const sortFrames = (frames: readonly PanelFrame[], options: TransformOptions["sortBy"], settings: FrameSettings): PanelFrame[] =>
   frames.map((frame) => {
-    const field = fieldNamed(frame, options.field);
+    const field = fieldNamed(frame, options.field, settings);
     if (field === undefined) return frame;
     const rows = Array.from({ length: rowCount(frame) }, (_, row) => row);
     rows.sort((a, b) => {
@@ -480,31 +490,31 @@ const limitFrames = (frames: readonly PanelFrame[], options: TransformOptions["l
 };
 
 /** This function applies one transformation to frames. A disabled transformation gives the frames as they are. */
-export const applyTransformation = (frames: readonly PanelFrame[], step: Transformation): PanelFrame[] => {
+export const applyTransformation = (frames: readonly PanelFrame[], step: Transformation, settings: FrameSettings = {}): PanelFrame[] => {
   if (step.disabled === true) return [...frames];
   switch (step.id) {
     case "reduce":
-      return reduceFrames(frames, step.options);
+      return reduceFrames(frames, step.options, settings);
     case "filterByValue":
-      return filterFrames(frames, step.options);
+      return filterFrames(frames, step.options, settings);
     case "organize":
-      return organizeFrames(frames, step.options);
+      return organizeFrames(frames, step.options, settings);
     case "groupBy":
-      return groupFrames(frames, step.options);
+      return groupFrames(frames, step.options, settings);
     case "joinByField":
-      return joinFrames(frames, step.options);
+      return joinFrames(frames, step.options, settings);
     case "calculateField":
-      return calculateFrames(frames, step.options);
+      return calculateFrames(frames, step.options, settings);
     case "sortBy":
-      return sortFrames(frames, step.options);
+      return sortFrames(frames, step.options, settings);
     case "limit":
       return limitFrames(frames, step.options);
   }
 };
 
 /** This function applies the transformations of a panel in order. */
-export const transformFrames = (frames: readonly PanelFrame[], steps: readonly Transformation[]): PanelFrame[] =>
-  steps.reduce<PanelFrame[]>((current, step) => applyTransformation(current, step), [...frames]);
+export const transformFrames = (frames: readonly PanelFrame[], steps: readonly Transformation[], settings: FrameSettings = {}): PanelFrame[] =>
+  steps.reduce<PanelFrame[]>((current, step) => applyTransformation(current, step, settings), [...frames]);
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The reader of the transformations of a panel.

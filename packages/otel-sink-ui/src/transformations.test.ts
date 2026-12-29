@@ -57,6 +57,51 @@ const CALLS: PanelFrame = {
   ],
 };
 
+/** The names of series in the form of a selector: each label with its value */
+const pairs = { seriesName: (labels: Readonly<Record<string, string>>): string => Object.entries(labels).map(([key, value]) => `${key}=${value}`).join(", ") };
+
+describe("the names of the series of a host", () => {
+  const FULL = "rpc_method=cart.add, service=checkout";
+  const names = (frames: readonly PanelFrame[]): string[] => frames.flatMap((frame) => frame.fields.map((field) => field.name));
+
+  it("gives the frames, the join and the rows of reduce the names of the host", () => {
+    const frames = framesOfAnswer(SERIES, pairs);
+    expect(frames.map((frame) => frame.name)).toEqual([FULL, "rpc_method=cart.read, service=checkout"]);
+    expect(names(applyTransformation(frames, { id: "joinByField", options: { mode: "outer" } }, pairs))).toEqual(["Time", FULL, "rpc_method=cart.read, service=checkout"]);
+    expect(column(applyTransformation(frames, { id: "reduce", options: { calcs: ["max"] } }, pairs)[0], "Field")).toEqual([FULL, "rpc_method=cart.read, service=checkout"]);
+    expect(framesToSeries([{ name: "x", fields: [{ name: "Time", type: "time", values: [1] }, { name: "Other", type: "number", values: [2], labels: { a: "b" } }] }], pairs)[0]?.labels).toEqual({ __name__: "a=b" });
+  });
+
+  it("finds a series by the name of the host in the options of each transformation", () => {
+    const [first] = framesOfAnswer(SERIES, pairs);
+    const one = (step: Transformation): PanelFrame | undefined => applyTransformation(first === undefined ? [] : [first], step, pairs)[0];
+    expect(column(one({ id: "filterByValue", options: { type: "include", match: "any", conditions: [{ field: FULL, op: "greater", value: 2 }] } }), "Value")).toEqual([4, 6]);
+    expect(column(one({ id: "sortBy", options: { field: FULL, desc: true } }), "Value")).toEqual([6, 4, 2]);
+    expect(column(one({ id: "organize", options: { exclude: [], rename: { [FULL]: "Adds" }, order: [FULL] } }), "Adds")).toEqual([2, 4, 6]);
+    expect(names([one({ id: "organize", options: { exclude: [FULL], rename: {}, order: [] } })].flatMap((frame) => frame ?? []))).toEqual(["Time"]);
+    expect(names([one({ id: "organize", options: { exclude: [], rename: {}, order: [FULL] } })].flatMap((frame) => frame ?? []))).toEqual(["Value", "Time"]);
+    expect(column(one({ id: "calculateField", options: { mode: "binary", left: FULL, op: "*", right: FULL, alias: "Square" } }), "Square")).toEqual([4, 16, 36]);
+    expect(column(one({ id: "calculateField", options: { mode: "row", calc: "sum", fields: [FULL], alias: "Sum" } }), "Sum")).toEqual([2, 4, 6]);
+    expect(column(one({ id: "groupBy", options: { by: ["Time"], aggregate: [{ field: FULL, calc: "sum" }] } }), `${FULL} (total)`)).toEqual([2, 4, 6]);
+    expect(column(one({ id: "groupBy", options: { by: [FULL], aggregate: [] } }), "Value")).toEqual([2, 4, 6]);
+  });
+
+  it("gives each new transformation the same values for each choice of names", () => {
+    const labels = fc.dictionary(fc.constantFrom("a", "b", "c"), fc.string({ minLength: 1, maxLength: 4 }), { minKeys: 1, noNullPrototype: true });
+    const points = fc.uniqueArray(fc.integer({ min: 0, max: 20 }), { maxLength: 6 }).map((times) => times.map((timeMs) => ({ timeMs, value: timeMs * 3 })));
+    const values = (frames: readonly PanelFrame[]): unknown => frames.map((frame) => frame.fields.filter((field) => field.name !== "Field").map((field) => field.values));
+    for (const seed of SEEDS) {
+      fc.assert(
+        fc.property(fc.array(fc.record({ labels, points }), { maxLength: 4 }), fc.constantFrom(...TRANSFORM_IDS), (series, id) => {
+          // The new group step reads the field "Field", which no series has. So the names change no value.
+          expect(values(transformFrames(seriesToFrames(series, pairs), [NEW_TRANSFORM[id]], pairs))).toEqual(values(transformFrames(seriesToFrames(series), [NEW_TRANSFORM[id]])));
+        }),
+        { seed, numRuns: 200 },
+      );
+    }
+  });
+});
+
 describe("the frames of the data of a panel", () => {
   it("gives one frame for each series, with a time field and a value field that keeps the labels", () => {
     const frames = framesOfAnswer(SERIES);
