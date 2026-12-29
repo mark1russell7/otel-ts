@@ -202,14 +202,14 @@ export interface ProcedureOptions {
   readonly host?: string | undefined;
 }
 
-/** The message of the body of a refusal: the first text `message` in it, at most 4 levels deep */
+/** The message of the body of a refusal: the first text `message` in it, at most 4 levels deep. A code is for a program, so it is no message. */
 const messageOf = (value: unknown, depth = 0): string | undefined => {
   if (typeof value === "string") return value;
   if (typeof value !== "object" || value === null || depth > 4) return undefined;
   const direct = textOf(value, "message");
   if (direct !== undefined) return direct;
-  for (const each of Object.values(value)) {
-    const found = messageOf(each, depth + 1);
+  for (const [key, each] of Object.entries(value)) {
+    const found = key === "code" ? undefined : messageOf(each, depth + 1);
     if (found !== undefined) return found;
   }
   return undefined;
@@ -227,12 +227,13 @@ const statusProblem = (status: number, host: string, procedure: string): string 
 const refusalOf = (status: number, text: string, host: string, procedure: string, trace: CallIds): ProcedureProblem => {
   const body = parse(text);
   const facts = { procedure, trace };
-  // The body of these statuses tells nothing about the query, and the words of the status tell what to do.
-  if (status === 401 || status === 403 || status === 404) return new ProcedureProblem(statusProblem(status, host, procedure), { ...facts, code: textOf(body, "code") ?? String(status) });
+  // The body of 401 and 404 tells nothing about the query, and the words of the status tell what to do. The body of 403 can
+  // tell who has the right, for example "Only the owner writes a note".
+  if (status === 401 || status === 404 || (status === 403 && messageOf(body) === undefined)) return new ProcedureProblem(statusProblem(status, host, procedure), { ...facts, code: textOf(body, "code") ?? String(status) });
   // A proxy can answer with a page. Its text is no message for a person.
   const plain = text.trim();
   const found = body === undefined ? (plain === "" || plain.startsWith("<") ? undefined : plain) : messageOf(body);
-  const code = textOf(body, "code");
+  const code = textOf(body, "code") ?? (status === 403 ? "403" : undefined);
   const { message, record } = splitErrorRecord(found ?? statusProblem(status, host, procedure));
   const refusal = readRefusal(message);
   return new ProcedureProblem(refusal?.problem ?? message, {

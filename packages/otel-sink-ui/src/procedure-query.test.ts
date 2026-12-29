@@ -180,6 +180,17 @@ describe("a call with no SDK", () => {
     expect(await problem(new Response("<html>", { status: 200 }))).toBe("The answer of the site is not JSON.");
   });
 
+  it("gives the words of the host for a refused right, and never the code in their place", async () => {
+    const refused = async (response: Response): Promise<ProcedureProblem> => failureOf(procedureNoteWrite({ ...hostOf(() => response).options, host: "The site" })({ method: "DELETE", path: "/api/annotations/3" }));
+    expect(await refused(json({ code: "FORBIDDEN", error: "Only the owner writes a note." }, 403))).toMatchObject({ message: "Only the owner writes a note.", code: "FORBIDDEN", procedure: "sink.deleteNote" });
+    expect(await refused(json({ message: "Only the owner writes a note." }, 403))).toMatchObject({ message: "Only the owner writes a note.", code: "403" });
+    // With no words of the host, the words of the status tell what to do. The page of a proxy is no message.
+    const words = "The site did not accept the login of the page (HTTP 403). Load the page again.";
+    expect(await refused(json({ code: "FORBIDDEN" }, 403))).toMatchObject({ message: words, code: "FORBIDDEN" });
+    expect(await refused(new Response("<html>no</html>", { status: 403 }))).toMatchObject({ message: words, code: "403" });
+    expect(await refused(json({ code: "BUSY" }, 503))).toMatchObject({ message: "The site gave HTTP 503.", code: "BUSY" });
+  });
+
   it("ends a call with no answer and a call with a body that stops, at the time limit", async () => {
     const untilAbort = (init: RequestInit) => new Promise<never>((_, reject) => init.signal?.addEventListener("abort", () => reject(init.signal?.reason as Error)));
     const silent = hostOf((_, init) => untilAbort(init));
