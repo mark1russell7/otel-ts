@@ -4,7 +4,15 @@
  * of the program, so the entry `/node` does not load the metric exporters. An OTLP metric exporter loads only when
  * the variables name it, with its protocol (`loadPeer`).
  */
-import { ConsoleMetricExporter, PeriodicExportingMetricReader, type MetricReader, type PushMetricExporter } from "@opentelemetry/sdk-metrics";
+import {
+  ConsoleMetricExporter,
+  PeriodicExportingMetricReader,
+  type AggregationTemporality,
+  type InstrumentType,
+  type MetricReader,
+  type PushMetricExporter,
+} from "@opentelemetry/sdk-metrics";
+import { dropGone } from "./gone-gauges.js";
 import { exporterNames, otlpExporterPackage, otlpProtocol, otlpSetting, type ExporterName, type OtlpProtocol } from "./node-exporters.js";
 import { loadPeer } from "./node-peer.js";
 
@@ -52,18 +60,26 @@ function otlpMetricExporter(protocol: OtlpProtocol): PushMetricExporter {
   return new OTLPMetricExporter();
 }
 
+/** A periodic reader that exports an observable gauge only with the sets of attributes of its last read */
+class GoneGaugeReader extends PeriodicExportingMetricReader {
+  override selectAggregationTemporality(type: InstrumentType): AggregationTemporality {
+    return dropGone(type, super.selectAggregationTemporality(type));
+  }
+}
+
 /**
  * The metric readers: one periodic reader for `exporter`, or for each exporter of the settings. An OTLP exporter
  * reads its endpoint, headers, timeout and temporality from `process.env`. Each call makes new readers, because a
- * reader belongs to one meter provider.
+ * reader belongs to one meter provider. With `dropGoneGauges`, each reader drops the gauges of gone things.
  */
-export function nodeMetricReaders(settings: MetricReaderSettings, exporter?: PushMetricExporter): MetricReader[] {
+export function nodeMetricReaders(settings: MetricReaderSettings, exporter?: PushMetricExporter, dropGoneGauges = false): MetricReader[] {
   const exporters: PushMetricExporter[] = exporter
     ? [exporter]
     : settings.names.map((name) =>
         name === "console" ? new ConsoleMetricExporter() : otlpMetricExporter(settings.protocol),
       );
+  const Reader = dropGoneGauges ? GoneGaugeReader : PeriodicExportingMetricReader;
   return exporters.map(
-    (each) => new PeriodicExportingMetricReader({ exporter: each, exportIntervalMillis: settings.intervalMs, exportTimeoutMillis: settings.timeoutMs }),
+    (each) => new Reader({ exporter: each, exportIntervalMillis: settings.intervalMs, exportTimeoutMillis: settings.timeoutMs }),
   );
 }

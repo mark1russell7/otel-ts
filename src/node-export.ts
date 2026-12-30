@@ -37,7 +37,8 @@ import { histogramAggregation, nodeLogRecordProcessors, nodeSpanProcessors } fro
 export { preloadOtlpExporters } from "./node-exporters.js";
 import type { NodeLoggerProviderFactory } from "./node-logger.js";
 import { metricReaderSettings, nodeMetricReaders } from "./node-metric-exporters.js";
-import type { NodeMeterProviderFactory } from "./node-meter.js";
+import type { GoneGaugeOptions, NodeMeterProviderFactory } from "./node-meter.js";
+export type { GoneGaugeOptions } from "./node-meter.js";
 
 /** The options of `exportSpanProcessors()` */
 export interface ExportSpanOptions {
@@ -67,7 +68,7 @@ export function exportSpanProcessors(options: ExportSpanOptions = {}): SpanProce
 }
 
 /** The options of `exportMeterProvider()` */
-export interface ExportMetricOptions {
+export interface ExportMetricOptions extends GoneGaugeOptions {
   /**
    * The environment of `OTEL_EXPORTER_OTLP_ENDPOINT`, of the exporter names, of the protocols, of the export interval
    * and of the histogram aggregation. Default: `process.env`. An OTLP exporter reads its endpoint, headers, timeout
@@ -100,7 +101,7 @@ export function exportMeterProvider(options: ExportMetricOptions = {}): NodeMete
   return (resource) =>
     new MeterProvider({
       resource,
-      readers: nodeMetricReaders(settings, options.exporter),
+      readers: nodeMetricReaders(settings, options.exporter, options.dropGoneGauges),
       views: contextMetricViews(aggregation, { serviceVersion: serviceVersionOf(resource), contextAttributes }),
     });
 }
