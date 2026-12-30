@@ -38,13 +38,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@9347daa39c940331f40e39677ef6e4fb2546db35 # main
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@844115e42200b2806af31dcc433e0aa119b4d3bc # main
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # The version of the memory gate, so that the reads of the probe compare with its reads.
           node-version: 26.13.1
           cache: pnpm
-      - uses: mark1russell7/template/.github/actions/pnpm-install@9347daa39c940331f40e39677ef6e4fb2546db35 # main
+      - uses: mark1russell7/template/.github/actions/pnpm-install@844115e42200b2806af31dcc433e0aa119b4d3bc # main
       - run: pnpm build
       # The two old installs have exact versions, and no script of a package runs. The two folder names have the same
       # length. The version of text at the top is the version that the root package.json had at that time.
@@ -80,12 +80,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@9347daa39c940331f40e39677ef6e4fb2546db35 # main
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@844115e42200b2806af31dcc433e0aa119b4d3bc # main
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.13.1
           cache: pnpm
-      - uses: mark1russell7/template/.github/actions/pnpm-install@9347daa39c940331f40e39677ef6e4fb2546db35 # main
+      - uses: mark1russell7/template/.github/actions/pnpm-install@844115e42200b2806af31dcc433e0aa119b4d3bc # main
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: measure-heap-probe-${{ github.run_id }}-${{ github.run_attempt }}-*
