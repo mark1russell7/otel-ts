@@ -78,7 +78,7 @@ contextValue("enduser.id");
 - `extendContextKeys` refuses a key that the base set has already, also with the same rules. Thus each name has one home. `defineContextKeys` defines keys with no base set, and it refuses a common key with other rules.
 - The keys are data. The processors (section 4), the propagator (section 5) and the gate (section 6) read the same data.
 - The registry adds the common keys at its first read. An import of the entry changes no global.
-- `linkedContext(from)` gives a context whose `setValue()` adds one link. `setValue()` of the API copies a map for each value. A library that adds more than one value for each call uses it.
+- `linkedContext(from)` gives a context whose `setValue()` adds one link. `setValue()` of the API copies a map for each value. A library that adds more than one value for each call uses it. At `MAX_CONTEXT_LINKS` links, the next value drops the hidden values.
 
 ### 4. Where an id goes
 

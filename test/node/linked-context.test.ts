@@ -3,7 +3,7 @@
  * The property test compares it with the context of `@opentelemetry/api`, with a seed from rigor-generators.
  * The telemetry test gives a linked context to the SDK, and reads the spans and the records of the capture of rigor-testkit.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import fc from "fast-check";
 import { ROOT_CONTEXT, context, createContextKey, trace, type Context } from "@opentelemetry/api";
 import { logs } from "@opentelemetry/api-logs";
@@ -59,7 +59,44 @@ describe("the linked context of /context", () => {
   it("drops the hidden values at the limit, so a loop does not keep its old rounds", () => {
     let looped = linkedContext(ROOT_CONTEXT);
     for (let round = 0; round <= MAX_CONTEXT_LINKS; round++) looped = looped.setValue(c, { round });
-    expect(heldBy(looped)).toEqual([{ round: MAX_CONTEXT_LINKS }, { round: MAX_CONTEXT_LINKS - 1 }]);
+    expect(heldBy(looped)).toEqual([{ round: MAX_CONTEXT_LINKS }]);
+  });
+
+  it("frees the deleted keys at the limit, and keeps the deletion of a key that the context below has", () => {
+    let looped = linkedContext(ROOT_CONTEXT.setValue(a, 1)).deleteValue(a);
+    for (let round = 0; round < MAX_CONTEXT_LINKS * 4; round++) {
+      const key = createContextKey(`round ${round}`);
+      looped = looped.setValue(key, round).deleteValue(key);
+      expect(looped.getValue(key)).toBeUndefined();
+    }
+    expect(looped.getValue(a)).toBeUndefined();
+    expect(heldBy(looped).length).toBeLessThanOrEqual(MAX_CONTEXT_LINKS);
+  });
+
+  it("adds a value as one link also with more keys than the limit", () => {
+    const many = Array.from({ length: MAX_CONTEXT_LINKS * 3 }, (_, index) => createContextKey(`many ${index}`));
+    let filled = linkedContext(ROOT_CONTEXT);
+    let drops = 0;
+    for (let round = 0; round < 10; round++) {
+      for (const [index, key] of many.entries()) {
+        const next = filled.setValue(key, [round, index]) as Link;
+        if (next.below !== filled && round + index > 0) drops++;
+        filled = next;
+      }
+    }
+    expect(many.map((key) => filled.getValue(key))).toEqual(many.map((_, index) => [9, index]));
+    expect(heldBy(filled).length).toBeLessThanOrEqual(2 * many.length);
+    expect(drops).toBeLessThanOrEqual((10 * many.length) / (MAX_CONTEXT_LINKS / 2));
+  });
+
+  it("knows the links of a second copy of the package, so two copies in one loop hold the limit too", async () => {
+    vi.resetModules();
+    const other = await import("../../src/context.js");
+    expect(other.linkedContext).not.toBe(linkedContext);
+    let looped: Context = ROOT_CONTEXT;
+    for (let round = 0; round < MAX_CONTEXT_LINKS * 4; round++) looped = other.linkedContext(linkedContext(looped).setValue(a, round)).setValue(b, round);
+    expect([looped.getValue(a), looped.getValue(b), looped.getValue(c)]).toEqual([MAX_CONTEXT_LINKS * 4 - 1, MAX_CONTEXT_LINKS * 4 - 1, undefined]);
+    expect(heldBy(looped).length).toBeLessThanOrEqual(MAX_CONTEXT_LINKS);
   });
 
   it("gives the values of the API context after any sequence of changes, and each older context keeps its own", () => {
