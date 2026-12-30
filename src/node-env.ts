@@ -38,7 +38,8 @@ import { parseEnv } from "node:util";
 import type { Meter, MeterProvider } from "@opentelemetry/api";
 import type { SpanProcessor } from "@opentelemetry/sdk-trace";
 import type { NodeLoggerProviderFactory } from "./node-logger.js";
-import type { NodeMeterProviderFactory } from "./node-meter.js";
+import type { GoneGaugeOptions, NodeMeterProviderFactory } from "./node-meter.js";
+export type { GoneGaugeOptions } from "./node-meter.js";
 
 /** The optional peer package of the metrics of the Node runtime */
 export const RUNTIME_METRICS_PACKAGE = "@opentelemetry/instrumentation-runtime-node";
@@ -107,12 +108,17 @@ export async function spanProcessorsFromEnv(env: NodeJS.ProcessEnv = process.env
  * `OTEL_EXPORTER_OTLP_ENDPOINT`, it gives `undefined` and it does not load the entry `/node/export`. Else it gives
  * `exportMeterProvider({ env })` of that entry, thus `undefined` with `OTEL_METRICS_EXPORTER=none`. It loads the metric
  * exporter with `import()` first, so an ES module program loads no CommonJS copy of it.
+ *
+ * With `dropGoneGauges: true` in `options`, the export has no gauge of a thing that is gone, for example a removed drive.
  */
-export async function meterProviderFromEnv(env: NodeJS.ProcessEnv = process.env): Promise<NodeMeterProviderFactory | undefined> {
+export async function meterProviderFromEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  options: GoneGaugeOptions = {},
+): Promise<NodeMeterProviderFactory | undefined> {
   if (!env["OTEL_EXPORTER_OTLP_ENDPOINT"]) return undefined;
   const { exportMeterProvider, preloadOtlpExporters } = await import("./node-export.js");
   await preloadOtlpExporters(env, ["metrics"]);
-  return exportMeterProvider({ env });
+  return exportMeterProvider({ ...options, env });
 }
 
 /**

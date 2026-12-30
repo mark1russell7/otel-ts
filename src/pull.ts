@@ -15,6 +15,7 @@ import {
   type MetricData,
   type ResourceMetrics,
 } from "@opentelemetry/sdk-metrics";
+import { dropGone } from "./gone-gauges.js";
 
 /**
  * The temporality of a pull reader. With `"cumulative"`, each collection gives the totals from the start. With
@@ -27,6 +28,11 @@ export type PullTemporality = "cumulative" | "delta";
 export interface PullMetricReaderOptions {
   /** The temporality of each collection. The default is `"cumulative"`. */
   readonly temporality?: PullTemporality;
+  /**
+   * Give an observable gauge only with the sets of attributes that its callbacks gave after the last collection. The
+   * default is false: the reader then repeats the last value of a thing that is gone. The other instruments do not change.
+   */
+  readonly dropGoneGauges?: boolean;
 }
 
 /** The instruments that the delta preference reads as a change. The others stay cumulative. */
@@ -50,8 +56,10 @@ export class PullMetricReader extends MetricReader {
   constructor(options: PullMetricReaderOptions = {}) {
     const delta = options.temporality === "delta";
     super({
-      aggregationTemporalitySelector: (type) =>
-        delta && DELTA_INSTRUMENTS.has(type) ? AggregationTemporality.DELTA : AggregationTemporality.CUMULATIVE,
+      aggregationTemporalitySelector: (type) => {
+        const chosen = delta && DELTA_INSTRUMENTS.has(type) ? AggregationTemporality.DELTA : AggregationTemporality.CUMULATIVE;
+        return options.dropGoneGauges === true ? dropGone(type, chosen) : chosen;
+      },
     });
   }
 

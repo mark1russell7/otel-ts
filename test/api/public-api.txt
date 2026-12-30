@@ -154,6 +154,7 @@ startNodeContext: ./node/context#startNodeContext
 
 ## ./node/env (dist/node-env.d.ts): names
 
+type GoneGaugeOptions: ./node/env#GoneGaugeOptions
 OtelEnvLoad: ./node/env#OtelEnvLoad
 RUNTIME_METRICS_PACKAGE: ./node/env#RUNTIME_METRICS_PACKAGE
 RuntimeMetrics: ./node/env#RuntimeMetrics
@@ -170,6 +171,7 @@ withRuntimeMetrics: ./node/env#withRuntimeMetrics
 ExportLogOptions: ./node/export#ExportLogOptions
 ExportMetricOptions: ./node/export#ExportMetricOptions
 ExportSpanOptions: ./node/export#ExportSpanOptions
+type GoneGaugeOptions: ./node/env#GoneGaugeOptions
 exportLoggerProvider: ./node/export#exportLoggerProvider
 exportMeterProvider: ./node/export#exportMeterProvider
 exportSpanProcessors: ./node/export#exportSpanProcessors
@@ -1473,6 +1475,11 @@ export type NodeMeterProviderFactory = (resource: Resource) => NodeMeterProvider
 ### ./node/context#startNodeContext
 export declare function startNodeContext(options?: NodeContextOptions): NodeContext;
 
+### ./node/env#GoneGaugeOptions
+export interface GoneGaugeOptions {
+    dropGoneGauges?: boolean;
+}
+
 ### ./node/env#OtelEnvLoad
 export interface OtelEnvLoad {
     readonly set: readonly string[];
@@ -1500,7 +1507,7 @@ export declare function loadOtelEnv(file: string, env?: NodeJS.ProcessEnv): Otel
 export declare function loggerProviderFromEnv(env?: NodeJS.ProcessEnv): Promise<NodeLoggerProviderFactory | undefined>;
 
 ### ./node/env#meterProviderFromEnv
-export declare function meterProviderFromEnv(env?: NodeJS.ProcessEnv): Promise<NodeMeterProviderFactory | undefined>;
+export declare function meterProviderFromEnv(env?: NodeJS.ProcessEnv, options?: GoneGaugeOptions): Promise<NodeMeterProviderFactory | undefined>;
 
 ### ./node/env#spanProcessorsFromEnv
 export declare function spanProcessorsFromEnv(env?: NodeJS.ProcessEnv): Promise<SpanProcessor[]>;
@@ -1519,7 +1526,7 @@ export interface ExportLogOptions {
 }
 
 ### ./node/export#ExportMetricOptions
-export interface ExportMetricOptions {
+export interface ExportMetricOptions extends GoneGaugeOptions {
     env?: NodeJS.ProcessEnv;
     exporter?: PushMetricExporter;
     contextAttributes?: boolean;
@@ -2459,6 +2466,7 @@ export declare class PullMetricReader extends MetricReader {
 ### ./pull#PullMetricReaderOptions
 export interface PullMetricReaderOptions {
     readonly temporality?: PullTemporality;
+    readonly dropGoneGauges?: boolean;
 }
 
 ### ./pull#PullTemporality

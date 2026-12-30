@@ -747,6 +747,7 @@ const { readings, errors } = await collectReadings(reader, Date.now());
 
 - `PullMetricReader` has no timer and no export. Give it to a `MeterProvider`, or to the SDK as a metric reader.
 - The option `temporality` is `"cumulative"` (the default) or `"delta"`. With `"delta"`, counters and histograms give the change after the last collection.
+- With the option `dropGoneGauges: true`, an observable gauge has only the sets of attributes that its callbacks gave after the last collection. By default, the reader repeats the last value of a thing that is gone.
 - Each set of attributes is a series. With `{ attributes: "sum" }`, each metric is one series, the sum over its attributes.
 - A histogram gives the series `<name>.count` and `<name>.sum`.
 - `errors` is the count of the callbacks that failed in the collection.
@@ -980,6 +981,8 @@ export const telemetry = startNodeContext({
 - With no value in `OTEL_EXPORTER_OTLP_ENDPOINT`, `exportSpanProcessors()` gives no processor. The option `exporter` exports to an exporter of the program.
 - The meter provider has the resource of the spans and the views of `/node`: a point gets `service.version` and the context keys with `cardinality: "low"`, and no key with `cardinality: "high"`. It has one periodic reader for each exporter of `OTEL_METRICS_EXPORTER`, each `OTEL_METRIC_EXPORT_INTERVAL` ms (default 60000).
 - With no value in `OTEL_EXPORTER_OTLP_ENDPOINT`, `exportMeterProvider()` gives `undefined`, and the meters of the API record nothing. The option `exporter` exports to a metric exporter of the program.
+- By default, the SDK repeats the last value of an observable gauge for a thing that is gone, for example a removed drive. With `exportMeterProvider({ dropGoneGauges: true })`, an export has only the sets of attributes that the callbacks gave after the last export. Thus the gauge of a gone thing stops. The other instruments do not change.
+- A callback that fails or gives no value then leaves a gap in its series. With two metric exporters, a gone thing can stay in one more export.
 - The meter provider takes the metrics of an instrumentation, for example the event loop and garbage collector metrics of `@opentelemetry/instrumentation-runtime-node`.
 - The logger provider has the resource of the spans and the log processors of `/node`: the context processor, then one processor for each exporter of `OTEL_LOGS_EXPORTER`. A log record of the API gets the trace context and the context values of its call.
 - With no value in `OTEL_EXPORTER_OTLP_ENDPOINT`, `exportLoggerProvider()` gives `undefined`, and the loggers of the API record nothing. The option `exporter` exports to a log record exporter of the program.
@@ -1009,7 +1012,7 @@ export const telemetry = meterProvider === undefined ? context : withRuntimeMetr
 
 - `loadOtelEnv(file)` sets only the `OTEL_*` variables of the file that the environment does not have. It gives the names that it set, kept and ignored. A missing file sets nothing.
 - `spanProcessorsFromEnv()` gives no processor with no value in `OTEL_EXPORTER_OTLP_ENDPOINT`, and then it does not load `/node/export`. With an endpoint, install the packages of `./node/export`. Of the exporters, install only the exporter of each signal and protocol that the variables name.
-- `meterProviderFromEnv()` gives the meter provider of `exportMeterProvider()` in the same way: `undefined` with no endpoint or with `OTEL_METRICS_EXPORTER=none`.
+- `meterProviderFromEnv()` gives the meter provider of `exportMeterProvider()` in the same way: `undefined` with no endpoint or with `OTEL_METRICS_EXPORTER=none`. For the gauges of things that can go, call `meterProviderFromEnv(process.env, { dropGoneGauges: true })`.
 - `loggerProviderFromEnv()` gives the logger provider of `exportLoggerProvider()` in the same way: `undefined` with no endpoint or with `OTEL_LOGS_EXPORTER=none`. Each record of `logs.getLogger(name).emit()` then goes to the endpoint with its severity and the ids of the trace of its call.
 - `startRuntimeMetrics()` records the metrics of the Node runtime on the global meter provider, with the optional peer `@opentelemetry/instrumentation-runtime-node`. The metrics are the delay and the use of the event loop (`nodejs.eventloop.delay.p99`, `nodejs.eventloop.utilization`), the collections of the heap (`v8js.gc.duration`) and the memory of the heap.
 - When the optional peer `@mark1russell7/lag` is installed, `startRuntimeMetrics()` also starts `recordEventLoop()` of its entry `/node`, on the meter `lag`. A block is a gap of more than 50 ms between two ticks of a timer: the long task of a service. `lag.event_loop.blocks` counts the blocks, and `lag.event_loop.block.duration` gets the duration of each block in seconds. An older lag with no `recordEventLoop()` records no block.
