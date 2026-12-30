@@ -300,6 +300,7 @@ The rules:
 - An `undefined` or `null` value adds nothing. A value that is not a string, or that is longer than `maxLength`, is an error.
 - `contextValues()` gives the value of each defined key. A baggage entry from outside with a key that is not defined is not in it.
 - `withInternalCall(fn)` marks the calls that `fn` starts as internal calls. `isInternalCall()` reads the mark.
+- `linkedContext(from)` gives a context whose `setValue()` adds one link. `setValue()` of the API copies a map for each value. Use it on a hot path that adds more than one value for each call. At `MAX_CONTEXT_LINKS` (32) links, the next value drops the hidden values, so a loop does not keep its old rounds.
 - `incomingContext(headers, { trust })` gives the context of an incoming call, for its handler. It reads the headers of `node:http` or the `Headers` of a Fetch `Request`, from the root context. Start the handler in it: `context.with(incomingContext(req.headers, { trust }), handler)`. The option `trust` tells how much of the context of the caller stays:
   - `"all"`: the trace and the baggage, for a caller that passed its check.
   - `"trace"` (the default): the trace only. The baggage of the caller goes, and each key that a propagator of the program read from the headers goes too. The sampler of `/node` does not follow the sampled flag of this caller (see below).

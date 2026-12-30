@@ -86,6 +86,7 @@ IncomingContextOptions: ./context#IncomingContextOptions
 IncomingHeaderRecord: ./context#IncomingHeaderRecord
 IncomingHeaders: ./context#IncomingHeaders
 IncomingTrust: ./context#IncomingTrust
+MAX_CONTEXT_LINKS: ./context#MAX_CONTEXT_LINKS
 OTHER_SDK: ./context#OTHER_SDK
 TRACESTATE_LONG_MEMBER: ./context#TRACESTATE_LONG_MEMBER
 TRACESTATE_MAX_LENGTH: ./context#TRACESTATE_MAX_LENGTH
@@ -107,6 +108,7 @@ incomingContext: ./context#incomingContext
 injectW3cBaggage: ./context#injectW3cBaggage
 injectW3cTraceContext: ./context#injectW3cTraceContext
 isInternalCall: ./context#isInternalCall
+linkedContext: ./context#linkedContext
 tracestateMembers: ./context#tracestateMembers
 withContext: ./context#withContext
 withInternalCall: ./context#withInternalCall
@@ -745,6 +747,9 @@ export type IncomingHeaders = IncomingHeaderRecord | Headers;
 ### ./context#IncomingTrust
 export type IncomingTrust = "all" | "trace" | "none";
 
+### ./context#MAX_CONTEXT_LINKS
+export declare const MAX_CONTEXT_LINKS = 32;
+
 ### ./context#OTHER_SDK
 export declare const OTHER_SDK = "another SDK";
 
@@ -815,6 +820,9 @@ export declare function injectW3cTraceContext(from: Context, carrier: Record<str
 
 ### ./context#isInternalCall
 export declare function isInternalCall(from?: Context): boolean;
+
+### ./context#linkedContext
+export declare function linkedContext(from: Context): Context;
 
 ### ./context#tracestateMembers
 export declare function tracestateMembers(tracestate: string): string[];

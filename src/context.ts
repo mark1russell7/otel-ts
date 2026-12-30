@@ -19,9 +19,12 @@
  *   baggage of a call when no registered propagator does it.
  * - A key with `propagate: "none"` stays in a context entry of its own. No
  *   baggage propagator sees it, so it never leaves the process.
+ * - `linkedContext` (`linked-context.ts`) gives a context that adds a value with no
+ *   copy of the other values, for a hot path.
  *
  * @packageDocumentation
  */
 export * from "./context-keys.js";
 export * from "./incoming-context.js";
+export * from "./linked-context.js";
 export * from "./w3c-context.js";
