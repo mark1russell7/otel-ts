@@ -165,8 +165,10 @@ describe("dropGoneGauges of meterProviderFromEnv", () => {
   ])("exports a gauge of a gone thing $metrics time(s) in two OTLP exports with dropGoneGauges $dropGoneGauges", async ({ dropGoneGauges, metrics }) => {
     const collector = await startOtlpCollector();
     stops.push(() => collector.close());
-    // The OTLP exporter reads its endpoint from process.env
+    // The OTLP exporter reads its endpoint and its temporality from process.env
     vi.stubEnv("OTEL_EXPORTER_OTLP_ENDPOINT", collector.endpoint);
+    vi.stubEnv("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", undefined);
+    vi.stubEnv("OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE", "cumulative");
     const env = { OTEL_EXPORTER_OTLP_ENDPOINT: collector.endpoint, OTEL_EXPORTER_OTLP_PROTOCOL: "http/json" };
     const provider = (await meterProviderFromEnv(env, { dropGoneGauges }))?.(resourceFromAttributes({ "service.name": "gone-gauges" }));
     if (provider === undefined) throw new Error("the service has no meter provider");
