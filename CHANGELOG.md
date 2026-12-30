@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.21.13
+
+### Patch Changes
+
+- cc14407: The new option `dropGoneGauges` stops the gauge of a thing that is gone, for example a removed drive.
+  
+  - By default, the OpenTelemetry SDK repeats the last value of each set of attributes of an observable gauge. It does so also when the callback gives no value. A store then shows an old value as current.
+  - With `dropGoneGauges: true`, an export has only the sets of attributes that the callbacks gave after the last export. Counters, histograms, up-down counters and synchronous gauges do not change.
+  - `exportMeterProvider()`, `meterProviderFromEnv()` (in its new second parameter) and `PullMetricReader` have the option.
+  
+  PATCH before 1.0.0: a new option with a default that keeps the old behavior.
+- eed80bd: The entry `/context` has the new function `linkedContext(from)`. It gives a context whose `setValue()` adds a link and copies no map. Use it where a hot path adds more than one value for each call. `MAX_CONTEXT_LINKS` (32) is the most links before the next value drops the hidden values.
+  
+  PATCH: a new export, before 1.0.0.
+
 ## 0.21.12
 
 ### Patch Changes
