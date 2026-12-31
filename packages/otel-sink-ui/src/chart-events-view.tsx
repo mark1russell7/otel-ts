@@ -87,6 +87,16 @@ interface PlotBox {
 
 const NO_BOX: PlotBox = { left: 0, top: 0, width: 0, height: 0 };
 
+/** The least change of a side of the plot that moves the marks, in pixels */
+const LEAST_MOVE_PX = 0.5;
+
+/**
+ * This function tells if two boxes are at one place. Each render measures the plot, so a new box at each measurement
+ * is an endless loop of renders. A part of a pixel, and a side with no number, are thus no change.
+ */
+const samePlace = (a: PlotBox, b: PlotBox): boolean =>
+  !(["left", "top", "width", "height"] as const).some((side) => Math.abs(a[side] - b[side]) >= LEAST_MOVE_PX);
+
 /** This hook gives the box of the plot in an element, and follows its changes. */
 const usePlotBox = (): [RefObject<HTMLDivElement | null>, PlotBox] => {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -99,7 +109,7 @@ const usePlotBox = (): [RefObject<HTMLDivElement | null>, PlotBox] => {
     const outer = element.getBoundingClientRect();
     const inner = plot.getBoundingClientRect();
     const next = { left: inner.left - outer.left, top: inner.top - outer.top, width: inner.width, height: inner.height };
-    setBox((old) => (old.left === next.left && old.top === next.top && old.width === next.width && old.height === next.height ? old : next));
+    setBox((old) => (samePlace(old, next) ? old : next));
   }, []);
   useLayoutEffect(() => {
     const element = ref.current;
