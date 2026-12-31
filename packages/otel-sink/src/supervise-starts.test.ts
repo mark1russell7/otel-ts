@@ -17,8 +17,8 @@ afterEach(async () => {
   for (const each of undo.splice(0).reverse()) await each();
 });
 
-const LOG = "/home/test/.otel-sink/logs/sink.log";
-const ENV = "/home/test/.otel-sink/sink.env";
+const LOG = "/home/example/.otel-sink/logs/sink.log";
+const ENV = "/home/example/.otel-sink/sink.env";
 const PORT = 4318;
 const url = (port: number): string => `http://127.0.0.1:${port}/api/health`;
 
@@ -60,7 +60,7 @@ const probeAgain = async (host: FakeHost): Promise<void> => {
 
 describe("the supervisor of a sink that does not start", () => {
   it(`ends with the exit code 1 after ${FAILED_STARTS} failed starts, and its log has no ready line`, async () => {
-    const host = fakeHost({ files: { [ENV]: "" } });
+    const host = fakeHost({ homeDir: "/home/example", files: { [ENV]: "" } });
     const { life, err } = await supervised(host);
     for (let start = 1; start <= FAILED_STARTS; start += 1) {
       expect(life.state).toBe("running");
@@ -75,7 +75,7 @@ describe("the supervisor of a sink that does not start", () => {
   });
 
   it("counts only failed starts in sequence: a ready start sets the count to 0", async () => {
-    const host = fakeHost({ files: { [ENV]: "" } });
+    const host = fakeHost({ homeDir: "/home/example", files: { [ENV]: "" } });
     const { life } = await supervised(host, 2);
     (await childOf(host, 1)).exit(1);
     const second = await childOf(host, 2);
@@ -93,7 +93,7 @@ describe("the supervisor of a sink that does not start", () => {
   });
 
   it("ends with the exit code 0 when a person stops it during a start", async () => {
-    const host = fakeHost({ files: { [ENV]: "" } });
+    const host = fakeHost({ homeDir: "/home/example", files: { [ENV]: "" } });
     const { life } = await supervised(host, 1);
     await childOf(host, 1);
     expect(await life.shutdown("a person stops the service")).toBe(0);
@@ -106,7 +106,7 @@ describe("the supervisor of a sink that does not start", () => {
 
 describe("the ready line of the supervisor", () => {
   it("comes one time, after the API of the sink answers", async () => {
-    const host = fakeHost({ files: { [ENV]: "" } });
+    const host = fakeHost({ homeDir: "/home/example", files: { [ENV]: "" } });
     await supervised(host);
     const child = await childOf(host, 1);
     await probeAgain(host);
@@ -119,7 +119,7 @@ describe("the ready line of the supervisor", () => {
   });
 
   it("does not come when another sink answers on the port", async () => {
-    const host = fakeHost({ files: { [ENV]: "" } });
+    const host = fakeHost({ homeDir: "/home/example", files: { [ENV]: "" } });
     await supervised(host);
     const child = await childOf(host, 1);
     answers(host, PORT, (child.pid ?? 0) + 1000);
@@ -128,7 +128,7 @@ describe("the ready line of the supervisor", () => {
   });
 
   it("reads the port of the env file at each start", async () => {
-    const host = fakeHost({ files: { [ENV]: "PORT=4318\n" } });
+    const host = fakeHost({ homeDir: "/home/example", files: { [ENV]: "PORT=4318\n" } });
     await supervised(host);
     const first = await childOf(host, 1);
     host.files.set(ENV, "PORT=4400\n");
