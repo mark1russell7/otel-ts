@@ -8,6 +8,7 @@
  */
 import type { GrafanaTheme2 } from "@grafana/data";
 import { Button, Input } from "@grafana/ui";
+import type { Context as TraceContext } from "@opentelemetry/api";
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState, type Context, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
 import {
   chartEventParams,
@@ -43,6 +44,8 @@ export interface ChartEventSettings {
   readonly write?: NoteWrite | undefined;
   /** This function opens a trace, for the button "Open trace" of an event with a trace */
   readonly onTrace?: ((traceId: string) => void) | undefined;
+  /** This function gives the parent of the span of each draw of the events. The default is the active context. */
+  readonly from?: (() => TraceContext) | undefined;
 }
 
 /** The context that gives the charts the settings of the page. With no settings, a chart shows no events. */
@@ -137,6 +140,12 @@ export const markLabel = (event: ChartEvent, zone: ZoneChoice = BROWSER_ZONE): s
 /** The style of the bar of the kinds in one row: a long row scrolls */
 const ONE_ROW: CSSProperties = { height: EVENT_BAR_PX - 4, overflowX: "auto", whiteSpace: "nowrap" };
 
+/** The events of one read, with the service and the names of the read */
+interface SourcedEvents {
+  readonly source: string;
+  readonly events: ChartEvents;
+}
+
 interface LayerProps extends ChartProps {
   readonly settings: ChartEventSettings;
 }
@@ -145,11 +154,12 @@ const EventLayer = ({ settings, range, theme, compact, children }: LayerProps): 
   const zone = useContext(ZoneContext);
   const { query, service, reload, names, write, onTrace } = settings;
   const [version, setVersion] = useState(0);
-  const load = useLoad(async (): Promise<ChartEvents> => {
+  const source = JSON.stringify([service, names]);
+  const load = useLoad(async (): Promise<SourcedEvents> => {
     const answer = readChartEvents(await query("chart-events", chartEventParams({ range, service, names })));
     if (answer === undefined) throw new Error("The answer of the sink has no events.");
-    return answer;
-  }, [query, range.fromMs, range.toMs, service, names?.join(","), reload, version], "chart events");
+    return { source, events: answer };
+  }, [query, range.fromMs, range.toMs, service, names?.join(","), reload, version], "chart events", settings.from);
   // The filter of the kinds belongs to this chart only.
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [open, setOpen] = useState<ChartEvent | undefined>(undefined);
@@ -157,11 +167,10 @@ const EventLayer = ({ settings, range, theme, compact, children }: LayerProps): 
   const [ref, box] = usePlotBox();
   const c = colorsOf(theme);
   // The last events of the same service and names stay while the next ones load, so the marks do not blink at a refresh.
-  const source = JSON.stringify([service, names]);
-  const kept = useRef<{ readonly source: string; readonly data: ChartEvents } | undefined>(undefined);
-  if (load.state === "done") kept.current = { source, data: load.data };
-  const last = kept.current?.source === source ? kept.current.data : undefined;
-  const data = load.state === "done" ? load.data : load.state === "loading" ? last : undefined;
+  // Each answer has its source, because the first render of a new service still has the answer of the old one.
+  const kept = useRef<SourcedEvents | undefined>(undefined);
+  if (load.state === "done") kept.current = load.data;
+  const data = load.state !== "failed" && kept.current?.source === source ? kept.current.events : undefined;
   const places = data === undefined ? [] : markPlaces(shownEvents(data.events, hidden), range, box.width);
   const toggle = (kind: string): void => {
     const next = new Set(hidden);

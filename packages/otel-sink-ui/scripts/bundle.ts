@@ -127,7 +127,7 @@ writeFileSync(
 import { mountDashboard, sampleDashboard, sampleDashboards, sampleQuery } from "./otel-sink-ui.js";
 const p = new URLSearchParams(location.search);
 const now = Number(p.get("now")) || Date.now();
-mountDashboard(document.getElementById("root"), { query: sampleQuery(now), dashboard: sampleDashboard(), mode: p.get("mode") === "light" ? "light" : "dark", now: () => now, range: p.get("range") || "1h", editing: p.get("edit") === "1", dashboards: sampleDashboards() });
+mountDashboard(document.getElementById("root"), { query: sampleQuery(now), dashboard: sampleDashboard(), mode: p.get("mode") === "light" ? "light" : "dark", now: () => now, range: p.get("range") || "1h", editing: p.get("edit") === "1", dashboards: sampleDashboards(), events: {} });
 </script>
 </body>
 </html>

@@ -171,7 +171,7 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
     else loading.current.delete(id);
   }, []);
   const clock = props.clock ?? realClock;
-  const events = useDashboardEvents({ events: props.events, query, traceparent: props.traceparent, reload });
+  const events = useDashboardEvents({ events: props.events, query, traceparent: props.traceparent, reload, onLoading });
   /** This function holds a range of the view until the next one, or until a new range of the page. The arrivals of the live mode end. */
   const hold = (next: Omit<HeldRange, "of"> | undefined): void => {
     setHeld(next === undefined ? undefined : { of: props.range, ...next });

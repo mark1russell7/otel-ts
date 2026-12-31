@@ -100,8 +100,11 @@ const TRACEQL_PARTS: readonly GatePart[] = [
   { re: /data-selected=/g, missing: "the matched spans show no field of select" },
 ];
 
-/** The parts of the sample dashboard: a drawn panel of each panel type, and no failed panel */
-const DASHBOARD_PARTS: readonly GatePart[] = PANEL_TYPE_IDS.map((type) => ({ re: new RegExp(`data-type="${type}" data-state="done"`, "g"), missing: `the panel of the type ${type} did not draw` }));
+/** The parts of the sample dashboard: a drawn panel of each panel type, no failed panel, and the events on the time panels */
+const DASHBOARD_PARTS: readonly GatePart[] = [
+  ...PANEL_TYPE_IDS.map((type) => ({ re: new RegExp(`data-type="${type}" data-state="done"`, "g"), missing: `the panel of the type ${type} did not draw` })),
+  { re: /data-mark=/g, missing: "no panel shows the mark of an event" },
+];
 
 /**
  * The facts that the gate counts in each view. `records` counts the rows of the view, and `charts` counts its chart or

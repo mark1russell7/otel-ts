@@ -3,7 +3,10 @@
  * The UI test of the events on the panels of a dashboard: the marks on each panel with a time axis, one read for all
  * panels, the filter of one panel, the note of a Ctrl+click, and the span of the read in the trace of the page.
  */
+import { fakeClock } from "@mark1russell7/algebra/clock";
 import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
+import { context } from "@opentelemetry/api";
+import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -20,6 +23,7 @@ import { restoreLayout, stubLayout } from "../test/dom-stubs.ts";
 
 const NOW = Date.UTC(2026, 11, 21, 12);
 const HOUR = 3_600_000;
+const FIXED = { fromMs: NOW - HOUR, toMs: NOW };
 const PAGE_TRACE = "0af7651916cd43dd8448eb211c80319c";
 const PAGE = `00-${PAGE_TRACE}-b7ad6b7169203331-01`;
 const UP = { lang: "promql", text: "max(nodejs_eventloop_utilization)" };
@@ -148,6 +152,40 @@ describe("the events on the panels of a dashboard", () => {
     expect(document.querySelector('[data-testid="chart-events"]')).toBeNull();
   });
 
+  it("does not show the events of the old service while the new service loads", async () => {
+    let open: (() => void) | undefined;
+    const query: DashboardQuery = async (route, params) => {
+      if (route === "chart-events" && params["service"] === "api") await new Promise<void>((ok) => (open = ok));
+      return sampleQuery(NOW)(route, params);
+    };
+    const of = (service: string) => createElement(DashboardPage, { query, dashboard: DASHBOARD, now: () => NOW, range: FIXED, events: { service } });
+    render(of("web"));
+    await until(() => document.querySelector('[data-panel="timeseries"] button[data-kind]'), "the events of web");
+    act(() => root?.render(of("api")));
+    await until(() => open, "the read of api");
+    expect(document.querySelector('[data-panel="timeseries"] button[data-kind]')).toBeNull();
+    expect(document.querySelector('[data-panel="timeseries"] [data-testid="chart-events"]')?.textContent).toContain("loading…");
+    await act(async () => open?.());
+  });
+
+  it("does not refresh while the read of the events runs", async () => {
+    const clock = fakeClock(0);
+    let reads = 0;
+    let open: (() => void) | undefined;
+    const query: DashboardQuery = async (route, params) => {
+      if (route === "chart-events" && ++reads === 1) await new Promise<void>((ok) => (open = ok));
+      return sampleQuery(NOW)(route, params);
+    };
+    render(createElement(DashboardPage, { query, dashboard: { ...DASHBOARD, refreshMs: 5000 }, now: () => NOW, range: "1h", clock, events: {} }));
+    await until(() => open !== undefined && document.querySelectorAll('[data-state="done"]').length === DASHBOARD.panels.length, "the panels");
+    await act(async () => clock.advance(15_000));
+    expect(reads).toBe(1);
+    await act(async () => open?.());
+    await until(() => marks("timeseries").length === KINDS.length, "the marks");
+    await act(async () => clock.advance(5000));
+    await until(() => reads === 2, "the refresh");
+  });
+
   it("shows the events on a dashboard of the manager", async () => {
     const { query } = page();
     const store: DashboardStore = {
@@ -161,7 +199,9 @@ describe("the events on the panels of a dashboard", () => {
 });
 
 describe("the telemetry of the events of a dashboard", () => {
-  it("gives the one read a client span in the trace of the page, and a refused read an error", async () => {
+  it("gives the draws and the one read their spans in the trace of the page, and a refused read an error", async () => {
+    const manager = new AsyncLocalStorageContextManager().enable();
+    context.setGlobalContextManager(manager);
     const capture = captureTelemetry();
     const unregister = capture.register();
     try {
@@ -175,7 +215,12 @@ describe("the telemetry of the events of a dashboard", () => {
       await until(() => marks("heatmap").length === KINDS.length, "the marks");
       await click(button("Refresh"));
       await until(() => document.querySelector('[data-panel="heatmap"] [data-testid="chart-events-problem"]')?.textContent?.includes("no events"), "the problem");
-      const spans = (await capture.spans()).filter((span) => span.name === "sink chart-events");
+      const all = await capture.spans();
+      const draws = all.filter((span) => span.name === "draw chart events");
+      expect(draws).toHaveLength(2 * TIME_TYPES.length);
+      expect(new Set(draws.map((span) => span.spanContext().traceId))).toEqual(new Set([PAGE_TRACE]));
+      const spans = all.filter((span) => span.name === "sink chart-events");
+      for (const span of spans) expect(draws.map((draw) => draw.spanContext().spanId)).toContain(span.parentSpanContext?.spanId);
       expect(spans.map((span) => [span.spanContext().traceId, span.attributes["error.type"]])).toEqual([
         [PAGE_TRACE, undefined],
         [PAGE_TRACE, "TypeError"],
@@ -183,6 +228,27 @@ describe("the telemetry of the events of a dashboard", () => {
       expect(reads.map((one) => traceIdsOf(one.call.traceparent)?.spanId)).toEqual(spans.map((span) => span.spanContext().spanId));
       // The panel itself does not fail.
       expect(document.querySelector('[data-state="failed"]')).toBeNull();
+    } finally {
+      unregister();
+      await capture.shutdown();
+      manager.disable();
+      context.disable();
+    }
+  });
+
+  it("gives the write of a note a span, and a refused write an error", async () => {
+    const capture = captureTelemetry();
+    const unregister = capture.register();
+    try {
+      const write = async (): Promise<never> => Promise.reject(new TypeError("the sink refused the note"));
+      render(createElement(DashboardPage, { query: page().query, dashboard: DASHBOARD, now: () => NOW, range: "1h", traceparent: () => PAGE, events: { write } }));
+      await until(() => marks("timeseries").length === KINDS.length, "the marks");
+      await click(document.querySelector('[data-panel="timeseries"] [data-mark="note"]'));
+      await click(button("Delete"));
+      await until(() => document.querySelector('[data-testid="event-card"] [role="alert"]')?.textContent?.includes("refused"), "the problem");
+      const [span, ...rest] = (await capture.spans()).filter((one) => one.name === "sink delete note");
+      expect(rest).toEqual([]);
+      expect([span?.spanContext().traceId, span?.attributes["error.type"]]).toEqual([PAGE_TRACE, "TypeError"]);
     } finally {
       unregister();
       await capture.shutdown();
@@ -199,5 +265,12 @@ describe("the shared reads", () => {
     expect(await read("chart-events", { since: 1 })).toBe(1);
     await read("chart-events", { since: 9 });
     expect(await read("chart-events", { since: 1 })).toBe(10);
+  });
+
+  it("reads again after a failure", async () => {
+    let sent = 0;
+    const read = sharedReads(async () => (++sent === 1 ? Promise.reject(new Error("down")) : sent));
+    await expect(read("chart-events", { since: 1 })).rejects.toThrow("down");
+    expect(await read("chart-events", { since: 1 })).toBe(2);
   });
 });

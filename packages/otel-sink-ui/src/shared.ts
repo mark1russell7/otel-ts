@@ -3,6 +3,7 @@
  * query and the texts of a time and of a range.
  */
 import type { GrafanaTheme2 } from "@grafana/data";
+import type { Context as ParentContext } from "@opentelemetry/api";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type Context, type RefObject } from "react";
 import { positionOf, problemOf, type Page } from "./model.ts";
 import { BROWSER_ZONE, zonedClock, type ZoneChoice } from "./time-zone.ts";
@@ -76,9 +77,9 @@ export const LoadGateContext: Context<LoadGate> = createContext<LoadGate>({ pend
 /**
  * This hook starts a query again when one of its keys changes. A late answer of an older run is dropped, and it does
  * not count as a load that runs. Each run is the span `draw <panel>`: its queries are children of it, and it ends after
- * React commits the data or the problem.
+ * React commits the data or the problem. `from` gives the parent of that span. The default is the active context.
  */
-export const useLoad = <T>(run: () => Promise<T>, keys: readonly unknown[], panel: string): Load<T> => {
+export const useLoad = <T>(run: () => Promise<T>, keys: readonly unknown[], panel: string, from?: () => ParentContext): Load<T> => {
   const [load, setLoad] = useState<Load<T>>({ state: "loading" });
   const gate = useContext(LoadGateContext);
   // The draw of the load that waits for its commit
@@ -92,7 +93,7 @@ export const useLoad = <T>(run: () => Promise<T>, keys: readonly unknown[], pane
       if (counted) gate.pending--;
       counted = false;
     };
-    const draw = startDraw(panel);
+    const draw = startDraw(panel, { from: from?.() });
     setLoad({ state: "loading" });
     const settle = (next: Load<T>): void => {
       settled.current = { load: next, draw };
