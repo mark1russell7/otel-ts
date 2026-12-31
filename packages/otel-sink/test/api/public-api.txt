@@ -253,6 +253,7 @@ ReportedShare: .#ReportedShare
 ReportedView: .#ReportedView
 type ResourceRow: .#ResourceRow
 ResourceView: .#ResourceView
+RetentionCheck: .#RetentionCheck
 RetentionRules: .#RetentionRules
 RouteTarget: .#RouteTarget
 type RowContext: .#RowContext
@@ -409,6 +410,7 @@ breaches: .#breaches
 budget: .#budget
 cardinality: .#cardinality
 changeNote: .#changeNote
+checkRetention: .#checkRetention
 compileLogql: .#compileLogql
 compilePromql: .#compilePromql
 compileTraceql: .#compileTraceql
@@ -456,6 +458,7 @@ labelNameOf: .#labelNameOf
 labelPaths: .#labelPaths
 labelsQuery: .#labelsQuery
 lastShapeRun: .#lastShapeRun
+limitBytesOf: .#limitBytesOf
 linkTarget: .#linkTarget
 logCursorProblems: .#logCursorProblems
 logFilter: .#logFilter
@@ -1700,6 +1703,7 @@ export interface Options {
     readonly profile: Profile;
     readonly path: string;
     readonly rules?: RetentionRules | undefined;
+    readonly limitBytes?: number | undefined;
     readonly resourceLabels?: readonly string[] | undefined;
     readonly slos?: readonly Slo[] | undefined;
     readonly alerting?: AlertingConfig | undefined;
@@ -1949,6 +1953,12 @@ export interface ResourceRow {
 export type ResourceView = {
     readonly [key: string]: Value;
 };
+
+### .#RetentionCheck
+export interface RetentionCheck {
+    readonly problems: readonly string[];
+    readonly bytes?: number | undefined;
+}
 
 ### .#RetentionRules
 export type RetentionRules = {
@@ -2520,6 +2530,7 @@ export interface Store {
 ### .#StoreOptions
 export interface StoreOptions {
     readonly rules?: RetentionRules | undefined;
+    readonly limitBytes?: number | undefined;
     readonly batch?: number | undefined;
     readonly clock?: (() => number) | undefined;
     readonly checkpoints?: "commit" | "worker" | undefined;
@@ -2992,6 +3003,9 @@ export declare const cardinality: (db: DatabaseSync, window: Window) => Cardinal
 ### .#changeNote
 export declare const changeNote: (db: DatabaseSync, id: number, patch: NotePatch, nowMs: number) => boolean;
 
+### .#checkRetention
+export declare const checkRetention: (json: string | undefined, limitBytes?: number) => RetentionCheck;
+
 ### .#compileLogql
 export declare const compileLogql: (query: string) => LogqlPlan;
 
@@ -3140,6 +3154,9 @@ export declare const labelsQuery: (window: NameWindow) => SqlPart;
 ### .#lastShapeRun
 export declare const lastShapeRun: (db: DatabaseSync) => number | null;
 
+### .#limitBytesOf
+export declare const limitBytesOf: (text: string | undefined) => number;
+
 ### .#linkTarget
 export declare const linkTarget: <F extends LinkSignal>(link: Link & {
     readonly from: F;
@@ -3251,7 +3268,7 @@ export declare const points: (db: DatabaseSync, window: PointWindow) => PointVie
 export declare const profileRows: (body: ProfilesExport) => ProfileRow[];
 
 ### .#profileRuleOf
-export declare const profileRuleOf: (rules: RetentionRules) => SignalRule;
+export declare const profileRuleOf: (rules: RetentionRules, limitBytes?: number) => SignalRule;
 
 ### .#profiles
 export declare const profiles: (db: DatabaseSync, window: Window) => ProfileView[];
@@ -3301,7 +3318,7 @@ export declare const resourceLabelsOf: (text: string | undefined) => string[];
 export declare const retentionOf: (json: string) => RetentionRules;
 
 ### .#retentionProblems
-export declare const retentionProblems: (rules: RetentionRules) => string[];
+export declare const retentionProblems: (rules: RetentionRules, limitBytes?: number) => string[];
 
 ### .#retireShapeService
 export declare const retireShapeService: (db: DatabaseSync, input: ShapeRetirementInput, atMs: number) => ShapeRetirement;

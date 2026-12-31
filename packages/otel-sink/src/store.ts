@@ -42,7 +42,7 @@ import { startLogStarter, type LogStarter } from "./log-start.ts";
 import { lookUntil } from "./look-until.ts";
 import type { LogRow, PointRow, ResourceRow, RowContext, ScopeRow, SpanLinkRow, SpanRow } from "./otlp.ts";
 import type { ProfileRow, SampleRow, StackRow } from "./profile-otlp.ts";
-import { DEFAULT_RETENTION, eventRuleOf, metricRuleOf, profileRuleOf, retentionProblems, SIGNALS, type EventRule, type MetricRule, type RetentionRules, type Signal } from "./retention.ts";
+import { DEFAULT_RETENTION, eventRuleOf, HARD_LIMIT_BYTES, metricRuleOf, profileRuleOf, retentionProblems, SIGNALS, type EventRule, type MetricRule, type RetentionRules, type Signal } from "./retention.ts";
 import { setResourceLabels } from "./resource-labels.ts";
 
 /**
@@ -503,6 +503,8 @@ export interface Store {
 /** The options of `openStore` */
 export interface StoreOptions {
   readonly rules?: RetentionRules | undefined;
+  /** The upper limit of the sum of the sizes of the rules, in bytes. Default: `HARD_LIMIT_BYTES`, 1 GiB. */
+  readonly limitBytes?: number | undefined;
   /** The most rows that one delete of the prune removes. The default is 5000. */
   readonly batch?: number | undefined;
   /** The clock of the times of a prune, in milliseconds. Only differences of its values count. The default is `performance.now`. */
@@ -616,9 +618,11 @@ const NAMESPACE = "otel-sink";
  */
 export const openStore = (path: string, options: StoreOptions = {}): Store => {
   const given = options.rules ?? DEFAULT_RETENTION;
-  const problems = retentionProblems(given);
+  const limitBytes = options.limitBytes ?? HARD_LIMIT_BYTES;
+  if (!Number.isSafeInteger(limitBytes) || limitBytes <= 0) throw new RangeError(`limitBytes must be a positive whole number: ${limitBytes}`);
+  const problems = retentionProblems(given, limitBytes);
   if (problems.length > 0) throw new RangeError(`the retention rules have problems: ${problems.join("; ")}`);
-  const profileRule = profileRuleOf(given);
+  const profileRule = profileRuleOf(given, limitBytes);
   const rules: RetentionRules = { ...given, profiles: profileRule };
   const batch = options.batch ?? 5000;
   if (!Number.isSafeInteger(batch) || batch < 1) throw new RangeError(`batch must be a whole number from 1: ${batch}`);

@@ -8,7 +8,7 @@
  * The environment gives `PORT` (4318), `PROBE_PORT` (9090), `SERVICE_PROFILE` (`local`) and `SINK_DB`
  * (`otel-sink.db` in the home folder). The value in parentheses is the value without the variable. `SINK_RETENTION`
  * is the path of a JSON file with the retention rules, for example the event rules and the metric rules. Without it, the rules are the
- * default rules. `SINK_SLO` is the path of a JSON file with a list of SLOs, for `GET /api/slo`. Without it, the sink has no SLO.
+ * default rules. `SINK_LIMIT_BYTES` is the upper limit of the sum of the sizes of the rules, in bytes. Without it, the limit is 1 GiB. `SINK_SLO` is the path of a JSON file with a list of SLOs, for `GET /api/slo`. Without it, the sink has no SLO.
  * `SINK_ALERTS` is the path of a JSON file with the alert rules, the contact points, the policy tree and the silences
  * (`AlertingConfig`). Without it, the sink has no alert rule and no alerting worker. `SINK_COVERAGE` is the path of a JSON
  * file with the floors of the coverage of the context keys (`CoverageGateConfig`), the budgets of the series and the limits of the telemetry. Without it, the sink checks no floor.
@@ -30,6 +30,9 @@
  * runs it. The supervisor starts the sink as its child, with the variable `OTEL_SINK_SUPERVISED`. A supervised sink writes no
  * discovery file (the supervisor writes it), and it stops when its IPC channel closes or gives the message "shutdown".
  *
+ * The command `otel-sink check [<rules file>] [--env-file=<path>]` checks the retention rules and does not start the sink
+ * (`./check.ts`).
+ *
  * The command `otel-sink service <action>` does not start the sink. It installs, starts, stops or removes the user
  * service of the sink (`./service.ts`), and the process exits with its code. The service starts this entry through the
  * launcher of the folder of the service (`./launch.ts`).
@@ -41,7 +44,8 @@ import { fileURLToPath } from "node:url";
 import type { Profile } from "@mark1russell7/service";
 import { nodeHostPorts } from "@mark1russell7/service/host";
 import { createPrinter } from "@mark1russell7/text/print";
-import { PROFILES, alertDeliveryOf, alertingOf, coverageGateOf, declare, isOwnEndpoint, noteWritersOf, resourceLabelsOf, retentionOf, silenceWritersOf, sloOf, tokenNoteWriter, tokenSilenceWriter } from "./index.ts";
+import { PROFILES, alertDeliveryOf, alertingOf, coverageGateOf, declare, isOwnEndpoint, limitBytesOf, noteWritersOf, resourceLabelsOf, retentionOf, silenceWritersOf, sloOf, tokenNoteWriter, tokenSilenceWriter } from "./index.ts";
+import { CHECK_USAGE, checkCommand } from "./check.ts";
 import { childEntryOf } from "./launch.ts";
 import { serviceErrors } from "./service-errors.ts";
 import { SERVICE_USAGE, discoveryHandle, serviceCommand, sinkPortOf } from "./service.ts";
@@ -66,9 +70,12 @@ if (command === "service") {
   process.exitCode = await serviceCommand(rest, nodeHostPorts(), { program: process.execPath, entry: ENTRY, version: VERSION }, printer);
 } else if (command === "supervise") {
   await supervise(rest);
+} else if (command === "check") {
+  process.exitCode = await checkCommand(rest, nodeHostPorts(), printer);
 } else if (command !== undefined) {
   printer.status("fail", `The command "${command}" is not known. Without a command, otel-sink starts the sink.`);
   printer.line(`Usage: ${SERVICE_USAGE}`);
+  printer.line(`       ${CHECK_USAGE}`);
   process.exitCode = 2;
 } else {
   await start();
@@ -106,7 +113,7 @@ async function start(): Promise<void> {
   const supervised = process.env[SUPERVISED_ENV] === "1";
   const identity = { version: VERSION ?? null, pid: process.pid, startedAt: new Date().toISOString() };
   const discovery = supervised ? undefined : discoveryHandle(api, nodeHostPorts());
-  const svc = declare({ port: api, probePort: port("PROBE_PORT", 9090), profile, path, rules, resourceLabels: resourceLabelsOf(process.env["SINK_RESOURCE_LABELS"]), slos, alerting, onNotification, coverage, noteWriter, silenceWriter, identity, discovery });
+  const svc = declare({ port: api, probePort: port("PROBE_PORT", 9090), profile, path, rules, limitBytes: limitBytesOf(process.env["SINK_LIMIT_BYTES"]), resourceLabels: resourceLabelsOf(process.env["SINK_RESOURCE_LABELS"]), slos, alerting, onNotification, coverage, noteWriter, silenceWriter, identity, discovery });
   await (supervised ? svc.trigger("ipc-close").trigger("ipc-message", { match: "shutdown", as: "SIGTERM" }) : svc).run({ record: serviceErrors(printer) });
 }
 
