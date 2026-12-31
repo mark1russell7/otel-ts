@@ -34,14 +34,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@844115e42200b2806af31dcc433e0aa119b4d3bc # main
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # One exact version for each job: the runner images of 2026-12 have 26.13.1 or 26.15.0 for "26", and the
           # limits of the gates came from 26.13.1. A new version is a change of the engine: set the limits again.
           node-version: 26.13.1
           cache: pnpm
-      - uses: mark1russell7/template/.github/actions/pnpm-install@844115e42200b2806af31dcc433e0aa119b4d3bc # main
+      - uses: mark1russell7/template/.github/actions/pnpm-install@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
       - run: pnpm build
       - name: Measure the size of the profiles of one service
         env:
