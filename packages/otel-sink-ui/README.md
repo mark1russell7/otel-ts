@@ -312,6 +312,12 @@ The parts of a dashboard:
   this entry. A preset moves to the new time at each refresh, so new records show. An absolute range keeps its times.
 - A drag on the chart of a panel sets the time range of each panel. A double click zooms out. The button "Reset zoom"
   shows the range of the page again. The option `onZoom` gets the range of each zoom, and `undefined` at its end.
+- The option `events` of `mount` and `mountManager` shows the events of the range on each `timeseries`, `barchart`,
+  `state-timeline`, `status-history` and `heatmap` panel, as on the charts of the views. `events: {}` shows each event.
+  The fields `service` and `names` select events, `onTrace` opens a trace, and `write` lets a person add, change and
+  delete a note. A click on a kind hides its events on that panel only. The panels of one range share one read of the
+  route `chart-events`. The query function gets the id `$events` as its panel for that read. With no option, the panels
+  show no events.
 
 ### The panel editor
 

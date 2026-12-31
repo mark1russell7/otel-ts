@@ -196,6 +196,18 @@ export const noteRequest = (id: number | null, draft: NoteDraft | null): NoteReq
  */
 export type NoteWrite = (request: NoteRequest) => Promise<unknown>;
 
+/** The settings of the events of a dashboard, from the page */
+export interface DashboardEvents {
+  /** The service whose events the panels show. The default is each service. */
+  readonly service?: string | undefined;
+  /** The patterns of the event names that the panels ask for. The default is each name. */
+  readonly names?: readonly string[] | undefined;
+  /** The function that sends a change of a note. With no function, a person cannot add, change or delete a note. */
+  readonly write?: NoteWrite | undefined;
+  /** This function opens a trace, for the button "Open trace" of an event with a trace */
+  readonly onTrace?: ((traceId: string) => void) | undefined;
+}
+
 /**
  * This function gives a `NoteWrite` that sends each request with `fetch` to a sink at `base`, for example
  * `http://127.0.0.1:4318`. A status that is not 2xx rejects with the message of the answer.

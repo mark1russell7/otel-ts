@@ -54,6 +54,7 @@ DashboardAlgebra: .#DashboardAlgebra
 DashboardCard: .#DashboardCard
 DashboardCards: .#DashboardCards
 DashboardChange: .#DashboardChange
+DashboardEvents: .#DashboardEvents
 DashboardFolder: .#DashboardFolder
 DashboardItem: .#DashboardItem
 DashboardPanel: .#DashboardPanel
@@ -752,6 +753,7 @@ mount: ./mount#mount
 type AdhocFilter: .#AdhocFilter
 type Dashboard: .#Dashboard
 type DashboardCard: .#DashboardCard
+type DashboardEvents: .#DashboardEvents
 type DashboardFolder: .#DashboardFolder
 type DashboardItem: .#DashboardItem
 DashboardManagerPage: ./dashboards#DashboardManagerPage
@@ -767,6 +769,8 @@ type DashboardStore: ./dashboards#DashboardStore
 type DashboardVariable: .#DashboardVariable
 type LibraryPanel: .#LibraryPanel
 ManagerMountOptions: ./dashboards#ManagerMountOptions
+type NoteRequest: .#NoteRequest
+type NoteWrite: .#NoteWrite
 type PanelFailure: .#PanelFailure
 type PanelTypeId: .#PanelTypeId
 type Playlist: .#Playlist
@@ -1226,6 +1230,14 @@ export type DashboardChange =
     readonly op: "order";
     readonly ids: readonly string[];
 };
+
+### .#DashboardEvents
+export interface DashboardEvents {
+    readonly service?: string | undefined;
+    readonly names?: readonly string[] | undefined;
+    readonly write?: NoteWrite | undefined;
+    readonly onTrace?: ((traceId: string) => void) | undefined;
+}
 
 ### .#DashboardFolder
 export interface DashboardFolder {
@@ -5395,6 +5407,7 @@ export interface DashboardMountOptions {
     readonly editing?: boolean | undefined;
     readonly kiosk?: boolean | undefined;
     readonly dashboards?: DashboardSource | undefined;
+    readonly events?: DashboardEvents | undefined;
     readonly live?: boolean | undefined;
     readonly onLive?: ((live: boolean) => void) | undefined;
     readonly clock?: Clock | undefined;
@@ -5453,6 +5466,7 @@ export interface ManagerMountOptions {
     readonly now?: (() => number) | undefined;
     readonly traceparent?: (() => string) | undefined;
     readonly onFailure?: ((failure: StoreFailure | PanelFailure | VariableFailure) => void) | undefined;
+    readonly events?: DashboardEvents | undefined;
     readonly download?: ((name: string, text: string) => void) | undefined;
 }
 
