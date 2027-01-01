@@ -57,7 +57,9 @@ jobs:
           node-version: 26.13.1
           cache: pnpm
       - uses: mark1russell7/template/.github/actions/pnpm-install@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
-      # The children run the source of the store with the type strip of Node.js, so the measure needs no build.
+      # The children run the source of the store with the type strip of Node.js. The sqlite package of npm reads the built
+      # files of otel-ts, so the build comes first.
+      - run: pnpm build
       - name: Measure the queries on 500k spans and 1M points
         working-directory: packages/otel-sink
         env:
