@@ -7,16 +7,12 @@
  * The list is not free text. The test collects the metrics of the installed runner and compares each one with its row:
  * the name, the instrument, the unit and the attributes. The runner has no catalog, thus its instruments are the source.
  */
-import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
 import { channel, workerPool } from "@mark1russell7/service/channel";
 import { loopMetrics, runnerInstruments } from "@mark1russell7/service/otel";
 import { DataPointType, type MetricData } from "@opentelemetry/sdk-metrics";
 import { describe, expect, it } from "vitest";
-
-const semconv = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "semconv");
+import { pinned } from "../test/registry.test-util.ts";
 
 interface Row {
   readonly name: string;
@@ -119,13 +115,6 @@ const samples = (): string => {
     },
   }));
   return `${JSON.stringify(list, null, 2)}\n`;
-};
-
-/** This function compares a file of the registry with its text, and writes it first when `UPDATE_SEMCONV_SAMPLES=1`. */
-const pinned = (file: string, text: string): void => {
-  const path = resolve(semconv, file);
-  if (process.env["UPDATE_SEMCONV_SAMPLES"] === "1") writeFileSync(path, text);
-  expect(readFileSync(path, "utf8").replaceAll("\r\n", "\n")).toBe(text);
 };
 
 const instrumentOf = (metric: MetricData): Row["instrument"] => {

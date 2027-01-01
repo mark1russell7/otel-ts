@@ -166,7 +166,7 @@ function definitions(): { readonly file: string; readonly name: string }[] {
  * count only in their own files, which two tests of otel-sink compare with the installed packages.
  */
 const inOwnNamespace = ({ file, name }: { readonly file: string; readonly name: string }): boolean =>
-  /^(otel_ts|otel_sink|lag)\./.test(name) || (file === "service.yaml" && /^(loop|pool|service\.part)\./.test(name)) || (file === "netdiag.yaml" && name.startsWith("netdiag."));
+  /^(otel_ts|otel_sink|lag)\./.test(name) || (file === "service.yaml" && /^(loop|pool|service\.part)\./.test(name)) || (file === "netdiag.yaml" && name.startsWith("netdiag.")) || (file === "sqlite.yaml" && name.startsWith("sqlite."));
 
 /**
  * The largest count of names of each exception, by the roadmap item that ends it. A rename lowers a count. No name joins:
@@ -201,6 +201,12 @@ describe("the exceptions of the registry", () => {
     expect(defined.filter(({ file }) => file === "netdiag.yaml").map(({ name }) => name)).toEqual(expect.arrayContaining(["netdiag.delay", "netdiag.loss"]));
     expect(inOwnNamespace({ file: "signals.yaml", name: "netdiag.loss" })).toBe(false);
     expect(inOwnNamespace({ file: "netdiag.yaml", name: "loss" })).toBe(false);
+  });
+
+  it("let only the file of the SQLite package define a name in its namespace", () => {
+    expect(defined.filter(({ file }) => file === "sqlite.yaml").map(({ name }) => name)).toContain("sqlite.checkpoint.request.duration");
+    expect(inOwnNamespace({ file: "signals.yaml", name: "sqlite.checkpoint.files" })).toBe(false);
+    expect(inOwnNamespace({ file: "sqlite.yaml", name: "checkpoint.files" })).toBe(false);
   });
 
   it("take no new name", () => {

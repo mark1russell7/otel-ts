@@ -1,0 +1,43 @@
+[
+  {
+    "metric": {
+      "name": "sqlite.checkpoint.request.duration",
+      "instrument": "histogram",
+      "unit": "s",
+      "data_points": [
+        {
+          "attributes": [
+            {
+              "name": "db.system.name",
+              "value": "sqlite"
+            },
+            {
+              "name": "db.operation.name",
+              "value": "pause"
+            }
+          ],
+          "count": 1,
+          "sum": 0
+        },
+        {
+          "attributes": [
+            {
+              "name": "db.system.name",
+              "value": "sqlite"
+            },
+            {
+              "name": "db.operation.name",
+              "value": "round"
+            },
+            {
+              "name": "error.type",
+              "value": "io"
+            }
+          ],
+          "count": 1,
+          "sum": 0
+        }
+      ]
+    }
+  }
+]

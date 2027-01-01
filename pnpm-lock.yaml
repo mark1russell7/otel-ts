@@ -336,10 +336,10 @@ importers:
         version: 0.2.51
       '@mark1russell7/service':
         specifier: ^0.15.2
-        version: 0.15.7(@grpc/grpc-js@1.14.7)(@mark1russell7/otel-ts@+)(@mark1russell7/sqlite@0.9.0(@opentelemetry/api@1.10.0))(@opentelemetry/api@1.10.0)(@opentelemetry/instrumentation-runtime-node@0.40.0(@opentelemetry/api@1.10.0))(ws@8.23.4)(zod@4.6.7)
+        version: 0.15.7(@grpc/grpc-js@1.14.7)(@mark1russell7/otel-ts@+)(@mark1russell7/sqlite@0.10.10(@mark1russell7/otel-ts@+)(@opentelemetry/api@1.10.0))(@opentelemetry/api@1.10.0)(@opentelemetry/instrumentation-runtime-node@0.40.0(@opentelemetry/api@1.10.0))(ws@8.23.4)(zod@4.6.7)
       '@mark1russell7/sqlite':
-        specifier: ^0.9.0
-        version: 0.9.0(@opentelemetry/api@1.10.0)
+        specifier: ^0.10.10
+        version: 0.10.10(@mark1russell7/otel-ts@+)(@opentelemetry/api@1.10.0)
       '@mark1russell7/text':
         specifier: ^0.0.40
         version: 0.0.40
@@ -1626,12 +1626,15 @@ packages:
       '@mark1russell7/coeval':
         optional: true
 
-  '@mark1russell7/sqlite@0.9.0':
-    resolution: {integrity: sha512-8Y1b4v6iBu5RoxJmGlsFljKJbHXLeeE+idpFSjBlBphQulOBJJgskXpZrYy3KeY1hxmGwdq1DAQphnqmqmQGxw==}
+  '@mark1russell7/sqlite@0.10.10':
+    resolution: {integrity: sha512-iAEduuNiTzVE1Q3VtcPjhDlyqHhiRr8g3Awl+hg9Myk+FFD7xG2T0eIg1xlqo60rx2X+OVZFiiz5z45IKT2/9w==}
     engines: {node: '>=22.13'}
     peerDependencies:
+      '@mark1russell7/otel-ts': '>=0.16.9 <0.22.0'
       '@opentelemetry/api': ^1.9.0
     peerDependenciesMeta:
+      '@mark1russell7/otel-ts':
+        optional: true
       '@opentelemetry/api':
         optional: true
 
@@ -5474,7 +5477,7 @@ snapshots:
       fast-check: 4.11.1
       vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(happy-dom@21.0.4)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
 
-  '@mark1russell7/service@0.15.7(@grpc/grpc-js@1.14.7)(@mark1russell7/otel-ts@+)(@mark1russell7/sqlite@0.9.0(@opentelemetry/api@1.10.0))(@opentelemetry/api@1.10.0)(@opentelemetry/instrumentation-runtime-node@0.40.0(@opentelemetry/api@1.10.0))(ws@8.23.4)(zod@4.6.7)':
+  '@mark1russell7/service@0.15.7(@grpc/grpc-js@1.14.7)(@mark1russell7/otel-ts@+)(@mark1russell7/sqlite@0.10.10(@mark1russell7/otel-ts@+)(@opentelemetry/api@1.10.0))(@opentelemetry/api@1.10.0)(@opentelemetry/instrumentation-runtime-node@0.40.0(@opentelemetry/api@1.10.0))(ws@8.23.4)(zod@4.6.7)':
     dependencies:
       '@mark1russell7/algebra': 0.9.24(zod@4.6.7)
       '@mark1russell7/collections': 0.12.5(zod@4.6.7)
@@ -5488,7 +5491,7 @@ snapshots:
     optionalDependencies:
       '@grpc/grpc-js': 1.14.7
       '@mark1russell7/otel-ts': link:.
-      '@mark1russell7/sqlite': 0.9.0(@opentelemetry/api@1.10.0)
+      '@mark1russell7/sqlite': 0.10.10(@mark1russell7/otel-ts@+)(@opentelemetry/api@1.10.0)
       '@opentelemetry/api': 1.10.0
       '@opentelemetry/instrumentation-runtime-node': 0.40.0(@opentelemetry/api@1.10.0)
       ws: 8.23.4
@@ -5508,8 +5511,9 @@ snapshots:
     dependencies:
       '@mark1russell7/optional': 1.12.0
 
-  '@mark1russell7/sqlite@0.9.0(@opentelemetry/api@1.10.0)':
+  '@mark1russell7/sqlite@0.10.10(@mark1russell7/otel-ts@+)(@opentelemetry/api@1.10.0)':
     optionalDependencies:
+      '@mark1russell7/otel-ts': link:.
       '@opentelemetry/api': 1.10.0
 
   '@mark1russell7/text@0.0.30': {}

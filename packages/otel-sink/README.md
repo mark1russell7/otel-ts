@@ -203,7 +203,10 @@ The prune, the check of the shape, the check of the coverage and the alert rules
 
 - **The trace.** Each round is one span in a new trace, for example `retention round`, with a link to the start of the sink. The deletes of a prune are child spans of their round. The check of the shape and the check of the coverage have a trace of their own, with a link to their round.
 - **The metrics.** `loop.rounds`, `loop.failures`, `loop.lateness` and `loop.round.duration` have the name of the worker in `loop.name`. A round that fails also has `error.type`. The registry `semconv/model/service.yaml` has each name.
-- **The gate.** The test `worker-rounds.test.ts` starts a sink. It fails when a delete of a prune is not in the trace of its round, and when a worker has no point of `loop.rounds`.
+- **The checkpoints.** A prune pauses the worker of checkpoints, and a prune with work left then asks it for a round. Each request is one span in the trace of the prune: `checkpoint pause` or `checkpoint round`. The copy of the file is the child span `checkpoint round file`. Each request also gives a log record and a point of the histogram `sqlite.checkpoint.request.duration` in seconds. The registry `semconv/model/sqlite.yaml` has each name.
+- **The rounds of a hold.** When a reader stops the copy, the prune asks for more rounds. The wait between two rounds starts at 5 ms and doubles up to 100 ms. Thus a hold of 1 second gives 15 rounds or fewer.
+- **The faults of the checkpoints.** A request that fails has the status ERROR, and `error.type` is the kind of the fault. A round of the timer of the worker gives none of these signals. The metric `otel_sink.checkpoint.notes` counts the notes of each round. A `slow` note is a copy of 5 seconds or more, and a sequence of equal faults gives one `fault` note.
+- **The gate.** The test `worker-rounds.test.ts` starts a sink. It fails when a delete of a prune is not in the trace of its round, and when a worker has no point of `loop.rounds`. The test `checkpoint-telemetry.test.ts` fails when a round or a pause gives no span.
 
 ## Events
 

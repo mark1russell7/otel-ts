@@ -16,6 +16,7 @@
  * each stack once. The profiles have a rule of their own (`profileRuleOf`). The size of the profiles counts each stack
  * once: a trigger adds its bytes when the stack comes in, and the delete of its last sample deletes it and its bytes.
  */
+import { backoffDelay, type Backoff } from "@mark1russell7/service/backoff";
 import {
   CHECKPOINT_EVERY_MS,
   checkpoint,
@@ -31,7 +32,7 @@ import {
   type CheckpointWorker,
   type Migration,
 } from "@mark1russell7/sqlite";
-import { sqliteTrace } from "@mark1russell7/sqlite/otel";
+import { checkpointTelemetry, sqliteTrace } from "@mark1russell7/sqlite/otel";
 import { context } from "@opentelemetry/api";
 import { suppressTracing } from "@opentelemetry/core";
 import { resolve } from "node:path";
@@ -374,8 +375,13 @@ export const HOLD_PAGES = 64;
 /** The longest hold of a prune for the worker of checkpoints, in milliseconds. Thus a slow worker does not stop the prunes. */
 export const HOLD_MAX_MS = 1000;
 
-/** The time between two rounds of a hold, when a reader stopped the copy of the first round, in milliseconds */
+/** The time between two looks of a hold, in milliseconds. A look before the time of the next round does nothing. */
 const HOLD_READ_MS = 5;
+/**
+ * The wait between two rounds of a hold, when a reader stopped the copy, in milliseconds: it doubles from 5 to 100. Each
+ * round gives a span, a duration and a log record, thus a reader that stays makes no flood of them.
+ */
+const HOLD_ROUNDS: Backoff = { base: HOLD_READ_MS, cap: 100 };
 
 /** The hold of a prune that is done: the step does not hold */
 const NO_HOLD: Hold = { ms: 0, end: "none" };
@@ -967,6 +973,8 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     const started = startCheckpointWorker({
       files: [resolve(path)],
       everyMs: options.checkpointEveryMs,
+      // Each round of a hold and each pause of a prune step gives a span, a duration and a log record.
+      telemetry: checkpointTelemetry(),
       onNote: (note) => {
         checkpointing.notes[note.kind]++;
         checkpointing.lastNote = note;
@@ -1176,10 +1184,13 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         holds.ms += ms;
         return { ms, end: cause };
       };
+      let rounds = 0;
+      let nextRound = start;
       const look = async (): Promise<Hold | undefined> => {
         const current = worker;
         if (closed || current === undefined || checkpointing.place !== "worker") return end("none");
         if (signal?.aborted === true) return end("abort");
+        if (performance.now() < nextRound) return undefined;
         let outcomes: readonly CheckpointOutcome[];
         try {
           outcomes = await current.round();
@@ -1194,7 +1205,11 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         if (outcome.log - outcome.checkpointed <= HOLD_PAGES) return end("caught-up");
         // A reader of the store stopped the copy at its snapshot. The next round copies past it when the read ends. An
         // abort ends the wait, and the next look ends the hold.
-        return performance.now() - start >= maxMs ? end("limit") : undefined;
+        const at = performance.now();
+        if (at - start >= maxMs) return end("limit");
+        // The last round is at the limit, so a hold does not end later than before.
+        nextRound = Math.min(at + backoffDelay(HOLD_ROUNDS, ++rounds), start + maxMs);
+        return undefined;
       };
       return lookUntil(look, { name: "otel-sink.hold", everyMs: HOLD_READ_MS, signal });
     },
