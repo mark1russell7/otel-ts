@@ -35,6 +35,9 @@ export const PANEL_TYPE_IDS = [
 /** The id of a panel type */
 export type PanelTypeId = (typeof PANEL_TYPE_IDS)[number];
 
+/** The panel types with a time axis from the start to the end of the range. Each one shows the events of a dashboard. */
+export const TIME_PANEL_IDS = ["timeseries", "barchart", "state-timeline", "status-history", "heatmap"] as const;
+
 /**
  * The data that a panel type reads: series from PromQL or a LogQL metric query, log records from LogQL, traces from
  * the trace search, a flame graph from the profiles, the alert rules of the sink, the dashboards of the page, or no

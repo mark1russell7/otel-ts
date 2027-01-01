@@ -4,7 +4,7 @@
  * the filter of the kinds for one chart, and the add, the change and the delete of a note.
  */
 import { createTheme } from "@grafana/data";
-import { act, createElement, type ReactNode } from "react";
+import { act, createElement, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { ChartEventsContext, EventsOnChart, type ChartEventSettings } from "./chart-events-view.tsx";
@@ -45,13 +45,24 @@ const button = (label: string): HTMLButtonElement | undefined => all("button").f
 const kinds = (selector: string, attribute: string): string[] => all(selector).map((e) => e.getAttribute(attribute) ?? "");
 
 /** A chart with the plot `.u-over` of uPlot at the box `PLOT` */
-const FakeChart = (): ReactNode =>
+const FakeChart = ({ box = () => PLOT as DOMRect }: { readonly box?: () => DOMRect }): ReactNode =>
   createElement("div", {
     className: "u-over",
     ref: (element: HTMLDivElement | null) => {
-      if (element !== null) element.getBoundingClientRect = () => PLOT as DOMRect;
+      if (element !== null) element.getBoundingClientRect = box;
     },
   });
+
+/**
+ * A chart of Grafana with a legend: its plot comes some frames after the chart, when the legend has its size. Only the
+ * chart renders then, and not the layer of the events. The test calls `plotReady` at that time.
+ */
+let plotReady: (() => void) | undefined;
+const LateChart = (): ReactNode => {
+  const [drawn, setDrawn] = useState(false);
+  plotReady = () => setDrawn(true);
+  return createElement("div", {}, drawn ? createElement(FakeChart) : null);
+};
 
 /** This function types a value into an input of React: the native setter, then an input event. */
 const type = async (input: HTMLInputElement, value: string): Promise<void> => {
@@ -61,15 +72,38 @@ const type = async (input: HTMLInputElement, value: string): Promise<void> => {
   });
 };
 
-const mount = (settings: ChartEventSettings, onPlotClick?: () => void): void => {
+const mount = (settings: ChartEventSettings, onPlotClick?: () => void, box?: () => DOMRect): void => {
   const container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
-  const chart = createElement(EventsOnChart, { range: RANGE, theme: createTheme(), children: createElement(FakeChart) });
+  const chart = createElement(EventsOnChart, { range: RANGE, theme: createTheme(), children: createElement(FakeChart, box === undefined ? {} : { box }) });
   act(() => root?.render(createElement(ChartEventsContext.Provider, { value: settings }, createElement("div", { onClick: (event: MouseEvent) => ((event.target as Element).classList.contains("u-over") ? onPlotClick?.() : undefined) }, chart))));
 };
 
 describe("the events on a chart", () => {
+  it("draws the marks on a plot that comes after the events", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    const settings: ChartEventSettings = { query: async (_route, params) => sampleChartEvents(NOW, params), service: "", reload: 0 };
+    const chart = createElement(EventsOnChart, { range: RANGE, theme: createTheme(), children: createElement(LateChart) });
+    act(() => root?.render(createElement(ChartEventsContext.Provider, { value: settings }, chart)));
+    await until(() => all("button[data-kind]").length === 5);
+    expect(all("[data-mark]")).toEqual([]);
+    act(() => plotReady?.());
+    await until(() => all("[data-mark]").length === 5);
+  });
+
+  it.each([
+    ["moves by a part of a pixel at each measurement", (n: number) => ({ ...PLOT, left: PLOT.left + (n % 2) / 10 })],
+    ["has a side with no number", () => ({ ...PLOT, height: Number.NaN })],
+  ])("draws the marks one time on a plot that %s", async (_, box) => {
+    let n = 0;
+    mount({ query: async (_route, params) => sampleChartEvents(NOW, params), service: "", reload: 0 }, undefined, () => box(n++) as DOMRect);
+    await until(() => all("[data-mark]").length === 5);
+    expect(document.querySelector<HTMLElement>('[data-testid="chart-marks"]')?.style.width).toBe("600px");
+  });
+
   it("shows the kinds, the marks, the regions and the card of an event, and hides a kind on this chart", async () => {
     const asked: SinkParams[] = [];
     mount({

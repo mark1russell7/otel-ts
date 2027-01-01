@@ -54,6 +54,7 @@ DashboardAlgebra: .#DashboardAlgebra
 DashboardCard: .#DashboardCard
 DashboardCards: .#DashboardCards
 DashboardChange: .#DashboardChange
+DashboardEvents: .#DashboardEvents
 DashboardFolder: .#DashboardFolder
 DashboardItem: .#DashboardItem
 DashboardPanel: .#DashboardPanel
@@ -70,10 +71,12 @@ DataLink: .#DataLink
 DerivedField: .#DerivedField
 DerivedLink: .#DerivedLink
 EMPTY_FIELD_CONFIG: .#EMPTY_FIELD_CONFIG
+EVENTS_CALL: .#EVENTS_CALL
 EVENT_ID_ATTRIBUTE: .#EVENT_ID_ATTRIBUTE
 EXEMPLAR_SERIES_LIMIT: .#EXEMPLAR_SERIES_LIMIT
 EventLinkOptions: .#EventLinkOptions
 EventTraceLinks: .#EventTraceLinks
+EventsFailure: .#EventsFailure
 Exemplar: .#Exemplar
 ExemplarMark: .#ExemplarMark
 ExemplarResult: .#ExemplarResult
@@ -196,6 +199,7 @@ NODES_MAX: .#NODES_MAX
 NOTE_KIND: .#NOTE_KIND
 NoteDraft: .#NoteDraft
 NoteRequest: .#NoteRequest
+NoteTrace: .#NoteTrace
 NoteWrite: .#NoteWrite
 OPEN_CALENDAR: .#OPEN_CALENDAR
 OPTIONS_MAX: .#OPTIONS_MAX
@@ -308,6 +312,7 @@ TAGS_MAX: .#TAGS_MAX
 TAG_RULE: .#TAG_RULE
 TAIL_CAP: .#TAIL_CAP
 TAIL_POLL_MS: .#TAIL_POLL_MS
+TIME_PANEL_IDS: .#TIME_PANEL_IDS
 TRACEQL_EXAMPLES: .#TRACEQL_EXAMPLES
 TRACEQL_SPANS: .#TRACEQL_SPANS
 TRACE_LIMIT: .#TRACE_LIMIT
@@ -752,6 +757,7 @@ mount: ./mount#mount
 type AdhocFilter: .#AdhocFilter
 type Dashboard: .#Dashboard
 type DashboardCard: .#DashboardCard
+type DashboardEvents: .#DashboardEvents
 type DashboardFolder: .#DashboardFolder
 type DashboardItem: .#DashboardItem
 DashboardManagerPage: ./dashboards#DashboardManagerPage
@@ -765,8 +771,12 @@ type DashboardSave: ./dashboards#DashboardSave
 type DashboardSource: .#DashboardSource
 type DashboardStore: ./dashboards#DashboardStore
 type DashboardVariable: .#DashboardVariable
+type EventsFailure: .#EventsFailure
 type LibraryPanel: .#LibraryPanel
 ManagerMountOptions: ./dashboards#ManagerMountOptions
+type NoteRequest: .#NoteRequest
+type NoteTrace: .#NoteTrace
+type NoteWrite: .#NoteWrite
 type PanelFailure: .#PanelFailure
 type PanelTypeId: .#PanelTypeId
 type Playlist: .#Playlist
@@ -1227,6 +1237,15 @@ export type DashboardChange =
     readonly ids: readonly string[];
 };
 
+### .#DashboardEvents
+export interface DashboardEvents {
+    readonly service?: string | undefined;
+    readonly names?: readonly string[] | undefined;
+    readonly write?: NoteWrite | undefined;
+    readonly onTrace?: ((traceId: string) => void) | undefined;
+    readonly onFailure?: ((failure: EventsFailure) => void) | undefined;
+}
+
 ### .#DashboardFolder
 export interface DashboardFolder {
     readonly uid: string;
@@ -1363,6 +1382,9 @@ export interface DerivedLink {
 ### .#EMPTY_FIELD_CONFIG
 export declare const EMPTY_FIELD_CONFIG: FieldConfig;
 
+### .#EVENTS_CALL
+export declare const EVENTS_CALL = "$events";
+
 ### .#EVENT_ID_ATTRIBUTE
 export declare const EVENT_ID_ATTRIBUTE = "cloudevents.event_id";
 
@@ -1379,6 +1401,16 @@ export interface EventLinkOptions {
 export interface EventTraceLinks {
     readonly producer?: ViewLink;
     readonly consumers: ViewLink;
+}
+
+### .#EventsFailure
+export interface EventsFailure {
+    readonly kind: "events-failure";
+    readonly operation: "chart-events" | "add note" | "change note" | "delete note";
+    readonly message: string;
+    readonly traceId: string;
+    readonly spanId: string;
+    readonly atMs: number;
 }
 
 ### .#Exemplar
@@ -2030,8 +2062,13 @@ export interface NoteRequest {
     } | undefined;
 }
 
+### .#NoteTrace
+export interface NoteTrace {
+    readonly traceparent: string;
+}
+
 ### .#NoteWrite
-export type NoteWrite = (request: NoteRequest) => Promise<unknown>;
+export type NoteWrite = (request: NoteRequest, call?: NoteTrace) => Promise<unknown>;
 
 ### .#OPEN_CALENDAR
 export declare const OPEN_CALENDAR: readonly string[];
@@ -2674,6 +2711,9 @@ export declare const TAIL_CAP = 1000;
 
 ### .#TAIL_POLL_MS
 export declare const TAIL_POLL_MS = 2000;
+
+### .#TIME_PANEL_IDS
+export declare const TIME_PANEL_IDS: readonly ["timeseries", "barchart", "state-timeline", "status-history", "heatmap"];
 
 ### .#TRACEQL_EXAMPLES
 export declare const TRACEQL_EXAMPLES: readonly QueryExample[];
@@ -3529,7 +3569,7 @@ export declare const linkText: (template: string, scope: TemplateScope, mode: Fi
 export declare const linkedTraces: (spans: readonly SpanRow[], traceId: string, max?: number) => string[];
 
 ### .#liveRange
-export declare const liveRange: (range: TimeRange, arrivals: LiveArrivals, panel: Pick<DashboardPanel, "type" | "query">) => TimeRange;
+export declare const liveRange: (range: TimeRange, arrivals: LiveArrivals, panel: Pick<DashboardPanel, "type" | "query">, more?: readonly LiveSignal[]) => TimeRange;
 
 ### .#loadOrder
 export declare const loadOrder: (variables: readonly DashboardVariable[]) => string[];
@@ -5395,6 +5435,7 @@ export interface DashboardMountOptions {
     readonly editing?: boolean | undefined;
     readonly kiosk?: boolean | undefined;
     readonly dashboards?: DashboardSource | undefined;
+    readonly events?: DashboardEvents | undefined;
     readonly live?: boolean | undefined;
     readonly onLive?: ((live: boolean) => void) | undefined;
     readonly clock?: Clock | undefined;
@@ -5453,6 +5494,7 @@ export interface ManagerMountOptions {
     readonly now?: (() => number) | undefined;
     readonly traceparent?: (() => string) | undefined;
     readonly onFailure?: ((failure: StoreFailure | PanelFailure | VariableFailure) => void) | undefined;
+    readonly events?: DashboardEvents | undefined;
     readonly download?: ((name: string, text: string) => void) | undefined;
 }
 
@@ -5558,7 +5600,7 @@ export interface NoteCall {
 export declare const PAGE_PROCEDURES: Readonly<Record<SlashRoute, string>>;
 
 ### ./procedure-query#ProcedureCall
-export type ProcedureCall = (area: string, name: string, input: Readonly<Record<string, unknown>>) => Promise<unknown>;
+export type ProcedureCall = (area: string, name: string, input: Readonly<Record<string, unknown>>, traceparent?: string) => Promise<unknown>;
 
 ### ./procedure-query#ProcedureFacts
 export interface ProcedureFacts {

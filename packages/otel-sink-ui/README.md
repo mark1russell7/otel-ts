@@ -312,6 +312,14 @@ The parts of a dashboard:
   this entry. A preset moves to the new time at each refresh, so new records show. An absolute range keeps its times.
 - A drag on the chart of a panel sets the time range of each panel. A double click zooms out. The button "Reset zoom"
   shows the range of the page again. The option `onZoom` gets the range of each zoom, and `undefined` at its end.
+- The option `events` of `mount` and `mountManager` shows the events of the range on each `timeseries`, `barchart`,
+  `state-timeline`, `status-history` and `heatmap` panel, as on the charts of the views. `events: {}` shows each event.
+  The fields `service` and `names` select events, `onTrace` opens a trace, and `write` lets a person add, change and
+  delete a note. The second argument of `write` is `{ traceparent }`. Send it with the request, so the sink joins the
+  trace. `onFailure` gets the record of each failed read of the events and of each failed write, with its trace.
+  A click on a kind hides its events on that panel only. The panels of one range share one read of the
+  route `chart-events`. The query function gets the id `$events` as its panel for that read. With no option, the panels
+  show no events.
 
 ### The panel editor
 
@@ -376,7 +384,8 @@ panel reads its data again when its records arrive:
   each signal, so the poll is cheap while no record arrives.
 - **Only the panels with new records.** A panel with a PromQL query reads again after new metric points. A panel with a
   LogQL query reads again after new log records or events. A panel of traces waits for spans, and a flame graph waits
-  for profiles. An alert list reads again after each new record.
+  for profiles. An alert list reads again after each new record. With the option `events`, a panel with a time axis also
+  reads again after new events.
 - **The range.** A panel keeps the width of the time range, and its range ends at the time of the last arrival. After
   "Stop live" the panels hold still. A new `range` option takes the place of the live range.
 - **The draw.** A panel keeps its draw while the next answer loads.
@@ -480,8 +489,9 @@ The parts of the manager:
   form of the `ChangeAlgebra` of the entry `/versions` of `@mark1russell7/coeval`. Thus the store can replay them.
 - A panel with `libraryPanel: { uid, name }` gets its type, title, query and options from the library panel. It keeps
   its own id and place.
-- A snapshot keeps the panels with the data that they show. The store keeps it and gives its link. A page draws a
-  snapshot with `mount(element, { query: snapshotQuery(snapshot), dashboard: snapshot.dashboard, range: snapshot.range })`.
+- A snapshot keeps the panels with the data that they show, and the events of the time panels. The store keeps it and gives its link. A page draws a
+  snapshot with `mount(element, { query: snapshotQuery(snapshot), dashboard: snapshot.dashboard, range: snapshot.range, events: {} })`.
+  With no option `events`, the page draws the snapshot without its events.
 - The kiosk mode shows only the title and the panels, for a screen on a wall. The key Escape stops it. A playlist shows
   its dashboards one after the other in the kiosk mode. An item of a playlist is a dashboard or a tag, as in Grafana.
 

@@ -40,6 +40,7 @@ describe("the range of a live panel", () => {
   it("ends at the last arrival of its own signals and keeps the width", () => {
     expect(liveRange(range, { points: 9000, spans: 20_000 }, panel("timeseries", "promql"))).toEqual({ fromMs: 5000, toMs: 9000 });
     expect(liveRange(range, { logs: 9000, events: 9500 }, panel("logs", "logql"))).toEqual({ fromMs: 5500, toMs: 9500 });
+    expect(liveRange(range, { points: 9000, events: 9500 }, panel("timeseries", "promql"), ["events"])).toEqual({ fromMs: 5500, toMs: 9500 });
   });
   it("is the range of the dashboard before an arrival", () => {
     expect(liveRange(range, { spans: 20_000 }, panel("timeseries", "promql"))).toBe(range);

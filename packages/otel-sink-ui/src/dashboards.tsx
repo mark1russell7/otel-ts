@@ -15,6 +15,7 @@ import type { Clock } from "@mark1russell7/algebra/clock";
 import { StrictMode, useMemo, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { readDashboard, type Dashboard, type DashboardQuery, type PanelFailure, type VariableFailure } from "./dashboard.ts";
+import type { DashboardEvents } from "./chart-events.ts";
 import { DashboardManager } from "./dashboard-manager.tsx";
 import type { DashboardStore, StoreFailure } from "./dashboard-store.ts";
 import { DashboardView } from "./dashboard-view.tsx";
@@ -50,6 +51,8 @@ export interface DashboardMountOptions {
   readonly kiosk?: boolean | undefined;
   /** The dashboards of the page, for the dashboard list panels. The manager of many dashboards gives its store. */
   readonly dashboards?: DashboardSource | undefined;
+  /** The events of the time panels: deploys, restarts, alerts and the notes of persons, from the route `chart-events`. The default is no events. */
+  readonly events?: DashboardEvents | undefined;
   /**
    * True starts the live mode: the view polls the route `stats` each 2 s, and each panel reads again when its records
    * arrive. The button Live of the title bar changes the mode. The default is false.
@@ -115,6 +118,7 @@ export const DashboardPage = (props: DashboardPageProps): ReactNode => {
           editing={props.editing}
           kiosk={props.kiosk}
           dashboards={props.dashboards}
+          events={props.events}
           live={props.live}
           onLive={props.onLive}
           clock={props.clock}
@@ -155,6 +159,8 @@ export interface ManagerMountOptions {
   readonly traceparent?: (() => string) | undefined;
   /** This function gets the record of each failed call of the store, of a panel or of a variable, for example to log it with its trace. */
   readonly onFailure?: ((failure: StoreFailure | PanelFailure | VariableFailure) => void) | undefined;
+  /** The events of the time panels: deploys, restarts, alerts and the notes of persons, from the route `chart-events`. The default is no events. */
+  readonly events?: DashboardEvents | undefined;
   /** This function gives the file of an export to the person. The default is a download in the browser. */
   readonly download?: ((name: string, text: string) => void) | undefined;
 }
@@ -188,6 +194,7 @@ export const DashboardManagerPage = (props: ManagerMountOptions): ReactNode => {
           traceparent={props.traceparent}
           now={props.now}
           onFailure={props.onFailure}
+          events={props.events}
           download={props.download}
         />
       </div>
@@ -209,6 +216,7 @@ export const mountManager = (element: Element, options: ManagerMountOptions): ((
 export type { DashboardSave, DashboardStore, StoreCall, StoredDashboard, StoreFailure, StoreOperation } from "./dashboard-store.ts";
 export type { DashboardCard, DashboardFolder, LibraryPanel, Playlist, PlaylistItem, Snapshot, SnapshotAnswer } from "./dashboard-manage.ts";
 export { snapshotQuery } from "./dashboard-manage.ts";
+export type { DashboardEvents, EventsFailure, NoteTrace, NoteRequest, NoteWrite } from "./chart-events.ts";
 export type { DashboardSource } from "./list-panels.ts";
 export type { Dashboard, DashboardItem, DashboardPanel, DashboardQuery, DashboardRow, PanelFailure, QueryCall, VariableFailure } from "./dashboard.ts";
 export type { AdhocFilter, DashboardVariable, VariableKind, VariableValue } from "./variables.ts";

@@ -126,6 +126,10 @@ describe("the events of the charts", () => {
     expect(calls[0]?.[0]).toBe("http://127.0.0.1:4318/api/annotations");
     expect(calls[0]?.[1]).toMatchObject({ method: "POST", headers: { "content-type": "application/json" } });
     await expect(write(noteRequest(4, null))).rejects.toThrow("Annotation not found");
+    // The trace of the write goes to the sink.
+    const traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+    await expect(write(noteRequest(4, null), { traceparent })).rejects.toThrow("Annotation not found");
+    expect(calls.map(([, init]) => (init?.headers as Record<string, string>)["traceparent"])).toEqual([undefined, undefined, traceparent]);
   });
 
   it("joins the base of the sink and the path with one slash, with no regular expression", async () => {
