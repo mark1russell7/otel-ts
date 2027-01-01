@@ -1,5 +1,5 @@
-// The routes of the service graph, the notes, the alerts, the silences and the links behind a fault proxy. The faults are
-// a plan of data. For each route: a slow and split stream gives the same result as a good one, a lost answer and a lost
+// Each route of the lists of `./routes.ts` behind a fault proxy. A route with no case fails the first test, so a new route
+// cannot come with no fault test. The faults are a plan of data. For each route: a slow and split stream gives the same result as a good one, a lost answer and a lost
 // request body have one known effect on the store, and each request ends its span.
 import { request } from "node:http";
 import { startNodeContext } from "@mark1russell7/otel-ts/node/context";
@@ -13,12 +13,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { AlertingConfig, AlertsView } from "./index.ts";
 import type { GrafanaAnnotation } from "./annotations.ts";
 import { logs, traces } from "./fixtures.test-util.ts";
-import { ANNOTATION_ROUTES, SILENCE_ROUTES } from "./routes.ts";
+import * as lists from "./routes.ts";
+import type { ShapeRetirement } from "./shape-retire.ts";
+import { routeCases } from "../test/route-cases.test-util.ts";
 import { startSink, type StartedSink } from "../test/sink.test-util.ts";
 
 const NOW = Date.UTC(2026, 11, 21, 12);
 const MINUTE = 60_000;
-const WINDOW = `since=${String(NOW - 60 * MINUTE)}&until=${String(NOW)}`;
 const GRAFANA_WINDOW = `from=${String(NOW - 60 * MINUTE)}&to=${String(NOW)}`;
 
 const ALERTING: AlertingConfig = {
@@ -93,20 +94,15 @@ const direct = async <T>(path: string): Promise<T> => JSON.parse((await send(sin
 const notes = async (): Promise<readonly string[]> =>
   (await direct<GrafanaAnnotation[]>(`/api/annotations?${GRAFANA_WINDOW}`)).filter((a) => a.id !== 0).map((a) => a.text).toSorted();
 const silences = async (): Promise<readonly string[]> => (await direct<AlertsView>("/api/alerts")).silences.map((s) => `${s.comment ?? ""}:${s.active ? "active" : "ended"}`).toSorted();
+const retired = async (): Promise<readonly string[]> => (await direct<ShapeRetirement[]>("/api/trace-shape/retired")).map((one) => one.service).toSorted();
 
 const note = (text: string): unknown => ({ time: NOW - 5 * MINUTE, text });
 const silence = (comment: string): unknown => ({ matchers: [{ label: "service", op: "=", value: "api" }], endsMs: NOW + MINUTE, comment });
 const addedNote = async (text: string): Promise<string> => String((JSON.parse((await send(sink.port, "POST", "/api/annotations", note(text))).body) as { id: number }).id);
 const addedSilence = async (comment: string): Promise<string> => (JSON.parse((await send(sink.port, "POST", "/api/alerts/silences", silence(comment))).body) as { id: string }).id;
 
-/** One read. The same request with no fault gives the answer to compare with. */
-const READS = {
-  "GET /api/service-graph": `/api/service-graph?${WINDOW}`,
-  "GET /api/chart-events": `/api/chart-events?${WINDOW}`,
-  "GET /api/annotations": `/api/annotations?${GRAFANA_WINDOW}`,
-  "GET /api/alerts": "/api/alerts",
-  "GET /api/links": "/api/links",
-} as const;
+/** The routes of each list of `./routes.ts`, so a new list also needs its cases */
+const ROUTES: readonly string[] = Object.values(lists).flat();
 
 /** One write: its request for a record that `prepare` made, and the records of the store before and after it */
 interface Write {
@@ -124,7 +120,11 @@ const WRITES = {
   "DELETE /api/annotations/{id}": { prepare: addedNote, request: (_name, id) => ["DELETE", `/api/annotations/${id}`], state: notes, before: (name) => [name], after: () => [] },
   "POST /api/alerts/silences": { prepare: nothing, request: (name) => ["POST", "/api/alerts/silences", silence(name)], state: silences, before: () => [], after: (name) => [`${name}:active`] },
   "DELETE /api/alerts/silences/{id}": { prepare: addedSilence, request: (_name, id) => ["DELETE", `/api/alerts/silences/${id}`], state: silences, before: (name) => [`${name}:active`], after: (name) => [`${name}:ended`] },
+  "POST /api/trace-shape/retired": { prepare: nothing, request: (name) => ["POST", "/api/trace-shape/retired", { service: name, reason: "it ended" }], state: retired, before: () => [], after: (name) => [name] },
 } as const satisfies Readonly<Record<string, Write>>;
+
+/** Each route that writes nothing, with its request. The same request with no fault gives the answer to compare with. */
+const READS = Object.entries(routeCases(NOW)).filter(([route]) => !(route in WRITES));
 
 /** The records of a write with the name `name`, from all the records of the store */
 const stateOf = async (write: Write, name: string): Promise<readonly string[]> => (await write.state()).filter((record) => record.startsWith(name));
@@ -140,7 +140,7 @@ const settled = async (route: string, count: number): Promise<readonly unknown[]
   return statusesOf(route);
 };
 
-describe("the routes of the service graph, the notes, the alerts and the links behind a fault proxy", () => {
+describe("the routes of the sink behind a fault proxy", () => {
   beforeAll(async () => {
     capture = captureTelemetry({ sdk: "external" });
     telemetry = startNodeContext({ serviceName: "otel-sink", env: {}, spanProcessors: [new SimpleSpanProcessor({ exporter: capture.spanExporter })] });
@@ -163,20 +163,18 @@ describe("the routes of the service graph, the notes, the alerts and the links b
     hookMs = 0;
   });
 
-  it("has a case for each of the routes", () => {
-    expect(Object.keys({ ...READS, ...WRITES }).toSorted()).toEqual(
-      [...ANNOTATION_ROUTES, ...SILENCE_ROUTES, "GET /api/service-graph", "GET /api/chart-events", "GET /api/alerts", "GET /api/links"].toSorted(),
-    );
+  it("has a case for each route of each list, and no other case", () => {
+    expect([...READS.map(([route]) => route), ...Object.keys(WRITES)].toSorted()).toEqual([...ROUTES].toSorted());
   });
 
-  it.each(Object.entries(READS))("%s gives the same answer over a slow and split stream, and stays in service after a lost answer", async (route, path) => {
-    const good = await send(sink.port, "GET", path);
-    expect(good.status).toBe(200);
-    expect(good.body.length).toBeGreaterThan(20);
+  it.each(READS)("%s gives the same answer over a slow and split stream, and stays in service after a lost answer", async (route, { path }) => {
+    const [method = ""] = route.split(" ");
+    const good = await send(sink.port, method, path);
+    expect(good).toMatchObject({ status: 200, error: null });
     const spans = (await statusesOf(route)).length;
-    expect(await through(sink.port, SLOW, "GET", path)).toEqual({ ...good, faults: ["delay", "split", "split"] });
-    expect(await through(sink.port, ANSWER_LOST, "GET", path)).toEqual({ status: null, body: "", error: "ECONNRESET", faults: ["reset"] });
-    expect(await send(sink.port, "GET", path)).toEqual(good);
+    expect(await through(sink.port, SLOW, method, path)).toEqual({ ...good, faults: ["delay", "split", "split"] });
+    expect(await through(sink.port, ANSWER_LOST, method, path)).toEqual({ status: null, body: "", error: "ECONNRESET", faults: ["reset"] });
+    expect(await send(sink.port, method, path)).toEqual(good);
     expect((await settled(route, spans + 3)).slice(spans)).toEqual([200, 200, 200]);
   });
 
@@ -192,8 +190,10 @@ describe("the routes of the service graph, the notes, the alerts and the links b
     }
   });
 
+  /** The writes that wait for a request hook before they read the body. The retire has no hook. */
+  const HOOKED: readonly string[] = [...lists.ANNOTATION_ROUTES, ...lists.SILENCE_ROUTES];
   const withBody = Object.entries<Write>(WRITES).filter(([route]) => !route.startsWith("DELETE"));
-  it.each(withBody.flatMap(([route, write]) => [0, 60].map((wait) => [route, wait, write] as const)))(
+  it.each(withBody.flatMap(([route, write]) => (HOOKED.includes(route) ? [0, 60] : [0]).map((wait) => [route, wait, write] as const)))(
     "%s writes nothing when its body is lost, with a hook of %i ms, and the request ends",
     async (route, wait, write) => {
       const name = `${route} cut ${String(wait)}`;
