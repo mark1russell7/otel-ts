@@ -269,15 +269,20 @@ const receive = async (
     await discard(req);
     return refusal(415, `the sink takes no content encoding ${encoding}: only gzip or none`);
   }
-  let rows: Rows;
-  let bytes: number;
+  let raw: Buffer;
   try {
-    const raw = await readBody(req);
-    bytes = raw.length;
+    raw = await readBody(req);
+  } catch (error) {
+    if (error instanceof TooLargeError) return refusal(413, `the body is larger than ${MAX_BODY_BYTES} bytes`);
+    // The client closed the connection before its body arrived: a fault of the client, not of the sink
+    return refusal(400, error instanceof Error ? error.message : String(error));
+  }
+  let rows: Rows;
+  try {
     const data = encoding === "gzip" ? await unzip(raw, { maxOutputLength: MAX_BODY_BYTES }) : raw;
     rows = toRows(protobuf ? protobufBody(path, data) : (JSON.parse(data.toString("utf8")) as unknown));
   } catch (error) {
-    if (error instanceof TooLargeError || (error as { code?: unknown }).code === "ERR_BUFFER_TOO_LARGE")
+    if ((error as { code?: unknown }).code === "ERR_BUFFER_TOO_LARGE")
       return refusal(413, `the body is larger than ${MAX_BODY_BYTES} bytes`);
     if (error instanceof SyntaxError || error instanceof OtlpShapeError || (error as { code?: unknown }).code === "Z_DATA_ERROR")
       return refusal(400, error instanceof Error ? error.message : String(error));
@@ -286,7 +291,7 @@ const receive = async (
   // The insert is synchronous. Thus the export waits for the write lock here, and the event loop goes on.
   await store().writable();
   store().insert(rows);
-  stored(bytes);
+  stored(raw.length);
   onStored?.(rows);
   // The success of OTLP/HTTP: an empty response message in the format of the request, thus no partial success
   return { status: 200, body: {}, ...(protobuf ? { protobuf } : {}) };
@@ -317,28 +322,13 @@ const counted = async (req: IncomingMessage, store: () => Store, intake: Intake,
 export const receiver = (store: () => Store, onStored?: (rows: Rows) => void, intake: Intake = createIntake()): RequestHandler =>
   handle<JsonReply>("receiver", receiverRouteOf, (req) => measured(receiverRouteOf(req) ?? "receiver", req, () => counted(req, store, intake, onStored)), asJson);
 
-/**
- * This function reads the input of one retire and stores its record with the time of the sink. It takes only the content
- * type `application/json`. A browser asks the sink before it sends that type from another origin, and the sink does not
- * permit it. Thus a web page of another origin cannot retire a service.
- */
+/** This function reads the input of one retire (`writeBodyOf`) and stores its record with the time of the sink. */
 const retire = async (req: IncomingMessage, store: () => Store, now: () => number): Promise<JsonReply> => {
-  const type = String(req.headers["content-type"] ?? "").split(";")[0]?.trim().toLowerCase();
-  if (type !== "application/json") {
-    await discard(req);
-    return refusal(415, "a retire takes only JSON with the content type application/json");
-  }
-  let input: unknown;
-  try {
-    input = JSON.parse((await readBody(req)).toString("utf8")) as unknown;
-  } catch (error) {
-    if (error instanceof TooLargeError) return refusal(413, `the body is larger than ${MAX_BODY_BYTES} bytes`);
-    if (error instanceof SyntaxError) return refusal(400, error.message);
-    throw error;
-  }
-  const problems = shapeRetirementProblems(input);
+  const read = await writeBodyOf(req, "a retire");
+  if (!("json" in read)) return read;
+  const problems = shapeRetirementProblems(read.json);
   if (problems.length > 0) return { status: 400, body: { problems } };
-  return { status: 200, body: retireShapeService(store().db, input as ShapeRetirementInput, now()) };
+  return { status: 200, body: retireShapeService(store().db, read.json as ShapeRetirementInput, now()) };
 };
 
 /** This function gives the handler of the write of one retire. It goes through the service, as each query does. */
@@ -627,7 +617,8 @@ export const grafana = (store: () => Store, now: () => number, trust?: TrustBagg
       for (const [key, value] of await formOf(req)) params.append(key, value);
     } catch (error) {
       if (error instanceof TooLargeError) return { status: 413, contentType: "text/plain; charset=utf-8", body: `the form is larger than ${MAX_FORM_BYTES} bytes` };
-      throw error;
+      // The client closed the connection before its form arrived: a fault of the client, not of the sink
+      return { status: 400, contentType: "text/plain; charset=utf-8", body: error instanceof Error ? error.message : String(error) };
     }
     return grafanaAnswer(store().db, match.route, { params, path: match.param, accept: String(req.headers["accept"] ?? "") }, now());
   };
@@ -636,7 +627,7 @@ export const grafana = (store: () => Store, now: () => number, trust?: TrustBagg
   });
 };
 
-/** The most bytes of the JSON body of a note or of a silence: 64 KiB */
+/** The most bytes of the JSON body of a note, of a silence or of a retire: 64 KiB */
 const MAX_WRITE_BODY_BYTES = 64 * 1024;
 
 /** The route of the annotations API of a method and a path, and the id of its path, or null for a request of another handler */

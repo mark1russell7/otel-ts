@@ -1,6 +1,7 @@
-// The routes of the service graph, the notes, the alerts, the silences and the links behind a fault proxy. The faults are
-// a plan of data. For each route: a slow and split stream gives the same result as a good one, a lost answer and a lost
-// request body have one known effect on the store, and each request ends its span.
+// Each route of the lists of `./routes.ts` behind a fault proxy. A route with no case fails the first test, so a new route
+// cannot come with no fault test. The faults are a plan of data. For each route: a slow and split stream gives the same
+// result as a good one, a lost answer and a lost request body have one known effect on the store, and each request ends
+// its span. A lost body is a fault of the client, so its status is 400.
 import { request } from "node:http";
 import { startNodeContext } from "@mark1russell7/otel-ts/node/context";
 import { faultPlanOf, type Fault } from "@mark1russell7/rigor-chaos";
@@ -10,15 +11,16 @@ import { localDev } from "@mark1russell7/service";
 import { SpanKind } from "@opentelemetry/api";
 import { SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { AlertingConfig, AlertsView } from "./index.ts";
+import { RECEIVER_ROUTES, type AlertingConfig, type AlertsView } from "./index.ts";
 import type { GrafanaAnnotation } from "./annotations.ts";
-import { logs, traces } from "./fixtures.test-util.ts";
-import { ANNOTATION_ROUTES, SILENCE_ROUTES } from "./routes.ts";
+import { logs, nanos, spanId, traceId, traces } from "./fixtures.test-util.ts";
+import * as lists from "./routes.ts";
+import type { ShapeRetirement } from "./shape-retire.ts";
+import { routeCases } from "../test/route-cases.test-util.ts";
 import { startSink, type StartedSink } from "../test/sink.test-util.ts";
 
 const NOW = Date.UTC(2026, 11, 21, 12);
 const MINUTE = 60_000;
-const WINDOW = `since=${String(NOW - 60 * MINUTE)}&until=${String(NOW)}`;
 const GRAFANA_WINDOW = `from=${String(NOW - 60 * MINUTE)}&to=${String(NOW)}`;
 
 const ALERTING: AlertingConfig = {
@@ -34,13 +36,14 @@ interface Outcome {
   readonly error: string | null;
 }
 
-/** This function sends one request on its own connection. It writes the body in two parts, so a fault can fall between them. */
+/** This function sends one request on its own connection: a text as a form, and another body as JSON. It writes the body in two parts, so a fault can fall between them. */
 const send = (port: number, method: string, path: string, body?: unknown): Promise<Outcome> =>
   new Promise((resolve) => {
-    const text = body === undefined ? "" : JSON.stringify(body);
+    const text = body === undefined ? "" : typeof body === "string" ? body : JSON.stringify(body);
+    const type = typeof body === "string" ? "application/x-www-form-urlencoded" : "application/json";
     const failed = (error: NodeJS.ErrnoException): void => resolve({ status: null, body: "", error: error.code ?? error.message });
     const req = request(
-      { host: "127.0.0.1", port, method, path, agent: false, headers: body === undefined ? {} : { "content-type": "application/json", "content-length": Buffer.byteLength(text) } },
+      { host: "127.0.0.1", port, method, path, agent: false, headers: body === undefined ? {} : { "content-type": type, "content-length": Buffer.byteLength(text) } },
       (res) => {
         const parts: Buffer[] = [];
         res.on("data", (part: Buffer) => parts.push(part));
@@ -93,20 +96,22 @@ const direct = async <T>(path: string): Promise<T> => JSON.parse((await send(sin
 const notes = async (): Promise<readonly string[]> =>
   (await direct<GrafanaAnnotation[]>(`/api/annotations?${GRAFANA_WINDOW}`)).filter((a) => a.id !== 0).map((a) => a.text).toSorted();
 const silences = async (): Promise<readonly string[]> => (await direct<AlertsView>("/api/alerts")).silences.map((s) => `${s.comment ?? ""}:${s.active ? "active" : "ended"}`).toSorted();
+const retired = async (): Promise<readonly string[]> => (await direct<ShapeRetirement[]>("/api/trace-shape/retired")).map((one) => one.service).toSorted();
+/** The exports that the store did not keep, over all signals: `refused` is a fault of the client, `failed` is an error of the sink */
+const lostExports = async (): Promise<{ readonly refused: number; readonly failed: number }> => {
+  const { readings } = await direct<{ readings: readonly { series: string; value: number }[] }>("/api/metrics");
+  const count = (outcome: string): number =>
+    readings.filter((one) => one.series.startsWith("otel_sink.intake.exports{") && one.series.includes(`outcome="${outcome}"`)).reduce((sum, one) => sum + one.value, 0);
+  return { refused: count("refused"), failed: count("failed") };
+};
 
 const note = (text: string): unknown => ({ time: NOW - 5 * MINUTE, text });
 const silence = (comment: string): unknown => ({ matchers: [{ label: "service", op: "=", value: "api" }], endsMs: NOW + MINUTE, comment });
 const addedNote = async (text: string): Promise<string> => String((JSON.parse((await send(sink.port, "POST", "/api/annotations", note(text))).body) as { id: number }).id);
 const addedSilence = async (comment: string): Promise<string> => (JSON.parse((await send(sink.port, "POST", "/api/alerts/silences", silence(comment))).body) as { id: string }).id;
 
-/** One read. The same request with no fault gives the answer to compare with. */
-const READS = {
-  "GET /api/service-graph": `/api/service-graph?${WINDOW}`,
-  "GET /api/chart-events": `/api/chart-events?${WINDOW}`,
-  "GET /api/annotations": `/api/annotations?${GRAFANA_WINDOW}`,
-  "GET /api/alerts": "/api/alerts",
-  "GET /api/links": "/api/links",
-} as const;
+/** The routes of each list of `./routes.ts`, so a new list also needs its cases */
+const ROUTES: readonly string[] = Object.values(lists).flat();
 
 /** One write: its request for a record that `prepare` made, and the records of the store before and after it */
 interface Write {
@@ -124,7 +129,14 @@ const WRITES = {
   "DELETE /api/annotations/{id}": { prepare: addedNote, request: (_name, id) => ["DELETE", `/api/annotations/${id}`], state: notes, before: (name) => [name], after: () => [] },
   "POST /api/alerts/silences": { prepare: nothing, request: (name) => ["POST", "/api/alerts/silences", silence(name)], state: silences, before: () => [], after: (name) => [`${name}:active`] },
   "DELETE /api/alerts/silences/{id}": { prepare: addedSilence, request: (_name, id) => ["DELETE", `/api/alerts/silences/${id}`], state: silences, before: (name) => [`${name}:active`], after: (name) => [`${name}:ended`] },
+  "POST /api/trace-shape/retired": { prepare: nothing, request: (name) => ["POST", "/api/trace-shape/retired", { service: name, reason: "it ended" }], state: retired, before: () => [], after: (name) => [name] },
 } as const satisfies Readonly<Record<string, Write>>;
+
+/** Each route that writes nothing, with its request. The same request with no fault gives the answer to compare with. */
+const READS = Object.entries(routeCases(NOW)).filter(([route]) => !(route in WRITES));
+
+/** The reads with no record in the store of this test. No other read gives an empty list. */
+const NO_RECORDS: readonly string[] = ["GET /api/points", "GET /api/slo", "GET /api/trace-shape/retired", "GET /api/profiles", "GET /api/echo"];
 
 /** The records of a write with the name `name`, from all the records of the store */
 const stateOf = async (write: Write, name: string): Promise<readonly string[]> => (await write.state()).filter((record) => record.startsWith(name));
@@ -140,7 +152,7 @@ const settled = async (route: string, count: number): Promise<readonly unknown[]
   return statusesOf(route);
 };
 
-describe("the routes of the service graph, the notes, the alerts and the links behind a fault proxy", () => {
+describe("the routes of the sink behind a fault proxy", () => {
   beforeAll(async () => {
     capture = captureTelemetry({ sdk: "external" });
     telemetry = startNodeContext({ serviceName: "otel-sink", env: {}, spanProcessors: [new SimpleSpanProcessor({ exporter: capture.spanExporter })] });
@@ -150,8 +162,14 @@ describe("the routes of the service graph, the notes, the alerts and the links b
       { trace: 1, span: 2, parent: 1, name: "GET /", kind: 2, startMs: NOW - 10 * MINUTE, durationMs: 10, service: "api" },
     ]);
     expect((await send(sink.port, "POST", "/v1/traces", calls)).status).toBe(200);
-    const deploy = logs([{ timeMs: NOW - 20 * MINUTE, severity: 9, body: "api deployed", eventName: "deploy.api" }], "api");
+    const deploy = logs([{ timeMs: NOW - 20 * MINUTE, severity: 9, body: "api deployed", eventName: "deploy.api" }, { timeMs: NOW - 2 * MINUTE, severity: 9, body: "api ready" }], "api");
     expect((await send(sink.port, "POST", "/v1/logs", deploy)).status).toBe(200);
+    // The PromQL reads of the cases read this point and its exemplar
+    const time = nanos(NOW - MINUTE);
+    const point = { timeUnixNano: time, asDouble: 1, exemplars: [{ timeUnixNano: time, asDouble: 1, traceId: traceId(1), spanId: spanId(2) }] };
+    const resource = { attributes: [{ key: "service.name", value: { stringValue: "api" } }] };
+    const up = { resourceMetrics: [{ resource, scopeMetrics: [{ metrics: [{ name: "up", gauge: { dataPoints: [point] } }] }] }] };
+    expect((await send(sink.port, "POST", "/v1/metrics", up)).status).toBe(200);
   });
 
   afterAll(async () => {
@@ -163,20 +181,24 @@ describe("the routes of the service graph, the notes, the alerts and the links b
     hookMs = 0;
   });
 
-  it("has a case for each of the routes", () => {
-    expect(Object.keys({ ...READS, ...WRITES }).toSorted()).toEqual(
-      [...ANNOTATION_ROUTES, ...SILENCE_ROUTES, "GET /api/service-graph", "GET /api/chart-events", "GET /api/alerts", "GET /api/links"].toSorted(),
-    );
+  it("has a case for each route of each list, and no other case", () => {
+    expect([...READS.map(([route]) => route), ...Object.keys(WRITES)].toSorted()).toEqual([...ROUTES].toSorted());
   });
 
-  it.each(Object.entries(READS))("%s gives the same answer over a slow and split stream, and stays in service after a lost answer", async (route, path) => {
-    const good = await send(sink.port, "GET", path);
-    expect(good.status).toBe(200);
-    expect(good.body.length).toBeGreaterThan(20);
+  it.each(READS)("%s gives the same answer over a slow and split stream, and stays in service after a lost answer", async (route, { path }) => {
+    const [method = ""] = route.split(" ");
+    const good = await send(sink.port, method, path);
+    expect(good).toMatchObject({ status: 200, error: null });
+    if (NO_RECORDS.includes(route)) expect(["[]", "echo"]).toContain(good.body);
+    else {
+      expect(good.body.length, good.body).toBeGreaterThan(20);
+      // An empty answer of Prometheus has an envelope, so its length shows nothing
+      expect(good.body).not.toMatch(/"(?:data|result|series|exemplars)":\[\]/);
+    }
     const spans = (await statusesOf(route)).length;
-    expect(await through(sink.port, SLOW, "GET", path)).toEqual({ ...good, faults: ["delay", "split", "split"] });
-    expect(await through(sink.port, ANSWER_LOST, "GET", path)).toEqual({ status: null, body: "", error: "ECONNRESET", faults: ["reset"] });
-    expect(await send(sink.port, "GET", path)).toEqual(good);
+    expect(await through(sink.port, SLOW, method, path)).toEqual({ ...good, faults: ["delay", "split", "split"] });
+    expect(await through(sink.port, ANSWER_LOST, method, path)).toEqual({ status: null, body: "", error: "ECONNRESET", faults: ["reset"] });
+    expect(await send(sink.port, method, path)).toEqual(good);
     expect((await settled(route, spans + 3)).slice(spans)).toEqual([200, 200, 200]);
   });
 
@@ -192,8 +214,31 @@ describe("the routes of the service graph, the notes, the alerts and the links b
     }
   });
 
+  it.each(lists.GRAFANA_ROUTES.filter((route) => route.startsWith("POST ")))("%s gives the status 400 when its form is lost, and the request ends", async (route) => {
+    const path = route.slice("POST ".length);
+    const form = `query=up&match[]=up&time=${String(NOW / 1000)}&start=${String(NOW / 1000 - 60)}&end=${String(NOW / 1000)}&step=60`;
+    expect((await send(sink.port, "POST", path, form)).status).toBe(200);
+    const spans = (await statusesOf(route)).length;
+    expect(await through(sink.port, BODY_LOST, "POST", path, form)).toEqual({ status: null, body: "", error: "ECONNRESET", faults: ["reset"] });
+    expect((await settled(route, spans + 1)).slice(spans)).toEqual([400]);
+  });
+
+  it.each(RECEIVER_ROUTES)("%s counts an export with a lost body as refused, not as an error of the sink", async (route) => {
+    const before = await lostExports();
+    expect(await through(sink.port, BODY_LOST, "POST", route.slice("POST ".length), { resource: "a body of more than five characters" })).toEqual({ status: null, body: "", error: "ECONNRESET", faults: ["reset"] });
+    const deadline = Date.now() + 3000;
+    let after = await lostExports();
+    while (after.refused + after.failed === before.refused + before.failed && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      after = await lostExports();
+    }
+    expect(after).toEqual({ refused: before.refused + 1, failed: before.failed });
+  });
+
+  /** The writes that wait for a request hook before they read the body. The retire has no hook. */
+  const HOOKED: readonly string[] = [...lists.ANNOTATION_ROUTES, ...lists.SILENCE_ROUTES];
   const withBody = Object.entries<Write>(WRITES).filter(([route]) => !route.startsWith("DELETE"));
-  it.each(withBody.flatMap(([route, write]) => [0, 60].map((wait) => [route, wait, write] as const)))(
+  it.each(withBody.flatMap(([route, write]) => (HOOKED.includes(route) ? [0, 60] : [0]).map((wait) => [route, wait, write] as const)))(
     "%s writes nothing when its body is lost, with a hook of %i ms, and the request ends",
     async (route, wait, write) => {
       const name = `${route} cut ${String(wait)}`;
