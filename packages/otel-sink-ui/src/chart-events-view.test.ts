@@ -4,7 +4,7 @@
  * the filter of the kinds for one chart, and the add, the change and the delete of a note.
  */
 import { createTheme } from "@grafana/data";
-import { act, createElement, type ReactNode } from "react";
+import { act, createElement, useEffect, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { ChartEventsContext, EventsOnChart, type ChartEventSettings } from "./chart-events-view.tsx";
@@ -53,6 +53,19 @@ const FakeChart = ({ box = () => PLOT as DOMRect }: { readonly box?: () => DOMRe
     },
   });
 
+/**
+ * A chart of Grafana with a legend: its plot comes some frames after the chart, when the legend has its size. Only the
+ * chart renders then, and not the layer of the events.
+ */
+const LateChart = (): ReactNode => {
+  const [drawn, setDrawn] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setDrawn(true), 100);
+    return () => clearTimeout(timer);
+  }, []);
+  return createElement("div", {}, drawn ? createElement(FakeChart) : null);
+};
+
 /** This function types a value into an input of React: the native setter, then an input event. */
 const type = async (input: HTMLInputElement, value: string): Promise<void> => {
   await act(async () => {
@@ -70,6 +83,18 @@ const mount = (settings: ChartEventSettings, onPlotClick?: () => void, box?: () 
 };
 
 describe("the events on a chart", () => {
+  it("draws the marks on a plot that comes after the events", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    const settings: ChartEventSettings = { query: async (_route, params) => sampleChartEvents(NOW, params), service: "", reload: 0 };
+    const chart = createElement(EventsOnChart, { range: RANGE, theme: createTheme(), children: createElement(LateChart) });
+    act(() => root?.render(createElement(ChartEventsContext.Provider, { value: settings }, chart)));
+    await until(() => all("button[data-kind]").length === 5);
+    expect(all("[data-mark]")).toEqual([]);
+    await until(() => all("[data-mark]").length === 5);
+  });
+
   it.each([
     ["moves by a part of a pixel at each measurement", (n: number) => ({ ...PLOT, left: PLOT.left + (n % 2) / 10 })],
     ["has a side with no number", () => ({ ...PLOT, height: Number.NaN })],

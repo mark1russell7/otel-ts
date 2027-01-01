@@ -114,12 +114,29 @@ const usePlotBox = (): [RefObject<HTMLDivElement | null>, PlotBox] => {
   useLayoutEffect(() => {
     const element = ref.current;
     if (element === null) return undefined;
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(element);
+    // A chart with a legend draws its plot after the legend has its size. Then only the chart renders, and not this
+    // layer. So the layer watches for a new plot, and for the size of the plot.
+    let plot: Element | null = null;
+    const follow = (): void => {
+      const next = element.querySelector(PLOT_SELECTOR);
+      if (next !== plot) {
+        if (plot !== null) sizes.unobserve(plot);
+        if (next !== null) sizes.observe(next);
+        plot = next;
+      }
+      measure();
+    };
+    const parts = new MutationObserver(follow);
+    parts.observe(element, { childList: true, subtree: true });
+    follow();
+    return () => {
+      sizes.disconnect();
+      parts.disconnect();
+    };
   }, [measure]);
-  // The chart can come after the layer, and new data can move the plot in a chart of the same size. So each render
-  // measures the plot. uPlot draws its plot after the render of the chart, so the box comes one frame later.
+  // New data can move the plot in a chart of the same size, so each render measures the plot, and again one frame later.
   useLayoutEffect(() => {
     measure();
     const frame = requestAnimationFrame(measure);
