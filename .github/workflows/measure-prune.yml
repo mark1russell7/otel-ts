@@ -98,6 +98,8 @@ jobs:
           node-version: 26.13.1
           cache: pnpm
       - uses: mark1russell7/template/.github/actions/pnpm-install@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
+      # The verdict reads the store module too, so this job needs the built files of otel-ts as the first job does.
+      - run: pnpm build
       # With no artifact at all, the read finds an empty folder: no read.
       - run: mkdir -p prune
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
