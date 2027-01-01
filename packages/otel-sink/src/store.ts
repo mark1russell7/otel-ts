@@ -16,6 +16,7 @@
  * each stack once. The profiles have a rule of their own (`profileRuleOf`). The size of the profiles counts each stack
  * once: a trigger adds its bytes when the stack comes in, and the delete of its last sample deletes it and its bytes.
  */
+import { backoffDelay, type Backoff } from "@mark1russell7/service/backoff";
 import {
   CHECKPOINT_EVERY_MS,
   checkpoint,
@@ -374,14 +375,13 @@ export const HOLD_PAGES = 64;
 /** The longest hold of a prune for the worker of checkpoints, in milliseconds. Thus a slow worker does not stop the prunes. */
 export const HOLD_MAX_MS = 1000;
 
-/**
- * The time from the first round of a hold to the second one, when a reader stopped the copy, in milliseconds. Each later
- * time is two times the time before it, up to `HOLD_ROUND_MAX_MS`. Each round gives a span, a duration and a log record,
- * thus a reader that stays makes no flood of them.
- */
+/** The time between two looks of a hold, in milliseconds. A look before the time of the next round does nothing. */
 const HOLD_READ_MS = 5;
-/** The longest time between two rounds of a hold, in milliseconds */
-const HOLD_ROUND_MAX_MS = 100;
+/**
+ * The wait between two rounds of a hold, when a reader stopped the copy, in milliseconds: it doubles from 5 to 100. Each
+ * round gives a span, a duration and a log record, thus a reader that stays makes no flood of them.
+ */
+const HOLD_ROUNDS: Backoff = { base: HOLD_READ_MS, cap: 100 };
 
 /** The hold of a prune that is done: the step does not hold */
 const NO_HOLD: Hold = { ms: 0, end: "none" };
@@ -1184,7 +1184,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         holds.ms += ms;
         return { ms, end: cause };
       };
-      let waitMs = HOLD_READ_MS;
+      let rounds = 0;
       let nextRound = start;
       const look = async (): Promise<Hold | undefined> => {
         const current = worker;
@@ -1208,8 +1208,7 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         const at = performance.now();
         if (at - start >= maxMs) return end("limit");
         // The last round is at the limit, so a hold does not end later than before.
-        nextRound = Math.min(at + waitMs, start + maxMs);
-        waitMs = Math.min(waitMs * 2, HOLD_ROUND_MAX_MS);
+        nextRound = Math.min(at + backoffDelay(HOLD_ROUNDS, ++rounds), start + maxMs);
         return undefined;
       };
       return lookUntil(look, { name: "otel-sink.hold", everyMs: HOLD_READ_MS, signal });

@@ -5,13 +5,9 @@
  * `UPDATE_SEMCONV_SAMPLES=1` writes them. A new estimate, a new unit or a new attribute of the package thus fails this
  * test until the registry has it. The test `netdiag-points.test.ts` reads the same metrics back from the sink.
  */
-import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { ESTIMATE_METRICS, estimateAttributes, VISIT_ROLES } from "@mark1russell7/netdiag";
 import { describe, expect, it } from "vitest";
-
-const semconv = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "semconv");
+import { pinned, registryText } from "../test/registry.test-util.ts";
 
 /** The attributes that the package defines, with the examples of each */
 const ATTRIBUTES: Readonly<Record<string, { readonly brief: string; readonly examples: readonly string[] }>> = {
@@ -69,13 +65,6 @@ const samples = (): string => {
   return `${JSON.stringify(list, null, 2)}\n`;
 };
 
-/** This function compares a file of the registry with its text, and writes it first when `UPDATE_SEMCONV_SAMPLES=1`. */
-const pinned = (file: string, text: string): void => {
-  const path = resolve(semconv, file);
-  if (process.env["UPDATE_SEMCONV_SAMPLES"] === "1") writeFileSync(path, text);
-  expect(readFileSync(path, "utf8").replaceAll("\r\n", "\n")).toBe(text);
-};
-
 describe("the registry of the estimates of a network path", () => {
   it("is the model and the samples of the catalog of the installed package", () => {
     pinned("model/netdiag.yaml", model());
@@ -83,7 +72,7 @@ describe("the registry of the estimates of a network path", () => {
   });
 
   it("has the loss and the delay of a check, with their units", () => {
-    const text = readFileSync(resolve(semconv, "model/netdiag.yaml"), "utf8");
+    const text = registryText("model/netdiag.yaml");
     expect(text).toMatch(/metric_name: netdiag\.loss\n(?: {4}.*\n)*? {4}unit: "1"\n/);
     expect(text).toMatch(/metric_name: netdiag\.delay\n(?: {4}.*\n)*? {4}unit: "s"\n/);
   });

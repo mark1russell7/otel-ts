@@ -6,15 +6,11 @@
  * The lists are not free text. The test records each kind of request of the sink with the installed package, and compares
  * the metric and the attributes of the spans. A new unit or a new attribute thus fails until the registry has it.
  */
-import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
 import { CHECKPOINT_REQUEST_DURATION, checkpointTelemetry } from "@mark1russell7/sqlite/otel";
 import { DataPointType } from "@opentelemetry/sdk-metrics";
 import { describe, expect, it } from "vitest";
-
-const semconv = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "semconv");
+import { pinned } from "../test/registry.test-util.ts";
 
 /** The attributes that the package defines for the requests of the sink, with an example of each. Their type is the type of the example. */
 const ATTRIBUTES: Readonly<Record<string, { readonly brief: string; readonly example: string | number }>> = {
@@ -64,13 +60,6 @@ const samples = (): string => {
   const point = (attributes: Readonly<Record<string, string>>) => ({ attributes: Object.entries(attributes).map(([name, value]) => ({ name, value })), count: 1, sum: 0 });
   const data_points = [point({ "db.system.name": "sqlite", "db.operation.name": "pause" }), point({ "db.system.name": "sqlite", "db.operation.name": "round", "error.type": "io" })];
   return `${JSON.stringify([{ metric: { name: CHECKPOINT_REQUEST_DURATION, instrument: "histogram", unit: METRIC.unit, data_points } }], null, 2)}\n`;
-};
-
-/** This function compares a file of the registry with its text, and writes it first when `UPDATE_SEMCONV_SAMPLES=1`. */
-const pinned = (file: string, text: string): void => {
-  const path = resolve(semconv, file);
-  if (process.env["UPDATE_SEMCONV_SAMPLES"] === "1") writeFileSync(path, text);
-  expect(readFileSync(path, "utf8").replaceAll("\r\n", "\n")).toBe(text);
 };
 
 describe("the registry of the worker of checkpoints", () => {
