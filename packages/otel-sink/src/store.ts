@@ -31,7 +31,7 @@ import {
   type CheckpointWorker,
   type Migration,
 } from "@mark1russell7/sqlite";
-import { sqliteTrace } from "@mark1russell7/sqlite/otel";
+import { checkpointTelemetry, sqliteTrace } from "@mark1russell7/sqlite/otel";
 import { context } from "@opentelemetry/api";
 import { suppressTracing } from "@opentelemetry/core";
 import { resolve } from "node:path";
@@ -967,6 +967,8 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
     const started = startCheckpointWorker({
       files: [resolve(path)],
       everyMs: options.checkpointEveryMs,
+      // Each round of a hold and each pause of a prune step gives a span, a duration and a log record.
+      telemetry: checkpointTelemetry(),
       onNote: (note) => {
         checkpointing.notes[note.kind]++;
         checkpointing.lastNote = note;
