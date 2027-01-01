@@ -342,6 +342,17 @@ groups:
       - ref: otel_sink.prune.reason
         requirement_level: required
 
+  - id: metric.otel_sink.supervisor.starts
+    type: metric
+    metric_name: otel_sink.supervisor.starts
+    stability: development
+    brief: The starts of the sink by its supervisor, by their outcome.
+    instrument: counter
+    unit: "{start}"
+    attributes:
+      - ref: otel_sink.start.outcome
+        requirement_level: required
+
   - id: metric.otel_sink.prune.count
     type: metric
     metric_name: otel_sink.prune.count

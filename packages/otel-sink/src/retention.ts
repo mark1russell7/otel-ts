@@ -1,7 +1,7 @@
 /**
  * The retention rules of the store, as data. Each signal has a maximum age and a maximum size. The prune deletes the
- * rows past the age, then the oldest rows past the size. The sum of the sizes must be at most `HARD_LIMIT_BYTES`, so
- * no set of rules lets the store fill the disk.
+ * rows past the age, then the oldest rows past the size. The sum of the sizes must be at most the limit of the
+ * host, so no set of rules lets the store fill the disk. The limit is a setting, and its default is `HARD_LIMIT_BYTES`.
  *
  * An event rule keeps the log records of some event names for longer than the logs. A log record whose event name
  * matches a rule goes to the events of that rule, with the age and the size of the rule.
@@ -9,6 +9,7 @@
  * A metric rule does the same for the points of some metrics. For example, the memory of a computer can stay 30 days
  * while the other points stay 7 days.
  */
+import { errorMessage } from "@mark1russell7/text";
 
 /** The three signals of the store */
 export type Signal = "spans" | "logs" | "points";
@@ -50,7 +51,7 @@ export type RetentionRules = { readonly [signal in Signal]: SignalRule } & {
   readonly metrics?: readonly MetricRule[] | undefined;
   /**
    * The rule of the profiles: each profile with its samples. Default: `profileRuleOf` gives 7 days and 192 MiB, or
-   * less when the other rules leave less space under `HARD_LIMIT_BYTES`.
+   * less when the other rules leave less space under the limit of the host.
    */
   readonly profiles?: SignalRule | undefined;
 };
@@ -79,8 +80,19 @@ export const metricRuleOf = (rules: readonly MetricRule[], name: string): Metric
 const MiB = 1024 * 1024;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** The upper limit of the sum of the sizes of all signals: 1 GiB */
+/** The default of the upper limit of the sum of the sizes of all signals: 1 GiB. A host can give a different limit (`limitBytesOf`). */
 export const HARD_LIMIT_BYTES: number = 1024 * MiB;
+
+/**
+ * This function gives the limit of the sum of the sizes from the text of a setting, for example `SINK_LIMIT_BYTES`. No
+ * text gives `HARD_LIMIT_BYTES`. It throws on a text that is not a positive whole number of bytes.
+ */
+export const limitBytesOf = (text: string | undefined): number => {
+  if (text === undefined || text.trim() === "") return HARD_LIMIT_BYTES;
+  const value = /^\d+$/.test(text.trim()) ? Number(text) : Number.NaN;
+  if (!Number.isSafeInteger(value) || value <= 0) throw new RangeError(`the limit of the store must be a positive whole number of bytes, not "${text}"`);
+  return value;
+};
 
 /** The default rules: 3 days and 256 MiB for spans and logs, 7 days and 128 MiB for metric points */
 export const DEFAULT_RETENTION: RetentionRules = {
@@ -101,22 +113,23 @@ const sizeOfOthers = (rules: RetentionRules): number =>
 
 /**
  * This function gives the rule of the profiles. It is the rule that the rules give. Else it is `DEFAULT_PROFILE_RULE`,
- * with a size of at most the space that the other rules leave under `HARD_LIMIT_BYTES`. Thus a set of rules from
+ * with a size of at most the space that the other rules leave under the limit. Thus a set of rules from
  * before the profiles stays under the hard limit. When the other rules leave no space, the size is 0, and the store
  * keeps no profile.
  */
-export const profileRuleOf = (rules: RetentionRules): SignalRule =>
-  rules.profiles ?? { maxAgeMs: DEFAULT_PROFILE_RULE.maxAgeMs, maxBytes: Math.max(0, Math.min(DEFAULT_PROFILE_RULE.maxBytes, HARD_LIMIT_BYTES - sizeOfOthers(rules))) };
+export const profileRuleOf = (rules: RetentionRules, limitBytes: number = HARD_LIMIT_BYTES): SignalRule =>
+  rules.profiles ?? { maxAgeMs: DEFAULT_PROFILE_RULE.maxAgeMs, maxBytes: Math.max(0, Math.min(DEFAULT_PROFILE_RULE.maxBytes, limitBytes - sizeOfOthers(rules))) };
 
-/** This function gives the problems of a set of rules. A store refuses rules with problems. */
-export const retentionProblems = (rules: RetentionRules): string[] => {
+/** This function gives the problems of a set of rules under a limit of the sum of the sizes. A store refuses rules with problems. */
+export const retentionProblems = (rules: RetentionRules, limitBytes: number = HARD_LIMIT_BYTES): string[] => {
   const problems: string[] = [];
   let total = 0;
-  if (rules.profiles !== undefined) {
-    const rule = rules.profiles;
-    if (!Number.isFinite(rule.maxAgeMs) || rule.maxAgeMs <= 0) problems.push("profiles: maxAgeMs must be a positive finite number");
-    if (!Number.isSafeInteger(rule.maxBytes) || rule.maxBytes <= 0) problems.push("profiles: maxBytes must be a positive whole number");
-    else total += rule.maxBytes;
+  const profiles = rules.profiles as SignalRule | null | undefined;
+  if (profiles === null || (profiles !== undefined && typeof profiles !== "object")) problems.push("profiles: the rule must be an object");
+  else if (profiles !== undefined) {
+    if (!Number.isFinite(profiles.maxAgeMs) || profiles.maxAgeMs <= 0) problems.push("profiles: maxAgeMs must be a positive finite number");
+    if (!Number.isSafeInteger(profiles.maxBytes) || profiles.maxBytes <= 0) problems.push("profiles: maxBytes must be a positive whole number");
+    else total += profiles.maxBytes;
   }
   for (const signal of SIGNALS) {
     const rule = rules[signal] as SignalRule | undefined;
@@ -132,6 +145,10 @@ export const retentionProblems = (rules: RetentionRules): string[] => {
     const patterns = new Set<string>();
     for (const [index, rule] of (rules[list] ?? []).entries()) {
       const at = `${list}[${index}]`;
+      if (typeof rule !== "object" || rule === null) {
+        problems.push(`${at}: the rule must be an object`);
+        continue;
+      }
       const pattern = (rule as Partial<EventRule | MetricRule>).pattern;
       if (typeof pattern !== "string" || pattern === "") problems.push(`${at}: pattern must be a name or a prefix with a last *`);
       else if (pattern.slice(0, -1).includes("*")) problems.push(`${at}: pattern "${pattern}" has a * that is not last`);
@@ -142,7 +159,7 @@ export const retentionProblems = (rules: RetentionRules): string[] => {
       else total += rule.maxBytes;
     }
   }
-  if (total > HARD_LIMIT_BYTES) problems.push(`the sum of maxBytes is ${total}, more than the hard limit ${HARD_LIMIT_BYTES}`);
+  if (total > limitBytes) problems.push(`the sum of maxBytes is ${total}, more than the hard limit ${limitBytes}`);
   return problems;
 };
 
@@ -165,4 +182,29 @@ export const retentionOf = (json: string): RetentionRules => {
     ...(given.metrics === undefined ? {} : { metrics: given.metrics }),
     ...(given.profiles === undefined ? {} : { profiles: given.profiles }),
   };
+};
+
+/** The result of a check of the text of a rules file */
+export interface RetentionCheck {
+  /** The problems of the text. A store starts with the rules only when the list is empty. */
+  readonly problems: readonly string[];
+  /** The sum of the sizes of the rules, with the rule of the profiles. A text that gives no rules gives `undefined`. */
+  readonly bytes?: number | undefined;
+}
+
+/**
+ * This function checks the text of a rules file with the functions of the start of the sink: `retentionOf` and
+ * `retentionProblems`. It does not throw, and it opens no store.
+ * @param json - The text of the file, or `undefined` for the default rules.
+ * @param limitBytes - The limit of the sum of the sizes.
+ */
+export const checkRetention = (json: string | undefined, limitBytes: number = HARD_LIMIT_BYTES): RetentionCheck => {
+  let rules: RetentionRules;
+  try {
+    rules = json === undefined ? DEFAULT_RETENTION : retentionOf(json);
+  } catch (error) {
+    return { problems: [errorMessage(error)] };
+  }
+  const problems = retentionProblems(rules, limitBytes);
+  return problems.length > 0 ? { problems } : { problems, bytes: sizeOfOthers(rules) + profileRuleOf(rules, limitBytes).maxBytes };
 };

@@ -156,6 +156,8 @@ export interface Options {
   readonly path: string;
   /** These rules give the age and the size of each signal. The default is `DEFAULT_RETENTION`. */
   readonly rules?: RetentionRules | undefined;
+  /** This number is the upper limit of the sum of the sizes of the rules, in bytes. The default is `HARD_LIMIT_BYTES`, 1 GiB. */
+  readonly limitBytes?: number | undefined;
   /**
    * These resource attributes are labels of each PromQL series (the option `resourceLabels` of `openStore`). With
    * `["host.name"]`, two computers with the same service have two series. The default is none.
@@ -373,6 +375,7 @@ export const declare = (options: Options): ServiceBuilder => {
       connect: async () => {
         opened = openStore(options.path, {
           rules: options.rules,
+          limitBytes: options.limitBytes,
           checkpoints: options.checkpoints ?? "worker",
           resourceLabels: options.resourceLabels,
         });
