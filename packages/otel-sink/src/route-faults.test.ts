@@ -13,7 +13,7 @@ import { SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { RECEIVER_ROUTES, type AlertingConfig, type AlertsView } from "./index.ts";
 import type { GrafanaAnnotation } from "./annotations.ts";
-import { logs, traces } from "./fixtures.test-util.ts";
+import { logs, nanos, spanId, traceId, traces } from "./fixtures.test-util.ts";
 import * as lists from "./routes.ts";
 import type { ShapeRetirement } from "./shape-retire.ts";
 import { routeCases } from "../test/route-cases.test-util.ts";
@@ -136,7 +136,7 @@ const WRITES = {
 const READS = Object.entries(routeCases(NOW)).filter(([route]) => !(route in WRITES));
 
 /** The reads with no record in the store of this test. No other read gives an empty list. */
-const NO_RECORDS: readonly string[] = ["GET /api/points", "GET /api/slo", "GET /api/cardinality", "GET /api/trace-shape/retired", "GET /api/profiles", "GET /api/echo"];
+const NO_RECORDS: readonly string[] = ["GET /api/points", "GET /api/slo", "GET /api/trace-shape/retired", "GET /api/profiles", "GET /api/echo"];
 
 /** The records of a write with the name `name`, from all the records of the store */
 const stateOf = async (write: Write, name: string): Promise<readonly string[]> => (await write.state()).filter((record) => record.startsWith(name));
@@ -162,8 +162,14 @@ describe("the routes of the sink behind a fault proxy", () => {
       { trace: 1, span: 2, parent: 1, name: "GET /", kind: 2, startMs: NOW - 10 * MINUTE, durationMs: 10, service: "api" },
     ]);
     expect((await send(sink.port, "POST", "/v1/traces", calls)).status).toBe(200);
-    const deploy = logs([{ timeMs: NOW - 20 * MINUTE, severity: 9, body: "api deployed", eventName: "deploy.api" }], "api");
+    const deploy = logs([{ timeMs: NOW - 20 * MINUTE, severity: 9, body: "api deployed", eventName: "deploy.api" }, { timeMs: NOW - 2 * MINUTE, severity: 9, body: "api ready" }], "api");
     expect((await send(sink.port, "POST", "/v1/logs", deploy)).status).toBe(200);
+    // The PromQL reads of the cases read this point and its exemplar
+    const time = nanos(NOW - MINUTE);
+    const point = { timeUnixNano: time, asDouble: 1, exemplars: [{ timeUnixNano: time, asDouble: 1, traceId: traceId(1), spanId: spanId(2) }] };
+    const resource = { attributes: [{ key: "service.name", value: { stringValue: "api" } }] };
+    const up = { resourceMetrics: [{ resource, scopeMetrics: [{ metrics: [{ name: "up", gauge: { dataPoints: [point] } }] }] }] };
+    expect((await send(sink.port, "POST", "/v1/metrics", up)).status).toBe(200);
   });
 
   afterAll(async () => {
@@ -184,7 +190,11 @@ describe("the routes of the sink behind a fault proxy", () => {
     const good = await send(sink.port, method, path);
     expect(good).toMatchObject({ status: 200, error: null });
     if (NO_RECORDS.includes(route)) expect(["[]", "echo"]).toContain(good.body);
-    else expect(good.body.length, good.body).toBeGreaterThan(20);
+    else {
+      expect(good.body.length, good.body).toBeGreaterThan(20);
+      // An empty answer of Prometheus has an envelope, so its length shows nothing
+      expect(good.body).not.toMatch(/"(?:data|result|series|exemplars)":\[\]/);
+    }
     const spans = (await statusesOf(route)).length;
     expect(await through(sink.port, SLOW, method, path)).toEqual({ ...good, faults: ["delay", "split", "split"] });
     expect(await through(sink.port, ANSWER_LOST, method, path)).toEqual({ status: null, body: "", error: "ECONNRESET", faults: ["reset"] });
