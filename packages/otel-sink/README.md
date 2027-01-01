@@ -182,7 +182,7 @@ The person of a record is the attribute `enduser.id` of the record, or else of i
 | `otel_sink.alert.evaluations` | counter | `{evaluation}` | `otel_sink.alert.outcome` | The evaluations of the alert rules after the start, by outcome: `ok`, `error`, `timeout` or `skipped` |
 | `otel_sink.alert.notifications` | counter | `{notification}` | `otel_sink.alert.operation` | The notices of the alert rules after the start, by operation: `alert`, `update`, `cancel`, `silenced` or `failed` |
 | `http.server.request.duration` | histogram | `s` | `http.request.method`, `http.route`, `url.scheme`, `http.response.status_code`, `error.type` | The duration of each request. `GET /api/metrics` does not give it: it goes to the meter provider of the program. |
-| `otel_sink.supervisor.starts` | counter | `{start}` | `otel_sink.start.outcome` | The starts of the sink by its supervisor, by outcome: `ready` or `failed`. It goes to the meter provider of the supervisor, not to `GET /api/metrics`. |
+| `otel_sink.supervisor.starts` | counter | `{start}` | `otel_sink.start.outcome` | The starts of the sink: `ready` or `failed`. Only the meter provider of the supervisor gets it. |
 
 The attribute `otel_sink.signal` is `spans`, `logs`, `points`, `profiles`, `events` or `metrics`. The metrics of the intake have no `events` and no `metrics`. The value `events` is the events of one event rule, and `metrics` is the points of one metric rule. These two have the attribute `otel_sink.retention.rule` with the pattern of their rule. The value `points` counts only the points with no metric rule. A failed read of the store adds 1 to `errors` and gives no readings of the store.
 
