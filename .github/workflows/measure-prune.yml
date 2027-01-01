@@ -49,14 +49,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@0162bc3c66e9bd57716fa4dc04b6f2e8c9e5b1f3 # main
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # One exact version for each job: the runner images of 2026-12 have 26.13.1 or 26.15.0 for "26", and the
           # limits of the gates came from 26.13.1. A new version is a change of the engine: set the limits again.
           node-version: 26.13.1
           cache: pnpm
-      - uses: mark1russell7/template/.github/actions/pnpm-install@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
+      - uses: mark1russell7/template/.github/actions/pnpm-install@0162bc3c66e9bd57716fa4dc04b6f2e8c9e5b1f3 # main
       # The children run the source of the store with the type strip of Node.js. The sqlite package of npm reads the built
       # files of otel-ts, so the build comes first.
       - run: pnpm build
@@ -90,14 +90,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@0162bc3c66e9bd57716fa4dc04b6f2e8c9e5b1f3 # main
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # One exact version for each job: the runner images of 2026-12 have 26.13.1 or 26.15.0 for "26", and the
           # limits of the gates came from 26.13.1. A new version is a change of the engine: set the limits again.
           node-version: 26.13.1
           cache: pnpm
-      - uses: mark1russell7/template/.github/actions/pnpm-install@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
+      - uses: mark1russell7/template/.github/actions/pnpm-install@0162bc3c66e9bd57716fa4dc04b6f2e8c9e5b1f3 # main
       # The verdict reads the store module too, so this job needs the built files of otel-ts as the first job does.
       - run: pnpm build
       # With no artifact at all, the read finds an empty folder: no read.
@@ -106,7 +106,7 @@ jobs:
         with:
           pattern: measure-prune-${{ github.run_id }}-${{ github.run_attempt }}-*
           path: prune/
-      - uses: mark1russell7/template/.github/actions/gate-record@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
+      - uses: mark1russell7/template/.github/actions/gate-record@0162bc3c66e9bd57716fa4dc04b6f2e8c9e5b1f3 # main
         with:
           mode: start
       - name: Read the prune over the five runs
@@ -120,7 +120,7 @@ jobs:
           PRUNE_BUDGET_MARGIN: "1.0377"
         run: node bench/prune.ts verdict "$GITHUB_WORKSPACE/prune"
       # The gate record of the read, as the artifact gate-run-*. A read that blocks also keeps its record.
-      - uses: mark1russell7/template/.github/actions/gate-record@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
+      - uses: mark1russell7/template/.github/actions/gate-record@0162bc3c66e9bd57716fa4dc04b6f2e8c9e5b1f3 # main
         if: always()
         with:
           mode: upload
