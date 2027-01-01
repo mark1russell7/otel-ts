@@ -18,6 +18,7 @@ The environment gives these values. The value in parentheses is the value withou
 - `SERVICE_PROFILE` (`local`): the profile of the shutdown, `local` or `pod`.
 - `SINK_DB` (`otel-sink.db` in the home folder): the SQLite file. The sink makes its folder when the folder is not there.
 - `SINK_RETENTION` (the default rules): the path of a JSON file with the retention rules. Refer to [Retention](#retention).
+- `SINK_LIMIT_BYTES` (`1073741824`): the upper limit of the sum of the sizes of the retention rules, in bytes. Refer to [Retention](#retention).
 - `SINK_RESOURCE_LABELS` (no label): a list of resource attributes with a comma between two, for example `host.name`. Each one is a label of each PromQL series. Refer to [PromQL](#promql).
 - `SINK_SLO` (no SLO): the path of a JSON file with a list of SLOs. Refer to [SLOs and error budgets](#slos-and-error-budgets).
 - `SINK_COVERAGE` (no floor): the path of a JSON file with the gate of the coverage. It has the floors of the context keys, the budgets of the series and the limits of the telemetry. Refer to [The floors of the coverage](#the-floors-of-the-coverage).
@@ -56,6 +57,10 @@ otel-sink service uninstall
 - The service starts the launcher `otel-sink.launch.mjs` in the same folder, not the entry of the package. An entry can be in the folder of one Node version, and that folder can go. The launcher starts the installed entry. When it is gone, the launcher starts the entry of the global folder of the Node program of the service.
 - `status` shows the entry. When the Node program or each entry is missing, it names the missing files and gives the exit code 1. Then do `install` again. A service of an older version has no launcher until the next `install`.
 - The service runs `otel-sink supervise`, and the supervisor starts the sink as its child, with an IPC channel. The supervisor starts the sink again after an exit, with a delay of 1 s that doubles to 1 minute.
+- The supervisor writes `sink is ready` to the log only after `GET /api/health` gives the process ID of its child. Thus the sink listens on its `PORT`. The supervisor needs a fixed port to find the sink: with `PORT=0`, it ends with that cause.
+- The first start has 5 minutes to be ready, for example for a change of the schema. Each start that passes its time gets two times more, up to 1 hour.
+- After 5 failed starts in sequence, the supervisor ends with the cause and the exit code 1. A start fails when the sink ends before it is ready, for example because the store refuses the rules. On Linux, systemd then shows the result `exit-code`, and it starts the supervisor again after 1 minute.
+- The supervisor counts the starts in the metric `otel_sink.supervisor.starts`. The attribute `otel_sink.start.outcome` is `ready` or `failed`. An OTLP endpoint in the environment of the supervisor gets it.
 - The supervisor stops when its parent process stops. On Windows, the end of a task stops only the console host of the task, and the Node process stays alive. Thus a sink with no supervisor kept its port after a stop.
 - The sink stops when its IPC channel closes or gives the message `shutdown`. Thus a stop of the supervisor also stops the sink.
 - The log of the sink goes to `logs/sink.log` in the folder of the service (10 MB, 3 old files).
@@ -177,6 +182,7 @@ The person of a record is the attribute `enduser.id` of the record, or else of i
 | `otel_sink.alert.evaluations` | counter | `{evaluation}` | `otel_sink.alert.outcome` | The evaluations of the alert rules after the start, by outcome: `ok`, `error`, `timeout` or `skipped` |
 | `otel_sink.alert.notifications` | counter | `{notification}` | `otel_sink.alert.operation` | The notices of the alert rules after the start, by operation: `alert`, `update`, `cancel`, `silenced` or `failed` |
 | `http.server.request.duration` | histogram | `s` | `http.request.method`, `http.route`, `url.scheme`, `http.response.status_code`, `error.type` | The duration of each request. `GET /api/metrics` does not give it: it goes to the meter provider of the program. |
+| `otel_sink.supervisor.starts` | counter | `{start}` | `otel_sink.start.outcome` | The starts of the sink: `ready` or `failed`. Only the meter provider of the supervisor gets it. |
 
 The attribute `otel_sink.signal` is `spans`, `logs`, `points`, `profiles`, `events` or `metrics`. The metrics of the intake have no `events` and no `metrics`. The value `events` is the events of one event rule, and `metrics` is the points of one metric rule. These two have the attribute `otel_sink.retention.rule` with the pattern of their rule. The value `points` counts only the points with no metric rule. A failed read of the store adds 1 to `errors` and gives no readings of the store.
 
@@ -884,7 +890,14 @@ The retention rules are data (`RetentionRules`). Each signal has a maximum age a
 
 - **The defaults.** Spans and logs: 3 days and 256 MiB each. Metric points: 7 days and 128 MiB.
 - **The profiles.** The field `profiles` gives the rule of the profiles. When the rules do not give it, the profiles keep 7 days and 192 MiB at most. That is approximately 7 days of one busy service. The size is then less when the other rules leave less space under the hard limit, and 0 when they leave no space. Thus the rules of an older file stay valid. The samples of a profile go with it. The delete of the last sample of a stack deletes the stack.
-- **The hard limit.** The sum of the sizes must be 1 GiB or less. `openStore` refuses rules with problems, and `retentionProblems` gives those problems.
+- **The hard limit.** The sum of the sizes must be 1 GiB or less. A host with more space gives a different limit: `SINK_LIMIT_BYTES`, or the option `limitBytes` of `openStore` and `declare`. `openStore` refuses rules with problems, and `retentionProblems` gives those problems.
+- **A store of 4 GiB.** `node bench/large-store.ts <bytes>` fills a store with rows of 3 days. Then it measures the memory of the sink and the time of its queries. `bench/large-store-run.json` is the record of one run on 2026-12-31, on a shared virtual machine. Thus its times tell only the order of a size.
+  - The store had 5.0M spans, 5.0M log records and 10.1M points in a file of 5.2 GB.
+  - The sink used 180 MiB of memory after its start and 313 MiB at its peak. The start took 15 s.
+  - The slowest query was a page of the logs of 72 hours: 8.8 s at the median of 3 calls. The slowest single call was the first page of traces of 1 hour: 14.9 s.
+  - A query operates on the event loop, so the sink takes no export in that time. Before you set a limit of 4 GiB, make sure that no page or alert reads a window of days.
+- **The check before a restart.** The sink reads its rules only at its start, and it stops when they have a problem. `otel-sink check <rules file>` checks a file with the functions of that start, and it does not touch the sink that operates. For bad rules, it writes each problem on a line, and its exit code is 1. For good rules, it writes the sum of the sizes, and its exit code is 0.
+  With `--env-file <path>`, the check takes the limit from the env file of the service. With no rules file, it also takes the rules file from there. In a program, `checkRetention` gives the same result.
 - **The size of a row.** The store counts the bytes of the text of each row, 8 bytes for each number and 32 bytes for the row. An id of a trace counts 16 bytes, and an id of a span counts 8. The ids of the resource and the scope are numbers. The events and the links of a span count toward the size of the span. The store keeps each stack of the profiles once, and the size of the profiles counts each stack once. Triggers keep the sum of each signal in the table `sizes`.
 - **The resources and the scopes.** Triggers count the rows of each resource and each scope. Each prune deletes the resources and the scopes with no rows. The links of a span go with the last copy of that span.
 - **The cap at each write.** After each export, the store deletes the oldest rows of a signal that is past its size. Thus a signal goes past its size by one export at most.

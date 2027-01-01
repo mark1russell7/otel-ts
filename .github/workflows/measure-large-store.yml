@@ -1,0 +1,51 @@
+# The memory of the sink and the time of its queries on a store of 4 GiB (packages/otel-sink/bench/large-store.ts).
+# It only reports: the record is the reason of a limit above 1 GiB (SINK_LIMIT_BYTES), and no check waits for it.
+name: Measure Large Store
+
+on:
+  # The first day of each month: one record of main.
+  schedule:
+    - cron: "2 4 1 * *"
+  workflow_dispatch:
+    inputs:
+      bytes:
+        description: The bytes of the rows of the store
+        default: "4294967296"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: measure-large-store-${{ github.sha }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.1
+          cache: pnpm
+      - uses: mark1russell7/template/.github/actions/pnpm-install@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
+      - name: Measure the sink on a large store
+        working-directory: packages/otel-sink
+        env:
+          BYTES: ${{ inputs.bytes || '4294967296' }}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/large-store"
+          node bench/large-store.ts "$BYTES" | tee "$GITHUB_WORKSPACE/large-store/record.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: measure-large-store-${{ github.run_id }}-${{ github.run_attempt }}
+          path: large-store/
+          if-no-files-found: error
+          retention-days: 90

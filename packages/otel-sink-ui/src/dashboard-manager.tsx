@@ -32,6 +32,7 @@ import {
   type SnapshotAnswer,
 } from "./dashboard-manage.ts";
 import { diffWords, versionList, type DashboardVersion } from "./dashboard-versions.ts";
+import type { DashboardEvents } from "./chart-events.ts";
 import { DashboardView } from "./dashboard-view.tsx";
 import type { DashboardStore, StoreCall, StoredDashboard, StoreFailure, StoreOperation } from "./dashboard-store.ts";
 import type { DashboardSource } from "./list-panels.ts";
@@ -69,6 +70,8 @@ export interface DashboardManagerProps {
   readonly clock?: Clock | undefined;
   /** This function gets the record of each failed call of the store, of a panel or of a variable. */
   readonly onFailure?: ((failure: StoreFailure | PanelFailure | VariableFailure) => void) | undefined;
+  /** The events of the time panels of an open dashboard and of a playlist. The default is no events. */
+  readonly events?: DashboardEvents | undefined;
   /** This function gives the file of an export to the person. The default is a download in the browser. */
   readonly download?: ((name: string, text: string) => void) | undefined;
 }
@@ -565,6 +568,7 @@ const OpenScreen = (props: ScreenProps & { readonly uid: string }): ReactNode =>
       onZoom={(range) => (zoom.current = range === undefined ? undefined : { of: props.range, range })}
       kiosk={kiosk}
       dashboards={dashboards}
+      events={props.events}
     />
   );
   if (kiosk)
@@ -836,6 +840,7 @@ const PlayScreen = (props: ScreenProps & { readonly playlist: Playlist }): React
           now={props.now}
           kiosk
           dashboards={dashboards}
+          events={props.events}
         />
       )}
     </div>

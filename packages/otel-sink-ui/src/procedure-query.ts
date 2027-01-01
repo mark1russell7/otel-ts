@@ -13,7 +13,7 @@
  * Each call has a CLIENT span with the HTTP names (`tracedFetch` of `@mark1russell7/otel-ts/spans`) and a `traceparent`.
  * With no SDK, the call has a new trace. Thus the span of the host and the error of the page have the same trace id.
  */
-import { trace as traces } from "@opentelemetry/api";
+import { context, isSpanContextValid, trace as traces, type Context, type Tracer } from "@opentelemetry/api";
 import { isRecord, textOf } from "@mark1russell7/optional/read";
 import { callTrace } from "@mark1russell7/otel-ts/call-trace";
 import { tracedFetch } from "@mark1russell7/otel-ts/spans";
@@ -244,8 +244,38 @@ const refusalOf = (status: number, text: string, host: string, procedure: string
   });
 };
 
-/** The call of one procedure of the host: its area, its name and its input give its JSON answer */
-export type ProcedureCall = (area: string, name: string, input: Readonly<Record<string, unknown>>) => Promise<unknown>;
+/**
+ * The call of one procedure of the host: its area, its name and its input give its JSON answer. `traceparent` is the
+ * parent of the call when no span is active.
+ */
+export type ProcedureCall = (area: string, name: string, input: Readonly<Record<string, unknown>>, traceparent?: string) => Promise<unknown>;
+
+const TRACEPARENT = /^00-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})$/;
+
+/** This function gives the context of the parent of a call: the active one with a span in it, else the one of `traceparent`. */
+const parentOf = (traceparent: string | undefined): Context => {
+  const active = context.active();
+  const match = TRACEPARENT.exec(traceparent ?? "");
+  if (match === null || traces.getSpanContext(active) !== undefined) return active;
+  const parent = { traceId: match[1] ?? "", spanId: match[2] ?? "", traceFlags: Number.parseInt(match[3] ?? "", 16), isRemote: true };
+  return isSpanContextValid(parent) ? traces.setSpanContext(active, parent) : active;
+};
+
+/**
+ * This function gives the tracer of a call. Its spans start in `parent`, also on a page with no context manager.
+ * `onStart` gets the context of each span, because such a page has no active context.
+ */
+const tracerIn = (parent: Context, onStart: (started: Context) => void): Tracer => {
+  const tracer = traces.getTracer(SCOPE);
+  return {
+    startSpan: (name, options) => {
+      const span = tracer.startSpan(name, options, parent);
+      onStart(traces.setSpan(parent, span));
+      return span;
+    },
+    startActiveSpan: tracer.startActiveSpan.bind(tracer),
+  };
+};
 
 /**
  * This function gives the call of the procedures of a host: a POST of the input to `<base><area>/<name>`. The area is one
@@ -254,8 +284,10 @@ export type ProcedureCall = (area: string, name: string, input: Readonly<Record<
  */
 export const procedureCall =
   (options: ProcedureOptions): ProcedureCall =>
-  async (area, name, input) => {
+  async (area, name, input, traceparent) => {
     const host = options.host ?? "The host";
+    const parent = parentOf(traceparent);
+    let started = parent;
     const procedure = `${area}.${name}`;
     // The parts have only letters, and an area can have dots between them. So a call cannot reach another address.
     if (!/^[a-zA-Z]+(?:\.[a-zA-Z]+)*$/.test(area) || !/^[a-zA-Z]+$/.test(name)) throw new ProcedureProblem(`${JSON.stringify(procedure)} is not the name of a procedure.`);
@@ -266,14 +298,14 @@ export const procedureCall =
       if (signal?.aborted === true) return new ProcedureProblem(`${host} gave no answer in ${String(options.timeoutMs)} ms.`, { ...facts, code: TIMEOUT_CODE });
       return new ProcedureProblem(`${words}: ${error instanceof Error ? error.message : String(error)}`, facts);
     };
-    // `tracedFetch` sends the trace of its span. With no SDK, that span has no trace, and the call gets a new one.
+    // `tracedFetch` sends the trace of its span. With no SDK and no parent, that span has no trace, and the call gets a new one.
     const send = (url: string | URL | Request, init?: RequestInit): Promise<Response> => {
       const headers = new Headers(init?.headers);
-      const sent = /^00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}$/.exec(headers.get("traceparent") ?? "");
+      const sent = TRACEPARENT.exec(headers.get("traceparent") ?? "");
       if (sent === null) {
-        const { traceId, spanId, traceparent } = callTrace();
-        ids = { traceId, spanId, traceparent };
-        headers.set("traceparent", traceparent);
+        const made = callTrace({ from: started });
+        ids = { traceId: made.traceId, spanId: made.spanId, traceparent: made.traceparent };
+        headers.set("traceparent", made.traceparent);
       } else ids = { traceId: sent[1] ?? "", spanId: sent[2] ?? "", traceparent: sent[0] };
       return (options.fetch ?? globalThis.fetch)(url, { ...init, headers });
     };
@@ -283,7 +315,7 @@ export const procedureCall =
       response = await tracedFetch(
         `${options.base}${area}/${name}`,
         { method: "POST", headers: { "content-type": "application/json", ...given }, body: JSON.stringify(input), ...(signal === undefined ? {} : { signal }) },
-        { fetch: send, propagateTo: () => true, tracer: traces.getTracer(SCOPE) },
+        { fetch: send, propagateTo: () => true, tracer: tracerIn(parent, (at) => (started = at)) },
       );
     } catch (error) {
       throw broken(`${host} does not answer`, error);
@@ -353,8 +385,8 @@ export const noteCall = ({ method, path, body }: NoteRequest): NoteCall => {
 /** This function gives the option `writeNote` of `mount` for the procedures `addNote`, `changeNote` and `deleteNote` of a host. */
 export const procedureNoteWrite = (options: ProcedureOptions & Pick<ProcedureQueryOptions, "area">): NoteWrite => {
   const call = procedureCall(options);
-  return async (request) => {
+  return async (request, trace) => {
     const { name, input } = noteCall(request);
-    return call(options.area ?? "sink", name, input);
+    return call(options.area ?? "sink", name, input, trace?.traceparent);
   };
 };

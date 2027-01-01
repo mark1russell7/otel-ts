@@ -169,6 +169,11 @@ groups:
         stability: development
         brief: The outcome of an export at the receiver. The store has its rows, the receiver answered 4xx, or the sink had an error.
         examples: ["stored", "refused", "failed"]
+      - id: otel_sink.start.outcome
+        type: string
+        stability: development
+        brief: The outcome of a start of the sink by its supervisor. The API answered, or the sink ended before that.
+        examples: ["ready", "failed"]
 
   - id: registry.otel_sink.traceql
     type: attribute_group

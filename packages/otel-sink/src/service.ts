@@ -70,14 +70,17 @@ export const RESTART_LIMIT_MS = 90_000;
 export const RESTART_POLL_MS = 1000;
 
 /** The identity that `GET /api/health` gives. */
-interface Health {
+export interface SinkIdentity {
   readonly pid: number;
   readonly version: string | null;
 }
 
+/** This function gives the address of `GET /api/health` of the sink on a port of this computer. */
+export const healthUrl = (port: number): string => `http://127.0.0.1:${port}/api/health`;
+
 /** This function reads `GET /api/health` of the sink on a port. It gives null when no sink answers with an identity. */
-const healthOf = async (port: number, ports: HostPorts): Promise<Health | null> => {
-  const answer = await ports.net.httpText?.(`http://127.0.0.1:${port}/api/health`, 2000, 4096).catch(() => null);
+export const healthOf = async (port: number, ports: Pick<HostPorts, "net">, timeoutMs = 2000): Promise<SinkIdentity | null> => {
+  const answer = await ports.net.httpText?.(healthUrl(port), timeoutMs, 4096).catch(() => null);
   if (answer === null || answer === undefined || answer.status !== 200) return null;
   try {
     const body = JSON.parse(answer.body) as { pid?: unknown; version?: unknown };
@@ -98,9 +101,9 @@ const restart = async (spec: ServiceSpec, instance: { readonly discovery: string
   if (stopped.kind !== "done") return report("restart (stop)", stopped, printer);
   const started = await startService(spec, ports);
   if (started.kind !== "done") return report("restart (start)", started, printer);
-  let last = null as Health | null;
+  let last = null as SinkIdentity | null;
   const since = ports.clock.now();
-  const fresh = await lookUntil<Health | "late">(
+  const fresh = await lookUntil<SinkIdentity | "late">(
     async () => {
       last = await healthOf(port, ports);
       if (last !== null && last.pid !== before?.pid && (program.version === undefined || last.version === program.version)) return last;

@@ -55,10 +55,11 @@ export const changedSignals = (before: LiveSizes | undefined, after: LiveSizes):
 
 /**
  * This function gives the range of a panel in the live mode. The range has the width of the dashboard range, and it
- * ends at the last arrival of a signal of the panel. A panel with no arrival keeps the range of the dashboard.
+ * ends at the last arrival of a signal of the panel, or of a signal in `more`. A panel with no arrival keeps the range
+ * of the dashboard.
  */
-export const liveRange = (range: TimeRange, arrivals: LiveArrivals, panel: Pick<DashboardPanel, "type" | "query">): TimeRange => {
-  const ends = panelSignals(panel).flatMap((signal) => arrivals[signal] ?? []);
+export const liveRange = (range: TimeRange, arrivals: LiveArrivals, panel: Pick<DashboardPanel, "type" | "query">, more: readonly LiveSignal[] = []): TimeRange => {
+  const ends = [...panelSignals(panel), ...more].flatMap((signal) => arrivals[signal] ?? []);
   if (ends.length === 0) return range;
   const toMs = Math.max(...ends);
   return { fromMs: toMs - (range.toMs - range.fromMs), toMs };

@@ -527,12 +527,19 @@ const PiePanel = ({ panel, series, theme, width, height }: Omit<PanelDrawProps, 
 /** The width of the names of the rows of a timeline, a status history and a heatmap */
 const nameWidth = (width: number): number => Math.min(140, Math.max(60, Math.floor(width * 0.22)));
 
+/** The box of the time range in an SVG chart, behind its cells. The marks of the events take their places from it. */
+const TimePlot = ({ x, width, height }: { readonly x: number; readonly width: number; readonly height: number }): ReactNode => (
+  <rect data-time-plot="" x={x} y={0} width={Math.max(0, width)} height={height} fill="transparent" />
+);
+
 /** The rows of a timeline: a name on the left, and a band of the range on the right */
 const RowFrame = ({ width, label, rows, children }: { readonly width: number; readonly label: string; readonly rows: number; readonly children: (band: number, row: number) => ReactNode }): ReactNode => {
   const row = 24;
+  const band = width - nameWidth(width) - 4;
   return (
     <svg role="img" aria-label={label} width={width} height={rows * (row + 4)}>
-      {children(width - nameWidth(width) - 4, row)}
+      <TimePlot x={width - band} width={band} height={rows * (row + 4)} />
+      {children(band, row)}
     </svg>
   );
 };
@@ -648,6 +655,7 @@ const HeatmapPanel = ({ panel, series, range, theme, width, height }: Omit<Panel
   return (
     <>
       <svg role="img" aria-label={`Heatmap of ${shown.length} series`} width={width} height={shown.length * row}>
+        <TimePlot x={left + 4} width={band} height={shown.length * row} />
         {shown.map((one, i) => (
           <g key={panelSeriesName(one.labels)} data-row={panelSeriesName(one.labels)} transform={`translate(0 ${i * row})`}>
             {row >= 10 ? (

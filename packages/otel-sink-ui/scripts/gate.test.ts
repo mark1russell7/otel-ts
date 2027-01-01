@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PANEL_TYPE_IDS, TIME_PANEL_IDS } from "../src/panel-types.ts";
 import { readGate } from "./gate.ts";
 
 /** A frame page with a demo DOM: a report element with its data fields and lines, and the given parts. */
@@ -15,6 +16,15 @@ const layout = (under: readonly string[], overlap: readonly string[]): string =>
 const FIT = { viewport: 390, client: 390, page: 390, wide: "", over: "", layout: layout([], []) };
 
 describe("readGate", () => {
+  it("fails a dashboard with a time panel that shows no mark of an event", () => {
+    const of = (marked: readonly string[]): string[] => {
+      const panels = PANEL_TYPE_IDS.map((type) => `data-panel="${type}" data-type="${type}" data-state="done" ${marked.includes(type) ? 'data-mark="note"' : ""}`);
+      return readGate(frame(FIT, [], `data-section="a" ${panels.join("\n")}`), "x", 390, "dashboard").problems.filter((problem) => problem.includes("mark"));
+    };
+    expect(of(TIME_PANEL_IDS)).toEqual([]);
+    for (const type of TIME_PANEL_IDS) expect(of(TIME_PANEL_IDS.filter((one) => one !== type))).toEqual([`x: the panel of the type ${type} shows no mark of an event`]);
+  });
+
   it("passes a demo that fits its screen, with the accepted refusal of zod", () => {
     const read = readGate(frame(FIT, ["GATE csp script-src eval"]), "logs-390-dark", 390);
     expect(read.problems).toEqual([]);

@@ -5,7 +5,7 @@ import { DEFAULT_SINK_PORT, sinkPortOf } from "./service.ts";
 import { PROFILES } from "./index.ts";
 import { SINK_PROGRAM, SUPERVISED_ENV, declareSupervisor, sinkGroupSpec } from "./supervise.ts";
 
-const PROGRAM = { program: "Z:\\node\\node.exe", entry: "Z:\\npm\\otel-sink\\dist\\main.js" };
+const PROGRAM = { program: "Z:\\node\\node.exe", entry: "Z:\\npm\\otel-sink\\dist\\main.js", port: 4328 };
 const ENV = "Z:\\home\\.otel-sink\\sink.env";
 
 const windows = (files: Record<string, string> = {}) =>
@@ -17,7 +17,7 @@ describe("sinkGroupSpec", () => {
     expect(sinkGroupSpec({ ...PROGRAM, envFile: ENV }, host.ports)).toEqual({
       name: "otel-sink",
       stateDir: "Z:\\home\\.otel-sink",
-      programs: [{ name: SINK_PROGRAM, program: PROGRAM.program, args: [PROGRAM.entry], env: { [SUPERVISED_ENV]: "1" }, envFile: ENV, ipc: true }],
+      programs: [{ name: SINK_PROGRAM, program: PROGRAM.program, args: [PROGRAM.entry], env: { [SUPERVISED_ENV]: "1" }, envFile: ENV, ipc: true, ready: { probe: { kind: "http", url: "http://127.0.0.1:4328/api/health" }, interval: { value: 250, unit: "ms" }, timeout: { value: 2, unit: "s" }, within: { value: 300, unit: "s" }, grow: { factor: 2, cap: { value: 3600, unit: "s" } } } }],
     });
   });
 
@@ -45,7 +45,7 @@ describe("declareSupervisor", () => {
   // describe() is the check of run(): it throws when a policy, the startup budget, the phases or the effect of a second signal is missing.
   for (const [name, profile] of Object.entries(PROFILES)) {
     it(`passes describe() with the profile ${name}`, () => {
-      const description = declareSupervisor({ ...PROGRAM, envFile: ENV, port: 4328, profile }, windows().ports).describe();
+      const description = declareSupervisor({ ...PROGRAM, envFile: ENV, profile }, windows().ports).describe();
       expect(description.name).toBe("otel-sink-supervisor");
     });
   }

@@ -29,6 +29,9 @@ import {
   type QueryCall,
   type VariableFailure,
 } from "./dashboard.ts";
+import { ChartEventsContext } from "./chart-events-view.tsx";
+import type { DashboardEvents } from "./chart-events.ts";
+import { eventSignals, EventsOnPanel, useDashboardEvents } from "./dashboard-events.tsx";
 import { readDashboards, type DashboardSource } from "./list-panels.ts";
 import { LIVE_CALL, liveRange, startLivePanels, type LiveArrivals, type LiveSignal } from "./live-panels.ts";
 import { problemOf, type TimeRange } from "./model.ts";
@@ -37,7 +40,7 @@ import { PanelEditor } from "./panel-editor.tsx";
 import { PanelDraw } from "./panels.tsx";
 import { expandRepeats } from "./repeat.ts";
 import { dragRange } from "./range.ts";
-import { colorsOf, pageHidden, useWidth } from "./shared.ts";
+import { colorsOf, LoadGateContext, pageHidden, useWidth, type LoadGate } from "./shared.ts";
 import {
   ATTR_DASHBOARD_PANEL,
   ATTR_DASHBOARD_PANEL_TYPE,
@@ -91,6 +94,8 @@ export interface DashboardViewProps {
   readonly kiosk?: boolean | undefined;
   /** The dashboards of the page, for the dashboard list panels. With none, such a panel tells that the page has no list. */
   readonly dashboards?: DashboardSource | undefined;
+  /** The events of the time panels: deploys, restarts, alerts and notes. With none, the panels show no events. */
+  readonly events?: DashboardEvents | undefined;
   /** True starts the live mode: each panel reads again when its records arrive. The button Live changes the mode. */
   readonly live?: boolean | undefined;
   /** This function gets the live mode after each click of the button Live, for example to keep it for the next view. */
@@ -166,6 +171,10 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
     else loading.current.delete(id);
   }, []);
   const clock = props.clock ?? realClock;
+  const events = useDashboardEvents({ events: props.events, query, traceparent: props.traceparent, reload, now: props.now ?? Date.now });
+  // The reads of the events count in the gate of `useLoad`. A read that a new range or a refresh replaced does not count.
+  const gate = useRef<LoadGate>({ pending: 0 });
+  const busy = (): boolean => loading.current.size > 0 || gate.current.pending > 0;
   /** This function holds a range of the view until the next one, or until a new range of the page. The arrivals of the live mode end. */
   const hold = (next: Omit<HeldRange, "of"> | undefined): void => {
     setHeld(next === undefined ? undefined : { of: props.range, ...next });
@@ -184,7 +193,7 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
     const refresh = startDashboardRefresh({
       everyMs: dashboard.refreshMs,
       clock,
-      busy: () => loading.current.size > 0,
+      busy,
       hidden: pageHidden,
       refresh: () => latestRefresh.current(),
     });
@@ -218,7 +227,7 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
         onRange?.({ fromMs: toMs - (range.toMs - range.fromMs), toMs });
       },
       onProblem: (error) => setLiveProblem(error === undefined ? undefined : problemOf(error)),
-      busy: () => loading.current.size > 0,
+      busy,
       hidden: pageHidden,
     });
     globalThis.document?.addEventListener("visibilitychange", panels.shown);
@@ -278,6 +287,8 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
   const edited = open === undefined ? undefined : allPanels(dashboard).find((panel) => panel.id === open);
   if (edited !== undefined)
     return (
+      <LoadGateContext.Provider value={gate.current}>
+      <ChartEventsContext.Provider value={events}>
       <ChartRangeContext.Provider value={zoomTo}>
         <PanelEditor
           panel={edited}
@@ -297,8 +308,12 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
           onDiscard={() => setOpen(undefined)}
         />
       </ChartRangeContext.Provider>
+      </ChartEventsContext.Provider>
+      </LoadGateContext.Provider>
     );
   return (
+    <LoadGateContext.Provider value={gate.current}>
+    <ChartEventsContext.Provider value={events}>
     <div ref={ref} data-view="dashboard" data-zoomed={zoomed ? "" : undefined} style={{ display: "grid", gap: GRID_GAP_PX }}>
       <div data-testid="dashboard-bar" hidden={props.kiosk === true} style={{ display: props.kiosk === true ? "none" : "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
         <h2 style={{ margin: 0, fontSize: theme.typography.h4.fontSize, flex: "1 1 auto" }}>{dashboard.title}</h2>
@@ -363,7 +378,7 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
                   }
                 >
                   {section.panels.map((panel) => {
-                    const shown = liveRange(range, arrivals, panel);
+                    const shown = liveRange(range, arrivals, panel, eventSignals(panel.type, events));
                     return (
                       <div
                         key={panel.id}
@@ -405,6 +420,8 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
         })
       )}
     </div>
+    </ChartEventsContext.Provider>
+    </LoadGateContext.Provider>
   );
 };
 
@@ -567,13 +584,18 @@ export const PanelBox = ({ panel, query, range, variables, filters, title, theme
       >
         {(innerWidth, innerHeight) => (
           <div style={{ width: innerWidth, height: innerHeight, overflow: "auto" }}>
-            {load.state === "failed" ? (
-              <FailureView failure={load.failure} theme={theme} />
-            ) : shown !== undefined ? (
-              <DrawBoundary panel={panel} answer={shown} failureOf={failureOf} onFailure={onFailure} theme={theme}>
-                <PanelDraw panel={panel} answer={shown} range={range} theme={theme} width={innerWidth} height={innerHeight} onOpenDashboard={dashboards?.open} />
-              </DrawBoundary>
-            ) : null}
+            {/* The events are outside the draw, so the filter of the kinds stays when the panel reads again. */}
+            <EventsOnPanel type={panel.type} range={range} theme={theme} height={innerHeight}>
+              {(drawHeight) =>
+                load.state === "failed" ? (
+                  <FailureView failure={load.failure} theme={theme} />
+                ) : shown !== undefined ? (
+                  <DrawBoundary panel={panel} answer={shown} failureOf={failureOf} onFailure={onFailure} theme={theme}>
+                    <PanelDraw panel={panel} answer={shown} range={range} theme={theme} width={innerWidth} height={drawHeight} onOpenDashboard={dashboards?.open} />
+                  </DrawBoundary>
+                ) : null
+              }
+            </EventsOnPanel>
           </div>
         )}
       </PanelChrome>

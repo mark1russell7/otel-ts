@@ -12,6 +12,7 @@
  *   draws with no sink.
  */
 import { fieldOf, isRecord, numberOf, readArray, recordOf, textOf } from "@mark1russell7/optional/read";
+import { EVENTS_CALL } from "./chart-events.ts";
 import { LIVE_CALL } from "./live-panels.ts";
 import { allPanels, isRow, readDashboard, type Dashboard, type DashboardItem, type DashboardPanel, type DashboardQuery } from "./dashboard.ts";
 import type { SinkParams, SinkRoute } from "./model.ts";
@@ -314,7 +315,7 @@ export interface Snapshot {
   readonly atMs: number;
   /** The end of the snapshot, in milliseconds since the epoch, or undefined for no end */
   readonly expiresMs?: number | undefined;
-  /** The last answer of each panel, by the id of the panel */
+  /** The last answer of each panel, by the id of the panel, and the last events by the id `$events` */
   readonly answers: Readonly<Record<string, SnapshotAnswer>>;
 }
 
@@ -374,11 +375,11 @@ export interface SnapshotInput {
 
 /**
  * This function gives a snapshot of a dashboard, or the problem. A snapshot keeps only the answers of the panels of
- * the dashboard, with no control character. Its answers are `SNAPSHOT_DATA_MAX` bytes of JSON at most. The auto
+ * the dashboard and the events of the time panels, with no control character. Its answers are `SNAPSHOT_DATA_MAX` bytes of JSON at most. The auto
  * refresh of a snapshot is off, because its data does not change.
  */
 export const makeSnapshot = (input: SnapshotInput): Snapshot | { readonly problem: string } => {
-  const ids = new Set(allPanels(input.dashboard).map((panel) => panel.id));
+  const ids = new Set([EVENTS_CALL, ...allPanels(input.dashboard).map((panel) => panel.id)]);
   const answers = Object.fromEntries(Object.entries(input.answers).filter(([id]) => ids.has(id)).map(([id, one]) => [id, cleanData(one) as SnapshotAnswer]));
   const bytes = new TextEncoder().encode(JSON.stringify(answers)).length;
   if (bytes > SNAPSHOT_DATA_MAX) return { problem: `The data of the panels is ${Math.ceil(bytes / 1024)} KiB, and a snapshot keeps ${SNAPSHOT_DATA_MAX / 1024} KiB at most. Make the time range shorter, or remove a large panel.` };
@@ -422,6 +423,6 @@ export const snapshotQuery =
   async (route, _params, call) => {
     if (route === "stats" && call.panel === LIVE_CALL) return { sizes: {} };
     const kept = snapshot.answers[call.panel];
-    if (kept === undefined) throw new Error("The snapshot has no data for this panel.");
+    if (kept === undefined) throw new Error(call.panel === EVENTS_CALL ? "The snapshot has no events." : "The snapshot has no data for this panel.");
     return kept.answer;
   };

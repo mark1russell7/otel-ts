@@ -8,7 +8,8 @@
  */
 import type { GrafanaTheme2 } from "@grafana/data";
 import { Button, Input } from "@grafana/ui";
-import { createContext, useContext, useLayoutEffect, useRef, useState, type Context, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
+import type { Context as TraceContext } from "@opentelemetry/api";
+import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState, type Context, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
 import {
   chartEventParams,
   draftProblems,
@@ -43,6 +44,8 @@ export interface ChartEventSettings {
   readonly write?: NoteWrite | undefined;
   /** This function opens a trace, for the button "Open trace" of an event with a trace */
   readonly onTrace?: ((traceId: string) => void) | undefined;
+  /** This function gives the parent of the span of each draw of the events. The default is the active context. */
+  readonly from?: (() => TraceContext) | undefined;
 }
 
 /** The context that gives the charts the settings of the page. With no settings, a chart shows no events. */
@@ -51,16 +54,24 @@ export const ChartEventsContext: Context<ChartEventSettings | undefined> = creat
 interface ChartProps {
   readonly range: TimeRange;
   readonly theme: GrafanaTheme2;
-  /** The chart: an element with the plot `.u-over` of uPlot in it */
+  /** True keeps the bar of the kinds in one row of `EVENT_BAR_PX`, and the card over the plot, for a panel with a fixed height */
+  readonly compact?: boolean | undefined;
+  /** The chart: an element with the plot of `PLOT_SELECTOR` in it */
   readonly children: ReactNode;
 }
 
+/** The height of the bar of the kinds with its gap, in pixels, for a chart with `compact` */
+export const EVENT_BAR_PX = 28;
+
+/** The plot of a chart: the plot of uPlot, or the element of an SVG chart over the full time range */
+const PLOT_SELECTOR = ".u-over, [data-time-plot]";
+
 /** A chart with its events: the bar of the kinds, the marks and regions on the plot, the card of an event and the note form */
-export const EventsOnChart = ({ range, theme, children }: ChartProps): ReactNode => {
+export const EventsOnChart = ({ range, theme, compact, children }: ChartProps): ReactNode => {
   const settings = useContext(ChartEventsContext);
   if (settings === undefined) return children;
   return (
-    <EventLayer settings={settings} range={range} theme={theme}>
+    <EventLayer settings={settings} range={range} theme={theme} compact={compact}>
       {children}
     </EventLayer>
   );
@@ -76,32 +87,74 @@ interface PlotBox {
 
 const NO_BOX: PlotBox = { left: 0, top: 0, width: 0, height: 0 };
 
-/** This hook gives the box of the plot `.u-over` in an element, and follows its changes. */
+/** The least change of a side of the plot that moves the marks, in pixels */
+const LEAST_MOVE_PX = 0.5;
+
+/**
+ * This function tells if two boxes are at one place. Each render measures the plot, so a new box at each measurement
+ * is an endless loop of renders. A part of a pixel, and a side with no number, are thus no change.
+ */
+const samePlace = (a: PlotBox, b: PlotBox): boolean =>
+  !(["left", "top", "width", "height"] as const).some((side) => Math.abs(a[side] - b[side]) >= LEAST_MOVE_PX);
+
+/** This hook gives the box of the plot in an element, and follows its changes. */
 const usePlotBox = (): [RefObject<HTMLDivElement | null>, PlotBox] => {
   const ref = useRef<HTMLDivElement | null>(null);
   const [box, setBox] = useState<PlotBox>(NO_BOX);
+  const measure = useCallback((): void => {
+    const element = ref.current;
+    if (element === null) return;
+    const plot = element.querySelector(PLOT_SELECTOR);
+    if (plot === null) return setBox((old) => (old === NO_BOX ? old : NO_BOX));
+    const outer = element.getBoundingClientRect();
+    const inner = plot.getBoundingClientRect();
+    const next = { left: inner.left - outer.left, top: inner.top - outer.top, width: inner.width, height: inner.height };
+    setBox((old) => (samePlace(old, next) ? old : next));
+  }, []);
   useLayoutEffect(() => {
     const element = ref.current;
     if (element === null) return undefined;
-    const measure = (): void => {
-      const plot = element.querySelector(".u-over");
-      if (plot === null) return setBox((old) => (old === NO_BOX ? old : NO_BOX));
-      const outer = element.getBoundingClientRect();
-      const inner = plot.getBoundingClientRect();
-      const next = { left: inner.left - outer.left, top: inner.top - outer.top, width: inner.width, height: inner.height };
-      setBox((old) => (old.left === next.left && old.top === next.top && old.width === next.width && old.height === next.height ? old : next));
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(element);
+    // A chart with a legend draws its plot after the legend has its size. Then only the chart renders, and not this
+    // layer. So the layer watches for a new plot, and for the size of the plot.
+    let plot: Element | null = null;
+    const follow = (): void => {
+      const next = element.querySelector(PLOT_SELECTOR);
+      if (next !== plot) {
+        if (plot !== null) sizes.unobserve(plot);
+        if (next !== null) sizes.observe(next);
+        plot = next;
+      }
+      measure();
     };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    // uPlot draws its plot after the first render of the chart, so the box comes one frame later.
-    const frame = requestAnimationFrame(measure);
+    const parts = new MutationObserver(follow);
+    parts.observe(element, { childList: true, subtree: true });
+    follow();
     return () => {
-      observer.disconnect();
-      cancelAnimationFrame(frame);
+      sizes.disconnect();
+      parts.disconnect();
     };
-  }, []);
+  }, [measure]);
+  // New data can move the plot in a chart of the same size, so each render measures the plot, and again one frame later.
+  useLayoutEffect(() => {
+    measure();
+    const frame = requestAnimationFrame(measure);
+    return () => cancelAnimationFrame(frame);
+  });
   return [ref, box];
+};
+
+/**
+ * This function gives the box on the screen of the plot under a click, or undefined for a click beside a plot. In an SVG
+ * chart, the cells are over the plot, so the place of the click decides.
+ */
+const plotUnder = (event: MouseEvent<HTMLDivElement>): DOMRect | undefined => {
+  const target = event.target as Element;
+  const own = target.closest(PLOT_SELECTOR);
+  if (own !== null) return own.getBoundingClientRect();
+  const rect = target.closest("svg")?.querySelector("[data-time-plot]")?.getBoundingClientRect();
+  return rect !== undefined && event.clientX >= rect.left && event.clientX <= rect.right ? rect : undefined;
 };
 
 /** The text of the time of an event in a zone: the time of a mark, or the start and the end of a region */
@@ -111,26 +164,54 @@ const eventTimeText = (event: ChartEvent, zone: ZoneChoice): string =>
 /** The label of the mark of an event, for a screen reader and for the tooltip of the browser. The times are in `zone`. */
 export const markLabel = (event: ChartEvent, zone: ZoneChoice = BROWSER_ZONE): string => `${event.kind}, ${eventTimeText(event, zone)}: ${event.text}`;
 
+/** The style of the bar of the kinds in one row: a long row scrolls */
+const ONE_ROW: CSSProperties = { height: EVENT_BAR_PX - 4, overflowX: "auto", whiteSpace: "nowrap" };
+
+/** The events of one read, with the service, the names and the range of the read */
+interface SourcedEvents {
+  readonly source: string;
+  readonly range: TimeRange;
+  readonly events: ChartEvents;
+}
+
+/** The largest move of a range that is the same view, as a part of its width */
+const SAME_VIEW = 0.1;
+
+/**
+ * This function tells if a range is the range of a read after a refresh or in the live mode: the same width, and a small
+ * move. The counts of the read are then no facts about another range.
+ */
+const sameView = (read: TimeRange, range: TimeRange): boolean => {
+  const width = range.toMs - range.fromMs;
+  return read.toMs - read.fromMs === width && Math.abs(range.toMs - read.toMs) <= width * SAME_VIEW;
+};
+
 interface LayerProps extends ChartProps {
   readonly settings: ChartEventSettings;
 }
 
-const EventLayer = ({ settings, range, theme, children }: LayerProps): ReactNode => {
+const EventLayer = ({ settings, range, theme, compact, children }: LayerProps): ReactNode => {
   const zone = useContext(ZoneContext);
   const { query, service, reload, names, write, onTrace } = settings;
   const [version, setVersion] = useState(0);
-  const load = useLoad(async (): Promise<ChartEvents> => {
+  const source = JSON.stringify([service, names]);
+  const load = useLoad(async (): Promise<SourcedEvents> => {
     const answer = readChartEvents(await query("chart-events", chartEventParams({ range, service, names })));
     if (answer === undefined) throw new Error("The answer of the sink has no events.");
-    return answer;
-  }, [query, range.fromMs, range.toMs, service, names?.join(","), reload, version], "chart events");
+    return { source, range, events: answer };
+  }, [query, range.fromMs, range.toMs, service, names?.join(","), reload, version], "chart events", settings.from);
   // The filter of the kinds belongs to this chart only.
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [open, setOpen] = useState<ChartEvent | undefined>(undefined);
   const [draft, setDraft] = useState<(NoteDraft & { readonly id: number | null }) | undefined>(undefined);
   const [ref, box] = usePlotBox();
   const c = colorsOf(theme);
-  const data = load.state === "done" ? load.data : undefined;
+  // The last events of the same service, names and view stay while the next ones load, so the marks do not blink at a
+  // refresh. A new range shows that it loads, because the counts of the old range say nothing about it.
+  // Each answer has its source, because the first render of a new service still has the answer of the old one.
+  const kept = useRef<SourcedEvents | undefined>(undefined);
+  if (load.state === "done") kept.current = load.data;
+  const data = load.state !== "failed" && kept.current?.source === source && sameView(kept.current.range, range) ? kept.current.events : undefined;
   const places = data === undefined ? [] : markPlaces(shownEvents(data.events, hidden), range, box.width);
   const toggle = (kind: string): void => {
     const next = new Set(hidden);
@@ -146,19 +227,18 @@ const EventLayer = ({ settings, range, theme, children }: LayerProps): ReactNode
   // example the click on a bar of the log volume, which sets the range.
   const onClickCapture = (event: MouseEvent<HTMLDivElement>): void => {
     if (write === undefined || !(event.ctrlKey || event.metaKey)) return;
-    const plot = (event.target as Element).closest(".u-over");
-    if (plot === null) return;
+    const rect = plotUnder(event);
+    if (rect === undefined) return;
     event.stopPropagation();
     event.preventDefault();
-    const rect = plot.getBoundingClientRect();
     startNote(timeAt(range, rect.width, event.clientX - rect.left));
   };
   const small: CSSProperties = { fontSize: theme.typography.bodySmall.fontSize };
   return (
     <div data-testid="chart-events" style={{ display: "grid", gap: 4 }}>
-      <div role="group" aria-label="Events of the chart" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", ...small }}>
+      <div role="group" aria-label="Events of the chart" style={{ display: "flex", gap: 6, alignItems: "center", ...small, ...(compact === true ? ONE_ROW : { flexWrap: "wrap" }) }}>
         <span style={{ color: c.muted }}>Events:</span>
-        {load.state === "loading" ? <span style={{ color: c.muted }}>loading…</span> : null}
+        {load.state === "loading" && data === undefined ? <span style={{ color: c.muted }}>loading…</span> : null}
         {load.state === "failed" ? (
           <span data-testid="chart-events-problem" style={{ color: c.muted }}>
             none ({load.problem})
@@ -267,7 +347,7 @@ const EventLayer = ({ settings, range, theme, children }: LayerProps): ReactNode
             event={open}
             theme={theme}
             left={box.left + Math.min(Math.max(markPlaces([open], range, box.width)[0]?.left ?? 0, 0), Math.max(box.width - 280, 0))}
-            top={box.top + box.height + 8}
+            top={compact === true ? box.top : box.top + box.height + 8}
             onClose={() => setOpen(undefined)}
             onTrace={onTrace}
             onEdit={
