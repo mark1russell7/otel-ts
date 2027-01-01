@@ -194,10 +194,10 @@ export const noteRequest = (id: number | null, draft: NoteDraft | null): NoteReq
  * and the JSON body, or a procedure call of the site. It rejects when the change fails. With no function, the charts
  * show the notes, and a person cannot change them.
  */
-export type NoteWrite = (request: NoteRequest, call?: NoteCall) => Promise<unknown>;
+export type NoteWrite = (request: NoteRequest, call?: NoteTrace) => Promise<unknown>;
 
 /** The trace of the write of a note. A dashboard gives it to the page. */
-export interface NoteCall {
+export interface NoteTrace {
   /** The W3C `traceparent` of the span of the write. Send it as the header `traceparent`, so the sink joins the trace. */
   readonly traceparent: string;
 }

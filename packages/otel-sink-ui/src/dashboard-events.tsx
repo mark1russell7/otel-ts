@@ -9,6 +9,7 @@ import { useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChartEventsContext, EVENT_BAR_PX, EventsOnChart, type ChartEventSettings } from "./chart-events-view.tsx";
 import { EVENTS_CALL, type DashboardEvents, type EventsFailure } from "./chart-events.ts";
 import { traceIdsOf, type DashboardQuery } from "./dashboard.ts";
+import type { LiveSignal } from "./live-panels.ts";
 import { problemOf, type SinkQuery, type TimeRange } from "./model.ts";
 import { TIME_PANEL_IDS, type PanelTypeId } from "./panel-types.ts";
 import { pageContext, tracedCall } from "./telemetry.ts";
@@ -97,6 +98,9 @@ export const useDashboardEvents = ({ events, query, traceparent, reload, now }: 
     };
   }, [on, query, service, names, writes, traces, reload, written]);
 };
+
+/** This function gives the signals of the events that a panel shows in the live mode, for `liveRange`. */
+export const eventSignals = (type: PanelTypeId, settings: ChartEventSettings | undefined): readonly LiveSignal[] => (settings !== undefined && TIME_PANELS.has(type) ? ["events"] : []);
 
 interface PanelEventsProps {
   readonly type: PanelTypeId;

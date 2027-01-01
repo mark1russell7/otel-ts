@@ -167,11 +167,24 @@ export const markLabel = (event: ChartEvent, zone: ZoneChoice = BROWSER_ZONE): s
 /** The style of the bar of the kinds in one row: a long row scrolls */
 const ONE_ROW: CSSProperties = { height: EVENT_BAR_PX - 4, overflowX: "auto", whiteSpace: "nowrap" };
 
-/** The events of one read, with the service and the names of the read */
+/** The events of one read, with the service, the names and the range of the read */
 interface SourcedEvents {
   readonly source: string;
+  readonly range: TimeRange;
   readonly events: ChartEvents;
 }
+
+/** The largest move of a range that is the same view, as a part of its width */
+const SAME_VIEW = 0.1;
+
+/**
+ * This function tells if a range is the range of a read after a refresh or in the live mode: the same width, and a small
+ * move. The counts of the read are then no facts about another range.
+ */
+const sameView = (read: TimeRange, range: TimeRange): boolean => {
+  const width = range.toMs - range.fromMs;
+  return read.toMs - read.fromMs === width && Math.abs(range.toMs - read.toMs) <= width * SAME_VIEW;
+};
 
 interface LayerProps extends ChartProps {
   readonly settings: ChartEventSettings;
@@ -185,7 +198,7 @@ const EventLayer = ({ settings, range, theme, compact, children }: LayerProps): 
   const load = useLoad(async (): Promise<SourcedEvents> => {
     const answer = readChartEvents(await query("chart-events", chartEventParams({ range, service, names })));
     if (answer === undefined) throw new Error("The answer of the sink has no events.");
-    return { source, events: answer };
+    return { source, range, events: answer };
   }, [query, range.fromMs, range.toMs, service, names?.join(","), reload, version], "chart events", settings.from);
   // The filter of the kinds belongs to this chart only.
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
@@ -193,11 +206,12 @@ const EventLayer = ({ settings, range, theme, compact, children }: LayerProps): 
   const [draft, setDraft] = useState<(NoteDraft & { readonly id: number | null }) | undefined>(undefined);
   const [ref, box] = usePlotBox();
   const c = colorsOf(theme);
-  // The last events of the same service and names stay while the next ones load, so the marks do not blink at a refresh.
+  // The last events of the same service, names and view stay while the next ones load, so the marks do not blink at a
+  // refresh. A new range shows that it loads, because the counts of the old range say nothing about it.
   // Each answer has its source, because the first render of a new service still has the answer of the old one.
   const kept = useRef<SourcedEvents | undefined>(undefined);
   if (load.state === "done") kept.current = load.data;
-  const data = load.state !== "failed" && kept.current?.source === source ? kept.current.events : undefined;
+  const data = load.state !== "failed" && kept.current?.source === source && sameView(kept.current.range, range) ? kept.current.events : undefined;
   const places = data === undefined ? [] : markPlaces(shownEvents(data.events, hidden), range, box.width);
   const toggle = (kind: string): void => {
     const next = new Set(hidden);

@@ -10,13 +10,14 @@ import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-ho
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { EVENTS_CALL, type EventsFailure, type NoteCall, type NoteRequest } from "./chart-events.ts";
+import { EVENTS_CALL, type EventsFailure, type NoteTrace, type NoteRequest } from "./chart-events.ts";
 import { sharedReads } from "./dashboard-events.tsx";
 import { makeSnapshot, readSnapshot, recordAnswers, snapshotQuery, type Snapshot } from "./dashboard-manage.ts";
 import type { DashboardStore } from "./dashboard-store.ts";
 import { readDashboard, traceIdsOf, type DashboardQuery, type QueryCall } from "./dashboard.ts";
 import { DashboardManagerPage, DashboardPage, type DashboardEvents } from "./dashboards.tsx";
-import type { SinkParams, SinkRoute } from "./model.ts";
+import { LIVE_POLL_MS } from "./live-panels.ts";
+import type { SinkParams, SinkRoute, TimeRange } from "./model.ts";
 import { TIME_PANEL_IDS as TIME_TYPES } from "./panel-types.ts";
 import { sampleQuery } from "./sample.ts";
 import { restoreLayout, stubLayout } from "../test/dom-stubs.ts";
@@ -177,6 +178,47 @@ describe("the events on the panels of a dashboard", () => {
     await act(async () => open?.());
   });
 
+  it("shows that a new range loads, and keeps the events after a small move of the range", async () => {
+    let open: (() => void) | undefined;
+    const held = new Set<number>();
+    const query: DashboardQuery = async (route, params) => {
+      if (route === "chart-events" && held.has(Number(params["until"]))) await new Promise<void>((ok) => (open = ok));
+      return sampleQuery(NOW)(route, params);
+    };
+    const of = (range: TimeRange) => createElement(DashboardPage, { query, dashboard: DASHBOARD, now: () => NOW, range, events: {} });
+    const kinds = (): number => document.querySelectorAll('[data-panel="timeseries"] button[data-kind]').length;
+    render(of(FIXED));
+    await until(() => kinds() === KINDS.length, "the events");
+    held.add(NOW + 60_000);
+    act(() => root?.render(of({ fromMs: FIXED.fromMs + 60_000, toMs: NOW + 60_000 })));
+    await until(() => open, "the read after a small move");
+    expect(kinds()).toBe(KINDS.length);
+    await act(async () => open?.());
+    open = undefined;
+    held.add(NOW + 120_000);
+    act(() => root?.render(of({ fromMs: NOW - 24 * HOUR, toMs: NOW + 120_000 })));
+    await until(() => open, "the read of a new range");
+    expect(kinds()).toBe(0);
+    expect(document.querySelector('[data-panel="timeseries"] [data-testid="chart-events"]')?.textContent).toContain("loading…");
+    await act(async () => open?.());
+  });
+
+  it("reads the events again in the live mode when only an event arrives", async () => {
+    const clock = fakeClock(0);
+    const { query, reads } = page();
+    let events = 1;
+    let nowMs = NOW;
+    const live: DashboardQuery = async (route, params, call) => (route === "stats" ? { sizes: { points: { rows: 1 }, events: { rows: events } } } : query(route, params, call));
+    render(createElement(DashboardPage, { query: live, dashboard: DASHBOARD, now: () => nowMs, range: FIXED, clock, live: true, events: {} }));
+    await until(() => marks("timeseries").length === KINDS.length && document.querySelectorAll('[data-state="loading"]').length === 0, "the marks");
+    const before = reads.length;
+    events = 2;
+    nowMs = NOW + 5000;
+    await act(async () => clock.advance(LIVE_POLL_MS));
+    await until(() => reads.length > before, "the read after the event");
+    expect(reads.at(-1)?.params["until"]).toBe(NOW + 5000);
+  });
+
   it("does not refresh while the read of the events runs", async () => {
     const clock = fakeClock(0);
     let reads = 0;
@@ -310,9 +352,9 @@ describe("the telemetry of the events of a dashboard", () => {
     const capture = captureTelemetry();
     const unregister = capture.register();
     try {
-      const calls: (NoteCall | undefined)[] = [];
+      const calls: (NoteTrace | undefined)[] = [];
       const failures: EventsFailure[] = [];
-      const write = async (_request: NoteRequest, call?: NoteCall): Promise<never> => {
+      const write = async (_request: NoteRequest, call?: NoteTrace): Promise<never> => {
         calls.push(call);
         throw new TypeError("the sink refused the note");
       };

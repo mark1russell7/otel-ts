@@ -31,7 +31,7 @@ import {
 } from "./dashboard.ts";
 import { ChartEventsContext } from "./chart-events-view.tsx";
 import type { DashboardEvents } from "./chart-events.ts";
-import { EventsOnPanel, useDashboardEvents } from "./dashboard-events.tsx";
+import { eventSignals, EventsOnPanel, useDashboardEvents } from "./dashboard-events.tsx";
 import { readDashboards, type DashboardSource } from "./list-panels.ts";
 import { LIVE_CALL, liveRange, startLivePanels, type LiveArrivals, type LiveSignal } from "./live-panels.ts";
 import { problemOf, type TimeRange } from "./model.ts";
@@ -378,7 +378,7 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
                   }
                 >
                   {section.panels.map((panel) => {
-                    const shown = liveRange(range, arrivals, panel);
+                    const shown = liveRange(range, arrivals, panel, eventSignals(panel.type, events));
                     return (
                       <div
                         key={panel.id}

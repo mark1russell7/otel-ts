@@ -340,6 +340,30 @@ describe("a change of a note", () => {
     ]);
   });
 
+  it("sends the trace of the write, with no SDK and with an SDK that has no context manager", async () => {
+    const traceId = "0af7651916cd43dd8448eb211c80319c";
+    const given = { traceparent: `00-${traceId}-b7ad6b7169203331-01` };
+    const host = hostOf(() => json({ message: "no" }, 403));
+    const remove = { method: "DELETE", path: "/api/annotations/3" } as const;
+    const sent = (): (string | undefined)[] => TRACEPARENT.exec(host.calls.at(-1)?.headers.get("traceparent") ?? "")?.slice(1) ?? [];
+    expect((await failureOf(procedureNoteWrite(host.options)(remove, given))).trace?.traceId).toBe(traceId);
+    expect(sent()[0]).toBe(traceId);
+    const capture = captureTelemetry();
+    const unregister = capture.register();
+    try {
+      await failureOf(procedureNoteWrite(host.options)(remove, given));
+      const [span] = await capture.spans();
+      expect([span?.spanContext().traceId, span?.parentSpanContext?.spanId]).toEqual([traceId, "b7ad6b7169203331"]);
+      expect(sent()).toEqual([traceId, span?.spanContext().spanId]);
+    } finally {
+      unregister();
+      await capture.shutdown();
+    }
+    // A text of another form gives a new trace.
+    await failureOf(procedureNoteWrite(host.options)(remove, { traceparent: "x" }));
+    expect(sent()).toHaveLength(2);
+  });
+
   it("refuses each other request", () => {
     expect(() => noteCall({ method: "DELETE", path: "/api/annotations" })).toThrow(ProcedureProblem);
     expect(() => noteCall({ method: "DELETE", path: "/api/annotations/0" })).toThrow(ProcedureProblem);
