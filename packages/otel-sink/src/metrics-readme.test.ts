@@ -13,6 +13,7 @@ import { logRows, pointRows, spanRows } from "./otlp.ts";
 import { DEFAULT_RETENTION } from "./retention.ts";
 import { REQUEST_DURATION_METRIC } from "./served.ts";
 import { openStore, type Store } from "./store.ts";
+import { START_METRIC } from "./supervise.ts";
 
 const T0 = Date.UTC(2026, 11, 1, 12);
 const DAY = 24 * 60 * 60 * 1000;
@@ -98,6 +99,9 @@ describe("the metric table of the README", () => {
     const rows = tableRows();
     // The duration of the requests goes to the meter provider of the program.
     rows.delete(REQUEST_DURATION_METRIC);
+    // The starts of the sink go to the meter provider of its supervisor.
+    expect(rows.get(START_METRIC)?.attributes).toEqual(["otel_sink.start.outcome"]);
+    rows.delete(START_METRIC);
     const attributesOf = (all: ReadonlyMap<string, { readonly attributes: string[] }>): Record<string, string[]> => Object.fromEntries([...all].map(([name, { attributes }]) => [name, attributes]));
     expect(attributesOf(rows)).toEqual(attributesOf(read));
   });

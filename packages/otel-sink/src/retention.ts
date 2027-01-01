@@ -9,6 +9,7 @@
  * A metric rule does the same for the points of some metrics. For example, the memory of a computer can stay 30 days
  * while the other points stay 7 days.
  */
+import { errorMessage } from "@mark1russell7/text";
 
 /** The three signals of the store */
 export type Signal = "spans" | "logs" | "points";
@@ -202,7 +203,7 @@ export const checkRetention = (json: string | undefined, limitBytes: number = HA
   try {
     rules = json === undefined ? DEFAULT_RETENTION : retentionOf(json);
   } catch (error) {
-    return { problems: [error instanceof Error ? error.message : String(error)] };
+    return { problems: [errorMessage(error)] };
   }
   const problems = retentionProblems(rules, limitBytes);
   return problems.length > 0 ? { problems } : { problems, bytes: sizeOfOthers(rules) + profileRuleOf(rules, limitBytes).maxBytes };

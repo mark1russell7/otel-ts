@@ -17,7 +17,7 @@ describe("sinkGroupSpec", () => {
     expect(sinkGroupSpec({ ...PROGRAM, envFile: ENV }, host.ports)).toEqual({
       name: "otel-sink",
       stateDir: "Z:\\home\\.otel-sink",
-      programs: [{ name: SINK_PROGRAM, program: PROGRAM.program, args: [PROGRAM.entry], env: { [SUPERVISED_ENV]: "1" }, envFile: ENV, ipc: true, ready: { probe: { kind: "http", url: "http://127.0.0.1:4328/api/health" }, interval: { value: 250, unit: "ms" }, timeout: { value: 2, unit: "s" }, within: { value: 300, unit: "s" } } }],
+      programs: [{ name: SINK_PROGRAM, program: PROGRAM.program, args: [PROGRAM.entry], env: { [SUPERVISED_ENV]: "1" }, envFile: ENV, ipc: true, ready: { probe: { kind: "http", url: "http://127.0.0.1:4328/api/health" }, interval: { value: 250, unit: "ms" }, timeout: { value: 2, unit: "s" }, within: { value: 300, unit: "s" }, grow: { factor: 2, cap: { value: 3600, unit: "s" } } } }],
     });
   });
 

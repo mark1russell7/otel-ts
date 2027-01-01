@@ -10,6 +10,7 @@
 import { parseArgs } from "node:util";
 import type { HostPorts } from "@mark1russell7/service/host";
 import { parseEnvFile } from "@mark1russell7/service/host";
+import { errorMessage } from "@mark1russell7/text";
 import type { Printer } from "@mark1russell7/text/print";
 import { HARD_LIMIT_BYTES, checkRetention, limitBytesOf, type RetentionCheck } from "./retention.ts";
 
@@ -29,8 +30,6 @@ const wordsOf = (words: readonly string[]): CheckWords => {
   return { file: positionals[0], envFile: values["env-file"] };
 };
 
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-
 /** This function gives a problem as a check, for a setting or a file that the start of the sink also refuses. */
 const refused = (problem: string): RetentionCheck => ({ problems: [problem] });
 
@@ -46,13 +45,13 @@ export const checkCommand = async (words: readonly string[], ports: Pick<HostPor
   try {
     given = wordsOf(words);
   } catch (error) {
-    printer.status("fail", `${messageOf(error)}. Usage: ${CHECK_USAGE}`);
+    printer.status("fail", `${errorMessage(error)}. Usage: ${CHECK_USAGE}`);
     return 2;
   }
   // A read of a folder, or of a file with no permission, throws. A file that does not exist gives null.
   const read = async (path: string): Promise<string> => {
     const text = await ports.files.read(path).catch((error: unknown) => {
-      throw new Error(`the file ${path} cannot be read: ${messageOf(error)}`);
+      throw new Error(`the file ${path} cannot be read: ${errorMessage(error)}`);
     });
     if (text === null) throw new Error(`the file ${path} does not exist`);
     return text;
@@ -61,12 +60,15 @@ export const checkCommand = async (words: readonly string[], ports: Pick<HostPor
   let limitBytes = HARD_LIMIT_BYTES;
   let check: RetentionCheck;
   try {
-    const env = { ...ports.env, ...(given.envFile === undefined ? {} : parseEnvFile(await read(given.envFile)).env) };
+    const settings = given.envFile === undefined ? undefined : parseEnvFile(await read(given.envFile));
+    // The parser skips a bad line. The setting of that line is then not known, so the check cannot say that the rules are good.
+    if (settings !== undefined && settings.problems.length > 0) throw new Error(`the env file ${given.envFile} has bad lines: ${settings.problems.join("; ")}`);
+    const env = { ...ports.env, ...settings?.env };
     limitBytes = limitBytesOf(env["SINK_LIMIT_BYTES"]);
     file ??= env["SINK_RETENTION"] === "" ? undefined : env["SINK_RETENTION"];
     check = checkRetention(file === undefined ? undefined : await read(file), limitBytes);
   } catch (error) {
-    check = refused(messageOf(error));
+    check = refused(errorMessage(error));
   }
   const name = file ?? "the default rules";
   for (const problem of check.problems) printer.status("fail", `${name}: ${problem}`);

@@ -4,6 +4,7 @@ import { embeddedProcess, localDev, type Lifecycle } from "@mark1russell7/servic
 import { nodeHostPorts, type HostPorts } from "@mark1russell7/service/host";
 import { createPrinter } from "@mark1russell7/text/print";
 import { serviceErrors } from "../src/service-errors.ts";
+import { DEFAULT_SINK_PORT } from "../src/service.ts";
 import { declareSupervisor, type SupervisorOptions } from "../src/supervise.ts";
 
 /** A supervisor in the process of the test */
@@ -29,8 +30,8 @@ const LISTEN_REPORT = new URL("./listen-report.test-util.ts", import.meta.url).h
 
 /**
  * This function gives the ports of the real host, with the files of the service in `folder`. The sink is a real process. It
- * listens on the port 0, so no other process can take its port. It writes the port that it got, and a request to the
- * port 0 goes to that port.
+ * listens on the port 0, so no other process can take its port. It writes the port that it got. The supervisor knows only
+ * the default port, and a request of it goes to the port that the sink got.
  */
 export const hostOf = (folder: string, env: Readonly<Record<string, string>>): HostPorts => {
   const host = nodeHostPorts();
@@ -38,13 +39,13 @@ export const hostOf = (folder: string, env: Readonly<Record<string, string>>): H
   return {
     ...host,
     homeDir: folder,
-    env: { PATH: process.env["PATH"], HOME: folder, USERPROFILE: folder, XDG_STATE_HOME: folder, SINK_DB: `${folder}/sink.db`, PORT: "0", PROBE_PORT: "0", NODE_OPTIONS: `--import=${LISTEN_REPORT}`, ...env },
+    env: { PATH: process.env["PATH"], HOME: folder, USERPROFILE: folder, XDG_STATE_HOME: folder, SINK_DB: `${folder}/sink.db`, PORT: String(DEFAULT_SINK_PORT), PROBE_PORT: "0", NODE_OPTIONS: `--import=${LISTEN_REPORT}`, ...env },
     processes: {
       ...host.processes,
       spawn: (request) => {
         let text = "";
         port = undefined;
-        const child = host.processes.spawn(request);
+        const child = host.processes.spawn({ ...request, env: { ...request.env, PORT: "0" } });
         child.onOutput((_stream, chunk) => {
           text += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
           // The first server is the server of the probes
@@ -55,7 +56,12 @@ export const hostOf = (folder: string, env: Readonly<Record<string, string>>): H
     },
     net: {
       ...host.net,
-      httpText: async (url, timeout, limit) => (port === undefined ? null : ((await host.net.httpText?.(url.replace(":0/", `:${port}/`), timeout, limit)) ?? null)),
+      httpText: async (url, timeout, limit) => {
+        if (port === undefined) return null;
+        const real = new URL(url);
+        real.port = port;
+        return (await host.net.httpText?.(real.href, timeout, limit)) ?? null;
+      },
     },
   };
 };

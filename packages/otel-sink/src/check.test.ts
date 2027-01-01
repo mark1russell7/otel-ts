@@ -126,6 +126,12 @@ describe("otel-sink check", () => {
     expect((await run(["a", "b"], {})).code).toBe(2);
   });
 
+  it("gives 1 for an env file with a bad line, because its settings are not known", async () => {
+    const bad = await run(["--env-file=/sink.env"], { "/sink.env": 'SINK_RETENTION="/r.json\n', "/r.json": TOO_MUCH });
+    expect(bad.code).toBe(1);
+    expect(bad.text).toContain("the env file /sink.env has bad lines");
+  });
+
   it("is a command of the program", { timeout: 60_000 }, () => {
     const folder = mkdtempSync(join(tmpdir(), "otel-sink-check-"));
     undo.push(() => rmSync(folder, { recursive: true, force: true }));

@@ -12,8 +12,9 @@
  * - The supervisor says that the sink is ready when `GET /api/health` gives the process ID of its child. Thus the child
  *   listens, and the answer does not come from another sink on the same port.
  * - The supervisor restarts the sink after an exit, with a backoff of 1 s that doubles to 1 min.
- * - After `FAILED_STARTS` failed starts in sequence, the supervisor ends with an error and the exit code 1. Thus the user
- *   service shows the failure. A failed start is a start whose child ended before it was ready.
+ * - After `FAILED_STARTS` failed starts in sequence, the supervisor ends with an error and the exit code 1. On
+ *   Linux, systemd then shows the result `exit-code`, and it starts the supervisor again after 1 minute. A failed start is
+ *   a start whose child ended before it was ready.
  *
  * A bug class: the store refused its retention rules, and the sink stopped at each start. The group had no ready probe, so
  * the supervisor wrote "ready" 1 ms after each start, 1,629 times in sequence. The user service stayed active.
@@ -27,6 +28,7 @@ import { service } from "@mark1russell7/service";
 import type { Lifecycle, Profile, ServiceBuilder, TransportImpl } from "@mark1russell7/service";
 import type { ChildHandle, GroupSpec, HostPorts, ReadySpec } from "@mark1russell7/service/host";
 import { superviseGroup, supervisorNote } from "@mark1russell7/service/host";
+import { metrics } from "@opentelemetry/api";
 import { DEFAULT_SINK_PORT, SERVICE_NAME, discoveryHandle, healthOf, healthUrl, sinkStateDir, type SinkServiceOptions } from "./service.ts";
 
 /** This name is the name of the program of the sink in the group. Its log is `logs/sink.log`, and its discovery file `sink.json`. */
@@ -54,7 +56,7 @@ const s = (value: number) => ({ value, unit: "s" as const });
  * This function gives the ready probe of the sink. The window is long, because the first start of a new version can change
  * each row of a large store. A stop in that time starts the change again. A sink that ends does not wait for the window.
  */
-const readyOf = (port: number): ReadySpec => ({ probe: { kind: "http", url: healthUrl(port) }, interval: { value: 250, unit: "ms" }, timeout: s(2), within: s(300) });
+const readyOf = (port: number): ReadySpec => ({ probe: { kind: "http", url: healthUrl(port) }, interval: { value: 250, unit: "ms" }, timeout: s(2), within: s(300), grow: { factor: 2, cap: s(3600) } });
 
 /**
  * This function gives the group of the supervisor: one program, the sink. The env file goes to the sink at each start,
@@ -79,6 +81,16 @@ export const sinkGroupSpec = (options: SinkServiceOptions & Pick<SupervisorOptio
   ],
 });
 
+/** The metric of the starts of the sink, by their outcome: `ready` or `failed`. The runner of the supervisor exports it. */
+export const START_METRIC = "otel_sink.supervisor.starts";
+
+/** This function counts a start. The meter comes at each count, because the runner sets the provider after the declaration. */
+const countStart = (outcome: "ready" | "failed"): void =>
+  metrics
+    .getMeter("@mark1russell7/otel-sink")
+    .createCounter(START_METRIC, { description: "The starts of the sink by its supervisor, by their outcome", unit: "{start}" })
+    .add(1, { "otel_sink.start.outcome": outcome });
+
 /** The starts of the sink, as the supervisor counts them */
 interface StartWatch {
   /** These ports go to the group. They count the starts, and their probe asks the child for its identity. */
@@ -99,20 +111,23 @@ const watchStarts = (ports: HostPorts, limit: number, giveUp: (cause: string) =>
   let current: { readonly child: ChildHandle; readonly port: number; ready: boolean } | undefined;
   let failed = 0;
   let counts = true;
+  let write: ((stream: "stdout" | "stderr", chunk: string | Uint8Array) => void) | undefined;
+  const end = (cause: string): void => {
+    counts = false;
+    // The log of the sink also gets the cause: on Windows, no person sees the standard error of the supervisor.
+    write?.("stderr", supervisorNote(ports.wall(), "error", `${cause}. The supervisor stops.`));
+    giveUp(cause);
+  };
   const spawn: HostPorts["processes"]["spawn"] = (request) => {
     const child = ports.processes.spawn(request);
     const start = { child, port: Number(request.env["PORT"] ?? DEFAULT_SINK_PORT), ready: false };
     current = start;
-    let write: ((stream: "stdout" | "stderr", chunk: string | Uint8Array) => void) | undefined;
     child.onExit((code, signal) => {
       if (!counts || start.ready) return;
       failed += 1;
+      countStart("failed");
       if (failed < limit) return;
-      counts = false;
-      const cause = `the sink was not ready in ${failed} starts in sequence, and the last start ended with ${code === null ? `the signal ${signal ?? "unknown"}` : `the code ${code}`}`;
-      // The log of the sink also gets the cause: on Windows, no person sees the standard error of the supervisor.
-      write?.("stderr", supervisorNote(ports.wall(), "error", `${cause}. The supervisor stops.`));
-      giveUp(cause);
+      end(`the sink was not ready in ${failed} starts in sequence, and the last start ended with ${code === null ? `the signal ${signal ?? "unknown"}` : `the code ${code}`}`);
     });
     return {
       pid: child.pid,
@@ -128,10 +143,16 @@ const watchStarts = (ports: HostPorts, limit: number, giveUp: (cause: string) =>
   const httpStatus: HostPorts["net"]["httpStatus"] = async (_url, timeoutMs) => {
     const start = current;
     if (start === undefined) return null;
+    if (start.port === 0) {
+      const cause = "the sink has PORT=0, and its supervisor needs a fixed port to find it";
+      if (counts) end(cause);
+      throw new Error(cause);
+    }
     const identity = await healthOf(start.port, ports, timeoutMs);
     if (identity === null) return null;
     // The probe of the group takes the text of a throw as its problem.
     if (identity.pid !== start.child.pid) throw new Error(`the process ${identity.pid} answers on the port ${start.port}, not the sink ${start.child.pid ?? "none"}`);
+    if (!start.ready) countStart("ready");
     start.ready = true;
     failed = 0;
     return 200;

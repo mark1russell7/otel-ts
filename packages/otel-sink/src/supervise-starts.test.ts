@@ -8,9 +8,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fakeHost, type FakeHost } from "@mark1russell7/service/testing";
+import { metrics } from "@opentelemetry/api";
+import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SINK_ENTRY, hostOf, startSupervisor, type StartedSupervisor } from "../test/supervisor.test-util.ts";
-import { FAILED_STARTS } from "./supervise.ts";
+import { FAILED_STARTS, START_METRIC, sinkGroupSpec } from "./supervise.ts";
 
 const undo: (() => Promise<unknown> | void)[] = [];
 afterEach(async () => {
@@ -127,6 +129,40 @@ describe("the ready line of the supervisor", () => {
     expect(readyLines(logOf(host))).toBe(0);
   });
 
+  it("ends with a cause that names the port for PORT=0, and it does not wait for the failed starts", async () => {
+    const host = fakeHost({ homeDir: "/home/example", files: { [ENV]: "PORT=0\n" } });
+    const { life, err } = await supervised(host);
+    await childOf(host, 1);
+    await probeAgain(host);
+    expect(await life.done).toBe(1);
+    expect(host.children).toHaveLength(1);
+    expect(err()).toContain("the sink has PORT=0, and its supervisor needs a fixed port");
+    expect(readyLines(logOf(host))).toBe(0);
+  });
+
+  it("gives a start more time after a start that was not ready in its time", () => {
+    const [program] = sinkGroupSpec({ program: "/usr/bin/node", entry: "/opt/main.js", port: PORT }, fakeHost().ports).programs;
+    expect(program?.ready).toMatchObject({ within: { value: 300, unit: "s" }, grow: { factor: 2, cap: { value: 3600, unit: "s" } } });
+  });
+
+  it("counts each start by its outcome", async () => {
+    const capture = captureTelemetry();
+    metrics.setGlobalMeterProvider(capture.meterProvider);
+    undo.push(() => capture.shutdown(), () => metrics.disable());
+    const host = fakeHost({ homeDir: "/home/example", files: { [ENV]: "" } });
+    await supervised(host);
+    (await childOf(host, 1)).exit(1);
+    (await childOf(host, 2)).exit(1);
+    answers(host, PORT, (await childOf(host, 3)).pid);
+    await probeAgain(host);
+    await probeAgain(host);
+    const { resourceMetrics } = await capture.metricReader.collect();
+    const counted: Record<string, unknown> = {};
+    for (const metric of resourceMetrics.scopeMetrics.flatMap((scope) => scope.metrics))
+      if (metric.descriptor.name === START_METRIC) for (const point of metric.dataPoints) counted[String(point.attributes["otel_sink.start.outcome"])] = point.value;
+    expect(counted).toEqual({ failed: 2, ready: 1 });
+  });
+
   it("reads the port of the env file at each start", async () => {
     const host = fakeHost({ homeDir: "/home/example", files: { [ENV]: "PORT=4318\n" } });
     await supervised(host);
@@ -147,7 +183,7 @@ describe("the supervisor of the real program", () => {
     return folder;
   };
   const sinkLog = (folder: string): string => readFileSync(join(folder, ".otel-sink", "logs", "sink.log"), "utf8");
-  const program = { program: process.execPath, entry: SINK_ENTRY, port: 0 };
+  const program = { program: process.execPath, entry: SINK_ENTRY, port: PORT };
 
   it("ends with the exit code 1 and no ready line when the store refuses the rules", { timeout: 60_000 }, async () => {
     const folder = folderOf();
