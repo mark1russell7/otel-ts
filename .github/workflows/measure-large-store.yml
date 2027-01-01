@@ -5,7 +5,7 @@ name: Measure Large Store
 on:
   # The first day of each month: one record of main.
   schedule:
-    - cron: "25 4 1 * *"
+    - cron: "2 4 1 * *"
   workflow_dispatch:
     inputs:
       bytes:
