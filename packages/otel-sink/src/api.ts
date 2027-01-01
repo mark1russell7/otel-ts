@@ -269,15 +269,20 @@ const receive = async (
     await discard(req);
     return refusal(415, `the sink takes no content encoding ${encoding}: only gzip or none`);
   }
-  let rows: Rows;
-  let bytes: number;
+  let raw: Buffer;
   try {
-    const raw = await readBody(req);
-    bytes = raw.length;
+    raw = await readBody(req);
+  } catch (error) {
+    if (error instanceof TooLargeError) return refusal(413, `the body is larger than ${MAX_BODY_BYTES} bytes`);
+    // The client closed the connection before its body arrived: a fault of the client, not of the sink
+    return refusal(400, error instanceof Error ? error.message : String(error));
+  }
+  let rows: Rows;
+  try {
     const data = encoding === "gzip" ? await unzip(raw, { maxOutputLength: MAX_BODY_BYTES }) : raw;
     rows = toRows(protobuf ? protobufBody(path, data) : (JSON.parse(data.toString("utf8")) as unknown));
   } catch (error) {
-    if (error instanceof TooLargeError || (error as { code?: unknown }).code === "ERR_BUFFER_TOO_LARGE")
+    if ((error as { code?: unknown }).code === "ERR_BUFFER_TOO_LARGE")
       return refusal(413, `the body is larger than ${MAX_BODY_BYTES} bytes`);
     if (error instanceof SyntaxError || error instanceof OtlpShapeError || (error as { code?: unknown }).code === "Z_DATA_ERROR")
       return refusal(400, error instanceof Error ? error.message : String(error));
@@ -286,7 +291,7 @@ const receive = async (
   // The insert is synchronous. Thus the export waits for the write lock here, and the event loop goes on.
   await store().writable();
   store().insert(rows);
-  stored(bytes);
+  stored(raw.length);
   onStored?.(rows);
   // The success of OTLP/HTTP: an empty response message in the format of the request, thus no partial success
   return { status: 200, body: {}, ...(protobuf ? { protobuf } : {}) };

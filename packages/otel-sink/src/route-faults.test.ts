@@ -11,7 +11,7 @@ import { localDev } from "@mark1russell7/service";
 import { SpanKind } from "@opentelemetry/api";
 import { SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { AlertingConfig, AlertsView } from "./index.ts";
+import { RECEIVER_ROUTES, type AlertingConfig, type AlertsView } from "./index.ts";
 import type { GrafanaAnnotation } from "./annotations.ts";
 import { logs, traces } from "./fixtures.test-util.ts";
 import * as lists from "./routes.ts";
@@ -97,6 +97,13 @@ const notes = async (): Promise<readonly string[]> =>
   (await direct<GrafanaAnnotation[]>(`/api/annotations?${GRAFANA_WINDOW}`)).filter((a) => a.id !== 0).map((a) => a.text).toSorted();
 const silences = async (): Promise<readonly string[]> => (await direct<AlertsView>("/api/alerts")).silences.map((s) => `${s.comment ?? ""}:${s.active ? "active" : "ended"}`).toSorted();
 const retired = async (): Promise<readonly string[]> => (await direct<ShapeRetirement[]>("/api/trace-shape/retired")).map((one) => one.service).toSorted();
+/** The exports that the store did not keep, over all signals: `refused` is a fault of the client, `failed` is an error of the sink */
+const lostExports = async (): Promise<{ readonly refused: number; readonly failed: number }> => {
+  const { readings } = await direct<{ readings: readonly { series: string; value: number }[] }>("/api/metrics");
+  const count = (outcome: string): number =>
+    readings.filter((one) => one.series.startsWith("otel_sink.intake.exports{") && one.series.includes(`outcome="${outcome}"`)).reduce((sum, one) => sum + one.value, 0);
+  return { refused: count("refused"), failed: count("failed") };
+};
 
 const note = (text: string): unknown => ({ time: NOW - 5 * MINUTE, text });
 const silence = (comment: string): unknown => ({ matchers: [{ label: "service", op: "=", value: "api" }], endsMs: NOW + MINUTE, comment });
@@ -128,7 +135,7 @@ const WRITES = {
 /** Each route that writes nothing, with its request. The same request with no fault gives the answer to compare with. */
 const READS = Object.entries(routeCases(NOW)).filter(([route]) => !(route in WRITES));
 
-/** The reads with no record in the store of this test. Each other read gives an answer with content, so a wrong window fails the test. */
+/** The reads with no record in the store of this test. No other read gives an empty list. */
 const NO_RECORDS: readonly string[] = ["GET /api/points", "GET /api/slo", "GET /api/cardinality", "GET /api/trace-shape/retired", "GET /api/profiles", "GET /api/echo"];
 
 /** The records of a write with the name `name`, from all the records of the store */
@@ -204,6 +211,18 @@ describe("the routes of the sink behind a fault proxy", () => {
     const spans = (await statusesOf(route)).length;
     expect(await through(sink.port, BODY_LOST, "POST", path, form)).toEqual({ status: null, body: "", error: "ECONNRESET", faults: ["reset"] });
     expect((await settled(route, spans + 1)).slice(spans)).toEqual([400]);
+  });
+
+  it.each(RECEIVER_ROUTES)("%s counts an export with a lost body as refused, not as an error of the sink", async (route) => {
+    const before = await lostExports();
+    expect(await through(sink.port, BODY_LOST, "POST", route.slice("POST ".length), { resource: "a body of more than five characters" })).toEqual({ status: null, body: "", error: "ECONNRESET", faults: ["reset"] });
+    const deadline = Date.now() + 3000;
+    let after = await lostExports();
+    while (after.refused + after.failed === before.refused + before.failed && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      after = await lostExports();
+    }
+    expect(after).toEqual({ refused: before.refused + 1, failed: before.failed });
   });
 
   /** The writes that wait for a request hook before they read the body. The retire has no hook. */
