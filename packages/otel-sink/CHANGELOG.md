@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.8.0
+
+### Minor Changes
+
+- 2baf115: The supervisor of the sink says `ready` only after the API of its child answers with the process ID of the child. Before, it said so at each start, also when the sink stopped at once.
+  
+  After 5 failed starts in sequence, the supervisor ends with the cause and the exit code 1. On Linux, systemd then shows the result `exit-code` and starts it again after 1 minute. The metric `otel_sink.supervisor.starts` counts the starts by their outcome.
+  
+  A supervisor with `PORT=0` ends with a cause that names the port, because it cannot find its sink. Before, that sink operated on a port that no program knew. MINOR: before 1.0.0, a change that refuses a setting is a breaking change.
+
+### Patch Changes
+
+- 2baf115: The new command `otel-sink check [<rules file>] [--env-file <path>]` checks the retention rules before a restart. It writes each problem, and its exit code is 1. The function `checkRetention` gives the same result to a program. The limit of the sum of the sizes is a new setting: `SINK_LIMIT_BYTES`, or the option `limitBytes` of `openStore` and `declare`. Its default stays 1 GiB.
+  
+  A rule that is not an object is a problem with its place, not a `TypeError`. PATCH: a new feature with no change to the old behavior, before 1.0.0.
+- 8e296fb: A lost request body is an error of the client. When the client closes the connection before its body arrives, the sink records the status 400, not 500. This applies to the routes of the OTLP receiver, the `POST` routes of the Prometheus API and `POST /api/trace-shape/retired`. An export with a lost body now has the outcome `refused` in `otel_sink.intake.exports`, not `failed`.
+  
+  The body of a retire now has the limit of the notes and the silences: 64 KiB, not 8 MiB. Each valid input is smaller.
+
 ## 0.7.12
 
 ### Patch Changes
