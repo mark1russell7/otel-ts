@@ -6,6 +6,7 @@
 import { closeSync, mkdtempSync, openSync, rmSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { openDatabase } from "@mark1russell7/sqlite";
 import { CHECKPOINT_REQUEST_DURATION } from "@mark1russell7/sqlite/otel";
 import { captureTelemetry } from "@mark1russell7/rigor-testkit/otel";
 import { context, SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
@@ -103,6 +104,26 @@ describe("the telemetry of the worker of checkpoints", () => {
     const records = (await capture.logRecords()).filter((record) => record.body === "checkpoint round");
     expect(records.map((record) => [record.severityText, record.spanContext?.spanId])).toEqual([["INFO", round?.spanContext().spanId]]);
     expect(JSON.stringify([spans.map((span) => [span.name, span.attributes]), records.map((record) => record.attributes)])).not.toContain(FILE);
+  });
+
+  it("gives a hold that a reader stops a small count of rounds, not one for each 5 ms", async () => {
+    const capture = globalCapture();
+    const { store, path } = await workerStore();
+    // The reader has a snapshot from before the rows, so no round can copy past it.
+    const reader = openDatabase(path, { busyTimeoutMs: 5000 });
+    undo.push(() => {
+      reader.close();
+    });
+    reader.exec("BEGIN");
+    reader.prepare("SELECT count(*) FROM spans").get();
+    store.insert({ spans: spanRows(traces(Array.from({ length: 4000 }, (_, index) => ({ trace: index + 2, span: 1, startMs: T0, durationMs: 1 })))) });
+
+    expect((await store.holdForCheckpoints({ maxMs: 1000 })).end).toBe("limit");
+
+    const rounds = (await capture.spans()).filter((span) => span.name === "checkpoint round");
+    // The waits are 5, 10, 20, 40 and 80 ms, then 100 ms each: 15 rounds in 1 second, or fewer on a slow computer.
+    expect(rounds.length).toBeGreaterThan(1);
+    expect(rounds.length).toBeLessThanOrEqual(15);
   });
 
   it("gives the pause of a prune step a span in the span of the caller", async () => {

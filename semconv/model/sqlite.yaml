@@ -1,0 +1,58 @@
+# The telemetry of the worker of checkpoints, from @mark1russell7/sqlite. packages/otel-sink/src/semconv-sqlite.test.ts
+# makes this file and compares it with the installed package. Do not edit it. UPDATE_SEMCONV_SAMPLES=1 writes it.
+groups:
+  - id: registry.sqlite
+    type: attribute_group
+    display_name: SQLite checkpoint attributes
+    brief: The attributes of the spans of the requests to the worker of checkpoints.
+    attributes:
+      - id: sqlite.checkpoint.files
+        type: int
+        stability: development
+        brief: "The files of a round of the worker of checkpoints."
+        examples: [1]
+      - id: sqlite.checkpoint.copied
+        type: int
+        stability: development
+        brief: "The files of a round with a copy of their write-ahead log."
+        examples: [1]
+      - id: sqlite.checkpoint.fault
+        type: int
+        stability: development
+        brief: "The files of a round with a fault."
+        examples: [0]
+      - id: sqlite.checkpoint.outcome
+        type: string
+        stability: development
+        brief: "The outcome of one file of a round: copied or fault."
+        examples: ["copied"]
+      - id: sqlite.checkpoint.log_pages
+        type: int
+        stability: development
+        brief: "The pages in the write-ahead log of the file."
+        examples: [64]
+      - id: sqlite.checkpoint.checkpointed_pages
+        type: int
+        stability: development
+        brief: "The pages of the write-ahead log that the file has."
+        examples: [64]
+      - id: sqlite.fault.action
+        type: string
+        stability: development
+        brief: "The action that the fault needs: retry, quarantine, operator or bug."
+        examples: ["retry"]
+
+  - id: metric.sqlite.checkpoint.request.duration
+    type: metric
+    metric_name: sqlite.checkpoint.request.duration
+    stability: development
+    brief: "The time of one request to the worker of checkpoints."
+    instrument: histogram
+    unit: "s"
+    attributes:
+      - ref: db.system.name
+        requirement_level: required
+      - ref: db.operation.name
+        requirement_level: required
+      - ref: error.type
+        requirement_level: recommended

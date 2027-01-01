@@ -374,8 +374,14 @@ export const HOLD_PAGES = 64;
 /** The longest hold of a prune for the worker of checkpoints, in milliseconds. Thus a slow worker does not stop the prunes. */
 export const HOLD_MAX_MS = 1000;
 
-/** The time between two rounds of a hold, when a reader stopped the copy of the first round, in milliseconds */
+/**
+ * The time from the first round of a hold to the second one, when a reader stopped the copy, in milliseconds. Each later
+ * time is two times the time before it, up to `HOLD_ROUND_MAX_MS`. Each round gives a span, a duration and a log record,
+ * thus a reader that stays makes no flood of them.
+ */
 const HOLD_READ_MS = 5;
+/** The longest time between two rounds of a hold, in milliseconds */
+const HOLD_ROUND_MAX_MS = 100;
 
 /** The hold of a prune that is done: the step does not hold */
 const NO_HOLD: Hold = { ms: 0, end: "none" };
@@ -1178,10 +1184,13 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         holds.ms += ms;
         return { ms, end: cause };
       };
+      let waitMs = HOLD_READ_MS;
+      let nextRound = start;
       const look = async (): Promise<Hold | undefined> => {
         const current = worker;
         if (closed || current === undefined || checkpointing.place !== "worker") return end("none");
         if (signal?.aborted === true) return end("abort");
+        if (performance.now() < nextRound) return undefined;
         let outcomes: readonly CheckpointOutcome[];
         try {
           outcomes = await current.round();
@@ -1196,7 +1205,12 @@ export const openStore = (path: string, options: StoreOptions = {}): Store => {
         if (outcome.log - outcome.checkpointed <= HOLD_PAGES) return end("caught-up");
         // A reader of the store stopped the copy at its snapshot. The next round copies past it when the read ends. An
         // abort ends the wait, and the next look ends the hold.
-        return performance.now() - start >= maxMs ? end("limit") : undefined;
+        const at = performance.now();
+        if (at - start >= maxMs) return end("limit");
+        // The last round is at the limit, so a hold does not end later than before.
+        nextRound = Math.min(at + waitMs, start + maxMs);
+        waitMs = Math.min(waitMs * 2, HOLD_ROUND_MAX_MS);
+        return undefined;
       };
       return lookUntil(look, { name: "otel-sink.hold", everyMs: HOLD_READ_MS, signal });
     },
