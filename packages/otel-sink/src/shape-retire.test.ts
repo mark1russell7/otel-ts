@@ -178,6 +178,8 @@ describe("the routes of a retire", () => {
       // A web page of another origin can send text/plain with no preflight
       expect((await post(body, "text/plain")).status).toBe(415);
       expect((await post("{")).status).toBe(400);
+      // The limit of the body of a write is 64 KiB
+      expect((await post(JSON.stringify({ service: "api", reason: "r".repeat(64 * 1024) }))).status).toBe(413);
       const refused = await post(JSON.stringify({ service: "api" }));
       expect([refused.status, await refused.json()]).toEqual([400, { problems: [`reason must be a text of 1 to ${MAX_RETIRE_REASON_LENGTH} characters`] }]);
       expect(await (await fetch(url)).json()).toEqual([]);

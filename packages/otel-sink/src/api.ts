@@ -612,7 +612,8 @@ export const grafana = (store: () => Store, now: () => number, trust?: TrustBagg
       for (const [key, value] of await formOf(req)) params.append(key, value);
     } catch (error) {
       if (error instanceof TooLargeError) return { status: 413, contentType: "text/plain; charset=utf-8", body: `the form is larger than ${MAX_FORM_BYTES} bytes` };
-      throw error;
+      // The client closed the connection before its form arrived: a fault of the client, not of the sink
+      return { status: 400, contentType: "text/plain; charset=utf-8", body: error instanceof Error ? error.message : String(error) };
     }
     return grafanaAnswer(store().db, match.route, { params, path: match.param, accept: String(req.headers["accept"] ?? "") }, now());
   };

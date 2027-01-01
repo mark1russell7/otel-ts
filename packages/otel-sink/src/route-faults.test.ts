@@ -1,6 +1,7 @@
 // Each route of the lists of `./routes.ts` behind a fault proxy. A route with no case fails the first test, so a new route
-// cannot come with no fault test. The faults are a plan of data. For each route: a slow and split stream gives the same result as a good one, a lost answer and a lost
-// request body have one known effect on the store, and each request ends its span.
+// cannot come with no fault test. The faults are a plan of data. For each route: a slow and split stream gives the same
+// result as a good one, a lost answer and a lost request body have one known effect on the store, and each request ends
+// its span. A lost body is a fault of the client, so its status is 400.
 import { request } from "node:http";
 import { startNodeContext } from "@mark1russell7/otel-ts/node/context";
 import { faultPlanOf, type Fault } from "@mark1russell7/rigor-chaos";
@@ -35,13 +36,14 @@ interface Outcome {
   readonly error: string | null;
 }
 
-/** This function sends one request on its own connection. It writes the body in two parts, so a fault can fall between them. */
+/** This function sends one request on its own connection: a text as a form, and another body as JSON. It writes the body in two parts, so a fault can fall between them. */
 const send = (port: number, method: string, path: string, body?: unknown): Promise<Outcome> =>
   new Promise((resolve) => {
-    const text = body === undefined ? "" : JSON.stringify(body);
+    const text = body === undefined ? "" : typeof body === "string" ? body : JSON.stringify(body);
+    const type = typeof body === "string" ? "application/x-www-form-urlencoded" : "application/json";
     const failed = (error: NodeJS.ErrnoException): void => resolve({ status: null, body: "", error: error.code ?? error.message });
     const req = request(
-      { host: "127.0.0.1", port, method, path, agent: false, headers: body === undefined ? {} : { "content-type": "application/json", "content-length": Buffer.byteLength(text) } },
+      { host: "127.0.0.1", port, method, path, agent: false, headers: body === undefined ? {} : { "content-type": type, "content-length": Buffer.byteLength(text) } },
       (res) => {
         const parts: Buffer[] = [];
         res.on("data", (part: Buffer) => parts.push(part));
@@ -126,6 +128,9 @@ const WRITES = {
 /** Each route that writes nothing, with its request. The same request with no fault gives the answer to compare with. */
 const READS = Object.entries(routeCases(NOW)).filter(([route]) => !(route in WRITES));
 
+/** The reads with no record in the store of this test. Each other read gives an answer with content, so a wrong window fails the test. */
+const NO_RECORDS: readonly string[] = ["GET /api/points", "GET /api/slo", "GET /api/cardinality", "GET /api/trace-shape/retired", "GET /api/profiles", "GET /api/echo"];
+
 /** The records of a write with the name `name`, from all the records of the store */
 const stateOf = async (write: Write, name: string): Promise<readonly string[]> => (await write.state()).filter((record) => record.startsWith(name));
 
@@ -171,6 +176,8 @@ describe("the routes of the sink behind a fault proxy", () => {
     const [method = ""] = route.split(" ");
     const good = await send(sink.port, method, path);
     expect(good).toMatchObject({ status: 200, error: null });
+    if (NO_RECORDS.includes(route)) expect(["[]", "echo"]).toContain(good.body);
+    else expect(good.body.length, good.body).toBeGreaterThan(20);
     const spans = (await statusesOf(route)).length;
     expect(await through(sink.port, SLOW, method, path)).toEqual({ ...good, faults: ["delay", "split", "split"] });
     expect(await through(sink.port, ANSWER_LOST, method, path)).toEqual({ status: null, body: "", error: "ECONNRESET", faults: ["reset"] });
@@ -188,6 +195,15 @@ describe("the routes of the sink behind a fault proxy", () => {
       expect((await settled(route, spans + 1)).slice(spans)).toEqual([200]);
       expect(await stateOf(write, `${route} ${name}`)).toEqual(write.after(`${route} ${name}`));
     }
+  });
+
+  it.each(lists.GRAFANA_ROUTES.filter((route) => route.startsWith("POST ")))("%s gives the status 400 when its form is lost, and the request ends", async (route) => {
+    const path = route.slice("POST ".length);
+    const form = `query=up&match[]=up&time=${String(NOW / 1000)}&start=${String(NOW / 1000 - 60)}&end=${String(NOW / 1000)}&step=60`;
+    expect((await send(sink.port, "POST", path, form)).status).toBe(200);
+    const spans = (await statusesOf(route)).length;
+    expect(await through(sink.port, BODY_LOST, "POST", path, form)).toEqual({ status: null, body: "", error: "ECONNRESET", faults: ["reset"] });
+    expect((await settled(route, spans + 1)).slice(spans)).toEqual([400]);
   });
 
   /** The writes that wait for a request hook before they read the body. The retire has no hook. */
