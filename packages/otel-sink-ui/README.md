@@ -315,7 +315,9 @@ The parts of a dashboard:
 - The option `events` of `mount` and `mountManager` shows the events of the range on each `timeseries`, `barchart`,
   `state-timeline`, `status-history` and `heatmap` panel, as on the charts of the views. `events: {}` shows each event.
   The fields `service` and `names` select events, `onTrace` opens a trace, and `write` lets a person add, change and
-  delete a note. A click on a kind hides its events on that panel only. The panels of one range share one read of the
+  delete a note. The second argument of `write` is `{ traceparent }`. Send it with the request, so the sink joins the
+  trace. `onFailure` gets the record of each failed read of the events and of each failed write, with its trace.
+  A click on a kind hides its events on that panel only. The panels of one range share one read of the
   route `chart-events`. The query function gets the id `$events` as its panel for that read. With no option, the panels
   show no events.
 
@@ -486,7 +488,7 @@ The parts of the manager:
   form of the `ChangeAlgebra` of the entry `/versions` of `@mark1russell7/coeval`. Thus the store can replay them.
 - A panel with `libraryPanel: { uid, name }` gets its type, title, query and options from the library panel. It keeps
   its own id and place.
-- A snapshot keeps the panels with the data that they show. The store keeps it and gives its link. A page draws a
+- A snapshot keeps the panels with the data that they show, and the events of the time panels. The store keeps it and gives its link. A page draws a
   snapshot with `mount(element, { query: snapshotQuery(snapshot), dashboard: snapshot.dashboard, range: snapshot.range })`.
 - The kiosk mode shows only the title and the panels, for a screen on a wall. The key Escape stops it. A playlist shows
   its dashboards one after the other in the kiosk mode. An item of a playlist is a dashboard or a tag, as in Grafana.

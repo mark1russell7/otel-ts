@@ -194,7 +194,31 @@ export const noteRequest = (id: number | null, draft: NoteDraft | null): NoteReq
  * and the JSON body, or a procedure call of the site. It rejects when the change fails. With no function, the charts
  * show the notes, and a person cannot change them.
  */
-export type NoteWrite = (request: NoteRequest) => Promise<unknown>;
+export type NoteWrite = (request: NoteRequest, call?: NoteCall) => Promise<unknown>;
+
+/** The trace of the write of a note. A dashboard gives it to the page. */
+export interface NoteCall {
+  /** The W3C `traceparent` of the span of the write. Send it as the header `traceparent`, so the sink joins the trace. */
+  readonly traceparent: string;
+}
+
+/** The id of the read of the events in the third argument of the query function of a dashboard, and in a snapshot. It is no id of a panel. */
+export const EVENTS_CALL = "$events";
+
+/** The record of a failed read of the events of a dashboard, or of a failed write of a note */
+export interface EventsFailure {
+  readonly kind: "events-failure";
+  /** The read of the events, or the change of a note */
+  readonly operation: "chart-events" | "add note" | "change note" | "delete note";
+  /** The problem, in words */
+  readonly message: string;
+  /** The trace id of the call */
+  readonly traceId: string;
+  /** The span id of the call */
+  readonly spanId: string;
+  /** The time of the failure, in milliseconds since the epoch */
+  readonly atMs: number;
+}
 
 /** The settings of the events of a dashboard, from the page */
 export interface DashboardEvents {
@@ -206,6 +230,8 @@ export interface DashboardEvents {
   readonly write?: NoteWrite | undefined;
   /** This function opens a trace, for the button "Open trace" of an event with a trace */
   readonly onTrace?: ((traceId: string) => void) | undefined;
+  /** This function gets the record of each failed read of the events, and of each failed write of a note. */
+  readonly onFailure?: ((failure: EventsFailure) => void) | undefined;
 }
 
 /**
@@ -214,11 +240,13 @@ export interface DashboardEvents {
  */
 export const fetchNoteWrite =
   (base: string, send: typeof fetch = fetch): NoteWrite =>
-  async (request) => {
+  async (request, call) => {
+    const headers = { ...(request.body === undefined ? {} : { "content-type": "application/json" }), ...(call === undefined ? {} : { traceparent: call.traceparent }) };
     // The join reads the slashes in a loop: a pattern such as /\/+$/ takes a time of the square of a long run of slashes.
     const response = await send(joinUrlPath(base, request.path), {
       method: request.method,
-      ...(request.body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(request.body) }),
+      headers,
+      ...(request.body === undefined ? {} : { body: JSON.stringify(request.body) }),
     });
     const answer: unknown = await response.json().catch(() => null);
     if (!response.ok) throw new Error(textOf(answer, "message") ?? `The sink answered ${String(response.status)}.`);

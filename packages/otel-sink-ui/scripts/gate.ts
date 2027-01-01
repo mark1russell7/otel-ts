@@ -3,7 +3,7 @@
 import { textLayoutProblems, type TextLayout } from "@mark1russell7/site-pages";
 import type { ViewLink } from "../src/link.ts";
 import { SPLIT_MIN_WIDTH } from "../src/panes.ts";
-import { PANEL_TYPE_IDS } from "../src/panel-types.ts";
+import { PANEL_TYPE_IDS, TIME_PANEL_IDS } from "../src/panel-types.ts";
 
 /**
  * The views that the gate shows. They are the logs, the trace search and one trace with the details of one span. They
@@ -103,7 +103,8 @@ const TRACEQL_PARTS: readonly GatePart[] = [
 /** The parts of the sample dashboard: a drawn panel of each panel type, no failed panel, and the events on the time panels */
 const DASHBOARD_PARTS: readonly GatePart[] = [
   ...PANEL_TYPE_IDS.map((type) => ({ re: new RegExp(`data-type="${type}" data-state="done"`, "g"), missing: `the panel of the type ${type} did not draw` })),
-  { re: /data-mark=/g, missing: "no panel shows the mark of an event" },
+  // The mark is in the panel of the type: no other panel starts between the two.
+  ...TIME_PANEL_IDS.map((type) => ({ re: new RegExp(`data-type="${type}" data-state="done"(?:(?!data-panel=)[\\s\\S])*?data-mark=`, "g"), missing: `the panel of the type ${type} shows no mark of an event` })),
 ];
 
 /**

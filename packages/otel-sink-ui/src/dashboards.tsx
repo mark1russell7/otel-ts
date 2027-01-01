@@ -216,7 +216,7 @@ export const mountManager = (element: Element, options: ManagerMountOptions): ((
 export type { DashboardSave, DashboardStore, StoreCall, StoredDashboard, StoreFailure, StoreOperation } from "./dashboard-store.ts";
 export type { DashboardCard, DashboardFolder, LibraryPanel, Playlist, PlaylistItem, Snapshot, SnapshotAnswer } from "./dashboard-manage.ts";
 export { snapshotQuery } from "./dashboard-manage.ts";
-export type { DashboardEvents, NoteRequest, NoteWrite } from "./chart-events.ts";
+export type { DashboardEvents, EventsFailure, NoteCall, NoteRequest, NoteWrite } from "./chart-events.ts";
 export type { DashboardSource } from "./list-panels.ts";
 export type { Dashboard, DashboardItem, DashboardPanel, DashboardQuery, DashboardRow, PanelFailure, QueryCall, VariableFailure } from "./dashboard.ts";
 export type { AdhocFilter, DashboardVariable, VariableKind, VariableValue } from "./variables.ts";

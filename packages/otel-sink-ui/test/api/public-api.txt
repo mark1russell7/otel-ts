@@ -71,10 +71,12 @@ DataLink: .#DataLink
 DerivedField: .#DerivedField
 DerivedLink: .#DerivedLink
 EMPTY_FIELD_CONFIG: .#EMPTY_FIELD_CONFIG
+EVENTS_CALL: .#EVENTS_CALL
 EVENT_ID_ATTRIBUTE: .#EVENT_ID_ATTRIBUTE
 EXEMPLAR_SERIES_LIMIT: .#EXEMPLAR_SERIES_LIMIT
 EventLinkOptions: .#EventLinkOptions
 EventTraceLinks: .#EventTraceLinks
+EventsFailure: .#EventsFailure
 Exemplar: .#Exemplar
 ExemplarMark: .#ExemplarMark
 ExemplarResult: .#ExemplarResult
@@ -195,6 +197,7 @@ NEW_THRESHOLDS: .#NEW_THRESHOLDS
 NEW_TRANSFORM: .#NEW_TRANSFORM
 NODES_MAX: .#NODES_MAX
 NOTE_KIND: .#NOTE_KIND
+NoteCall: .#NoteCall
 NoteDraft: .#NoteDraft
 NoteRequest: .#NoteRequest
 NoteWrite: .#NoteWrite
@@ -309,6 +312,7 @@ TAGS_MAX: .#TAGS_MAX
 TAG_RULE: .#TAG_RULE
 TAIL_CAP: .#TAIL_CAP
 TAIL_POLL_MS: .#TAIL_POLL_MS
+TIME_PANEL_IDS: .#TIME_PANEL_IDS
 TRACEQL_EXAMPLES: .#TRACEQL_EXAMPLES
 TRACEQL_SPANS: .#TRACEQL_SPANS
 TRACE_LIMIT: .#TRACE_LIMIT
@@ -767,8 +771,10 @@ type DashboardSave: ./dashboards#DashboardSave
 type DashboardSource: .#DashboardSource
 type DashboardStore: ./dashboards#DashboardStore
 type DashboardVariable: .#DashboardVariable
+type EventsFailure: .#EventsFailure
 type LibraryPanel: .#LibraryPanel
 ManagerMountOptions: ./dashboards#ManagerMountOptions
+type NoteCall: .#NoteCall
 type NoteRequest: .#NoteRequest
 type NoteWrite: .#NoteWrite
 type PanelFailure: .#PanelFailure
@@ -1237,6 +1243,7 @@ export interface DashboardEvents {
     readonly names?: readonly string[] | undefined;
     readonly write?: NoteWrite | undefined;
     readonly onTrace?: ((traceId: string) => void) | undefined;
+    readonly onFailure?: ((failure: EventsFailure) => void) | undefined;
 }
 
 ### .#DashboardFolder
@@ -1375,6 +1382,9 @@ export interface DerivedLink {
 ### .#EMPTY_FIELD_CONFIG
 export declare const EMPTY_FIELD_CONFIG: FieldConfig;
 
+### .#EVENTS_CALL
+export declare const EVENTS_CALL = "$events";
+
 ### .#EVENT_ID_ATTRIBUTE
 export declare const EVENT_ID_ATTRIBUTE = "cloudevents.event_id";
 
@@ -1391,6 +1401,16 @@ export interface EventLinkOptions {
 export interface EventTraceLinks {
     readonly producer?: ViewLink;
     readonly consumers: ViewLink;
+}
+
+### .#EventsFailure
+export interface EventsFailure {
+    readonly kind: "events-failure";
+    readonly operation: "chart-events" | "add note" | "change note" | "delete note";
+    readonly message: string;
+    readonly traceId: string;
+    readonly spanId: string;
+    readonly atMs: number;
 }
 
 ### .#Exemplar
@@ -2022,6 +2042,11 @@ export declare const NODES_MAX = 24;
 ### .#NOTE_KIND
 export declare const NOTE_KIND = "note";
 
+### .#NoteCall
+export interface NoteCall {
+    readonly traceparent: string;
+}
+
 ### .#NoteDraft
 export interface NoteDraft {
     readonly timeMs: number;
@@ -2043,7 +2068,7 @@ export interface NoteRequest {
 }
 
 ### .#NoteWrite
-export type NoteWrite = (request: NoteRequest) => Promise<unknown>;
+export type NoteWrite = (request: NoteRequest, call?: NoteCall) => Promise<unknown>;
 
 ### .#OPEN_CALENDAR
 export declare const OPEN_CALENDAR: readonly string[];
@@ -2686,6 +2711,9 @@ export declare const TAIL_CAP = 1000;
 
 ### .#TAIL_POLL_MS
 export declare const TAIL_POLL_MS = 2000;
+
+### .#TIME_PANEL_IDS
+export declare const TIME_PANEL_IDS: readonly ["timeseries", "barchart", "state-timeline", "status-history", "heatmap"];
 
 ### .#TRACEQL_EXAMPLES
 export declare const TRACEQL_EXAMPLES: readonly QueryExample[];

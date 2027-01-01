@@ -40,7 +40,7 @@ import { PanelEditor } from "./panel-editor.tsx";
 import { PanelDraw } from "./panels.tsx";
 import { expandRepeats } from "./repeat.ts";
 import { dragRange } from "./range.ts";
-import { colorsOf, pageHidden, useWidth } from "./shared.ts";
+import { colorsOf, LoadGateContext, pageHidden, useWidth, type LoadGate } from "./shared.ts";
 import {
   ATTR_DASHBOARD_PANEL,
   ATTR_DASHBOARD_PANEL_TYPE,
@@ -171,7 +171,10 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
     else loading.current.delete(id);
   }, []);
   const clock = props.clock ?? realClock;
-  const events = useDashboardEvents({ events: props.events, query, traceparent: props.traceparent, reload, onLoading });
+  const events = useDashboardEvents({ events: props.events, query, traceparent: props.traceparent, reload, now: props.now ?? Date.now });
+  // The reads of the events count in the gate of `useLoad`. A read that a new range or a refresh replaced does not count.
+  const gate = useRef<LoadGate>({ pending: 0 });
+  const busy = (): boolean => loading.current.size > 0 || gate.current.pending > 0;
   /** This function holds a range of the view until the next one, or until a new range of the page. The arrivals of the live mode end. */
   const hold = (next: Omit<HeldRange, "of"> | undefined): void => {
     setHeld(next === undefined ? undefined : { of: props.range, ...next });
@@ -190,7 +193,7 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
     const refresh = startDashboardRefresh({
       everyMs: dashboard.refreshMs,
       clock,
-      busy: () => loading.current.size > 0,
+      busy,
       hidden: pageHidden,
       refresh: () => latestRefresh.current(),
     });
@@ -224,7 +227,7 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
         onRange?.({ fromMs: toMs - (range.toMs - range.fromMs), toMs });
       },
       onProblem: (error) => setLiveProblem(error === undefined ? undefined : problemOf(error)),
-      busy: () => loading.current.size > 0,
+      busy,
       hidden: pageHidden,
     });
     globalThis.document?.addEventListener("visibilitychange", panels.shown);
@@ -284,6 +287,7 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
   const edited = open === undefined ? undefined : allPanels(dashboard).find((panel) => panel.id === open);
   if (edited !== undefined)
     return (
+      <LoadGateContext.Provider value={gate.current}>
       <ChartEventsContext.Provider value={events}>
       <ChartRangeContext.Provider value={zoomTo}>
         <PanelEditor
@@ -305,8 +309,10 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
         />
       </ChartRangeContext.Provider>
       </ChartEventsContext.Provider>
+      </LoadGateContext.Provider>
     );
   return (
+    <LoadGateContext.Provider value={gate.current}>
     <ChartEventsContext.Provider value={events}>
     <div ref={ref} data-view="dashboard" data-zoomed={zoomed ? "" : undefined} style={{ display: "grid", gap: GRID_GAP_PX }}>
       <div data-testid="dashboard-bar" hidden={props.kiosk === true} style={{ display: props.kiosk === true ? "none" : "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
@@ -415,6 +421,7 @@ export const DashboardView = (props: DashboardViewProps): ReactNode => {
       )}
     </div>
     </ChartEventsContext.Provider>
+    </LoadGateContext.Provider>
   );
 };
 

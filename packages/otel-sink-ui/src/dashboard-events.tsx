@@ -7,41 +7,31 @@ import type { GrafanaTheme2 } from "@grafana/data";
 import { context, trace, type Context } from "@opentelemetry/api";
 import { useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChartEventsContext, EVENT_BAR_PX, EventsOnChart, type ChartEventSettings } from "./chart-events-view.tsx";
-import type { DashboardEvents } from "./chart-events.ts";
-import type { DashboardQuery } from "./dashboard.ts";
-import type { SinkQuery, TimeRange } from "./model.ts";
-import type { PanelTypeId } from "./panel-types.ts";
+import { EVENTS_CALL, type DashboardEvents, type EventsFailure } from "./chart-events.ts";
+import { traceIdsOf, type DashboardQuery } from "./dashboard.ts";
+import { problemOf, type SinkQuery, type TimeRange } from "./model.ts";
+import { TIME_PANEL_IDS, type PanelTypeId } from "./panel-types.ts";
 import { pageContext, tracedCall } from "./telemetry.ts";
 
-/** The id of the read of the events in the third argument of the query function. No panel has it, because a snapshot skips it. */
-export const EVENTS_CALL = "$events";
-
-/** The panel types with a time axis from the start to the end of the range */
-const TIME_PANELS: ReadonlySet<PanelTypeId> = new Set<PanelTypeId>(["timeseries", "barchart", "state-timeline", "status-history", "heatmap"]);
-
-/** The count of the ranges whose events stay. In the live mode, the panels of one dashboard can have different ranges. */
-const KEPT_RANGES = 8;
+/** The panel types that show the events */
+const TIME_PANELS: ReadonlySet<PanelTypeId> = new Set<PanelTypeId>(TIME_PANEL_IDS);
 
 /** The least height of the chart under the bar of the kinds, in pixels */
 const LEAST_CHART_PX = 40;
 
 /**
- * This function gives a query function that sends equal reads one time: a second read with the same parameters gets the
- * promise of the first one. A failed read does not stay, so the next chart with the same parameters reads again.
+ * This function gives a query function that sends equal reads one time while the first one runs: a second read with the
+ * same parameters gets the promise of the first one. An answer does not stay after its end, so a later chart gets fresh
+ * events.
  */
 export const sharedReads = (read: SinkQuery): SinkQuery => {
-  const answers = new Map<string, Promise<unknown>>();
+  const running = new Map<string, Promise<unknown>>();
   return (route, params) => {
     const key = JSON.stringify([route, params]);
-    const known = answers.get(key);
+    const known = running.get(key);
     if (known !== undefined) return known;
-    const answer = read(route, params);
-    answers.set(key, answer);
-    answer.catch(() => {
-      if (answers.get(key) === answer) answers.delete(key);
-    });
-    const oldest = answers.keys().next();
-    if (answers.size > KEPT_RANGES && oldest.done !== true) answers.delete(oldest.value);
+    const answer = read(route, params).finally(() => running.delete(key));
+    running.set(key, answer);
     return answer;
   };
 };
@@ -53,21 +43,19 @@ interface DashboardEventsInput {
   readonly traceparent: (() => string) | undefined;
   /** A new number reads the events again */
   readonly reload: number;
-  /** This function gets the start and the end of each read. The dashboard does not refresh while a read runs. */
-  readonly onLoading: (id: string, busy: boolean) => void;
+  /** The clock of the wall, for the time of a failure */
+  readonly now: () => number;
 }
 
 /** The names of the changes of a note in the span of the write */
 const NOTE_OPERATIONS = { POST: "add note", PUT: "change note", DELETE: "delete note" } as const;
 
 /** This hook gives the settings of the events for the panels of a dashboard, or undefined when the page gives none. */
-export const useDashboardEvents = ({ events, query, traceparent, reload, onLoading }: DashboardEventsInput): ChartEventSettings | undefined => {
+export const useDashboardEvents = ({ events, query, traceparent, reload, now }: DashboardEventsInput): ChartEventSettings | undefined => {
   const [written, setWritten] = useState(0);
   // The page can give new functions at each render. A new function does not read the events again.
-  const latest = useRef({ events, traceparent });
-  latest.current = { events, traceparent };
-  /** The count of the reads. It gives each read an id of its own. */
-  const reads = useRef(0);
+  const latest = useRef({ events, traceparent, now });
+  latest.current = { events, traceparent, now };
   const on = events !== undefined;
   const service = events?.service ?? "";
   const names = events?.names?.join(",");
@@ -76,30 +64,38 @@ export const useDashboardEvents = ({ events, query, traceparent, reload, onLoadi
   return useMemo((): ChartEventSettings | undefined => {
     if (!on) return undefined;
     const from = (): Context => pageContext(latest.current.traceparent);
+    /** One call of the page with a span of its own. The page gets the trace of that span, and the record of a failure. */
+    const send = <T,>(operation: EventsFailure["operation"], parent: Context, work: (sent: string) => Promise<T>): Promise<T> => {
+      let ids: ReturnType<typeof traceIdsOf>;
+      return tracedCall({ operation, from: parent }, ({ traceparent: sent }) => {
+        ids = traceIdsOf(sent);
+        return work(sent);
+      }).catch((error: unknown) => {
+        const { events: page, now: time } = latest.current;
+        page?.onFailure?.({ kind: "events-failure", operation, message: problemOf(error), traceId: ids?.traceId ?? "", spanId: ids?.spanId ?? "", atMs: time() });
+        throw error;
+      });
+    };
     return {
       from,
-      query: sharedReads((route, params) => {
+      query: sharedReads((_route, params) => {
         // The draw of the events is active here. With no context manager there is no active span, and the page gives the parent.
         const active = context.active();
-        const id = `${EVENTS_CALL} ${String(++reads.current)}`;
-        onLoading(id, true);
-        return tracedCall({ operation: route, from: trace.getSpanContext(active) === undefined ? from() : active }, ({ traceparent: sent }) =>
-          query(route, params, { traceparent: sent, panel: EVENTS_CALL }),
-        ).finally(() => onLoading(id, false));
+        return send("chart-events", trace.getSpanContext(active) === undefined ? from() : active, (sent) => query("chart-events", params, { traceparent: sent, panel: EVENTS_CALL }));
       }),
       service,
       reload: reload + written,
       names: names === undefined ? undefined : names.split(","),
       write: writes
         ? async (request) => {
-            const answer = await tracedCall({ operation: NOTE_OPERATIONS[request.method], from: from() }, async () => latest.current.events?.write?.(request));
+            const answer = await send(NOTE_OPERATIONS[request.method], from(), async (sent) => latest.current.events?.write?.(request, { traceparent: sent }));
             setWritten((n) => n + 1);
             return answer;
           }
         : undefined,
       onTrace: traces ? (traceId) => latest.current.events?.onTrace?.(traceId) : undefined,
     };
-  }, [on, query, onLoading, service, names, writes, traces, reload, written]);
+  }, [on, query, service, names, writes, traces, reload, written]);
 };
 
 interface PanelEventsProps {
